@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=5.9';
+import { gdrive } from './core/gdrive.js?v=6.0';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.1';
@@ -2887,29 +2887,60 @@ class App {
     document.body.appendChild(modal);
 
     try {
-      const projectFolderId = gdrive.isSignedIn() ? await gdrive.findProjectFolderId(localPrj) : null;
-      const nowTreeMs = Date.now();
-      const useCachedTree = Boolean(
-        projectFolderId &&
-        this._driveTreeCache &&
-        this._driveTreeCache.folderId === projectFolderId &&
-        nowTreeMs - this._driveTreeCache.fetchedAt < 45000
-      );
-      const [allC, allP, allD, onlineSummary, projectTreeFiles, realDriveFiles] = await Promise.all([
+      const [allC, allP, allD, onlineSummary] = await Promise.all([
         db.getAll('contracts'),
         db.getAll('payments'),
         db.getAll('documents'),
         gdrive.readOnlineProjectSummary(onlineItem),
-        (gdrive.isSignedIn() && projectFolderId)
-          ? (useCachedTree
-              ? Promise.resolve(this._driveTreeCache.files)
-              : gdrive.listProjectTreeFiles(projectFolderId).then((files) => {
+      ]);
+
+      const localC = allC.filter((c) => c.project_id === localPrj.id);
+      const localP = allP.filter((p) => p.project_id === localPrj.id && !p.is_header);
+      const localD = allD.filter((d) => d.project_id === localPrj.id);
+      const onlineDocs = Array.isArray(onlineSummary?.documents) ? onlineSummary.documents : [];
+      const localDocMap = new Map(localD.map((d) => [d.id, d]));
+      const onlineDocMap = new Map(onlineDocs.map((d) => [d.id, d]));
+      const allDocIds = Array.from(new Set([...localDocMap.keys(), ...onlineDocMap.keys()]));
+
+      const isGoogleDriveUrl = (u) => /https?:\/\/(drive|docs)\.google\.com\//i.test(String(u || '').trim());
+      const missingLinkDocs = allDocIds.filter((docId) => {
+        const ld = localDocMap.get(docId);
+        const od = onlineDocMap.get(docId);
+        return !isGoogleDriveUrl(ld?.drive_link) || !isGoogleDriveUrl(od?.drive_link);
+      });
+
+      let projectTreeFiles = [];
+      let realDriveFiles = [];
+      if (gdrive.isSignedIn() && missingLinkDocs.length > 0) {
+        if (missingLinkDocs.length <= 20) {
+          const missingNames = missingLinkDocs
+            .map((docId) => {
+              const targetDoc = localDocMap.get(docId) || onlineDocMap.get(docId);
+              return contractsManager.getBaseName(targetDoc?.local_link || targetDoc?.file_link || '').trim();
+            })
+            .filter(Boolean);
+          realDriveFiles = await gdrive.findFilesByNames(missingNames);
+        } else {
+          const projectFolderId = await gdrive.findProjectFolderId(localPrj);
+          const nowTreeMs = Date.now();
+          const useCachedTree = Boolean(
+            projectFolderId &&
+            this._driveTreeCache &&
+            this._driveTreeCache.folderId === projectFolderId &&
+            nowTreeMs - this._driveTreeCache.fetchedAt < 45000
+          );
+          if (projectFolderId) {
+            projectTreeFiles = useCachedTree
+              ? this._driveTreeCache.files
+              : await gdrive.listProjectTreeFiles(projectFolderId).then((files) => {
                   this._driveTreeCache = { folderId: projectFolderId, files, fetchedAt: Date.now() };
                   return files;
-                }))
-          : Promise.resolve([]),
-        (gdrive.isSignedIn() && !projectFolderId) ? gdrive.listAllDriveFiles() : Promise.resolve([]),
-      ]);
+                });
+          } else {
+            realDriveFiles = await gdrive.listAllDriveFiles();
+          }
+        }
+      }
 
       // Lập chỉ mục các file theo đúng cây thư mục dự án trên Drive (relativePath & tên file)
       const normPathKey = (p) => String(p || '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2936,10 +2967,6 @@ class App {
         if (!realDriveByName.has(key)) realDriveByName.set(key, []);
         realDriveByName.get(key).push(f);
       });
-
-      const localC = allC.filter((c) => c.project_id === localPrj.id);
-      const localP = allP.filter((p) => p.project_id === localPrj.id && !p.is_header);
-      const localD = allD.filter((d) => d.project_id === localPrj.id);
       const sumGrp = (arr, grp) =>
         arr.filter((c) => c.group === grp && !c.parent_id && !c.is_cpb).reduce((s, c) => s + (Number(c.contract_val) || 0), 0);
 
@@ -2951,7 +2978,6 @@ class App {
 
       const localTime = localPrj.updated_at || localPrj.source_file_updated || localPrj.created_at;
       const onlineTime = onlineSummary?.modifiedTime;
-      const onlineDocs = Array.isArray(onlineSummary?.documents) ? onlineSummary.documents : [];
       const linkedIds = Array.isArray(localPrj.linked_online_file_ids) ? localPrj.linked_online_file_ids : [];
       const isAlreadyLinked = Boolean(
         !localPrj.online_unlinked &&
@@ -2966,10 +2992,6 @@ class App {
       );
 
       // Đối chiếu từng hồ sơ giữa Local và Online
-      const localDocMap = new Map(localD.map((d) => [d.id, d]));
-      const onlineDocMap = new Map(onlineDocs.map((d) => [d.id, d]));
-      const allDocIds = Array.from(new Set([...localDocMap.keys(), ...onlineDocMap.keys()]));
-
       const onlyLocalDocs = [];
       const onlyOnlineDocs = [];
       const diffDocs = [];
@@ -3009,7 +3031,6 @@ class App {
         return null;
       };
 
-      const isGoogleDriveUrl = (u) => /https?:\/\/(drive|docs)\.google\.com\//i.test(String(u || '').trim());
       const docsToPersist = [];
 
       for (const docId of allDocIds) {

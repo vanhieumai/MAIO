@@ -940,6 +940,38 @@ export class GoogleDriveService {
   }
 
   /**
+   * Tìm nhanh một nhóm file trên Drive theo danh sách tên file (1-2 request thay vì quét cả cây thư mục)
+   */
+  async findFilesByNames(fileNames = []) {
+    if (!this.accessToken || !Array.isArray(fileNames) || fileNames.length === 0) return [];
+    const uniqueNames = Array.from(new Set(fileNames.map((n) => String(n || '').trim()).filter(Boolean)));
+    if (uniqueNames.length === 0) return [];
+    const results = [];
+    const chunkSize = 12;
+    try {
+      const chunks = [];
+      for (let i = 0; i < uniqueNames.length; i += chunkSize) {
+        chunks.push(uniqueNames.slice(i, i + chunkSize));
+      }
+      const chunkResponses = await Promise.all(
+        chunks.map(async (chunk) => {
+          const orClause = chunk.map((n) => `name='${n.replace(/'/g, "\\'")}'`).join(' or ');
+          const query = `mimeType!='application/vnd.google-apps.folder' and trashed=false and (${orClause})`;
+          const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name,webViewLink,parents,size,modifiedTime)&pageSize=200`;
+          const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
+          if (!res.ok) return [];
+          const data = await res.json();
+          return Array.isArray(data.files) ? data.files : [];
+        })
+      );
+      chunkResponses.forEach((arr) => results.push(...arr));
+    } catch (err) {
+      console.warn('Lỗi tìm nhanh file theo tên trên Drive:', err);
+    }
+    return results;
+  }
+
+  /**
    * Đưa một file trên Google Drive vào thùng rác (an toàn hơn xóa vĩnh viễn)
    */
   async trashFile(fileId) {
