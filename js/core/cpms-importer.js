@@ -223,7 +223,8 @@ export class CPMSImporterExporter {
   /**
    * Đọc file .cpms / .xlsb / .xlsx tải lên từ máy tính
    */
-  static async importCPMSFile(file) {
+  static async importCPMSFile(file, options = {}) {
+    const dryRun = Boolean(options?.dryRun);
     if (!window.XLSX) {
       throw new Error('Thư viện xử lý Excel (SheetJS) chưa được nạp.');
     }
@@ -644,17 +645,27 @@ export class CPMSImporterExporter {
       total_docs: documents.length,
     };
 
-    try {
-      localStorage.setItem('maio_active_local_filename', file.name);
-    } catch (_) {}
+    if (!dryRun) {
+      try {
+        localStorage.setItem('maio_active_local_filename', file.name);
+      } catch (_) {}
 
-    // Lưu vào IndexedDB
-    await db.put('projects', projectData);
-    for (const c of contracts) await db.put('contracts', c);
-    for (const p of payments) await db.put('payments', p);
-    for (const d of documents) await db.put('documents', d);
+      // Lưu vào IndexedDB
+      await db.put('projects', projectData);
+      for (const c of contracts) await db.put('contracts', c);
+      for (const p of payments) await db.put('payments', p);
+      for (const d of documents) await db.put('documents', d);
+    }
 
-    return { projectData, contractsCount: contracts.length, paymentsCount: payments.length, docsCount: documents.length };
+    return {
+      projectData,
+      contracts,
+      payments,
+      documents,
+      contractsCount: contracts.length,
+      paymentsCount: payments.length,
+      docsCount: documents.length,
+    };
   }
 
   /**

@@ -1943,10 +1943,17 @@ class App {
       if (targetId) {
         const allPrjs = await db.getAll('projects');
         const prj = allPrjs.find((p) => p.id === targetId);
+        const existingHandle = typeof db.getProjectFileHandle === 'function'
+          ? await db.getProjectFileHandle(targetId)
+          : null;
         if (prj) {
           prj.data_origin = 'online';
           prj.source = 'drive_sync';
           prj.drive_synced = true;
+          prj.online_unlinked = false;
+          if (!existingHandle) {
+            prj.source_filename = '';
+          }
           await db.put('projects', prj);
         }
         contractsManager.currentProjectId = targetId;
@@ -2169,13 +2176,14 @@ class App {
                     </div>
                   </div>
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
-                  ${!isActive ? `<button type="button" class="button button-primary button-sm btn-pm-switch" data-id="${p.id}"><i class="fa-solid fa-check"></i> Mở dự án</button>` : ''}
-                  <button type="button" class="button button-outline button-sm btn-pm-edit" data-id="${p.id}"><i class="fa-solid fa-pen-to-square" style="color:#6366f1;"></i> Sửa thông tin</button>
-                  <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
-                  <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
-                  ${isDriveSignedIn && matchedOnline ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh / Liên kết Online</button>` : ''}
-                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;margin-left:auto;" title="Ngắt liên kết file Local và gỡ dự án khỏi trình duyệt (không xóa file gốc trên máy hay Drive)"><i class="fa-solid fa-link-slash"></i> Ngắt link Local / Xóa</button>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                  ${!isActive ? `<button type="button" class="button button-primary button-sm btn-pm-switch" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-check"></i> Mở dự án</button>` : ''}
+                  <button type="button" class="button button-outline button-sm btn-pm-edit" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-pen-to-square" style="color:#6366f1;"></i> Sửa thông tin</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
+                  ${isDriveSignedIn && matchedOnline ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh Online</button>` : ''}
+                  <button type="button" class="button button-outline button-sm btn-pm-pick-local" data-id="${p.id}" style="color:#0369a1;border-color:#7dd3fc;margin-left:auto;padding:5px 10px;font-size:0.78rem;white-space:nowrap;" title="Chọn file .cpms mới trên máy tính để so sánh và cập nhật cho dự án này"><i class="fa-solid fa-file-import"></i> Chọn data Local mới</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;padding:5px 9px;font-size:0.78rem;" title="Gỡ dự án khỏi trình duyệt (không xóa file gốc)"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               </div>
             `;
@@ -2205,7 +2213,7 @@ class App {
       ` : '';
 
       modal.innerHTML = `
-        <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:860px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
+        <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:980px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
           <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div style="font-weight:700;font-size:1.04rem;display:flex;align-items:center;gap:8px;">
               <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
@@ -2321,6 +2329,15 @@ class App {
         });
       });
 
+      modal.querySelectorAll('.btn-pm-pick-local').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const prj = (contractsManager.projects || []).find((x) => x.id === btn.dataset.id);
+          if (!prj) return;
+          close();
+          await this.pickNewLocalDataAndCompare(prj);
+        });
+      });
+
       modal.querySelectorAll('.btn-pm-delete').forEach((btn) => {
         btn.addEventListener('click', async () => {
           await switchToProject(btn.dataset.id);
@@ -2356,6 +2373,228 @@ class App {
     };
 
     renderManager(false);
+  }
+
+  /**
+   * Chọn file data Local mới (.cpms/.xlsx/.xlsb) cho một dự án cụ thể rồi mở so sánh để cập nhật
+   */
+  async pickNewLocalDataAndCompare(targetProject) {
+    if (!targetProject) return;
+    if (!('showOpenFilePicker' in window)) {
+      contractsManager.showToast('Trình duyệt không hỗ trợ chọn file trực tiếp (File System Access API).', 'warning');
+      return;
+    }
+
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        types: [
+          {
+            description: 'Tệp dữ liệu CPMS (*.cpms, *.xlsx, *.xlsb)',
+            accept: {
+              'application/octet-stream': ['.cpms', '.xlsb'],
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+            },
+          },
+        ],
+        multiple: false,
+      });
+      if (!handle) return;
+
+      const file = await handle.getFile();
+      contractsManager.showLocalSaveStatus(`Đang đọc dữ liệu từ "${handle.name}" để so sánh...`);
+      const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.0');
+      const parsedLocal = await CPMSImporterExporter.importCPMSFile(file, { dryRun: true });
+      contractsManager.showLocalSaveStatus('');
+
+      await this.openCompareNewLocalModal(targetProject, parsedLocal, handle, file);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      window.maioAlert?.(`Không thể đọc file Local mới: ${err.message}`);
+    }
+  }
+
+  /**
+   * Modal so sánh dữ liệu giữa File Local mới chọn và dữ liệu hiện tại của dự án
+   */
+  async openCompareNewLocalModal(targetProject, parsedLocal, newFileHandle, newFile) {
+    document.getElementById('modal-compare-new-local')?.remove();
+
+    const [allC, allP, allD] = await Promise.all([
+      db.getAll('contracts'),
+      db.getAll('payments'),
+      db.getAll('documents'),
+    ]);
+
+    const curC = allC.filter((c) => c.project_id === targetProject.id);
+    const curP = allP.filter((p) => p.project_id === targetProject.id && !p.is_header);
+    const curD = allD.filter((d) => d.project_id === targetProject.id);
+
+    const newC = parsedLocal.contracts || [];
+    const newP = (parsedLocal.payments || []).filter((p) => !p.is_header);
+    const newD = parsedLocal.documents || [];
+
+    const sumGrp = (arr, grp) =>
+      arr.filter((c) => c.group === grp && !c.parent_id && !c.is_cpb).reduce((s, c) => s + (Number(c.contract_val) || 0), 0);
+    const fmtMoney = (v) => `${Number(v || 0).toLocaleString('vi-VN')} đ`;
+    const fmtTime = (val) => {
+      if (!val) return '—';
+      try { return new Date(val).toLocaleString('vi-VN'); } catch (_) { return String(val); }
+    };
+    const escHtml = (s) => String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    const newFileTime = newFile?.lastModified ? fmtTime(newFile.lastModified) : fmtTime(parsedLocal.projectData?.source_file_updated);
+    const curTime = fmtTime(targetProject.updated_at || targetProject.source_file_updated || targetProject.created_at);
+    const curSourceLabel = targetProject.source_filename || (targetProject.drive_synced ? 'Dữ liệu Online (Drive)' : 'Dữ liệu trình duyệt');
+
+    const modal = document.createElement('div');
+    modal.id = 'modal-compare-new-local';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10025;background:rgba(15,23,42,0.62);display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:780px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 22px 55px rgba(0,0,0,0.28);overflow:hidden;">
+        <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="font-weight:700;font-size:1.02rem;display:flex;align-items:center;gap:8px;">
+            <i class="fa-solid fa-file-import" style="color:#0369a1;"></i>
+            <span>So sánh Data Local mới ↔ Dự án hiện tại</span>
+          </div>
+          <button type="button" id="btn-close-cmp-new-local" class="button button-outline button-sm"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div style="padding:16px 18px;overflow-y:auto;flex:1;">
+          <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:0.84rem;">
+            Đang đối chiếu file <strong>${escHtml(newFileHandle.name)}</strong> với dự án <strong>${escHtml(targetProject.name || targetProject.id)}</strong>. Bạn có thể chọn cập nhật dữ liệu hoặc chỉ gắn liên kết file mới.
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+            <thead>
+              <tr style="background:var(--bg-app);border-bottom:1px solid var(--border);">
+                <th style="text-align:left;padding:10px 12px;width:28%;">Thông số đối chiếu</th>
+                <th style="text-align:left;padding:10px 12px;width:36%;color:#0369a1;"><i class="fa-solid fa-file-excel"></i> File Local mới chọn</th>
+                <th style="text-align:left;padding:10px 12px;width:36%;color:#059669;"><i class="fa-solid fa-database"></i> Dự án hiện tại</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:10px 12px;font-weight:600;">Tên / Nguồn dữ liệu</td>
+                <td style="padding:10px 12px;">
+                  <div>${escHtml(parsedLocal.projectData?.name || targetProject.name)}</div>
+                  <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;"><code>${escHtml(newFileHandle.name)}</code></div>
+                </td>
+                <td style="padding:10px 12px;">
+                  <div>${escHtml(targetProject.name || targetProject.id)}</div>
+                  <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;"><code>${escHtml(curSourceLabel)}</code></div>
+                </td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:10px 12px;font-weight:600;">Thời gian cập nhật</td>
+                <td style="padding:10px 12px;">${newFileTime}</td>
+                <td style="padding:10px 12px;">${curTime}</td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:10px 12px;font-weight:600;">Số Hợp đồng & Phụ lục</td>
+                <td style="padding:10px 12px;font-weight:700;">${newC.length}</td>
+                <td style="padding:10px 12px;font-weight:700;">${curC.length}</td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:10px 12px;font-weight:600;">Số Đợt thanh toán (ĐN)</td>
+                <td style="padding:10px 12px;font-weight:700;">${newP.length}</td>
+                <td style="padding:10px 12px;font-weight:700;">${curP.length}</td>
+              </tr>
+              <tr style="border-bottom:1px solid var(--border);">
+                <td style="padding:10px 12px;font-weight:600;">Số Hồ sơ & Công văn</td>
+                <td style="padding:10px 12px;font-weight:700;">${newD.length}</td>
+                <td style="padding:10px 12px;font-weight:700;">${curD.length}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 12px;font-weight:600;">Tổng giá trị HĐ (Nhóm A / B)</td>
+                <td style="padding:10px 12px;font-size:0.82rem;">
+                  <div>A: ${fmtMoney(sumGrp(newC, 'A'))}</div>
+                  <div>B: ${fmtMoney(sumGrp(newC, 'B'))}</div>
+                </td>
+                <td style="padding:10px 12px;font-size:0.82rem;">
+                  <div>A: ${fmtMoney(sumGrp(curC, 'A'))}</div>
+                  <div>B: ${fmtMoney(sumGrp(curC, 'B'))}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="padding:12px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+          <button type="button" id="btn-cmp-new-cancel" class="button button-outline button-sm">Hủy</button>
+          <button type="button" id="btn-cmp-new-link-only" class="button button-outline button-sm"><i class="fa-solid fa-link"></i> Chỉ gắn link file mới (Giữ dữ liệu hiện tại)</button>
+          <button type="button" id="btn-cmp-new-apply" class="button button-primary button-sm"><i class="fa-solid fa-arrows-rotate"></i> Cập nhật từ File Local mới</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const close = () => modal.remove();
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    modal.querySelector('#btn-close-cmp-new-local')?.addEventListener('click', close);
+    modal.querySelector('#btn-cmp-new-cancel')?.addEventListener('click', close);
+
+    const attachHandleToTarget = async (updateMetaFromParsed = false) => {
+      await db.saveProjectFileHandle(targetProject.id, newFileHandle);
+      const allPrjs = await db.getAll('projects');
+      const prj = allPrjs.find((p) => p.id === targetProject.id) || { ...targetProject };
+      if (updateMetaFromParsed && parsedLocal.projectData) {
+        prj.name = parsedLocal.projectData.name || prj.name;
+        prj.code = parsedLocal.projectData.code || prj.code;
+        prj.client = parsedLocal.projectData.client || prj.client;
+        prj.location = parsedLocal.projectData.location || prj.location;
+        prj.contractor = parsedLocal.projectData.contractor || prj.contractor;
+        prj.total_contracts = newC.length;
+        prj.total_payments = newP.length;
+        prj.total_docs = newD.length;
+      }
+      prj.source_filename = newFileHandle.name;
+      prj.source_file_updated = newFile?.lastModified ? new Date(newFile.lastModified).toISOString() : new Date().toISOString();
+      prj.updated_at = new Date().toISOString();
+      prj.data_origin = prj.drive_synced ? 'hybrid' : 'local';
+      await db.put('projects', prj);
+
+      contractsManager.currentProjectId = targetProject.id;
+      contractsManager.activeFileHandle = newFileHandle;
+      contractsManager._lastKnownFileModified = newFile?.lastModified || Date.now();
+      contractsManager.startLocalFileWatcher();
+    };
+
+    modal.querySelector('#btn-cmp-new-link-only')?.addEventListener('click', async () => {
+      await attachHandleToTarget(false);
+      await contractsManager.loadData();
+      contractsManager.render();
+      await this.updateDashboardStats();
+      this.updateProjectSourceBadge();
+      close();
+      contractsManager.showToast(`Đã gắn liên kết file Local mới "${newFileHandle.name}" cho dự án.`, 'success');
+    });
+
+    modal.querySelector('#btn-cmp-new-apply')?.addEventListener('click', async () => {
+      for (const c of curC) await db.delete('contracts', c.id);
+      for (const p of allP.filter((x) => x.project_id === targetProject.id)) await db.delete('payments', p.id);
+      for (const d of curD) await db.delete('documents', d.id);
+
+      for (const c of (parsedLocal.contracts || [])) {
+        await db.put('contracts', { ...c, project_id: targetProject.id });
+      }
+      for (const p of (parsedLocal.payments || [])) {
+        await db.put('payments', { ...p, project_id: targetProject.id });
+      }
+      for (const d of (parsedLocal.documents || [])) {
+        await db.put('documents', { ...d, project_id: targetProject.id });
+      }
+
+      await attachHandleToTarget(true);
+      await contractsManager.loadData();
+      contractsManager.render();
+      await this.updateDashboardStats();
+      this.updateProjectSourceBadge();
+      close();
+      contractsManager.showToast(`Đã cập nhật dữ liệu từ "${newFileHandle.name}" vào dự án!`, 'success');
+    });
   }
 
   /**
