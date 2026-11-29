@@ -4481,15 +4481,15 @@ export class ContractsManager {
               <table class="data-table" style="width: 100%; table-layout: fixed; margin: 0; font-size: 0.78rem;">
                 <thead>
                   <tr>
-                    <th style="width: 112px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
-                    <th style="width: 145px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
-                    <th style="width: 58px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
-                    <th style="padding: 7px 6px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
-                    <th style="width: 130px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
+                    <th style="width: 132px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
+                    <th style="width: 175px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
+                    <th style="width: 52px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
+                    <th style="padding: 7px 8px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
+                    <th style="width: 126px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
                     <th id="th-sort-doc-date" style="width: 82px; padding: 7px 4px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);" title="Sắp xếp theo ngày hoàn thành (bấm để đảo chiều)">Ngày HT <i class="fa-solid fa-arrow-down-short-wide" style="font-size: 0.68rem; margin-left: 2px; color: var(--primary);"></i></th>
-                    <th style="width: 88px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
-                    <th style="width: 96px; padding: 7px 4px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
-                    <th style="width: 104px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Thao tác</th>
+                    <th style="width: 94px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
+                    <th style="width: 92px; padding: 7px 4px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
+                    <th style="width: 98px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4510,10 +4510,15 @@ export class ContractsManager {
                               : `Ngày nhận: ${this.formatDate(d.received_date)}`;
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
-                          <td style="padding: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
-                          <td style="padding: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escAttr(d.doc_no || '—')}">${d.doc_no || '—'}</td>
-                          <td style="padding: 5px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
-                          <td style="padding: 5px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">${d.title || '—'}${cleanNote ? ` <i class="fa-regular fa-note-sticky" style="color:#d97706;font-size:0.74rem;" title="Ghi chú: ${escAttr(cleanNote)}"></i>` : ''}</td>
+                          <td style="padding: 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-size: 0.75rem; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
+                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b;" title="${escAttr(d.doc_no || '—')}">${d.doc_no || '—'}</td>
+                          <td style="padding: 6px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
+                          <td style="padding: 6px 8px; vertical-align: middle;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">
+                            <div style="display: flex; align-items: flex-start; gap: 6px;">
+                              <div style="flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; line-height: 1.35; color: #0f172a;">${d.title || '—'}</div>
+                              ${cleanNote ? `<span style="flex-shrink: 0; margin-top: 1px; padding: 1px 5px; border-radius: 4px; background: #fffbeb; border: 1px solid #fde68a; color: #b45309; font-size: 0.68rem; font-weight: 600;" title="Ghi chú: ${escAttr(cleanNote)}"><i class="fa-regular fa-note-sticky"></i></span>` : ''}
+                            </div>
+                          </td>
                           <td style="padding: 4px 5px; overflow: hidden;" title="${escAttr(d.supporting_docs || '')}">${this.formatAttachmentsHtml(d.supporting_docs, true)}</td>
                           <td style="padding: 5px 3px; text-align: center; white-space: nowrap;" title="${escAttr(dateCellTitle)}">${displayDate}</td>
                           <td style="padding: 5px 3px; text-align: center; white-space: nowrap;">${this.getDocumentStatusBadgeHtml(d.status)}</td>
