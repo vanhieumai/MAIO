@@ -853,6 +853,93 @@ export class GoogleDriveService {
   }
 
   /**
+   * Tìm ID thư mục dự án trên Google Drive (trong MAIO_Data/01_QuanLy_DuAn) mà không tạo mới thừa
+   */
+  async findProjectFolderId(project) {
+    if (!this.accessToken || !project) return null;
+    try {
+      if (project.drive_folder_id) return project.drive_folder_id;
+      const appId = this.appFolderId || await this.ensureAppFolder();
+      if (!appId) return null;
+      const qldaFolder = await this.findFolder('01_QuanLy_DuAn', appId);
+      if (!qldaFolder?.id) return null;
+
+      const folders = await this.findFoldersInParent(qldaFolder.id);
+      const safeId = String(project.id || 'CHC1').replace(/[\/\\?%*:|"<>]/g, '_');
+      const safeCode = String(project.code || '').replace(/[\/\\?%*:|"<>]/g, '_');
+      const prjNameLower = String(project.name || '').toLowerCase();
+
+      const matched =
+        folders.find((f) => f.name === `DuAn_${safeId}`) ||
+        (safeCode ? folders.find((f) => f.name === `DuAn_${safeCode}`) : null) ||
+        (project.drive_folder_name ? folders.find((f) => f.name === project.drive_folder_name) : null) ||
+        (folders.length === 1 && prjNameLower.includes('westlake') && folders[0].name === 'DuAn_CHC1' ? folders[0] : null) ||
+        (folders.length === 1 ? folders[0] : null);
+
+      return matched?.id || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Quét toàn bộ file bên trong cây thư mục dự án trên Google Drive, trả về kèm relativePath
+   */
+  async listProjectTreeFiles(projectFolderId) {
+    if (!this.accessToken || !projectFolderId) return [];
+    const files = [];
+    const queue = [{ id: projectFolderId, relPath: '' }];
+    const visited = new Set([projectFolderId]);
+
+    const listChildrenPaged = async (folderId) => {
+      const items = [];
+      let pageToken = '';
+      do {
+        const query = `'${folderId}' in parents and trashed=false`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,mimeType,webViewLink,parents,size,modifiedTime)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
+        if (!res.ok) break;
+        const data = await res.json();
+        if (Array.isArray(data.files)) items.push(...data.files);
+        pageToken = data.nextPageToken || '';
+      } while (pageToken);
+      return items;
+    };
+
+    try {
+      while (queue.length > 0) {
+        const batch = queue.splice(0, 6);
+        const batchResults = await Promise.all(
+          batch.map(async (node) => ({
+            node,
+            children: await listChildrenPaged(node.id),
+          }))
+        );
+        for (const { node, children } of batchResults) {
+          for (const item of children) {
+            if (item.mimeType === 'application/vnd.google-apps.folder') {
+              if (!visited.has(item.id)) {
+                visited.add(item.id);
+                const nextRel = node.relPath ? `${node.relPath}/${item.name}` : item.name;
+                queue.push({ id: item.id, relPath: nextRel });
+              }
+            } else {
+              files.push({
+                ...item,
+                parentId: node.id,
+                relativePath: node.relPath,
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Lỗi quét cây thư mục dự án trên Drive:', err);
+    }
+    return files;
+  }
+
+  /**
    * Đưa một file trên Google Drive vào thùng rác (an toàn hơn xóa vĩnh viễn)
    */
   async trashFile(fileId) {
@@ -879,8 +966,8 @@ export class GoogleDriveService {
     if (item.sourceType === 'cpms') {
       const blob = await this.downloadBlobFile(item.fileId);
       const fileObj = new File([blob], item.fileName || `${item.projectId}.cpms`);
-      const { CPMSImporterExporter } = await import('./cpms-importer.js?v=5.9');
-      const parsed = await CPMSImporterExporter.importCPMSFile(fileObj);
+      const { CPMSImporterExporter } = await import('./cpms-importer.js?v=6.0');
+      const parsed = await CPMSImporterExporter.importCPMSFile(fileObj, { dryRun: true });
       const contracts = parsed.contracts || [];
       const payments = (parsed.payments || []).filter((p) => !p.is_header);
       const docs = parsed.documents || [];

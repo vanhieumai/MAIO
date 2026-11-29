@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=5.7';
+import { gdrive } from './core/gdrive.js?v=5.8';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=12.9';
@@ -2833,15 +2833,34 @@ class App {
     document.body.appendChild(modal);
 
     try {
-      const [allC, allP, allD, onlineSummary, realDriveFiles] = await Promise.all([
+      const projectFolderId = gdrive.isSignedIn() ? await gdrive.findProjectFolderId(localPrj) : null;
+      const [allC, allP, allD, onlineSummary, projectTreeFiles, realDriveFiles] = await Promise.all([
         db.getAll('contracts'),
         db.getAll('payments'),
         db.getAll('documents'),
         gdrive.readOnlineProjectSummary(onlineItem),
+        (gdrive.isSignedIn() && projectFolderId) ? gdrive.listProjectTreeFiles(projectFolderId) : Promise.resolve([]),
         gdrive.isSignedIn() ? gdrive.listAllDriveFiles() : Promise.resolve([]),
       ]);
 
-      // Lập chỉ mục các file thực tế đang tồn tại trên Google Drive theo tên file (lowercase)
+      // Lập chỉ mục các file theo đúng cây thư mục dự án trên Drive (relativePath & tên file)
+      const normPathKey = (p) => String(p || '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
+      const treeByRelPath = new Map();
+      const treeByName = new Map();
+      (projectTreeFiles || []).forEach((f) => {
+        const relKey = normPathKey(f.relativePath);
+        if (relKey) {
+          if (!treeByRelPath.has(relKey)) treeByRelPath.set(relKey, []);
+          treeByRelPath.get(relKey).push(f);
+        }
+        const nameKey = String(f.name || '').trim().toLowerCase();
+        if (nameKey) {
+          if (!treeByName.has(nameKey)) treeByName.set(nameKey, []);
+          treeByName.get(nameKey).push(f);
+        }
+      });
+
+      // Fallback: chỉ mục các file trên toàn Drive theo tên file (lowercase)
       const realDriveByName = new Map();
       (realDriveFiles || []).forEach((f) => {
         const key = String(f.name || '').trim().toLowerCase();
@@ -2892,10 +2911,34 @@ class App {
       const findRealDriveMatch = (doc) => {
         if (!doc) return null;
         const baseName = contractsManager.getBaseName(doc.local_link || doc.file_link || '').trim().toLowerCase();
-        if (!baseName) return null;
-        const candidates = realDriveByName.get(baseName);
-        if (!candidates || candidates.length === 0) return null;
-        return candidates[0];
+
+        // 1. Kiểm tra theo đúng quy tắc đường dẫn thư mục Drive của hồ sơ
+        if (typeof contractsManager.getDrivePathSegmentsForDoc === 'function') {
+          const segs = contractsManager.getDrivePathSegmentsForDoc(doc);
+          const expectedRel = normPathKey(segs.join('/'));
+          const folderFiles = treeByRelPath.get(expectedRel) || [];
+          if (folderFiles.length > 0) {
+            if (baseName) {
+              const exact = folderFiles.find((f) => String(f.name || '').trim().toLowerCase() === baseName);
+              if (exact) return exact;
+            }
+            // Nếu là thư mục riêng của chính đợt thanh toán và chỉ có 1 file trong thư mục đó
+            if (expectedRel.includes('/thanhtoan/') && folderFiles.length === 1) {
+              return folderFiles[0];
+            }
+          }
+        }
+
+        // 2. Kiểm tra theo tên file trong toàn cây thư mục dự án DuAn_<MaDA> trên Drive
+        if (baseName) {
+          const inTree = treeByName.get(baseName);
+          if (inTree && inTree.length > 0) return inTree[0];
+
+          // 3. Fallback toàn Drive
+          const candidates = realDriveByName.get(baseName);
+          if (candidates && candidates.length > 0) return candidates[0];
+        }
+        return null;
       };
 
       for (const docId of allDocIds) {
