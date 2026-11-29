@@ -1535,6 +1535,9 @@ class App {
       this.updateProjectSourceBadge();
       setTimeout(() => toast.remove(), 1200);
 
+      const mergedFromOnline = this._pendingSyncReportExtra?.mergedFromOnline || 0;
+      this._pendingSyncReportExtra = null;
+
       this.openDriveSyncReportModal({
         curPrjId,
         curPrj,
@@ -1549,6 +1552,7 @@ class App {
         pathCache,
         folderFilesCache,
         cpmsFolderId,
+        mergedFromOnline,
       });
     } catch (err) {
       toast.remove();
@@ -1577,6 +1581,7 @@ class App {
       cpmsSavedOnline,
       authExpiredDuringSync,
       cpmsFolderId,
+      mergedFromOnline = 0,
     } = report;
 
     modal.innerHTML = `
@@ -1597,7 +1602,13 @@ class App {
             <div><strong>Dữ liệu CPMS_Data:</strong> ${cpmsSavedOnline ? '<span style="color: #166534; font-weight: 600;">Đã cập nhật Snapshot & .cpms</span>' : '<span style="color: #dc2626;">Chưa cập nhật được do gián đoạn kết nối</span>'}</div>
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; text-align: center;">
+          <div style="display: grid; grid-template-columns: repeat(${mergedFromOnline > 0 ? 4 : 3}, 1fr); gap: 8px; margin-bottom: 12px; text-align: center;">
+            ${mergedFromOnline > 0 ? `
+            <div style="background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px; padding: 8px;">
+              <div style="font-size: 1.15rem; font-weight: 800; color: #6d28d9;">${mergedFromOnline}</div>
+              <div style="font-size: 0.74rem; color: #5b21b6;">Gộp từ Online</div>
+            </div>
+            ` : ''}
             <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 8px;">
               <div style="font-size: 1.15rem; font-weight: 800; color: #15803d;">${uploadedDocsCount}</div>
               <div style="font-size: 0.74rem; color: #166534;">Đã tải lên mới</div>
@@ -3344,24 +3355,86 @@ class App {
         contractsManager.showToast('Đã liên kết dự án Local ↔ Online!', 'success');
       });
 
+      const showQuickSyncStatsModal = async (directionLabel, extraNotes = '') => {
+        const [cAll, pAll, dAll] = await Promise.all([
+          db.getAll('contracts'),
+          db.getAll('payments'),
+          db.getAll('documents'),
+        ]);
+        const cCount = cAll.filter((c) => c.project_id === localPrj.id && !c.is_cpb).length;
+        const pCount = pAll.filter((p) => p.project_id === localPrj.id && !p.is_header).length;
+        const dCount = dAll.filter((d) => d.project_id === localPrj.id).length;
+
+        document.getElementById('maio-quick-sync-stats')?.remove();
+        const rModal = document.createElement('div');
+        rModal.id = 'maio-quick-sync-stats';
+        rModal.className = 'modal-overlay';
+        rModal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);backdrop-filter:blur(2px);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
+        rModal.innerHTML = `
+          <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:520px;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
+            <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+              <div style="font-weight:700;font-size:1.02rem;display:flex;align-items:center;gap:8px;">
+                <i class="fa-solid fa-circle-check" style="color:#16a34a;"></i>
+                <span>Thống kê Kết quả Đồng bộ</span>
+              </div>
+              <button type="button" id="btn-close-qstats" class="button button-outline button-sm"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div style="padding:16px 18px;font-size:0.86rem;">
+              <div style="background:var(--bg-app);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+                <div><strong>Dự án:</strong> ${escHtml(localPrj.name || localPrj.id)}</div>
+                <div><strong>Chiều đồng bộ:</strong> ${escHtml(directionLabel)}</div>
+                <div><strong>Thời gian:</strong> ${new Date().toLocaleString('vi-VN')}</div>
+                ${extraNotes ? `<div style="margin-top:4px;color:#0f766e;">${extraNotes}</div>` : ''}
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+                <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 8px;">
+                  <div style="font-size:1.2rem;font-weight:800;color:#1d4ed8;">${cCount}</div>
+                  <div style="font-size:0.75rem;color:#1e40af;">Hợp đồng & PL</div>
+                </div>
+                <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 8px;">
+                  <div style="font-size:1.2rem;font-weight:800;color:#15803d;">${pCount}</div>
+                  <div style="font-size:0.75rem;color:#166534;">Đợt thanh toán</div>
+                </div>
+                <div style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;padding:10px 8px;">
+                  <div style="font-size:1.2rem;font-weight:800;color:#b45309;">${dCount}</div>
+                  <div style="font-size:0.75rem;color:#92400e;">Hồ sơ & CV</div>
+                </div>
+              </div>
+            </div>
+            <div style="padding:10px 18px;border-top:1px solid var(--border);background:var(--bg-app);text-align:right;">
+              <button type="button" id="btn-ok-qstats" class="button button-primary button-sm">Đóng</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(rModal);
+        const closeR = () => rModal.remove();
+        rModal.addEventListener('click', (e) => { if (e.target === rModal) closeR(); });
+        rModal.querySelector('#btn-close-qstats')?.addEventListener('click', closeR);
+        rModal.querySelector('#btn-ok-qstats')?.addEventListener('click', closeR);
+      };
+
       modal.querySelector('#btn-cmp-push')?.addEventListener('click', async () => {
         await linkMetadataToLocal();
         await contractsManager.loadData();
         modal.remove();
         await contractsManager.saveProjectCPMSOnline();
         this.updateProjectSourceBadge();
+        await showQuickSyncStatsModal('Local → Online (Đẩy dữ liệu & file .cpms lên Drive)');
       });
 
       modal.querySelector('#btn-cmp-pull')?.addEventListener('click', async () => {
         modal.remove();
         await this.openOnlineDriveProject(onlineItem.fileId, onlineItem.projectId);
         await linkMetadataToLocal();
+        let savedLocalMsg = '';
         if (contractsManager.activeFileHandle) {
           await contractsManager.syncToLocalFile(true);
+          savedLocalMsg = `Đã lưu cập nhật vào file Local: <code>${escHtml(contractsManager.activeFileHandle.name)}</code>`;
         }
         await contractsManager.loadData();
         contractsManager.render();
         this.updateProjectSourceBadge();
+        await showQuickSyncStatsModal('Online → Local (Cập nhật dữ liệu từ Drive về máy)', savedLocalMsg);
       });
 
       modal.querySelector('#btn-cmp-sync-both')?.addEventListener('click', async () => {
@@ -3403,6 +3476,7 @@ class App {
         if (mergedFromOnline > 0) {
           contractsManager.showToast(`Đã gộp ${mergedFromOnline} hồ sơ từ Drive về Local. Đang đồng bộ các file mới lên Drive...`, 'info');
         }
+        this._pendingSyncReportExtra = { mergedFromOnline };
         // 2. Mở luồng đồng bộ các file Local mới/sửa đổi lên Google Drive + cập nhật Snapshot & .cpms Online
         await this.handleSyncToDrive();
         this.updateProjectSourceBadge();
