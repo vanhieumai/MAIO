@@ -4485,6 +4485,7 @@ export class ContractsManager {
                     <th style="width: 140px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
                     <th style="width: 70px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Phân loại</th>
                     <th style="text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
+                    <th style="min-width: 150px; max-width: 220px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
                     <th id="th-sort-doc-date" style="width: 95px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);" title="Bấm để đảo chiều sắp xếp theo ngày nhận">Ngày nhận <i class="fa-solid fa-arrow-down-short-wide" style="font-size: 0.7rem; margin-left: 3px; color: var(--primary);"></i></th>
                     <th style="width: 95px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
                     <th style="width: 110px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
@@ -4494,7 +4495,7 @@ export class ContractsManager {
                 <tbody>
                   ${
                     docs.length === 0
-                      ? '<tr><td colspan="8" style="text-align:center; padding: 20px;">Chưa có hồ sơ nào. Bấm "+ Thêm Hồ sơ mới" để tạo.</td></tr>'
+                      ? '<tr><td colspan="9" style="text-align:center; padding: 20px;">Chưa có hồ sơ nào. Bấm "+ Thêm Hồ sơ mới" để tạo.</td></tr>'
                       : docs
                           .map(
                             (d) => `
@@ -4503,6 +4504,7 @@ export class ContractsManager {
                           <td style="white-space: nowrap;">${d.doc_no || '—'}</td>
                           <td style="text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
                           <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${d.title || ''}">${d.title || '—'}</td>
+                          <td style="max-width: 220px; padding: 4px 8px;" title="${d.supporting_docs || ''}">${this.formatAttachmentsHtml(d.supporting_docs, true)}</td>
                           <td style="text-align: center; white-space: nowrap;">${this.formatDate(d.received_date)}</td>
                           <td style="text-align: center; white-space: nowrap;">${this.getDocumentStatusBadgeHtml(d.status)}</td>
                           <td style="width: 110px; max-width: 120px; padding: 4px 6px;">
@@ -4858,7 +4860,7 @@ export class ContractsManager {
             tbody.appendChild(emptyRow);
           }
           emptyRow.style.display = '';
-          emptyRow.innerHTML = `<td colspan="8" style="text-align: center; padding: 25px; color: #94a3b8;"><i class="fa-regular fa-folder-open" style="font-size: 1.5rem; display: block; margin-bottom: 6px;"></i>Không có hồ sơ nào thuộc phân loại "${categorySelect.value}".</td>`;
+          emptyRow.innerHTML = `<td colspan="9" style="text-align: center; padding: 25px; color: #94a3b8;"><i class="fa-regular fa-folder-open" style="font-size: 1.5rem; display: block; margin-bottom: 6px;"></i>Không có hồ sơ nào thuộc phân loại "${categorySelect.value}".</td>`;
         } else if (emptyRow) {
           emptyRow.style.display = 'none';
         }
@@ -11097,8 +11099,8 @@ export class ContractsManager {
                 </div>
 
                 <div class="reminder-field-row">
-                  <div class="reminder-field-label">Supporting Docs</div>
-                  <div class="reminder-field-value">${selectedDoc.supporting_docs || '—'}</div>
+                  <div class="reminder-field-label">Attachments</div>
+                  <div class="reminder-field-value">${this.formatAttachmentsHtml(selectedDoc.supporting_docs, false)}</div>
                 </div>
 
                 <div class="reminder-field-row">
@@ -11300,8 +11302,8 @@ export class ContractsManager {
               <div class="reminder-field-value">${this.formatDate(this.getDocReceivedDate(selectedDoc, targetContract))}</div>
             </div>
             <div class="reminder-field-row">
-              <div class="reminder-field-label">Supporting Docs</div>
-              <div class="reminder-field-value">${selectedDoc.supporting_docs || '—'}</div>
+              <div class="reminder-field-label">Attachments</div>
+              <div class="reminder-field-value">${this.formatAttachmentsHtml(selectedDoc.supporting_docs, false)}</div>
             </div>
             <div class="reminder-field-row">
               <div class="reminder-field-label">Version</div>
@@ -11428,6 +11430,22 @@ export class ContractsManager {
 
     this.bindReminderRowEvents();
     this.updateReminderDetailOnly();
+  }
+
+  formatAttachmentsHtml(rawStr, compact = false) {
+    const raw = String(rawStr || '').trim();
+    if (!raw) return '<span style="color: #94a3b8;">—</span>';
+    const parts = raw.split(/[|;]+/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return '<span style="color: #94a3b8;">—</span>';
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (compact) {
+      return `<div style="display:flex;flex-wrap:wrap;gap:3px;">${parts
+        .map((p) => `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:0.71rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
+        .join('')}</div>`;
+    }
+    return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${parts
+      .map((p) => `<span style="display:inline-block;padding:2px 7px;border-radius:5px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.76rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
+      .join('')}</div>`;
   }
 
   buildDriveLinkRowHtml(doc, locLink = '', drvLink = '', driveDocPath = '') {
