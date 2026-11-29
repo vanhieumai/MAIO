@@ -819,9 +819,25 @@ export class CPMSImporterExporter {
       'InvoiceValue', 'InvoiceRef', 'InvoiceDate', 'Note', 'CreatedDate',
       'ActualVND', 'AcceptedVND', 'RequestVND', 'PaidVND'
     ];
+    const validContractIdSet = new Set(allContracts.map((c) => c.id));
+    const cleanPayments = allPayments.filter((p) => {
+      if (p.contract_id === 'GROUP-A' || p.contract_id === 'GROUP-B') return true;
+      return !p.contract_id || validContractIdSet.has(p.contract_id);
+    });
+    // Đánh lại ItemIndex liên tục 1, 2, 3... theo từng hợp đồng để đồng bộ chuẩn VBA CPMS Plus
+    const paySeqByContract = new Map();
+    cleanPayments.forEach((p) => {
+      const isHdr = p.is_header || !p.id || String(p.id).startsWith('HDR-');
+      if (!isHdr && p.contract_id) {
+        const nextSeq = (paySeqByContract.get(p.contract_id) || 0) + 1;
+        paySeqByContract.set(p.contract_id, nextSeq);
+        p.item_index = nextSeq;
+      }
+    });
+
     const payRows = [payHeaders];
 
-    allPayments.forEach((p) => {
+    cleanPayments.forEach((p) => {
       const rowNum = payRows.length + 1; // 1-based index trong Excel
       const isHeader = p.is_header || !p.id || String(p.id).startsWith('HDR-');
       const isGroupHeader = p.contract_id === 'GROUP-A' || p.contract_id === 'GROUP-B';

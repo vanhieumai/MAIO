@@ -4065,7 +4065,7 @@ export class ContractsManager {
           confirmText: 'Xóa vĩnh viễn',
           confirmType: 'danger',
           onConfirm: async () => {
-            await db.delete('payments', payId);
+            await this.deletePaymentSafe(payId);
             await this.loadData();
             this.render();
             await this.syncToLocalFile();
@@ -5042,7 +5042,7 @@ export class ContractsManager {
           confirmText: 'Xóa vĩnh viễn',
           confirmType: 'danger',
           onConfirm: async () => {
-            await db.delete('payments', payId);
+            await this.deletePaymentSafe(payId);
             await this.loadData();
             await this.syncToLocalFile();
             this.openContractDetail(contract.id);
@@ -6029,7 +6029,7 @@ export class ContractsManager {
         // Xóa Header và toàn bộ đợt thanh toán con của CPB này
         const allPayments = await db.getAll('payments');
         for (const p of allPayments) {
-          if (p.contract_id === cpbId || p.id === `HDR-${cpbId}`) {
+          if (p.contract_id === cpbId || p.parent_id === cpbId || p.id === `HDR-${cpbId}`) {
             await db.delete('payments', p.id);
           }
         }
@@ -6063,6 +6063,57 @@ export class ContractsManager {
     return result;
   }
 
+  /**
+   * Đánh lại số thứ tự (item_index = 1, 2, 3...) liên tục cho các đợt thanh toán của một hợp đồng (chuẩn VBA CPMS Plus)
+   */
+  async reindexPaymentsForContract(contractId) {
+    if (!contractId) return;
+    const allPayments = await db.getAll('payments');
+    const items = allPayments
+      .filter((p) => p.project_id === this.currentProjectId && p.contract_id === contractId && !p.is_header && !String(p.id || '').startsWith('HDR-'))
+      .sort((a, b) => {
+        const idxDiff = (Number(a.item_index) || 0) - (Number(b.item_index) || 0);
+        if (idxDiff !== 0) return idxDiff;
+        return String(a.created_at || '').localeCompare(String(b.created_at || ''));
+      });
+    for (let i = 0; i < items.length; i++) {
+      const nextIdx = i + 1;
+      if (Number(items[i].item_index) !== nextIdx) {
+        items[i].item_index = nextIdx;
+        await db.put('payments', items[i]);
+      }
+    }
+  }
+
+  /**
+   * Đánh lại SortOrder (1, 2, 3...) liên tục cho các hợp đồng còn lại sau khi xóa (chuẩn VBA CPMS Plus)
+   */
+  async reindexContractsSortOrder() {
+    const allContracts = (await db.getAll('contracts'))
+      .filter((c) => c.project_id === this.currentProjectId && !c.is_cpb && c.contract_type !== 'CPB')
+      .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+    for (let i = 0; i < allContracts.length; i++) {
+      const nextOrder = i + 1;
+      if (Number(allContracts[i].sort_order) !== nextOrder) {
+        allContracts[i].sort_order = nextOrder;
+        await db.put('contracts', allContracts[i]);
+      }
+    }
+  }
+
+  /**
+   * Xóa đợt thanh toán an toàn và đánh lại số thứ tự các đợt còn lại của hợp đồng
+   */
+  async deletePaymentSafe(paymentId) {
+    if (!paymentId) return;
+    const target = (this.payments || []).find((p) => p.id === paymentId) || await db.get('payments', paymentId);
+    const contractId = target?.contract_id;
+    await db.delete('payments', paymentId);
+    if (contractId) {
+      await this.reindexPaymentsForContract(contractId);
+    }
+  }
+
   async deleteContract(contractId) {
     const contract = (this.contracts || []).find((c) => c.id === contractId);
     if (!contract) return;
@@ -6070,7 +6121,7 @@ export class ContractsManager {
     const descendantIds = this.getAllDescendantContractIds(contractId);
     const allIds = [contractId, ...descendantIds];
 
-    const delPayments = (this.payments || []).filter((p) => allIds.includes(p.contract_id));
+    const delPayments = (this.payments || []).filter((p) => allIds.includes(p.contract_id) || allIds.includes(p.parent_id));
     const delDocs = (this.documents || []).filter((d) => allIds.includes(d.contract_id));
 
     const okDelete = await this.confirmAsync({
@@ -6105,6 +6156,7 @@ export class ContractsManager {
         await db.delete('documents', d.id);
       }
 
+      await this.reindexContractsSortOrder();
       await this.loadData();
       await this.syncToLocalFile();
 
@@ -8606,7 +8658,7 @@ export class ContractsManager {
         cancelText: 'Hủy bỏ',
         confirmType: 'danger',
         onConfirm: async () => {
-          await db.delete('payments', payment.id);
+          await this.deletePaymentSafe(payment.id);
           await this.loadData();
           closeSubModal();
           this.render();
