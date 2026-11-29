@@ -10856,49 +10856,7 @@ export class ContractsManager {
     const isOrphanDoc = Boolean(selectedDoc && !targetContract);
 
     // Render danh sách các dòng hồ sơ (Cột trái)
-    const rowsHtml =
-      filteredDocs.length === 0
-        ? `<tr><td colspan="5" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
-            <i class="fa-solid fa-clipboard-check" style="font-size: 2rem; color: #10b981; margin-bottom: 8px; display: block;"></i>
-            Không có hồ sơ nào cần xử lý trong bộ lọc hiện tại.
-          </td></tr>`
-        : filteredDocs
-            .map((d) => {
-              const c = this.contracts.find((item) => item.id === d.contract_id);
-              const isRowOrphan = !c;
-              const partyBText = c?.company_b || c?.company_a || '[Chưa gắn hợp đồng]';
-              const partyBHtml = isRowOrphan
-                ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
-                : partyBText;
-              const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
-              const shortSeq = this.getDocShortSequence(d);
-              const recDate = this.formatDate(d.received_date || this.getDocReceivedDate(d, c));
-              const isSelected = d.id === this.selectedReminderDocId;
-
-              return `
-                <tr class="reminder-table-row ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
-                  <td class="reminder-col-party" title="${partyBText}">
-                    <div class="reminder-party-cell">
-                      <span class="reminder-party-name">${partyBHtml}</span>
-                      <span class="reminder-contract-sub">${contractSub}</span>
-                    </div>
-                  </td>
-                  <td style="text-align: center; white-space: nowrap;">
-                    ${this.getDocumentCategoryBadgeHtml(d.category)}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap; font-family: monospace; font-weight: 700; color: #334155;">
-                    ${shortSeq}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap; font-size: 0.82rem; color: #475569;">
-                    ${recDate}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap;">
-                    ${this.getDocumentStatusBadgeHtml(d.status)}
-                  </td>
-                </tr>
-              `;
-            })
-            .join('');
+    const rowsHtml = this.buildReminderRowsHtml(filteredDocs);
 
     // Chuẩn bị đường link Local & link Drive cho cột chi tiết
     let locLink = '';
@@ -11005,11 +10963,12 @@ export class ContractsManager {
               <table class="data-table reminder-data-table">
                 <thead>
                   <tr>
-                    <th style="text-align: left; min-width: 220px;">Party B (Đối tác)</th>
-                    <th style="text-align: center; width: 75px;">Type</th>
-                    <th style="text-align: center; width: 85px;">Số đợt/hiệu</th>
-                    <th style="text-align: center; width: 105px;">Ngày nhận</th>
-                    <th style="text-align: center; width: 120px;">Tình trạng</th>
+                    <th style="text-align: left; width: 175px; max-width: 185px;">Party B (Đối tác)</th>
+                    <th style="text-align: center; width: 58px;">Type</th>
+                    <th style="text-align: center; width: 74px;">Số đợt/hiệu</th>
+                    <th style="text-align: center; width: 86px;">Ngày nhận</th>
+                    <th style="text-align: center; width: 86px;">Ngày HT</th>
+                    <th style="text-align: center; width: 98px;">Tình trạng</th>
                   </tr>
                 </thead>
                 <tbody id="reminder-table-tbody">
@@ -11356,6 +11315,56 @@ export class ContractsManager {
     this.bindReminderDetailEvents(selectedDoc, targetContract, locLink, drvLink, driveDocPath);
   }
 
+  buildReminderRowsHtml(filteredDocs) {
+    if (!filteredDocs || filteredDocs.length === 0) {
+      return `<tr><td colspan="6" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
+          <i class="fa-solid fa-clipboard-check" style="font-size: 2rem; color: #10b981; margin-bottom: 8px; display: block;"></i>
+          Không có hồ sơ nào cần xử lý trong bộ lọc hiện tại.
+        </td></tr>`;
+    }
+    return filteredDocs
+      .map((d) => {
+        const c = this.contracts.find((item) => item.id === d.contract_id);
+        const isRowOrphan = !c;
+        const partyBText = c?.company_b || c?.company_a || '[Chưa gắn hợp đồng]';
+        const partyBHtml = isRowOrphan
+          ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
+          : partyBText;
+        const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
+        const shortSeq = this.getDocShortSequence(d);
+        const recDate = this.formatDate(d.received_date || this.getDocReceivedDate(d, c));
+        const completedDate = d.return_date ? this.formatDate(d.return_date) : '—';
+        const isSelected = d.id === this.selectedReminderDocId;
+
+        return `
+          <tr class="reminder-table-row ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
+            <td class="reminder-col-party" style="max-width: 185px;" title="${partyBText}">
+              <div class="reminder-party-cell" style="max-width: 175px;">
+                <span class="reminder-party-name">${partyBHtml}</span>
+                <span class="reminder-contract-sub">${contractSub}</span>
+              </div>
+            </td>
+            <td style="text-align: center; white-space: nowrap;">
+              ${this.getDocumentCategoryBadgeHtml(d.category)}
+            </td>
+            <td style="text-align: center; white-space: nowrap; font-family: monospace; font-weight: 700; color: #334155;">
+              ${shortSeq}
+            </td>
+            <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: #475569;">
+              ${recDate}
+            </td>
+            <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: ${d.return_date ? '#0f766e' : '#94a3b8'}; font-weight: ${d.return_date ? '600' : '400'};">
+              ${completedDate}
+            </td>
+            <td style="text-align: center; white-space: nowrap;">
+              ${this.getDocumentStatusBadgeHtml(d.status)}
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
   /**
    * Chỉ cập nhật lại tbody bảng và cột chi tiết khi tìm kiếm/lọc (giữ nguyên ô input tìm kiếm & focus)
    */
@@ -11374,51 +11383,7 @@ export class ContractsManager {
       this.selectedReminderDocId = filteredDocs[0]?.id || null;
     }
 
-    const rowsHtml =
-      filteredDocs.length === 0
-        ? `<tr><td colspan="5" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
-            <i class="fa-solid fa-clipboard-check" style="font-size: 2rem; color: #10b981; margin-bottom: 8px; display: block;"></i>
-            Không có hồ sơ nào cần xử lý trong bộ lọc hiện tại.
-          </td></tr>`
-        : filteredDocs
-            .map((d) => {
-              const c = this.contracts.find((item) => item.id === d.contract_id);
-              const isRowOrphan = !c;
-              const partyBText = c?.company_b || c?.company_a || '[Chưa gắn hợp đồng]';
-              const partyBHtml = isRowOrphan
-                ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
-                : partyBText;
-              const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
-              const shortSeq = this.getDocShortSequence(d);
-              const recDate = this.formatDate(d.received_date || this.getDocReceivedDate(d, c));
-              const isSelected = d.id === this.selectedReminderDocId;
-
-              return `
-                <tr class="reminder-table-row ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
-                  <td class="reminder-col-party" title="${partyBText}">
-                    <div class="reminder-party-cell">
-                      <span class="reminder-party-name">${partyBHtml}</span>
-                      <span class="reminder-contract-sub">${contractSub}</span>
-                    </div>
-                  </td>
-                  <td style="text-align: center; white-space: nowrap;">
-                    ${this.getDocumentCategoryBadgeHtml(d.category)}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap; font-family: monospace; font-weight: 700; color: #334155;">
-                    ${shortSeq}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap; font-size: 0.82rem; color: #475569;">
-                    ${recDate}
-                  </td>
-                  <td style="text-align: center; white-space: nowrap;">
-                    ${this.getDocumentStatusBadgeHtml(d.status)}
-                  </td>
-                </tr>
-              `;
-            })
-            .join('');
-
-    tbody.innerHTML = rowsHtml;
+    tbody.innerHTML = this.buildReminderRowsHtml(filteredDocs);
 
     const countEl = document.querySelector('.reminder-pending-count-text');
     if (countEl) {
