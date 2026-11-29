@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=5.6';
+import { gdrive } from './core/gdrive.js?v=5.7';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=12.7';
@@ -2550,12 +2550,22 @@ class App {
     document.body.appendChild(modal);
 
     try {
-      const [allC, allP, allD, onlineSummary] = await Promise.all([
+      const [allC, allP, allD, onlineSummary, realDriveFiles] = await Promise.all([
         db.getAll('contracts'),
         db.getAll('payments'),
         db.getAll('documents'),
         gdrive.readOnlineProjectSummary(onlineItem),
+        gdrive.isSignedIn() ? gdrive.listAllDriveFiles() : Promise.resolve([]),
       ]);
+
+      // Lập chỉ mục các file thực tế đang tồn tại trên Google Drive theo tên file (lowercase)
+      const realDriveByName = new Map();
+      (realDriveFiles || []).forEach((f) => {
+        const key = String(f.name || '').trim().toLowerCase();
+        if (!key) return;
+        if (!realDriveByName.has(key)) realDriveByName.set(key, []);
+        realDriveByName.get(key).push(f);
+      });
 
       const localC = allC.filter((c) => c.project_id === localPrj.id);
       const localP = allP.filter((p) => p.project_id === localPrj.id && !p.is_header);
@@ -2593,10 +2603,39 @@ class App {
       const onlyOnlineDocs = [];
       const diffDocs = [];
       const syncedDocs = [];
+      let recoveredDriveLinksCount = 0;
 
-      allDocIds.forEach((docId) => {
+      const findRealDriveMatch = (doc) => {
+        if (!doc) return null;
+        const baseName = contractsManager.getBaseName(doc.local_link || doc.file_link || '').trim().toLowerCase();
+        if (!baseName) return null;
+        const candidates = realDriveByName.get(baseName);
+        if (!candidates || candidates.length === 0) return null;
+        return candidates[0];
+      };
+
+      for (const docId of allDocIds) {
         const ld = localDocMap.get(docId);
         const od = onlineDocMap.get(docId);
+
+        // Tự động khớp lại file thực tế đã tồn tại trên Google Drive nếu bản Local/Online bị thiếu drive_link
+        const targetDoc = ld || od;
+        const realMatch = (!targetDoc?.drive_link || !String(targetDoc.drive_link).includes('drive.google.com'))
+          ? findRealDriveMatch(targetDoc)
+          : null;
+        if (realMatch && realMatch.webViewLink) {
+          if (ld && !ld.drive_link) {
+            ld.drive_link = realMatch.webViewLink;
+            ld.drive_file_id = realMatch.id;
+            await db.put('documents', ld);
+            recoveredDriveLinksCount++;
+          }
+          if (od && !od.drive_link) {
+            od.drive_link = realMatch.webViewLink;
+            od.drive_file_id = realMatch.id;
+          }
+        }
+
         if (ld && !od) {
           onlyLocalDocs.push({ id: docId, local: ld, online: null, reason: 'Chưa có trên Online' });
         } else if (!ld && od) {
@@ -2622,7 +2661,14 @@ class App {
             syncedDocs.push({ id: docId, local: ld, online: od, reason: 'Đã khớp' });
           }
         }
-      });
+      }
+
+      if (recoveredDriveLinksCount > 0) {
+        await contractsManager.loadData();
+        if (contractsManager.currentCpmsTab === 'reminder') {
+          contractsManager.refreshReminderListAndDetail();
+        }
+      }
 
       const escHtml = (s) => String(s || '')
         .replace(/&/g, '&amp;')
@@ -2681,6 +2727,12 @@ class App {
               ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.84rem;display:flex;align-items:center;gap:8px;">
                    <i class="fa-solid fa-circle-check"></i>
                    <span>File Online này <strong>đang được liên kết</strong> với dự án Local hiện tại. Bạn có thể xem đối chiếu dữ liệu & file hồ sơ bên dưới để đồng bộ cả 2 nơi.</span>
+                 </div>`
+              : ''}
+            ${recoveredDriveLinksCount > 0
+              ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:0.84rem;display:flex;align-items:center;gap:8px;">
+                   <i class="fa-solid fa-wand-magic-sparkles"></i>
+                   <span>Đã tự động tìm thấy và khôi phục Link Drive thực tế cho <strong>${recoveredDriveLinksCount}</strong> hồ sơ đang có sẵn tệp trên Google Drive.</span>
                  </div>`
               : ''}
             <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">

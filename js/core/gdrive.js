@@ -826,6 +826,33 @@ export class GoogleDriveService {
   }
 
   /**
+   * Liệt kê toàn bộ tệp tin thực tế (không phải thư mục) mà MAIO đã tải lên Google Drive
+   */
+  async listAllDriveFiles() {
+    if (!this.accessToken) return [];
+    const results = [];
+    let pageToken = '';
+    const query = `mimeType!='application/vnd.google-apps.folder' and trashed=false`;
+    try {
+      do {
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(id,name,webViewLink,parents,size,modifiedTime)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${this.accessToken}` },
+        });
+        if (!res.ok) break;
+        const data = await res.json();
+        if (Array.isArray(data.files)) {
+          results.push(...data.files);
+        }
+        pageToken = data.nextPageToken || '';
+      } while (pageToken && results.length < 5000);
+    } catch (e) {
+      console.warn('Lỗi liệt kê toàn bộ file trên Drive:', e);
+    }
+    return results;
+  }
+
+  /**
    * Đưa một file trên Google Drive vào thùng rác (an toàn hơn xóa vĩnh viễn)
    */
   async trashFile(fileId) {
