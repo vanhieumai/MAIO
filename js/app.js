@@ -2217,16 +2217,12 @@ class App {
             ${localCardsHtml}
             ${onlineSectionHtml}
           </div>
-          <div style="padding:12px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:flex;justify-content:flex-end;">
-            <button type="button" id="btn-pm-done" class="button button-outline button-sm">Đóng</button>
-          </div>
         </div>
       `;
 
       const close = () => modal.remove();
       modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
       modal.querySelector('#btn-pm-close')?.addEventListener('click', close);
-      modal.querySelector('#btn-pm-done')?.addEventListener('click', close);
 
       modal.querySelector('#btn-pm-create')?.addEventListener('click', () => {
         close();
