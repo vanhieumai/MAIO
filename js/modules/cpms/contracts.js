@@ -4487,8 +4487,8 @@ export class ContractsManager {
                     <th style="padding: 7px 8px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
                     <th style="width: 126px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
                     <th id="th-sort-doc-date" style="width: 82px; padding: 7px 4px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);" title="Sắp xếp theo ngày hoàn thành (bấm để đảo chiều)">Ngày HT <i class="fa-solid fa-arrow-down-short-wide" style="font-size: 0.68rem; margin-left: 2px; color: var(--primary);"></i></th>
-                    <th style="width: 94px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
-                    <th style="width: 92px; padding: 7px 4px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
+                    <th style="width: 108px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
+                    <th style="width: 150px; padding: 7px 6px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
                     <th style="width: 98px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Thao tác</th>
                   </tr>
                 </thead>
