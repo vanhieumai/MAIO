@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.0';
+import { gdrive } from './core/gdrive.js?v=6.1';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.1';
@@ -1442,6 +1442,8 @@ class App {
               if (driveMs >= localMs - 2000) {
                 doc.local_synced_size = fileObj.size || 0;
                 doc.local_synced_mtime = localMs;
+                doc.drive_synced_size = Number(existingDriveFile.size || fileObj.size || 0);
+                doc.drive_synced_mtime = driveMs || localMs;
                 if (!doc.drive_file_id) doc.drive_file_id = existingDriveFile.id;
                 await db.put('documents', doc);
                 skippedAlreadySynced++;
@@ -1462,6 +1464,8 @@ class App {
               doc.drive_file_id = uploaded.id;
               doc.local_synced_size = fileObj.size || 0;
               doc.local_synced_mtime = Number(fileObj.lastModified || 0);
+              doc.drive_synced_size = Number(uploaded.size || fileObj.size || 0);
+              doc.drive_synced_mtime = uploaded.modifiedTime ? new Date(uploaded.modifiedTime).getTime() : Date.now();
               doc.updated_at = new Date().toISOString();
               await db.put('documents', doc);
               uploadedDocsCount++;
@@ -2887,12 +2891,18 @@ class App {
     document.body.appendChild(modal);
 
     try {
-      const [allC, allP, allD, onlineSummary] = await Promise.all([
+      const [allC, allP, allD, onlineSummary, recentDriveFiles] = await Promise.all([
         db.getAll('contracts'),
         db.getAll('payments'),
         db.getAll('documents'),
         gdrive.readOnlineProjectSummary(onlineItem),
+        gdrive.isSignedIn() ? gdrive.listRecentDriveFiles(200) : Promise.resolve([]),
       ]);
+
+      const recentDriveById = new Map();
+      (recentDriveFiles || []).forEach((f) => {
+        if (f?.id) recentDriveById.set(f.id, f);
+      });
 
       const localC = allC.filter((c) => c.project_id === localPrj.id);
       const localP = allP.filter((p) => p.project_id === localPrj.id && !p.is_header);
@@ -2961,11 +2971,13 @@ class App {
 
       // Fallback: chỉ mục các file trên toàn Drive theo tên file (lowercase)
       const realDriveByName = new Map();
-      (realDriveFiles || []).forEach((f) => {
+      [...(recentDriveFiles || []), ...(realDriveFiles || [])].forEach((f) => {
         const key = String(f.name || '').trim().toLowerCase();
         if (!key) return;
         if (!realDriveByName.has(key)) realDriveByName.set(key, []);
-        realDriveByName.get(key).push(f);
+        if (!realDriveByName.get(key).some((x) => x.id === f.id)) {
+          realDriveByName.get(key).push(f);
+        }
       });
       const sumGrp = (arr, grp) =>
         arr.filter((c) => c.group === grp && !c.parent_id && !c.is_cpb).reduce((s, c) => s + (Number(c.contract_val) || 0), 0);
@@ -3078,13 +3090,28 @@ class App {
           const lDriveId = lHasDrive ? extractDriveFileId(ld.drive_link) : '';
           const oDriveId = oHasDrive ? extractDriveFileId(od.drive_link) : '';
           const driveLinkDiff = (lHasDrive && oHasDrive) ? (lDriveId !== oDriveId) : (String(ld.drive_link || '') !== String(od.drive_link || ''));
+          const recentDriveFile = lDriveId ? recentDriveById.get(lDriveId) : null;
+          const knownSyncMs = Number(ld.drive_synced_mtime || ld.local_synced_mtime || 0);
+          const recentDriveMs = recentDriveFile?.modifiedTime ? new Date(recentDriveFile.modifiedTime).getTime() : 0;
+          const driveFileUpdated = Boolean(
+            recentDriveFile &&
+            knownSyncMs > 0 &&
+            (
+              recentDriveMs > knownSyncMs + 5000 ||
+              (ld.drive_synced_size !== undefined && Number(recentDriveFile.size || 0) !== Number(ld.drive_synced_size))
+            )
+          );
 
           if (!lHasDrive && !oHasDrive && lHasLocal) {
             onlyLocalDocs.push({ id: docId, local: ld, online: od, reason: 'Chưa tải file lên Drive', driveMetaInfo });
-          } else if (statusDiff || supDiff || driveLinkDiff || (!lHasDrive && oHasDrive)) {
+          } else if (statusDiff || supDiff || driveLinkDiff || driveFileUpdated || (!lHasDrive && oHasDrive)) {
             const reasons = [];
             if (!lHasDrive && oHasDrive) reasons.push('Local thiếu Link Drive');
             else if (driveLinkDiff) reasons.push(`Khác file Drive (Local ID: ...${lDriveId.slice(-6)} vs Online ID: ...${oDriveId.slice(-6)})`);
+            if (driveFileUpdated) {
+              const sizeKb = recentDriveFile.size ? ` · ${(Number(recentDriveFile.size) / 1024).toFixed(0)} KB` : '';
+              reasons.push(`File trên Drive mới cập nhật (${fmtTime(recentDriveFile.modifiedTime)}${sizeKb})`);
+            }
             if (statusDiff) reasons.push(`Tình trạng: ${ld.status || '—'} vs ${od.status || '—'}`);
             if (supDiff) reasons.push('Khác HS đính kèm');
             if (driveMetaInfo) reasons.push(driveMetaInfo);

@@ -940,6 +940,23 @@ export class GoogleDriveService {
   }
 
   /**
+   * Lấy nhanh danh sách tối đa N file vừa cập nhật gần nhất trên Drive (chỉ 1 request) để phát hiện file bị sửa đổi
+   */
+  async listRecentDriveFiles(limit = 200) {
+    if (!this.accessToken) return [];
+    const query = `mimeType!='application/vnd.google-apps.folder' and trashed=false`;
+    try {
+      const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&orderBy=modifiedTime desc&fields=files(id,name,webViewLink,parents,size,modifiedTime)&pageSize=${Math.min(1000, Math.max(1, limit))}`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data.files) ? data.files : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /**
    * Tìm nhanh một nhóm file trên Drive theo danh sách tên file (1-2 request thay vì quét cả cây thư mục)
    */
   async findFilesByNames(fileNames = []) {
