@@ -681,10 +681,67 @@ export class CPMSImporterExporter {
       throw new Error('Thư viện XLSX chưa sẵn sàng.');
     }
 
-    const allContracts = (await db.getAll('contracts')).filter((c) => c.project_id === projectId);
+    const rawContracts = (await db.getAll('contracts')).filter((c) => c.project_id === projectId);
     const allPayments = (await db.getAll('payments')).filter((p) => p.project_id === projectId);
     const allDocs = (await db.getAll('documents')).filter((d) => d.project_id === projectId);
     const project = (await db.getAll('projects')).find((p) => p.id === projectId) || { id: projectId, name: projectId };
+
+    const parseDateMs = (val) => {
+      if (!val) return Number.MAX_SAFE_INTEGER;
+      if (typeof val === 'number' && val > 1000) {
+        return Math.round((val - 25569) * 86400 * 1000);
+      }
+      const s = String(val).trim();
+      const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (isoMatch) return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])).getTime();
+      const vnMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (vnMatch) return new Date(Number(vnMatch[3]), Number(vnMatch[2]) - 1, Number(vnMatch[1])).getTime();
+      const t = new Date(s).getTime();
+      return Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
+    };
+
+    const compareContractsByDate = (a, b) => {
+      const da = parseDateMs(a.signing_date);
+      const dbMs = parseDateMs(b.signing_date);
+      if (da !== dbMs) return da - dbMs;
+      const sa = Number(a.sort_order) || 0;
+      const sb = Number(b.sort_order) || 0;
+      if (sa !== sb) return sa - sb;
+      return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+    };
+
+    const buildSortedTreeForList = (items) => {
+      const idSet = new Set(items.map((x) => x.id));
+      const childrenByParent = new Map();
+      const roots = [];
+      items.forEach((c) => {
+        if (c.parent_id && idSet.has(c.parent_id)) {
+          if (!childrenByParent.has(c.parent_id)) childrenByParent.set(c.parent_id, []);
+          childrenByParent.get(c.parent_id).push(c);
+        } else {
+          roots.push(c);
+        }
+      });
+      roots.sort(compareContractsByDate);
+      const ordered = [];
+      const visited = new Set();
+      const walk = (node) => {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        ordered.push(node);
+        const kids = (childrenByParent.get(node.id) || []).slice().sort(compareContractsByDate);
+        kids.forEach(walk);
+      };
+      roots.forEach(walk);
+      items.forEach((c) => { if (!visited.has(c.id)) ordered.push(c); });
+      return ordered;
+    };
+
+    const isCpbItem = (c) => Boolean(c.is_cpb || c.contract_type === 'CPB' || String(c.id || '').startsWith('B-CPB-'));
+    const groupAContracts = buildSortedTreeForList(rawContracts.filter((c) => c.group === 'A' && !isCpbItem(c)));
+    const groupBContracts = buildSortedTreeForList(rawContracts.filter((c) => c.group !== 'A' && !isCpbItem(c)));
+    const cpbList = rawContracts.filter(isCpbItem).sort(compareContractsByDate);
+    const allContracts = [...groupAContracts, ...groupBContracts, ...cpbList];
 
     const wb = window.XLSX.utils.book_new();
 
@@ -820,19 +877,67 @@ export class CPMSImporterExporter {
       'ActualVND', 'AcceptedVND', 'RequestVND', 'PaidVND'
     ];
     const validContractIdSet = new Set(allContracts.map((c) => c.id));
-    const cleanPayments = allPayments.filter((p) => {
+    const filteredPayments = allPayments.filter((p) => {
       if (p.contract_id === 'GROUP-A' || p.contract_id === 'GROUP-B') return true;
       return !p.contract_id || validContractIdSet.has(p.contract_id);
     });
-    // Đánh lại ItemIndex liên tục 1, 2, 3... theo từng hợp đồng để đồng bộ chuẩn VBA CPMS Plus
-    const paySeqByContract = new Map();
-    cleanPayments.forEach((p) => {
-      const isHdr = p.is_header || !p.id || String(p.id).startsWith('HDR-');
-      if (!isHdr && p.contract_id) {
-        const nextSeq = (paySeqByContract.get(p.contract_id) || 0) + 1;
-        paySeqByContract.set(p.contract_id, nextSeq);
-        p.item_index = nextSeq;
+
+    // Bảo đảm mọi hợp đồng (A & B) đều có dòng Header trong PAYMENT_LEDGER
+    allContracts.forEach((c) => {
+      if (isCpbItem(c)) return;
+      const hasHdr = filteredPayments.some((p) => (p.is_header || !p.id || String(p.id).startsWith('HDR-')) && p.contract_id === c.id);
+      if (!hasHdr) {
+        filteredPayments.push({
+          id: `HDR-${c.id}`,
+          is_header: true,
+          project_id: projectId,
+          parent_id: c.parent_id || (c.group === 'A' ? 'GROUP-A' : 'GROUP-B'),
+          contract_id: c.id,
+          contract_no: c.contract_no || c.id,
+          item_name: c.scope_of_work || c.contract_no || c.id,
+          exchange_rate: c.exchange_rate || 1.0,
+          estimated_val: c.estimated_val || 0,
+          contract_val: c.contract_val || 0,
+          actual_volume: 0,
+          accepted_vol: 0,
+          request_amount: 0,
+          paid_amount: 0,
+          remaining: 0,
+        });
       }
+    });
+
+    // Sắp xếp PAYMENT_LEDGER theo đúng cây thứ tự ngày ký: GROUP-A -> các HĐ A -> GROUP-B -> các HĐ B -> CPB
+    const cleanPayments = [];
+    const usedPayIds = new Set();
+    const isHdrRow = (p) => Boolean(p.is_header || !p.id || String(p.id).startsWith('HDR-'));
+    const pushContractBlock = (contractId) => {
+      const rows = filteredPayments.filter((p) => p.contract_id === contractId && !usedPayIds.has(p));
+      const hdrs = rows.filter(isHdrRow);
+      const details = rows.filter((p) => !isHdrRow(p)).sort((a, b) => {
+        const idxDiff = (Number(a.item_index) || 0) - (Number(b.item_index) || 0);
+        if (idxDiff !== 0) return idxDiff;
+        return String(a.payment_date || a.created_at || '').localeCompare(String(b.payment_date || b.created_at || ''));
+      });
+      hdrs.forEach((r) => { usedPayIds.add(r); cleanPayments.push(r); });
+      details.forEach((r, idx) => {
+        r.item_index = idx + 1;
+        usedPayIds.add(r);
+        cleanPayments.push(r);
+      });
+    };
+
+    const groupAHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-A');
+    if (groupAHdr) { usedPayIds.add(groupAHdr); cleanPayments.push(groupAHdr); }
+    groupAContracts.forEach((c) => pushContractBlock(c.id));
+
+    const groupBHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-B');
+    if (groupBHdr) { usedPayIds.add(groupBHdr); cleanPayments.push(groupBHdr); }
+    groupBContracts.forEach((c) => pushContractBlock(c.id));
+
+    cpbList.forEach((c) => pushContractBlock(c.id));
+    filteredPayments.forEach((p) => {
+      if (!usedPayIds.has(p)) cleanPayments.push(p);
     });
 
     const payRows = [payHeaders];

@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.3';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=5.9';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.1';
 
 export class ContractsManager {
   constructor() {
