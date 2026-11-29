@@ -4468,9 +4468,6 @@ export class ContractsManager {
                 <i class="fa-solid fa-list-check" style="color: var(--primary);"></i> Danh mục Hồ sơ & Chứng từ (<span id="doc-list-heading-count">${docs.length}</span>)
               </h3>
               <div style="display: flex; gap: 8px; align-items: center;">
-                <button id="btn-open-drive-folder" class="button button-outline" style="font-size: 0.8rem; padding: 5px 12px; color: #0284c7; border-color: #bae6fd; background: #f0f9ff; display: inline-flex; align-items: center; gap: 6px;" title="Mở thư mục Google Drive của hợp đồng / phụ lục này">
-                  <i class="fa-brands fa-google-drive" style="color: #0284c7;"></i> Mở Thư mục Drive
-                </button>
                 <button id="btn-add-document" class="button button-primary" style="font-size: 0.8rem; padding: 5px 12px; display: inline-flex; align-items: center; gap: 6px;">
                   <i class="fa-solid fa-plus"></i> Thêm Hồ sơ mới
                 </button>
@@ -4915,18 +4912,6 @@ export class ContractsManager {
         }
       });
     }
-
-    // Mở Drive Folder (Tự động mở trực tiếp thư mục lưu trữ trên máy tính)
-    document.getElementById('btn-open-drive-folder')?.addEventListener('click', async () => {
-      const docPath = this.getDriveDocPathForContract(contract);
-      const drivePath = this.getDrivePathForContract(contract);
-      const targetPath = docPath || drivePath;
-      if (targetPath) {
-        await this.openLocalPath(targetPath, true);
-      } else {
-        alert(`Đường dẫn thư mục Google Drive:\n\n1. Hợp đồng & Phụ lục:\n${drivePath}\n\n2. Thư mục Doc (Tài liệu khác):\n${docPath}\n\n(Tự động đồng bộ với Google Drive Cloud & Máy tính)`);
-      }
-    });
 
     // Sao chép Hợp đồng
     document.getElementById('btn-clone-current-contract')?.addEventListener('click', () => {
