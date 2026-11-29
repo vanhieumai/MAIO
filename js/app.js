@@ -2653,15 +2653,25 @@ class App {
       const curLocalFile = curPrj ? (contractsManager.activeFileHandle?.name || curPrj.source_filename || '') : '';
       const hasCurLocalFile = Boolean(curPrj && curLocalFile && curLocalFile !== 'Chưa liên kết');
       const isCurUnlinked = Boolean(curPrj?.online_unlinked);
-      const linkedSet = new Set(
+      const hasLocalOfProject = (p) => {
+        const fname = (p.id === curPrj?.id ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
+        return Boolean(fname && fname !== 'Chưa liên kết');
+      };
+      const collectKeys = (p) => [
+        p.id,
+        ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
+        p.linked_online_file_id || ''
+      ].filter(Boolean);
+
+      const linkedLocalSet = new Set(
         (contractsManager.projects || [])
-          .filter((p) => !p.online_unlinked)
-          .flatMap((p) => [
-            p.id,
-            ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
-            p.linked_online_file_id || ''
-          ])
-          .filter(Boolean)
+          .filter((p) => !p.online_unlinked && hasLocalOfProject(p))
+          .flatMap(collectKeys)
+      );
+      const openedOnMaioSet = new Set(
+        (contractsManager.projects || [])
+          .filter((p) => !p.online_unlinked && !hasLocalOfProject(p))
+          .flatMap(collectKeys)
       );
 
       const fmtDate = (iso) => {
@@ -2676,17 +2686,27 @@ class App {
       const rowsHtml = list.length === 0
         ? `<div style="padding:28px;text-align:center;color:var(--text-muted);">Chưa tìm thấy dự án Online nào trên Google Drive của tài khoản này.</div>`
         : list.map((item, idx) => {
-            const isLinked = linkedSet.has(item.projectId) || linkedSet.has(item.fileId);
+            const isLinkedLocal = linkedLocalSet.has(item.projectId) || linkedLocalSet.has(item.fileId);
+            const isOpenedOnMaio = !isLinkedLocal && (
+              openedOnMaioSet.has(item.projectId) ||
+              openedOnMaioSet.has(item.fileId) ||
+              Boolean(curPrj && !hasCurLocalFile && !isCurUnlinked && list.length === 1)
+            );
             const typeBadge = item.sourceType === 'cpms'
               ? '<span class="badge" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">File .cpms</span>'
               : '<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Snapshot JSON</span>';
+            const statusBadge = isLinkedLocal
+              ? '<span class="badge badge-success">Đang liên kết Local</span>'
+              : isOpenedOnMaio
+                ? '<span class="badge" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Đang mở trên MAIO (Chưa liên kết Local)</span>'
+                : '';
             return `
               <div style="border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px;background:var(--bg-app);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
                 <div style="min-width:220px;flex:1;">
                   <div style="font-weight:700;font-size:0.92rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                     <span>${item.fileName || item.projectId}</span>
                     ${typeBadge}
-                    ${isLinked ? '<span class="badge badge-success">Đang liên kết Local</span>' : ''}
+                    ${statusBadge}
                   </div>
                   <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">
                     Mã: <code>${item.projectId}</code>${item.cpmsFileName && item.sourceType === 'snapshot' ? ` · Kèm file: <code>${item.cpmsFileName}</code>` : ''} • Cập nhật trên Drive: <strong>${fmtDate(item.modifiedTime)}</strong>
