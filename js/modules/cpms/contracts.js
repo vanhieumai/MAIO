@@ -10786,25 +10786,7 @@ export class ContractsManager {
     `;
 
     // 2. HTML cho Link Drive + nút mở file/thư mục Drive inline
-    const driveLinkHtml = `
-      <div class="reminder-link-row-flex">
-        <div class="reminder-link-text">
-          ${drvLink
-            ? `<a href="${drvLink}" target="_blank" class="font-mono" style="font-size: 0.78rem; color: #0284c7; word-break: break-all; text-decoration: none;" title="${drvLink}">${driveDocPath || drvLink}</a>`
-            : driveDocPath
-              ? `<span class="font-mono" style="font-size: 0.78rem; color: #0369a1; word-break: break-all;" title="${driveDocPath}">${driveDocPath}</span>`
-              : '<span style="color: #94a3b8;">—</span>'}
-        </div>
-        <div class="reminder-link-btn-group">
-          <button type="button" id="btn-reminder-open-file-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-file" title="Mở file trên Google Drive">
-            <i class="fa-solid fa-file-lines"></i>
-          </button>
-          <button type="button" id="btn-reminder-open-folder-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-folder" title="Mở thư mục trên Google Drive">
-            <i class="fa-solid fa-folder-open"></i>
-          </button>
-        </div>
-      </div>
-    `;
+    const driveLinkHtml = this.buildDriveLinkRowHtml(selectedDoc, locLink, drvLink, driveDocPath);
 
     // Render toàn bộ layout 2 cột
     container.innerHTML = `
@@ -11105,25 +11087,7 @@ export class ContractsManager {
       </div>
     `;
 
-    const driveLinkHtml = `
-      <div class="reminder-link-row-flex">
-        <div class="reminder-link-text">
-          ${drvLink
-            ? `<a href="${drvLink}" target="_blank" class="font-mono" style="font-size: 0.78rem; color: #0284c7; word-break: break-all; text-decoration: none;" title="${drvLink}">${driveDocPath || drvLink}</a>`
-            : driveDocPath
-              ? `<span class="font-mono" style="font-size: 0.78rem; color: #0369a1; word-break: break-all;" title="${driveDocPath}">${driveDocPath}</span>`
-              : '<span style="color: #94a3b8;">—</span>'}
-        </div>
-        <div class="reminder-link-btn-group">
-          <button type="button" id="btn-reminder-open-file-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-file" title="Mở file trên Google Drive">
-            <i class="fa-solid fa-file-lines"></i>
-          </button>
-          <button type="button" id="btn-reminder-open-folder-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-folder" title="Mở thư mục trên Google Drive">
-            <i class="fa-solid fa-folder-open"></i>
-          </button>
-        </div>
-      </div>
-    `;
+    const driveLinkHtml = this.buildDriveLinkRowHtml(selectedDoc, locLink, drvLink, driveDocPath);
 
     rightCol.innerHTML = `
       <div class="card reminder-detail-card">
@@ -11310,6 +11274,107 @@ export class ContractsManager {
     this.updateReminderDetailOnly();
   }
 
+  buildDriveLinkRowHtml(doc, locLink = '', drvLink = '', driveDocPath = '') {
+    const cleanDrv = String(drvLink || '').trim();
+    const hasActualDrive = Boolean(cleanDrv && cleanDrv.includes('drive.google.com'));
+    if (!hasActualDrive) {
+      return `
+        <div class="reminder-link-row-flex">
+          <div class="reminder-link-text">
+            <span style="color: #94a3b8; font-style: italic;">Chưa tải lên Drive</span>
+          </div>
+        </div>
+      `;
+    }
+    const fileName = this.getBaseName(locLink) || doc?.doc_no || doc?.title || 'Tệp tin';
+    const fullDriveDisplay = driveDocPath ? `${driveDocPath}${fileName}` : (fileName || cleanDrv);
+    return `
+      <div class="reminder-link-row-flex">
+        <div class="reminder-link-text">
+          <a href="${cleanDrv}" target="_blank" class="font-mono" style="font-size: 0.78rem; color: #0284c7; word-break: break-all; text-decoration: none;" title="${cleanDrv}">${fullDriveDisplay}</a>
+        </div>
+        <div class="reminder-link-btn-group">
+          <button type="button" id="btn-reminder-open-file-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-file" title="Mở file trên Google Drive">
+            <i class="fa-solid fa-file-lines"></i>
+          </button>
+          <button type="button" id="btn-reminder-open-folder-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-folder" title="Mở thư mục trên Google Drive">
+            <i class="fa-solid fa-folder-open"></i>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  async openDriveParentFolderForDoc(doc, contract = null) {
+    if (!doc) return;
+    const drvLink = String(doc.drive_link || '').trim();
+    if (drvLink && drvLink.includes('/folders/')) {
+      window.open(drvLink, '_blank');
+      return;
+    }
+
+    const preWin = window.open('', '_blank');
+    const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
+    if (gdriveSvc && !gdriveSvc.isSignedIn() && typeof gdriveSvc.trySilentRefreshToken === 'function') {
+      await gdriveSvc.trySilentRefreshToken();
+    }
+
+    // 1. Ưu tiên lấy parent folder ID trực tiếp từ file ID trên Google Drive
+    let fileId = doc.drive_file_id || '';
+    if (!fileId && drvLink) {
+      const m1 = drvLink.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const m2 = drvLink.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      fileId = (m1 && m1[1]) || (m2 && m2[1]) || '';
+    }
+
+    if (fileId && gdriveSvc?.isSignedIn() && gdriveSvc.accessToken) {
+      try {
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=parents`, {
+          headers: { Authorization: `Bearer ${gdriveSvc.accessToken}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const parentId = Array.isArray(data?.parents) ? data.parents[0] : '';
+          if (parentId) {
+            const folderUrl = `https://drive.google.com/drive/folders/${parentId}`;
+            if (preWin && !preWin.closed) preWin.location.href = folderUrl;
+            else window.open(folderUrl, '_blank');
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Không lấy được thư mục cha của file Drive:', err);
+      }
+    }
+
+    // 2. Fallback: Định vị thư mục theo cây đường dẫn của hồ sơ trên Drive
+    if (gdriveSvc?.isSignedIn()) {
+      try {
+        const curPrj = (this.projects || []).find((p) => p.id === (doc.project_id || this.currentProjectId));
+        const safePrjId = String(doc.project_id || this.currentProjectId || 'CHC1').replace(/[\/\\?%*:|"<>]/g, '_');
+        const prjFolderId = curPrj?.drive_folder_id || await gdriveSvc.ensureFolderPath(['01_QuanLy_DuAn', `DuAn_${safePrjId}`]);
+        const pathSegs = this.getDrivePathSegmentsForDoc(doc);
+        const folderId = await gdriveSvc.ensureFolderPath(pathSegs, prjFolderId);
+        if (folderId) {
+          const folderUrl = `https://drive.google.com/drive/folders/${folderId}`;
+          if (preWin && !preWin.closed) preWin.location.href = folderUrl;
+          else window.open(folderUrl, '_blank');
+          return;
+        }
+      } catch (err) {
+        console.warn('Không định vị được thư mục hồ sơ trên Drive:', err);
+      }
+    }
+
+    // 3. Fallback cuối: mở tìm kiếm theo tên file/số hồ sơ trên Google Drive
+    const searchQuery = this.getBaseName(doc.local_link || doc.file_link) || doc.doc_no || doc.title || '';
+    const fallbackUrl = searchQuery
+      ? `https://drive.google.com/drive/search?q=${encodeURIComponent(searchQuery)}`
+      : 'https://drive.google.com';
+    if (preWin && !preWin.closed) preWin.location.href = fallbackUrl;
+    else window.open(fallbackUrl, '_blank');
+  }
+
   bindReminderDetailEvents(selectedDoc, targetContract, locLink = '', drvLink = '', driveDocPath = '') {
     const rightCol = document.getElementById('reminder-right-col');
     if (!rightCol) return;
@@ -11373,17 +11438,8 @@ export class ContractsManager {
     });
 
     document.getElementById('btn-reminder-open-folder-drive')?.addEventListener('click', async () => {
-      if (drvLink && drvLink.includes('/folders/')) {
-        window.open(drvLink, '_blank');
-      } else {
-        const path = driveDocPath || (targetContract ? this.getDriveDocPathForContract(targetContract) : '');
-        await this.alertAsync({
-          title: 'Thư mục Google Drive',
-          message: `Thư mục lưu trữ trên Google Drive:\n\n${path || 'Cấu trúc MAIO_Data / 01_QuanLy_DuAn / Doc'}\n\n(Bấm "Mở Drive" để truy cập Google Drive của bạn)`,
-          okText: 'Mở Drive',
-          type: 'info',
-        });
-        window.open('https://drive.google.com', '_blank');
+      if (selectedDoc) {
+        await this.openDriveParentFolderForDoc(selectedDoc, targetContract);
       }
     });
 
