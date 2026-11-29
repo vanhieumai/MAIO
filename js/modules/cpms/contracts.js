@@ -11282,7 +11282,7 @@ export class ContractsManager {
 
   buildDriveLinkRowHtml(doc, locLink = '', drvLink = '', driveDocPath = '') {
     const cleanDrv = String(drvLink || '').trim();
-    const hasActualDrive = Boolean(cleanDrv && cleanDrv.includes('drive.google.com'));
+    const hasActualDrive = Boolean(cleanDrv && /https?:\/\/(drive|docs)\.google\.com\//i.test(cleanDrv));
     if (!hasActualDrive) {
       return `
         <div class="reminder-link-row-flex">

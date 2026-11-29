@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=5.8';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=12.9';
+import { contractsManager } from './modules/cpms/contracts.js?v=13.0';
 
 class App {
   constructor() {
@@ -1385,7 +1385,7 @@ class App {
           (manualPickedFiles && manualPickedFiles.get(doc.id)) ||
           (activeLocalIndex ? this.matchLocalFileEntry(doc.local_link, activeLocalIndex) : null);
 
-        if (skipExisting && doc.drive_link && String(doc.drive_link).includes('drive.google.com')) {
+        if (skipExisting && doc.drive_link && /https?:\/\/(drive|docs)\.google\.com\//i.test(String(doc.drive_link))) {
           if (!entry) {
             skippedAlreadySynced++;
             continue;
@@ -2585,6 +2585,31 @@ class App {
     });
 
     modal.querySelector('#btn-cmp-new-apply')?.addEventListener('click', async () => {
+      const prevDocById = new Map(curD.map((d) => [d.id, d]));
+      let driveTreeByRel = new Map();
+      let driveTreeByName = new Map();
+      const normPathKey = (p) => String(p || '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (gdrive.isSignedIn() && !gdrive.currentUser?.isOffline) {
+        try {
+          const prjFolderId = await gdrive.findProjectFolderId(targetProject);
+          if (prjFolderId) {
+            const treeFiles = await gdrive.listProjectTreeFiles(prjFolderId);
+            treeFiles.forEach((f) => {
+              const rk = normPathKey(f.relativePath);
+              if (rk) {
+                if (!driveTreeByRel.has(rk)) driveTreeByRel.set(rk, []);
+                driveTreeByRel.get(rk).push(f);
+              }
+              const nk = String(f.name || '').trim().toLowerCase();
+              if (nk) {
+                if (!driveTreeByName.has(nk)) driveTreeByName.set(nk, []);
+                driveTreeByName.get(nk).push(f);
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
       for (const c of curC) await db.delete('contracts', c.id);
       for (const p of allP.filter((x) => x.project_id === targetProject.id)) await db.delete('payments', p.id);
       for (const d of curD) await db.delete('documents', d.id);
@@ -2596,7 +2621,36 @@ class App {
         await db.put('payments', { ...p, project_id: targetProject.id });
       }
       for (const d of (parsedLocal.documents || [])) {
-        await db.put('documents', { ...d, project_id: targetProject.id });
+        const nextDoc = { ...d, project_id: targetProject.id };
+        const prevDoc = prevDocById.get(d.id);
+        if (!nextDoc.drive_link && prevDoc?.drive_link) {
+          nextDoc.drive_link = prevDoc.drive_link;
+          if (prevDoc.drive_file_id) nextDoc.drive_file_id = prevDoc.drive_file_id;
+        }
+        if (!nextDoc.drive_link && (driveTreeByRel.size > 0 || driveTreeByName.size > 0)) {
+          const baseName = contractsManager.getBaseName(nextDoc.local_link || nextDoc.file_link || '').trim().toLowerCase();
+          let matchedDrive = null;
+          if (typeof contractsManager.getDrivePathSegmentsForDoc === 'function') {
+            const segs = contractsManager.getDrivePathSegmentsForDoc(nextDoc);
+            const expectedRel = normPathKey(segs.join('/'));
+            const folderFiles = driveTreeByRel.get(expectedRel) || [];
+            if (baseName) {
+              matchedDrive = folderFiles.find((f) => String(f.name || '').trim().toLowerCase() === baseName) || null;
+            }
+            if (!matchedDrive && expectedRel.includes('/thanhtoan/') && folderFiles.length === 1) {
+              matchedDrive = folderFiles[0];
+            }
+          }
+          if (!matchedDrive && baseName) {
+            const byName = driveTreeByName.get(baseName);
+            if (byName && byName.length > 0) matchedDrive = byName[0];
+          }
+          if (matchedDrive) {
+            nextDoc.drive_link = matchedDrive.webViewLink || `https://drive.google.com/file/d/${matchedDrive.id}/view`;
+            nextDoc.drive_file_id = matchedDrive.id;
+          }
+        }
+        await db.put('documents', nextDoc);
       }
 
       await attachHandleToTarget(true);
@@ -2941,51 +2995,57 @@ class App {
         return null;
       };
 
+      const isGoogleDriveUrl = (u) => /https?:\/\/(drive|docs)\.google\.com\//i.test(String(u || '').trim());
+
       for (const docId of allDocIds) {
         const ld = localDocMap.get(docId);
         const od = onlineDocMap.get(docId);
 
         // Tự động khớp lại file thực tế đã tồn tại trên Google Drive nếu bản Local/Online bị thiếu drive_link
         const targetDoc = ld || od;
-        const realMatch = (!targetDoc?.drive_link || !String(targetDoc.drive_link).includes('drive.google.com'))
-          ? findRealDriveMatch(targetDoc)
-          : null;
-        if (realMatch && realMatch.webViewLink) {
-          if (ld && !ld.drive_link) {
-            ld.drive_link = realMatch.webViewLink;
+        const needLookup = !isGoogleDriveUrl(ld?.drive_link) || !isGoogleDriveUrl(od?.drive_link);
+        const realMatch = needLookup ? findRealDriveMatch(targetDoc) : null;
+        const resolvedLink = realMatch ? (realMatch.webViewLink || (realMatch.id ? `https://drive.google.com/file/d/${realMatch.id}/view` : '')) : '';
+        if (realMatch && resolvedLink) {
+          if (ld && !isGoogleDriveUrl(ld.drive_link)) {
+            ld.drive_link = resolvedLink;
             ld.drive_file_id = realMatch.id;
             await db.put('documents', ld);
             recoveredDriveLinksCount++;
           }
-          if (od && !od.drive_link) {
-            od.drive_link = realMatch.webViewLink;
+          if (od && !isGoogleDriveUrl(od.drive_link)) {
+            od.drive_link = resolvedLink;
             od.drive_file_id = realMatch.id;
           }
         }
+        const driveMetaInfo = realMatch
+          ? `Drive: ${fmtTime(realMatch.modifiedTime)}${realMatch.size ? ` · ${(Number(realMatch.size) / 1024).toFixed(0)} KB` : ''}`
+          : '';
 
         if (ld && !od) {
-          onlyLocalDocs.push({ id: docId, local: ld, online: null, reason: 'Chưa có trên Online' });
+          onlyLocalDocs.push({ id: docId, local: ld, online: null, reason: 'Chưa có trên Online', driveMetaInfo });
         } else if (!ld && od) {
-          onlyOnlineDocs.push({ id: docId, local: null, online: od, reason: 'Chưa có ở Local' });
+          onlyOnlineDocs.push({ id: docId, local: null, online: od, reason: 'Chưa có ở Local', driveMetaInfo });
         } else if (ld && od) {
-          const lHasDrive = Boolean(ld.drive_link && String(ld.drive_link).includes('drive.google.com'));
-          const oHasDrive = Boolean(od.drive_link && String(od.drive_link).includes('drive.google.com'));
+          const lHasDrive = isGoogleDriveUrl(ld.drive_link);
+          const oHasDrive = isGoogleDriveUrl(od.drive_link);
           const lHasLocal = Boolean(ld.local_link || (ld.file_link && !String(ld.file_link).startsWith('http')));
           const statusDiff = String(ld.status || '') !== String(od.status || '');
           const supDiff = String(ld.supporting_docs || '') !== String(od.supporting_docs || '');
           const driveLinkDiff = String(ld.drive_link || '') !== String(od.drive_link || '');
 
           if (!lHasDrive && !oHasDrive && lHasLocal) {
-            onlyLocalDocs.push({ id: docId, local: ld, online: od, reason: 'Chưa tải file lên Drive' });
+            onlyLocalDocs.push({ id: docId, local: ld, online: od, reason: 'Chưa tải file lên Drive', driveMetaInfo });
           } else if (statusDiff || supDiff || driveLinkDiff || (!lHasDrive && oHasDrive)) {
             const reasons = [];
             if (!lHasDrive && oHasDrive) reasons.push('Local thiếu Link Drive');
             else if (driveLinkDiff) reasons.push('Khác Link Drive');
             if (statusDiff) reasons.push(`Tình trạng: ${ld.status || '—'} vs ${od.status || '—'}`);
             if (supDiff) reasons.push('Khác HS đính kèm');
+            if (driveMetaInfo) reasons.push(driveMetaInfo);
             diffDocs.push({ id: docId, local: ld, online: od, reason: reasons.join(' · ') });
           } else {
-            syncedDocs.push({ id: docId, local: ld, online: od, reason: 'Đã khớp' });
+            syncedDocs.push({ id: docId, local: ld, online: od, reason: driveMetaInfo ? `Đã khớp (${driveMetaInfo})` : 'Đã khớp' });
           }
         }
       }
@@ -3014,7 +3074,7 @@ class App {
             ? contractsManager.getDocumentCategoryBadgeHtml(d.category)
             : `<span class="badge">${escHtml(d.category || 'HS')}</span>`;
           const fullLocalLink = it.local?.local_link || (it.local?.file_link && !String(it.local.file_link).startsWith('http') ? it.local.file_link : '') || it.online?.local_link || '';
-          const hasDrive = Boolean((it.local?.drive_link || it.online?.drive_link || '').includes('drive.google.com'));
+          const hasDrive = isGoogleDriveUrl(it.local?.drive_link) || isGoogleDriveUrl(it.online?.drive_link);
           const driveLink = it.online?.drive_link || it.local?.drive_link || '';
           return `
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:0.8rem;flex-wrap:wrap;">
