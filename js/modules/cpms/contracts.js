@@ -7238,6 +7238,36 @@ export class ContractsManager {
       }
 
       await db.put('contracts', updatedData);
+
+      // 3. Tự động tạo / cập nhật dòng Header trong PAYMENT_LEDGER (chuẩn VBA CPMS Plus)
+      if (!updatedData.is_cpb && updatedData.contract_type !== 'CPB') {
+        const allPays = await db.getAll('payments');
+        const existingHdr = allPays.find((p) =>
+          p.project_id === updatedData.project_id &&
+          (p.id === `HDR-${updatedData.id}` || ((p.is_header || !p.id || String(p.id).startsWith('HDR-')) && p.contract_id === updatedData.id))
+        );
+        const hdrObj = {
+          ...(existingHdr || {}),
+          id: existingHdr?.id || `HDR-${updatedData.id}`,
+          is_header: true,
+          project_id: updatedData.project_id,
+          parent_id: updatedData.parent_id || (updatedData.group === 'A' ? 'GROUP-A' : 'GROUP-B'),
+          contract_id: updatedData.id,
+          contract_no: updatedData.contract_no || updatedData.id,
+          item_name: updatedData.scope_of_work || updatedData.contract_no || updatedData.id,
+          exchange_rate: updatedData.exchange_rate || 1.0,
+          estimated_val: updatedData.estimated_val || 0,
+          contract_val: updatedData.contract_val || 0,
+          actual_volume: existingHdr?.actual_volume || 0,
+          accepted_vol: existingHdr?.accepted_vol || 0,
+          request_amount: existingHdr?.request_amount || 0,
+          paid_amount: existingHdr?.paid_amount || 0,
+          remaining: existingHdr?.remaining || 0,
+          created_at: existingHdr?.created_at || new Date().toISOString(),
+        };
+        await db.put('payments', hdrObj);
+      }
+
       await this.loadData();
       this.render();
       this.updateEmptyStateUI();
