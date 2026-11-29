@@ -3211,8 +3211,6 @@ class App {
             </div>
           </div>
           <div style="padding:14px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;width:100%;box-sizing:border-box;">
-            <button type="button" id="btn-cmp-unlink" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Ngắt liên kết Online' : 'Đóng'}</button>
-            <button type="button" id="btn-cmp-link-only" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Giữ liên kết' : 'Chỉ liên kết'}</button>
             <button type="button" id="btn-cmp-pull" class="button button-outline button-sm" style="border-color:#2563eb;color:#1d4ed8;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-down"></i> Online → Local</button>
             <button type="button" id="btn-cmp-push" class="button button-outline button-sm" style="border-color:#0f766e;color:#0f766e;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-up"></i> Local → Online</button>
             <button type="button" id="btn-cmp-sync-both" class="button button-primary button-sm" style="justify-content:center;white-space:nowrap;" title="Gộp hồ sơ mới từ Online về Local và đẩy file mới/sửa đổi lên Drive"><i class="fa-solid fa-arrows-rotate"></i> Đồng bộ 2 nơi</button>
