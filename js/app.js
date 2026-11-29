@@ -3027,23 +3027,32 @@ class App {
         } else if (!ld && od) {
           onlyOnlineDocs.push({ id: docId, local: null, online: od, reason: 'Chưa có ở Local', driveMetaInfo });
         } else if (ld && od) {
+          const extractDriveFileId = (u) => {
+            const s = String(u || '').trim();
+            const m1 = s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+            if (m1) return m1[1];
+            const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+            return m2 ? m2[1] : s;
+          };
           const lHasDrive = isGoogleDriveUrl(ld.drive_link);
           const oHasDrive = isGoogleDriveUrl(od.drive_link);
           const lHasLocal = Boolean(ld.local_link || (ld.file_link && !String(ld.file_link).startsWith('http')));
           const statusDiff = String(ld.status || '') !== String(od.status || '');
           const supDiff = String(ld.supporting_docs || '') !== String(od.supporting_docs || '');
-          const driveLinkDiff = String(ld.drive_link || '') !== String(od.drive_link || '');
+          const lDriveId = lHasDrive ? extractDriveFileId(ld.drive_link) : '';
+          const oDriveId = oHasDrive ? extractDriveFileId(od.drive_link) : '';
+          const driveLinkDiff = (lHasDrive && oHasDrive) ? (lDriveId !== oDriveId) : (String(ld.drive_link || '') !== String(od.drive_link || ''));
 
           if (!lHasDrive && !oHasDrive && lHasLocal) {
             onlyLocalDocs.push({ id: docId, local: ld, online: od, reason: 'Chưa tải file lên Drive', driveMetaInfo });
           } else if (statusDiff || supDiff || driveLinkDiff || (!lHasDrive && oHasDrive)) {
             const reasons = [];
             if (!lHasDrive && oHasDrive) reasons.push('Local thiếu Link Drive');
-            else if (driveLinkDiff) reasons.push('Khác Link Drive');
+            else if (driveLinkDiff) reasons.push(`Khác file Drive (Local ID: ...${lDriveId.slice(-6)} vs Online ID: ...${oDriveId.slice(-6)})`);
             if (statusDiff) reasons.push(`Tình trạng: ${ld.status || '—'} vs ${od.status || '—'}`);
             if (supDiff) reasons.push('Khác HS đính kèm');
             if (driveMetaInfo) reasons.push(driveMetaInfo);
-            diffDocs.push({ id: docId, local: ld, online: od, reason: reasons.join(' · ') });
+            diffDocs.push({ id: docId, local: ld, online: od, reason: reasons.join(' · '), driveLinkDiff });
           } else {
             syncedDocs.push({ id: docId, local: ld, online: od, reason: driveMetaInfo ? `Đã khớp (${driveMetaInfo})` : 'Đã khớp' });
           }
@@ -3090,7 +3099,10 @@ class App {
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;padding-top:2px;">
                 ${fullLocalLink ? `<button type="button" class="button button-outline button-sm btn-cmp-open-local-folder" data-doc-id="${escHtml(d.id)}" style="font-size:0.72rem;padding:2px 8px;" title="Mở thư mục chứa file Local"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i></button>` : ''}
-                ${hasDrive ? `<a href="${escHtml(driveLink)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;"><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Drive</a>` : '<span style="font-size:0.72rem;color:#d97706;">Chưa có Drive</span>'}
+                ${it.driveLinkDiff && isGoogleDriveUrl(it.local?.drive_link) && isGoogleDriveUrl(it.online?.drive_link)
+                  ? `<a href="${escHtml(it.local.drive_link)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;" title="Mở file Drive đang lưu ở Local"><i class="fa-brands fa-google-drive" style="color:#059669;"></i> Local</a>
+                     <a href="${escHtml(it.online.drive_link)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;" title="Mở file Drive đang lưu ở Online"><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Online</a>`
+                  : (hasDrive ? `<a href="${escHtml(driveLink)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;"><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Drive</a>` : '<span style="font-size:0.72rem;color:#d97706;">Chưa có Drive</span>')}
               </div>
             </div>
           `;
