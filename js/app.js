@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=5.5';
+import { gdrive } from './core/gdrive.js?v=5.6';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=12.6';
@@ -2427,7 +2427,7 @@ class App {
                     ${isLinked ? '<span class="badge badge-success">Đang liên kết Local</span>' : ''}
                   </div>
                   <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">
-                    Mã: <code>${item.projectId}</code> • Cập nhật trên Drive: <strong>${fmtDate(item.modifiedTime)}</strong>
+                    Mã: <code>${item.projectId}</code>${item.cpmsFileName && item.sourceType === 'snapshot' ? ` · Kèm file: <code>${item.cpmsFileName}</code>` : ''} • Cập nhật trên Drive: <strong>${fmtDate(item.modifiedTime)}</strong>
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -2455,9 +2455,6 @@ class App {
             ${curPrj ? `<div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:var(--bg-card-subtle);font-size:0.84rem;">Dự án Local đang mở: <strong>${curPrj.name || curPrj.id}</strong> (<code>${curPrj.code || curPrj.id}</code> · File: <code>${contractsManager.activeFileHandle?.name || curPrj.source_filename || '—'}</code>)</div>` : ''}
             ${rowsHtml}
           </div>
-          <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;background:var(--bg-app);">
-            <button type="button" id="btn-done-online-mgr" class="button button-outline button-sm">Đóng</button>
-          </div>
         </div>
       `;
 
@@ -2465,7 +2462,6 @@ class App {
         if (e.target === modal) modal.remove();
       });
       modal.querySelector('#btn-close-online-mgr')?.addEventListener('click', () => modal.remove());
-      modal.querySelector('#btn-done-online-mgr')?.addEventListener('click', () => modal.remove());
       modal.querySelector('#btn-refresh-online-mgr')?.addEventListener('click', () => renderList(true));
 
       modal.querySelectorAll('.btn-compare-online-item').forEach((btn) => {

@@ -768,30 +768,58 @@ export class GoogleDriveService {
       this.listCpmsFiles(),
     ]);
     const byPrj = new Map();
+    const byParentFolder = new Map();
+
     for (const f of snapshots) {
       const m = String(f.name || '').match(/^MAIO_CPMS_Snapshot_(.+)\.json$/i);
       const projectId = m ? m[1] : f.name;
+      const parentId = Array.isArray(f.parents) && f.parents[0] ? f.parents[0] : '';
       if (!byPrj.has(projectId)) {
-        byPrj.set(projectId, {
+        const entry = {
           projectId,
           fileId: f.id,
           fileName: f.name,
           modifiedTime: f.modifiedTime,
           sourceType: 'snapshot',
-        });
+          parentFolderId: parentId,
+          cpmsFileId: '',
+          cpmsFileName: '',
+        };
+        byPrj.set(projectId, entry);
+        if (parentId) byParentFolder.set(parentId, entry);
       }
     }
+
     for (const f of cpmsFiles) {
+      const parentId = Array.isArray(f.parents) && f.parents[0] ? f.parents[0] : '';
+      // Nếu file .cpms nằm cùng thư mục CPMS_Data với Snapshot JSON -> gộp chung thành 1 dự án Online duy nhất
+      if (parentId && byParentFolder.has(parentId)) {
+        const existingEntry = byParentFolder.get(parentId);
+        if (!existingEntry.cpmsFileId) {
+          existingEntry.cpmsFileId = f.id;
+          existingEntry.cpmsFileName = f.name;
+        }
+        if (f.modifiedTime && (!existingEntry.modifiedTime || new Date(f.modifiedTime) > new Date(existingEntry.modifiedTime))) {
+          existingEntry.modifiedTime = f.modifiedTime;
+        }
+        continue;
+      }
+
       const m = String(f.name || '').match(/^MAIO_Data_(.+)\.cpms$/i);
       const projectId = m ? m[1] : String(f.name || '').replace(/\.cpms$/i, '');
       if (!byPrj.has(projectId)) {
-        byPrj.set(projectId, {
+        const entry = {
           projectId,
           fileId: f.id,
           fileName: f.name,
           modifiedTime: f.modifiedTime,
           sourceType: 'cpms',
-        });
+          parentFolderId: parentId,
+          cpmsFileId: f.id,
+          cpmsFileName: f.name,
+        };
+        byPrj.set(projectId, entry);
+        if (parentId) byParentFolder.set(parentId, entry);
       }
     }
     return Array.from(byPrj.values());
