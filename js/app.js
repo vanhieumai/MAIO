@@ -2571,6 +2571,7 @@ class App {
 
       const localTime = localPrj.updated_at || localPrj.source_file_updated || localPrj.created_at;
       const onlineTime = onlineSummary?.modifiedTime;
+      const onlineDocs = Array.isArray(onlineSummary?.documents) ? onlineSummary.documents : [];
       const linkedIds = Array.isArray(localPrj.linked_online_file_ids) ? localPrj.linked_online_file_ids : [];
       const isAlreadyLinked = Boolean(
         localPrj.drive_synced &&
@@ -2583,8 +2584,81 @@ class App {
         )
       );
 
+      // Đối chiếu từng hồ sơ giữa Local và Online
+      const localDocMap = new Map(localD.map((d) => [d.id, d]));
+      const onlineDocMap = new Map(onlineDocs.map((d) => [d.id, d]));
+      const allDocIds = Array.from(new Set([...localDocMap.keys(), ...onlineDocMap.keys()]));
+
+      const onlyLocalDocs = [];
+      const onlyOnlineDocs = [];
+      const diffDocs = [];
+      const syncedDocs = [];
+
+      allDocIds.forEach((docId) => {
+        const ld = localDocMap.get(docId);
+        const od = onlineDocMap.get(docId);
+        if (ld && !od) {
+          onlyLocalDocs.push({ id: docId, local: ld, online: null, reason: 'Chưa có trên Online' });
+        } else if (!ld && od) {
+          onlyOnlineDocs.push({ id: docId, local: null, online: od, reason: 'Chưa có ở Local' });
+        } else if (ld && od) {
+          const lHasDrive = Boolean(ld.drive_link && String(ld.drive_link).includes('drive.google.com'));
+          const oHasDrive = Boolean(od.drive_link && String(od.drive_link).includes('drive.google.com'));
+          const lHasLocal = Boolean(ld.local_link || (ld.file_link && !String(ld.file_link).startsWith('http')));
+          const statusDiff = String(ld.status || '') !== String(od.status || '');
+          const supDiff = String(ld.supporting_docs || '') !== String(od.supporting_docs || '');
+          const driveLinkDiff = String(ld.drive_link || '') !== String(od.drive_link || '');
+
+          if (!lHasDrive && !oHasDrive && lHasLocal) {
+            onlyLocalDocs.push({ id: docId, local: ld, online: od, reason: 'Chưa tải file lên Drive' });
+          } else if (statusDiff || supDiff || driveLinkDiff || (!lHasDrive && oHasDrive)) {
+            const reasons = [];
+            if (!lHasDrive && oHasDrive) reasons.push('Local thiếu Link Drive');
+            else if (driveLinkDiff) reasons.push('Khác Link Drive');
+            if (statusDiff) reasons.push(`Tình trạng: ${ld.status || '—'} vs ${od.status || '—'}`);
+            if (supDiff) reasons.push('Khác HS đính kèm');
+            diffDocs.push({ id: docId, local: ld, online: od, reason: reasons.join(' · ') });
+          } else {
+            syncedDocs.push({ id: docId, local: ld, online: od, reason: 'Đã khớp' });
+          }
+        }
+      });
+
+      const escHtml = (s) => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+      const renderDocCompareList = (items, emptyText) => {
+        if (!items.length) {
+          return `<div style="padding:14px;text-align:center;color:var(--text-muted);font-size:0.82rem;">${emptyText}</div>`;
+        }
+        return items.slice(0, 80).map((it) => {
+          const d = it.local || it.online;
+          const docNo = d.doc_no || d.title || d.id;
+          const localFile = it.local?.local_link ? contractsManager.getBaseName(it.local.local_link) : '—';
+          const hasDrive = Boolean((it.local?.drive_link || it.online?.drive_link || '').includes('drive.google.com'));
+          const driveLink = it.online?.drive_link || it.local?.drive_link || '';
+          return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:0.8rem;flex-wrap:wrap;">
+              <div style="min-width:200px;flex:1;">
+                <div style="font-weight:700;color:var(--text-main);word-break:break-word;">${escHtml(docNo)}</div>
+                <div style="color:var(--text-muted);font-size:0.74rem;margin-top:2px;">
+                  <span>${escHtml(it.reason)}</span>
+                  ${localFile !== '—' ? ` · Local: <code>${escHtml(localFile)}</code>` : ''}
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                ${hasDrive ? `<a href="${escHtml(driveLink)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;"><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Drive</a>` : '<span style="font-size:0.72rem;color:#d97706;">Chưa có Drive</span>'}
+              </div>
+            </div>
+          `;
+        }).join('') + (items.length > 80 ? `<div style="padding:8px;text-align:center;font-size:0.75rem;color:var(--text-muted);">...và ${items.length - 80} hồ sơ khác</div>` : '');
+      };
+
       modal.innerHTML = `
-        <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:860px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
+        <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:920px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
           <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">
             <div style="font-weight:700;font-size:1.02rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <i class="fa-solid fa-code-compare" style="color:#6366f1;"></i>
@@ -2599,10 +2673,10 @@ class App {
             ${isAlreadyLinked
               ? `<div style="margin-bottom:12px;padding:9px 12px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.84rem;display:flex;align-items:center;gap:8px;">
                    <i class="fa-solid fa-circle-check"></i>
-                   <span>File Online này <strong>đang được liên kết</strong> với dự án Local hiện tại. Bạn có thể chọn đồng bộ cập nhật chiều đi/về hoặc giữ nguyên liên kết.</span>
+                   <span>File Online này <strong>đang được liên kết</strong> với dự án Local hiện tại. Bạn có thể xem đối chiếu dữ liệu & file hồ sơ bên dưới để đồng bộ cả 2 nơi.</span>
                  </div>`
               : ''}
-            <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
               <thead>
                 <tr style="background:var(--bg-app);">
                   <th style="padding:9px 10px;text-align:left;border:1px solid var(--border);">Thông số đối chiếu</th>
@@ -2643,15 +2717,54 @@ class App {
                 </tr>
               </tbody>
             </table>
+
+            <!-- KHỐI ĐỐI CHIẾU CHI TIẾT FILE HỒ SƠ (LOCAL <-> GOOGLE DRIVE) -->
+            <div style="margin-top:16px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+              <div style="padding:10px 14px;background:var(--bg-app);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                <span style="font-weight:700;font-size:0.88rem;"><i class="fa-solid fa-folder-tree" style="color:var(--primary);"></i> Đối chiếu File Hồ sơ (Local ↔ Drive)</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="button button-primary button-sm cmp-doc-tab" data-tab="onlyLocal" style="font-size:0.75rem;">Chỉ ở Local / Chưa up Drive (${onlyLocalDocs.length})</button>
+                  <button type="button" class="button button-outline button-sm cmp-doc-tab" data-tab="onlyOnline" style="font-size:0.75rem;">Chỉ ở Drive (${onlyOnlineDocs.length})</button>
+                  <button type="button" class="button button-outline button-sm cmp-doc-tab" data-tab="diff" style="font-size:0.75rem;">Sai khác (${diffDocs.length})</button>
+                  <button type="button" class="button button-outline button-sm cmp-doc-tab" data-tab="synced" style="font-size:0.75rem;">Đã khớp (${syncedDocs.length})</button>
+                </div>
+              </div>
+              <div id="cmp-doc-list-panel" style="max-height:220px;overflow-y:auto;background:var(--bg-card);">
+                ${renderDocCompareList(onlyLocalDocs, 'Tất cả hồ sơ Local đều đã có trên Drive.')}
+              </div>
+            </div>
           </div>
-          <div style="padding:14px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;width:100%;box-sizing:border-box;">
+          <div style="padding:14px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;width:100%;box-sizing:border-box;">
             <button type="button" id="btn-cmp-unlink" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Hủy liên kết' : 'Không liên kết'}</button>
-            <button type="button" id="btn-cmp-link-only" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Giữ liên kết (Đóng)' : 'Chỉ liên kết (Không ghi đè)'}</button>
-            <button type="button" id="btn-cmp-pull" class="button button-outline button-sm" style="border-color:#2563eb;color:#1d4ed8;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-down"></i> Lấy Online về Local</button>
-            <button type="button" id="btn-cmp-push" class="button button-primary button-sm" style="justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-up"></i> Đẩy Local lên Online</button>
+            <button type="button" id="btn-cmp-link-only" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Giữ liên kết' : 'Chỉ liên kết'}</button>
+            <button type="button" id="btn-cmp-pull" class="button button-outline button-sm" style="border-color:#2563eb;color:#1d4ed8;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-down"></i> Online → Local</button>
+            <button type="button" id="btn-cmp-push" class="button button-outline button-sm" style="border-color:#0f766e;color:#0f766e;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-up"></i> Local → Online</button>
+            <button type="button" id="btn-cmp-sync-both" class="button button-primary button-sm" style="justify-content:center;white-space:nowrap;" title="Gộp hồ sơ mới từ Online về Local và đẩy file mới/sửa đổi lên Drive"><i class="fa-solid fa-arrows-rotate"></i> Đồng bộ 2 nơi</button>
           </div>
         </div>
       `;
+
+      const tabData = {
+        onlyLocal: { items: onlyLocalDocs, empty: 'Tất cả hồ sơ Local đều đã có trên Drive.' },
+        onlyOnline: { items: onlyOnlineDocs, empty: 'Không có hồ sơ nào chỉ tồn tại trên Drive.' },
+        diff: { items: diffDocs, empty: 'Không có hồ sơ nào sai khác thông tin.' },
+        synced: { items: syncedDocs, empty: 'Chưa có hồ sơ nào khớp cả 2 nơi.' },
+      };
+      modal.querySelectorAll('.cmp-doc-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          modal.querySelectorAll('.cmp-doc-tab').forEach((b) => {
+            b.classList.remove('button-primary');
+            b.classList.add('button-outline');
+          });
+          btn.classList.remove('button-outline');
+          btn.classList.add('button-primary');
+          const key = btn.dataset.tab;
+          const panel = modal.querySelector('#cmp-doc-list-panel');
+          if (panel && tabData[key]) {
+            panel.innerHTML = renderDocCompareList(tabData[key].items, tabData[key].empty);
+          }
+        });
+      });
 
       const linkMetadataToLocal = async () => {
         const allPrjs = await db.getAll('projects');
@@ -2711,6 +2824,50 @@ class App {
         }
         await contractsManager.loadData();
         contractsManager.render();
+        this.updateProjectSourceBadge();
+      });
+
+      modal.querySelector('#btn-cmp-sync-both')?.addEventListener('click', async () => {
+        modal.remove();
+        await linkMetadataToLocal();
+        // 1. Gộp các hồ sơ chỉ có trên Online hoặc thiếu Link Drive ở Local vào IndexedDB
+        let mergedFromOnline = 0;
+        for (const it of onlyOnlineDocs) {
+          if (it.online) {
+            const cloned = { ...it.online, project_id: localPrj.id };
+            await db.put('documents', cloned);
+            mergedFromOnline++;
+          }
+        }
+        for (const it of diffDocs) {
+          if (it.local && it.online) {
+            let changed = false;
+            const updatedDoc = { ...it.local };
+            if (!updatedDoc.drive_link && it.online.drive_link) {
+              updatedDoc.drive_link = it.online.drive_link;
+              updatedDoc.drive_file_id = it.online.drive_file_id || updatedDoc.drive_file_id;
+              changed = true;
+            }
+            if (!updatedDoc.supporting_docs && it.online.supporting_docs) {
+              updatedDoc.supporting_docs = it.online.supporting_docs;
+              changed = true;
+            }
+            if (changed) {
+              await db.put('documents', updatedDoc);
+              mergedFromOnline++;
+            }
+          }
+        }
+        await contractsManager.loadData();
+        contractsManager.render();
+        if (contractsManager.activeFileHandle) {
+          await contractsManager.syncToLocalFile(true);
+        }
+        if (mergedFromOnline > 0) {
+          contractsManager.showToast(`Đã gộp ${mergedFromOnline} hồ sơ từ Drive về Local. Đang đồng bộ các file mới lên Drive...`, 'info');
+        }
+        // 2. Mở luồng đồng bộ các file Local mới/sửa đổi lên Google Drive + cập nhật Snapshot & .cpms Online
+        await this.handleSyncToDrive();
         this.updateProjectSourceBadge();
       });
     } catch (err) {
