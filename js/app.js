@@ -2181,7 +2181,7 @@ class App {
                   <button type="button" class="button button-outline button-sm btn-pm-edit" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-pen-to-square" style="color:#6366f1;"></i> Sửa thông tin</button>
                   <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
                   <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
-                  ${isDriveSignedIn && matchedOnline ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh Online</button>` : ''}
+                  ${isDriveSignedIn && matchedOnline && isOnlineLinked ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh Online</button>` : ''}
                   <button type="button" class="button button-outline button-sm btn-pm-pick-local" data-id="${p.id}" style="color:#0369a1;border-color:#7dd3fc;margin-left:auto;padding:5px 10px;font-size:0.78rem;white-space:nowrap;" title="Chọn file .cpms mới trên máy tính để so sánh và cập nhật cho dự án này"><i class="fa-solid fa-file-import"></i> Chọn data Local mới</button>
                   <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;padding:5px 9px;font-size:0.78rem;" title="Gỡ dự án khỏi trình duyệt (không xóa file gốc)"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
@@ -2638,12 +2638,18 @@ class App {
 
       const list = forceRefresh ? await this.refreshOnlineDriveProjects() : (this.onlineDriveProjects?.length ? this.onlineDriveProjects : await this.refreshOnlineDriveProjects());
       const curPrj = (contractsManager.projects || []).find((p) => p.id === contractsManager.currentProjectId) || contractsManager.projects?.[0] || null;
+      const curLocalFile = curPrj ? (contractsManager.activeFileHandle?.name || curPrj.source_filename || '') : '';
+      const hasCurLocalFile = Boolean(curPrj && curLocalFile && curLocalFile !== 'Chưa liên kết');
+      const isCurUnlinked = Boolean(curPrj?.online_unlinked);
       const linkedSet = new Set(
-        (contractsManager.projects || []).flatMap((p) => [
-          p.id,
-          ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
-          p.linked_online_file_id || ''
-        ]).filter(Boolean)
+        (contractsManager.projects || [])
+          .filter((p) => !p.online_unlinked)
+          .flatMap((p) => [
+            p.id,
+            ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
+            p.linked_online_file_id || ''
+          ])
+          .filter(Boolean)
       );
 
       const fmtDate = (iso) => {
@@ -2675,7 +2681,8 @@ class App {
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  ${curPrj ? `<button type="button" class="button button-primary button-sm btn-compare-online-item" data-idx="${idx}" title="So sánh thông số và chọn liên kết / đồng bộ với dự án Local hiện tại"><i class="fa-solid fa-code-compare"></i> So sánh & Liên kết</button>` : ''}
+                  ${hasCurLocalFile && !isCurUnlinked ? `<button type="button" class="button button-primary button-sm btn-compare-online-item" data-idx="${idx}" title="So sánh thông số và chọn liên kết / đồng bộ với dự án Local hiện tại"><i class="fa-solid fa-code-compare"></i> So sánh & Liên kết</button>` : ''}
+                  ${hasCurLocalFile && isCurUnlinked ? `<button type="button" class="button button-outline button-sm btn-compare-online-item" data-idx="${idx}" title="Liên kết lại dự án Local với bản Online này"><i class="fa-solid fa-link"></i> Liên kết lại</button>` : ''}
                   <button type="button" class="button button-outline button-sm btn-open-online-item" data-idx="${idx}" title="Tải và mở dự án Online này"><i class="fa-solid fa-cloud-arrow-down"></i> Mở</button>
                   <button type="button" class="button button-outline button-sm btn-trash-online-item" data-idx="${idx}" style="color:var(--danger);border-color:#fca5a5;" title="Đưa bản này vào thùng rác Google Drive"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
@@ -2696,7 +2703,7 @@ class App {
             </div>
           </div>
           <div style="padding:14px 18px;overflow-y:auto;flex:1;">
-            ${curPrj ? `<div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:var(--bg-card-subtle);font-size:0.84rem;">Dự án Local đang mở: <strong>${curPrj.name || curPrj.id}</strong> (<code>${curPrj.code || curPrj.id}</code> · File: <code>${contractsManager.activeFileHandle?.name || curPrj.source_filename || '—'}</code>)</div>` : ''}
+            ${curPrj ? `<div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:var(--bg-card-subtle);font-size:0.84rem;">${hasCurLocalFile ? `Dự án Local đang mở: <strong>${curPrj.name || curPrj.id}</strong> (<code>${curPrj.code || curPrj.id}</code> · File: <code>${curLocalFile}</code>${isCurUnlinked ? ' · <span style="color:#d97706;">Đã ngắt liên kết Online</span>' : ''})` : `Đang mở dữ liệu Online / Trình duyệt: <strong>${curPrj.name || curPrj.id}</strong> (<code>${curPrj.code || curPrj.id}</code> · <em>Chưa gắn file Local .cpms</em>)`}</div>` : ''}
             ${rowsHtml}
           </div>
         </div>
@@ -2828,6 +2835,7 @@ class App {
       const onlineDocs = Array.isArray(onlineSummary?.documents) ? onlineSummary.documents : [];
       const linkedIds = Array.isArray(localPrj.linked_online_file_ids) ? localPrj.linked_online_file_ids : [];
       const isAlreadyLinked = Boolean(
+        !localPrj.online_unlinked &&
         localPrj.drive_synced &&
         (
           localPrj.linked_online_file_id === onlineItem.fileId ||
