@@ -4204,14 +4204,14 @@ export class ContractsManager {
       d.received_date = this.getDocReceivedDate(d, contract);
     });
 
-    // Sắp xếp thứ tự hồ sơ theo ngày nhận (mặc định tăng dần từ ngày cũ nhất đến mới nhất theo tiến trình thực hiện)
+    // Sắp xếp thứ tự hồ sơ theo ngày hoàn thành (return_date, fallback sang received_date; tăng dần từ cũ nhất đến mới nhất)
     docs.sort((a, b) => {
-      const timeA = this.parsePaymentDateObj(a.received_date)?.getTime() || 0;
-      const timeB = this.parsePaymentDateObj(b.received_date)?.getTime() || 0;
+      const timeA = this.parsePaymentDateObj(a.return_date || a.received_date)?.getTime() || 0;
+      const timeB = this.parsePaymentDateObj(b.return_date || b.received_date)?.getTime() || 0;
       if (timeA && timeB) {
         if (timeA !== timeB) return timeA - timeB;
       } else if (timeA && !timeB) {
-        return -1; // Hồ sơ có ngày nhận xếp trước
+        return -1; // Hồ sơ có ngày hoàn thành/nhận xếp trước
       } else if (!timeA && timeB) {
         return 1;
       }
@@ -4477,19 +4477,19 @@ export class ContractsManager {
               </div>
             </div>
 
-            <div class="data-table-wrap modal-sticky-table-wrap" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow-x: auto; overflow-y: auto; max-height: calc(88vh - 175px); position: relative; background: #ffffff;">
-              <table class="data-table" style="width: 100%; margin: 0;">
+            <div class="data-table-wrap modal-sticky-table-wrap" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow-x: hidden; overflow-y: auto; max-height: calc(88vh - 175px); position: relative; background: #ffffff;">
+              <table class="data-table" style="width: 100%; table-layout: fixed; margin: 0; font-size: 0.78rem;">
                 <thead>
                   <tr>
-                    <th style="width: 110px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
-                    <th style="width: 140px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
-                    <th style="width: 70px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Phân loại</th>
-                    <th style="text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
-                    <th style="min-width: 150px; max-width: 220px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
-                    <th id="th-sort-doc-date" style="width: 95px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);" title="Bấm để đảo chiều sắp xếp theo ngày nhận">Ngày nhận <i class="fa-solid fa-arrow-down-short-wide" style="font-size: 0.7rem; margin-left: 3px; color: var(--primary);"></i></th>
-                    <th style="width: 95px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
-                    <th style="width: 110px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
-                    <th style="width: 105px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Thao tác</th>
+                    <th style="width: 112px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
+                    <th style="width: 145px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
+                    <th style="width: 58px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
+                    <th style="padding: 7px 6px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
+                    <th style="width: 130px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
+                    <th id="th-sort-doc-date" style="width: 82px; padding: 7px 4px; text-align: center; white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);" title="Sắp xếp theo ngày hoàn thành (bấm để đảo chiều)">Ngày HT <i class="fa-solid fa-arrow-down-short-wide" style="font-size: 0.68rem; margin-left: 2px; color: var(--primary);"></i></th>
+                    <th style="width: 88px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tình trạng</th>
+                    <th style="width: 96px; padding: 7px 4px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tệp tin</th>
+                    <th style="width: 104px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4497,26 +4497,36 @@ export class ContractsManager {
                     docs.length === 0
                       ? '<tr><td colspan="9" style="text-align:center; padding: 20px;">Chưa có hồ sơ nào. Bấm "+ Thêm Hồ sơ mới" để tạo.</td></tr>'
                       : docs
-                          .map(
-                            (d) => `
-                        <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${this.parsePaymentDateObj(d.received_date)?.getTime() || 0}" style="cursor: pointer;" title="Nhấp đúp để mở popup sửa hồ sơ">
-                          <td style="white-space: nowrap; font-family: monospace; font-weight: 600; color: #334155; text-align: center;">${d.id}</td>
-                          <td style="white-space: nowrap;">${d.doc_no || '—'}</td>
-                          <td style="text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
-                          <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${d.title || ''}">${d.title || '—'}</td>
-                          <td style="max-width: 220px; padding: 4px 8px;" title="${d.supporting_docs || ''}">${this.formatAttachmentsHtml(d.supporting_docs, true)}</td>
-                          <td style="text-align: center; white-space: nowrap;">${this.formatDate(d.received_date)}</td>
-                          <td style="text-align: center; white-space: nowrap;">${this.getDocumentStatusBadgeHtml(d.status)}</td>
-                          <td style="width: 110px; max-width: 120px; padding: 4px 6px;">
+                          .map((d) => {
+                            const cleanNote = String(d.notes || '').trim();
+                            const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                            const rowTitle = cleanNote
+                              ? `Ghi chú: ${escAttr(cleanNote)}&#10;(Nhấp đúp để mở sửa hồ sơ)`
+                              : 'Nhấp đúp để mở popup sửa hồ sơ';
+                            const completedTime = this.parsePaymentDateObj(d.return_date || d.received_date)?.getTime() || 0;
+                            const displayDate = d.return_date ? this.formatDate(d.return_date) : this.formatDate(d.received_date);
+                            const dateCellTitle = d.return_date
+                              ? `Ngày hoàn thành: ${this.formatDate(d.return_date)}${d.received_date ? ` (Nhận: ${this.formatDate(d.received_date)})` : ''}`
+                              : `Ngày nhận: ${this.formatDate(d.received_date)}`;
+                            return `
+                        <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
+                          <td style="padding: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
+                          <td style="padding: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escAttr(d.doc_no || '—')}">${d.doc_no || '—'}</td>
+                          <td style="padding: 5px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
+                          <td style="padding: 5px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">${d.title || '—'}${cleanNote ? ` <i class="fa-regular fa-note-sticky" style="color:#d97706;font-size:0.74rem;" title="Ghi chú: ${escAttr(cleanNote)}"></i>` : ''}</td>
+                          <td style="padding: 4px 5px; overflow: hidden;" title="${escAttr(d.supporting_docs || '')}">${this.formatAttachmentsHtml(d.supporting_docs, true)}</td>
+                          <td style="padding: 5px 3px; text-align: center; white-space: nowrap;" title="${escAttr(dateCellTitle)}">${displayDate}</td>
+                          <td style="padding: 5px 3px; text-align: center; white-space: nowrap;">${this.getDocumentStatusBadgeHtml(d.status)}</td>
+                          <td style="padding: 4px 4px; overflow: hidden;">
                             <div style="display: flex; flex-direction: column; gap: 3px;">
                               <!-- Link Local thu gọn -->
                               ${(d.local_link || (!String(d.file_link || '').startsWith('http') && d.file_link)) ? `
-                                <div style="display: flex; align-items: center; gap: 4px; font-size: 0.72rem;" title="${d.local_link || d.file_link}">
-                                  <i class="fa-solid fa-file" style="color: #64748b; font-size: 0.7rem; flex-shrink: 0;"></i>
-                                  <span style="max-width: 75px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 0.72rem; color: #1e293b;">
+                                <div style="display: flex; align-items: center; gap: 3px; font-size: 0.7rem;" title="${escAttr(d.local_link || d.file_link)}">
+                                  <i class="fa-solid fa-file" style="color: #64748b; font-size: 0.68rem; flex-shrink: 0;"></i>
+                                  <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 0.7rem; color: #1e293b; flex: 1; min-width: 0;">
                                     ${this.getBaseName(d.local_link || d.file_link)}
                                   </span>
-                                  <button class="button button-outline btn-copy-doc-local" data-path="${encodeURIComponent(d.local_link || d.file_link)}" style="padding: 0 4px; font-size: 0.65rem; border-color: #cbd5e1; height: 18px; line-height: 1; flex-shrink: 0;" title="Sao chép đường dẫn file">
+                                  <button class="button button-outline btn-copy-doc-local" data-path="${encodeURIComponent(d.local_link || d.file_link)}" style="padding: 0 3px; font-size: 0.62rem; border-color: #cbd5e1; height: 17px; line-height: 1; flex-shrink: 0;" title="Sao chép đường dẫn file">
                                     <i class="fa-regular fa-copy"></i>
                                   </button>
                                 </div>
@@ -4524,37 +4534,37 @@ export class ContractsManager {
                               <!-- Link Drive Online thu gọn -->
                               ${(d.drive_link || (String(d.file_link || '').startsWith('http') && d.file_link)) ? `
                                 <div>
-                                  <a href="${d.drive_link || d.file_link}" target="_blank" style="padding: 1px 6px; font-size: 0.68rem; color: #0284c7; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 3px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; height: 18px; line-height: 1;">
-                                    <i class="fa-brands fa-google-drive" style="font-size: 0.68rem;"></i> Drive
+                                  <a href="${d.drive_link || d.file_link}" target="_blank" style="padding: 1px 5px; font-size: 0.66rem; color: #0284c7; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 3px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; height: 17px; line-height: 1;">
+                                    <i class="fa-brands fa-google-drive" style="font-size: 0.66rem;"></i> Drive
                                   </a>
                                 </div>
                               ` : ''}
                               ${(!d.local_link && !d.drive_link && !d.file_link) ? '<span style="color: #94a3b8; font-size: 0.72rem;">—</span>' : ''}
                             </div>
                           </td>
-                          <td style="white-space: nowrap; width: 105px; text-align: center; padding: 4px 6px;">
-                            <div style="display: flex; gap: 3px; align-items: center; justify-content: center;">
+                          <td style="white-space: nowrap; text-align: center; padding: 4px 3px;">
+                            <div style="display: flex; gap: 2px; align-items: center; justify-content: center;">
                               <!-- Mở tệp tin -->
-                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 2px 6px; font-size: 0.72rem; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Mở file tài liệu này">
+                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Mở file tài liệu này">
                                 <i class="fa-solid fa-file-arrow-up"></i>
                               </button>
                               <!-- Mở thư mục -->
-                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 2px 6px; font-size: 0.72rem; color: #d97706; border-color: #fde68a; background: #fffbeb;" title="Mở thư mục chứa file">
+                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #d97706; border-color: #fde68a; background: #fffbeb;" title="Mở thư mục chứa file">
                                 <i class="fa-solid fa-folder-open"></i>
                               </button>
                               <!-- Chỉnh sửa thông tin hồ sơ & lưu trữ -->
-                              <button class="button button-outline btn-edit-doc" data-doc-id="${d.id}" style="padding: 2px 6px; font-size: 0.72rem; color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Chỉnh sửa thông tin lưu trữ & hồ sơ">
+                              <button class="button button-outline btn-edit-doc" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Chỉnh sửa thông tin lưu trữ & hồ sơ">
                                 <i class="fa-solid fa-pen-to-square"></i>
                               </button>
                               <!-- Xóa hồ sơ -->
-                              <button class="button button-outline btn-delete-doc" data-doc-id="${d.id}" style="padding: 2px 6px; font-size: 0.72rem; color: var(--danger); border-color: #fecdd3; background: #fff1f2;" title="Xóa hồ sơ">
+                              <button class="button button-outline btn-delete-doc" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: var(--danger); border-color: #fecdd3; background: #fff1f2;" title="Xóa hồ sơ">
                                 <i class="fa-solid fa-trash"></i>
                               </button>
                             </div>
                           </td>
                         </tr>
-                      `
-                          )
+                      `;
+                          })
                           .join('')
                   }
                 </tbody>
