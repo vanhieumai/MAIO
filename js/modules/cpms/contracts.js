@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.3';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.1';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.2';
 
 export class ContractsManager {
   constructor() {
@@ -6089,14 +6089,62 @@ export class ContractsManager {
    * Đánh lại SortOrder (1, 2, 3...) liên tục cho các hợp đồng còn lại sau khi xóa (chuẩn VBA CPMS Plus)
    */
   async reindexContractsSortOrder() {
-    const allContracts = (await db.getAll('contracts'))
-      .filter((c) => c.project_id === this.currentProjectId && !c.is_cpb && c.contract_type !== 'CPB')
-      .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
-    for (let i = 0; i < allContracts.length; i++) {
-      const nextOrder = i + 1;
-      if (Number(allContracts[i].sort_order) !== nextOrder) {
-        allContracts[i].sort_order = nextOrder;
-        await db.put('contracts', allContracts[i]);
+    const raw = (await db.getAll('contracts'))
+      .filter((c) => c.project_id === this.currentProjectId && !c.is_cpb && c.contract_type !== 'CPB');
+
+    const parseDateMs = (val) => {
+      if (!val) return Number.MAX_SAFE_INTEGER;
+      const s = String(val).trim();
+      const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (isoMatch) return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])).getTime();
+      const vnMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (vnMatch) return new Date(Number(vnMatch[3]), Number(vnMatch[2]) - 1, Number(vnMatch[1])).getTime();
+      const t = new Date(s).getTime();
+      return Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t;
+    };
+    const cmp = (a, b) => {
+      const da = parseDateMs(a.signing_date);
+      const dbMs = parseDateMs(b.signing_date);
+      if (da !== dbMs) return da - dbMs;
+      const sa = Number(a.sort_order) || 0;
+      const sb = Number(b.sort_order) || 0;
+      if (sa !== sb) return sa - sb;
+      return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+    };
+
+    const sortGroup = (items) => {
+      const idSet = new Set(items.map((x) => x.id));
+      const childrenByParent = new Map();
+      const roots = [];
+      items.forEach((c) => {
+        if (c.parent_id && idSet.has(c.parent_id)) {
+          if (!childrenByParent.has(c.parent_id)) childrenByParent.set(c.parent_id, []);
+          childrenByParent.get(c.parent_id).push(c);
+        } else {
+          roots.push(c);
+        }
+      });
+      roots.sort(cmp);
+      const ordered = [];
+      const visited = new Set();
+      const walk = (node) => {
+        if (!node || visited.has(node.id)) return;
+        visited.add(node.id);
+        ordered.push(node);
+        (childrenByParent.get(node.id) || []).slice().sort(cmp).forEach(walk);
+      };
+      roots.forEach(walk);
+      items.forEach((c) => { if (!visited.has(c.id)) ordered.push(c); });
+      return ordered;
+    };
+
+    for (const grpItems of [sortGroup(raw.filter((c) => c.group === 'A')), sortGroup(raw.filter((c) => c.group !== 'A'))]) {
+      for (let i = 0; i < grpItems.length; i++) {
+        const nextOrder = i + 1;
+        if (Number(grpItems[i].sort_order) !== nextOrder) {
+          grpItems[i].sort_order = nextOrder;
+          await db.put('contracts', grpItems[i]);
+        }
       }
     }
   }
@@ -7162,6 +7210,7 @@ export class ContractsManager {
       const updatedData = {
         ...(editContract || {}),
         id: formData.get('id'),
+        display_no: (editContract && editContract.display_no) || formData.get('id'),
         project_id: (editContract && editContract.project_id) || (parentContract && parentContract.project_id) || this.currentProjectId,
         group: targetGroupId,
         level: targetLevel,
@@ -7268,6 +7317,7 @@ export class ContractsManager {
         await db.put('payments', hdrObj);
       }
 
+      await this.reindexContractsSortOrder();
       await this.loadData();
       this.render();
       this.updateEmptyStateUI();

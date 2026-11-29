@@ -814,13 +814,14 @@ export class CPMSImporterExporter {
 
     // Nhóm A
     contractRows.push(['GROUP-A', 'Hợp đồng với chủ đầu tư / Tổng thầu']);
-    allContracts.filter(c => c.group === 'A').forEach(c => {
+    groupAContracts.forEach((c, idx) => {
+      const seqOrder = idx + 1;
       contractRows.push([
         c.id, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
         this.dateToExcelCell(c.signing_date), this.dateToExcelCell(c.end_date), c.status || 'Active',
         c.company_a || '', c.company_b || '', c.company_b2 || '', c.rep_b2 || '', c.scope_of_work || '', '', c.exchange_rate || 1.0,
         c.estimated_val || 0, c.contract_val || 0, c.rep_a || '', c.rep_b || '', c.category || '', c.payee || '',
-        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || '', c.sort_order || 0,
+        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
         formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
         (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0'
@@ -829,13 +830,14 @@ export class CPMSImporterExporter {
 
     // Nhóm B (Chỉ xuất các hợp đồng thực tế, CPB được quản lý trong PAYMENT_LEDGER chuẩn CPMS Plus)
     contractRows.push(['GROUP-B', 'Hợp đồng với thầu phụ / Nhà cung cấp']);
-    allContracts.filter(c => c.group === 'B' && !c.is_cpb && c.contract_type !== 'CPB').forEach(c => {
+    groupBContracts.forEach((c, idx) => {
+      const seqOrder = idx + 1;
       contractRows.push([
         c.id, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
         this.dateToExcelCell(c.signing_date), this.dateToExcelCell(c.end_date), c.status || 'Active',
         c.company_a || '', c.company_b || '', c.company_b2 || '', c.rep_b2 || '', c.scope_of_work || '', '', c.exchange_rate || 1.0,
         c.estimated_val || 0, c.contract_val || 0, c.rep_a || '', c.rep_b || '', c.category || '', c.payee || '',
-        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || '', c.sort_order || 0,
+        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
         formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
         (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0'

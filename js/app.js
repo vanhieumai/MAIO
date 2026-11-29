@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=5.8';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=13.4';
+import { contractsManager } from './modules/cpms/contracts.js?v=13.5';
 
 class App {
   constructor() {
@@ -1924,7 +1924,7 @@ class App {
       if (matchedItem?.sourceType === 'cpms') {
         const blob = await gdrive.downloadBlobFile(fileId);
         const fileObj = new File([blob], matchedItem.fileName || `${projectId}.cpms`);
-        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.1');
+        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.2');
         const result = await CPMSImporterExporter.importCPMSFile(fileObj);
         result.projectData.data_origin = 'online';
         result.projectData.source = 'drive_sync';
@@ -2323,7 +2323,7 @@ class App {
       modal.querySelectorAll('.btn-pm-export').forEach((btn) => {
         btn.addEventListener('click', async () => {
           await switchToProject(btn.dataset.id);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.1');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.2');
           const fileName = await CPMSImporterExporter.exportToCPMSFormat(btn.dataset.id, 'cpms');
           contractsManager.showToast(`Đã xuất file "${fileName}" thành công!`, 'success');
         });
