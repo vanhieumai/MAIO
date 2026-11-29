@@ -2551,8 +2551,7 @@ class App {
 
         <div style="padding:12px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
           <button type="button" id="btn-cmp-new-cancel" class="button button-outline button-sm">Hủy</button>
-          <button type="button" id="btn-cmp-new-link-only" class="button button-outline button-sm"><i class="fa-solid fa-link"></i> Chỉ gắn link file mới (Giữ dữ liệu hiện tại)</button>
-          <button type="button" id="btn-cmp-new-apply" class="button button-primary button-sm"><i class="fa-solid fa-arrows-rotate"></i> Cập nhật từ File Local mới</button>
+          <button type="button" id="btn-cmp-new-link-only" class="button button-primary button-sm"><i class="fa-solid fa-link"></i> Kết nối</button>
         </div>
       </div>
     `;
@@ -2596,7 +2595,45 @@ class App {
       await this.updateDashboardStats();
       this.updateProjectSourceBadge();
       close();
-      contractsManager.showToast(`Đã gắn liên kết file Local mới "${newFileHandle.name}" cho dự án.`, 'success');
+      contractsManager.showToast(`Đã kết nối file Local "${newFileHandle.name}" cho dự án.`, 'success');
+
+      // Check ngầm xem có hồ sơ mới / chưa có link Drive cần tải lên Drive Online không
+      try {
+        const isDriveUrl = (u) => /https?:\/\/(drive|docs)\.google\.com\//i.test(String(u || '').trim());
+        const latestDocs = (await db.getAll('documents')).filter((d) => d.project_id === targetProject.id);
+        const latestDocIds = new Set(latestDocs.map((d) => d.id));
+        const docsMissingDrive = latestDocs.filter((d) => {
+          const hasLocal = Boolean(d.local_link || (d.file_link && !String(d.file_link).startsWith('http')));
+          return hasLocal && !isDriveUrl(d.drive_link);
+        });
+        const newDocsInLocalFile = (newD || []).filter((d) => d?.id && !latestDocIds.has(d.id));
+        const totalNeedAttention = docsMissingDrive.length + newDocsInLocalFile.length;
+
+        if (totalNeedAttention > 0) {
+          const detailParts = [];
+          if (docsMissingDrive.length > 0) detailParts.push(`${docsMissingDrive.length} hồ sơ có tệp Local nhưng chưa tải lên Google Drive`);
+          if (newDocsInLocalFile.length > 0) detailParts.push(`${newDocsInLocalFile.length} hồ sơ mới trong file Local`);
+          const msg = `Phát hiện ${detailParts.join(' và ')}.`;
+
+          if (gdrive.isSignedIn() && !gdrive.currentUser?.isOffline && typeof window.maioConfirm === 'function') {
+            const wantSync = await window.maioConfirm({
+              title: 'Nhắc nhở Đồng bộ lên Google Drive',
+              message: msg,
+              subMessage: 'Hãy đồng bộ dữ liệu lên Google Drive để lưu trữ an toàn và đồng nhất giữa Local ↔ Online.',
+              confirmText: 'Đồng bộ lên Drive ngay',
+              cancelText: 'Để sau',
+              confirmType: 'primary',
+            });
+            if (wantSync) {
+              await this.handleSyncToDrive();
+            }
+          } else {
+            contractsManager.showToast(`${msg} Hãy đồng bộ dữ liệu lên Drive!`, 'warning');
+          }
+        }
+      } catch (bgErr) {
+        console.warn('Lỗi kiểm tra ngầm hồ sơ cần đồng bộ Drive:', bgErr);
+      }
     });
 
     modal.querySelector('#btn-cmp-new-apply')?.addEventListener('click', async () => {
