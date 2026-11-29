@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=5.8';
+import { gdrive } from './core/gdrive.js?v=5.9';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.1';
@@ -2888,13 +2888,27 @@ class App {
 
     try {
       const projectFolderId = gdrive.isSignedIn() ? await gdrive.findProjectFolderId(localPrj) : null;
+      const nowTreeMs = Date.now();
+      const useCachedTree = Boolean(
+        projectFolderId &&
+        this._driveTreeCache &&
+        this._driveTreeCache.folderId === projectFolderId &&
+        nowTreeMs - this._driveTreeCache.fetchedAt < 45000
+      );
       const [allC, allP, allD, onlineSummary, projectTreeFiles, realDriveFiles] = await Promise.all([
         db.getAll('contracts'),
         db.getAll('payments'),
         db.getAll('documents'),
         gdrive.readOnlineProjectSummary(onlineItem),
-        (gdrive.isSignedIn() && projectFolderId) ? gdrive.listProjectTreeFiles(projectFolderId) : Promise.resolve([]),
-        gdrive.isSignedIn() ? gdrive.listAllDriveFiles() : Promise.resolve([]),
+        (gdrive.isSignedIn() && projectFolderId)
+          ? (useCachedTree
+              ? Promise.resolve(this._driveTreeCache.files)
+              : gdrive.listProjectTreeFiles(projectFolderId).then((files) => {
+                  this._driveTreeCache = { folderId: projectFolderId, files, fetchedAt: Date.now() };
+                  return files;
+                }))
+          : Promise.resolve([]),
+        (gdrive.isSignedIn() && !projectFolderId) ? gdrive.listAllDriveFiles() : Promise.resolve([]),
       ]);
 
       // Lập chỉ mục các file theo đúng cây thư mục dự án trên Drive (relativePath & tên file)
@@ -2996,6 +3010,7 @@ class App {
       };
 
       const isGoogleDriveUrl = (u) => /https?:\/\/(drive|docs)\.google\.com\//i.test(String(u || '').trim());
+      const docsToPersist = [];
 
       for (const docId of allDocIds) {
         const ld = localDocMap.get(docId);
@@ -3010,7 +3025,7 @@ class App {
           if (ld && !isGoogleDriveUrl(ld.drive_link)) {
             ld.drive_link = resolvedLink;
             ld.drive_file_id = realMatch.id;
-            await db.put('documents', ld);
+            docsToPersist.push(ld);
             recoveredDriveLinksCount++;
           }
           if (od && !isGoogleDriveUrl(od.drive_link)) {
@@ -3059,6 +3074,9 @@ class App {
         }
       }
 
+      if (docsToPersist.length > 0) {
+        await Promise.all(docsToPersist.map((d) => db.put('documents', d)));
+      }
       if (recoveredDriveLinksCount > 0) {
         await contractsManager.loadData();
         if (contractsManager.currentCpmsTab === 'reminder') {

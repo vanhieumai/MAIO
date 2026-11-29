@@ -908,7 +908,7 @@ export class GoogleDriveService {
 
     try {
       while (queue.length > 0) {
-        const batch = queue.splice(0, 6);
+        const batch = queue.splice(0, 14);
         const batchResults = await Promise.all(
           batch.map(async (node) => ({
             node,
