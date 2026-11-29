@@ -177,9 +177,6 @@
               <div class="top-project-heading">
                 <select id="project-selector" class="top-project-select" title="Chọn dự án đang làm việc">
                   <option value="" disabled selected>-- Chọn dự án --</option>
-                  <option value="CREATE_NEW">+ Tạo dự án mới...</option>
-                  <option value="IMPORT_NEW">+ Dẫn link file CPMS từ máy tính (.cpms)...</option>
-                  <option value="MANAGE_ONLINE">☁️ Quản lý & Liên kết dự án Online...</option>
                 </select>
                 <span id="top-project-source-badge" class="project-source-badge source-local" title="Nguồn dữ liệu dự án đang mở">
                   <i class="fa-solid fa-laptop-file"></i> Local
@@ -194,25 +191,11 @@
 
           <!-- Vùng PHẢI: Cụm Nút Thao tác Dự án (Icon Only) + Khối Đồng bộ Google Drive -->
           <div class="top-header-actions-group">
-            <!-- Cụm Icon Thao tác Dự án (Tạo mới, Sửa thông tin, Nhập file, Mở thư mục, Xuất CPMS, Xóa) luôn hiện trên cả 4 tab -->
+            <!-- Nút Quản lý dự án duy nhất (mở Popup danh sách dự án & các nút chức năng) -->
             <div class="project-action-icons">
-              <button id="btn-create-project" class="button button-outline btn-banner-action" title="Tạo dự án mới">
-                <i class="fa-solid fa-folder-plus" style="color: var(--primary);"></i>
-              </button>
-              <button id="btn-top-edit-project" class="button button-outline btn-banner-action" title="Chỉnh sửa thông tin dự án hiện tại">
-                <i class="fa-solid fa-pen-to-square" style="color: #6366f1;"></i>
-              </button>
-              <button id="btn-import-project" class="button button-outline btn-banner-action" title="Nhập dữ liệu CPMS (Dẫn file Local từ máy tính)">
-                <i class="fa-solid fa-laptop-file" style="color: var(--primary);"></i>
-              </button>
-              <button id="btn-open-cpms-folder" class="button button-outline btn-banner-action" title="Mở thư mục chứa file CPMS đang liên kết">
-                <i class="fa-solid fa-folder-open" style="color: #d97706;"></i>
-              </button>
-              <button id="btn-export-cpms" class="button button-outline btn-banner-action" title="Xuất file .cpms vào thư mục đang gắn link">
-                <i class="fa-solid fa-file-excel" style="color: #10b981;"></i>
-              </button>
-              <button id="btn-delete-project" class="button button-outline btn-banner-action" style="color: var(--danger); border-color: #fca5a5;" title="Xóa toàn bộ dữ liệu của dự án hiện tại">
-                <i class="fa-solid fa-trash-can"></i>
+              <button id="btn-open-project-manager" class="button button-outline btn-banner-action" title="Quản lý dự án (Tạo mới, Sửa, Dẫn file, Xuất, Xóa, Liên kết Online)" style="width: auto; padding: 0 12px; gap: 6px; font-weight: 600;">
+                <i class="fa-solid fa-sliders" style="color: var(--primary);"></i>
+                <span>Quản lý dự án</span>
               </button>
             </div>
 
@@ -791,6 +774,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=15.5"></script>
+  <script type="module" src="js/app.js?v=15.6"></script>
 </body>
 </html>

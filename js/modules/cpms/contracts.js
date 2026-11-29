@@ -1605,8 +1605,6 @@ export class ContractsManager {
       } else {
         emptyOptionsHtml += `<option value="" disabled selected>-- Chưa có dự án nào --</option>`;
       }
-      emptyOptionsHtml += `<option value="CREATE_NEW">+ Tạo dự án mới...</option>`;
-      emptyOptionsHtml += `<option value="IMPORT_NEW">+ Dẫn link file CPMS từ máy tính (.cpms)...</option>`;
       selector.innerHTML = emptyOptionsHtml;
 
       const activePrjName = document.getElementById('active-project-name');
@@ -1664,9 +1662,6 @@ export class ContractsManager {
       optionsHtml += `<option value="DRIVE_ONLINE:${item.fileId}" data-drive-prj-id="${item.projectId}">☁️ [Online] Dự án ${item.projectId}</option>`;
     });
 
-    optionsHtml += `<option value="CREATE_NEW">+ Tạo dự án mới...</option>`;
-    optionsHtml += `<option value="IMPORT_NEW">+ Dẫn link file CPMS từ máy tính (.cpms)...</option>`;
-    optionsHtml += `<option value="MANAGE_ONLINE">☁️ Quản lý & Liên kết dự án Online...</option>`;
     selector.innerHTML = optionsHtml;
     selector.value = this.currentProjectId;
 
@@ -1773,7 +1768,12 @@ export class ContractsManager {
       }
     });
 
-    // Nút Tạo dự án mới
+    // Nút Quản lý dự án trên thanh dự án (mở popup tổng hợp)
+    document.getElementById('btn-open-project-manager')?.addEventListener('click', () => {
+      window.__MAIO_APP__?.openUnifiedProjectManagerModal?.();
+    });
+
+    // Nút Tạo dự án mới (nếu còn dùng ở khu vực khác)
     document.getElementById('btn-create-project')?.addEventListener('click', () => {
       this.openCreateProjectModal();
     });

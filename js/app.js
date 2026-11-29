@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=5.5';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=12.5';
+import { contractsManager } from './modules/cpms/contracts.js?v=12.6';
 
 class App {
   constructor() {
@@ -2097,6 +2097,264 @@ class App {
     if (cfgClientId) {
       cfgClientId.textContent = config.clientId || 'Chưa thiết lập trong gdrive-config.js';
     }
+  }
+
+  /**
+   * Mở Popup Quản lý Dự án tổng hợp (Danh sách dự án Local + Online và toàn bộ nút chức năng dự án)
+   */
+  async openUnifiedProjectManagerModal() {
+    const existing = document.getElementById('maio-unified-project-manager-modal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'maio-unified-project-manager-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);backdrop-filter:blur(3px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+    document.body.appendChild(modal);
+
+    const renderManager = async (refreshDrive = false) => {
+      const isDriveSignedIn = Boolean(!gdrive.currentUser?.isOffline && (gdrive.isSignedIn() || (refreshDrive && await gdrive.trySilentRefreshToken())));
+      const onlineList = isDriveSignedIn
+        ? (refreshDrive ? await this.refreshOnlineDriveProjects() : (this.onlineDriveProjects || []))
+        : [];
+      const localProjects = contractsManager.projects || [];
+      const curId = contractsManager.currentProjectId;
+
+      const linkedOnlineSet = new Set(
+        localProjects.flatMap((p) => [
+          p.id,
+          p.linked_online_file_id || '',
+          ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
+        ]).filter(Boolean)
+      );
+
+      const unlinkedOnline = onlineList.filter((item) => {
+        const fLower = String(item.fileName || '').toLowerCase();
+        const hasSameFile = localProjects.some((p) => {
+          const lf = (p.id === curId ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
+          return lf && lf.toLowerCase() === fLower;
+        });
+        return !linkedOnlineSet.has(item.projectId) && !linkedOnlineSet.has(item.fileId) && !hasSameFile;
+      });
+
+      const localCardsHtml = localProjects.length === 0
+        ? `<div style="padding:18px;text-align:center;color:var(--text-muted);border:1px dashed var(--border);border-radius:8px;">Chưa có dự án Local nào trên máy. Hãy bấm <strong>Tạo dự án mới</strong> hoặc <strong>Dẫn file .cpms</strong> ở trên.</div>`
+        : localProjects.map((p) => {
+            const isActive = p.id === curId;
+            const fileName = (isActive ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
+            const isOnlineLinked = Boolean(p.drive_synced || onlineList.some((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id));
+            const badgeHtml = isOnlineLinked
+              ? `<span class="badge badge-success" style="font-size:0.72rem;"><i class="fa-brands fa-google-drive"></i> Online ↔ Local</span>`
+              : `<span class="badge" style="font-size:0.72rem;background:var(--bg-card-subtle);color:var(--text-main);border:1px solid var(--border);"><i class="fa-solid fa-laptop-file"></i> Local</span>`;
+            const matchedOnline = onlineList.find((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id) || onlineList[0] || null;
+
+            return `
+              <div style="border:1.5px solid ${isActive ? 'var(--primary)' : 'var(--border)'};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${isActive ? 'var(--bg-card-subtle)' : 'var(--bg-app)'};">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                  <div style="min-width:220px;flex:1;">
+                    <div style="font-weight:700;font-size:0.96rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span>${p.name || p.id}</span>
+                      ${badgeHtml}
+                      ${isActive ? '<span class="badge badge-primary" style="font-size:0.7rem;">Đang mở</span>' : ''}
+                    </div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;">
+                      <span>Mã DA: <code>${p.code || p.id}</code></span>
+                      <span>Địa điểm: ${p.location || '—'}</span>
+                      ${fileName ? `<span>File: <code>${fileName}</code></span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                  ${!isActive ? `<button type="button" class="button button-primary button-sm btn-pm-switch" data-id="${p.id}"><i class="fa-solid fa-check"></i> Mở dự án</button>` : ''}
+                  <button type="button" class="button button-outline button-sm btn-pm-edit" data-id="${p.id}"><i class="fa-solid fa-pen-to-square" style="color:#6366f1;"></i> Sửa thông tin</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
+                  ${isDriveSignedIn && matchedOnline ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh / Liên kết Online</button>` : ''}
+                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;margin-left:auto;"><i class="fa-solid fa-trash-can"></i> Xóa</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const onlineSectionHtml = isDriveSignedIn ? `
+        <div style="margin-top:16px;">
+          <div style="font-weight:700;font-size:0.88rem;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;">
+            <span><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Dự án Online trên Google Drive (${onlineList.length})</span>
+            <button type="button" id="btn-pm-manage-online-detail" class="button button-outline button-sm" style="font-size:0.75rem;"><i class="fa-solid fa-list-check"></i> Quản lý chi tiết Drive</button>
+          </div>
+          ${unlinkedOnline.length === 0
+            ? `<div style="font-size:0.8rem;color:var(--text-muted);padding:8px 12px;background:var(--bg-app);border-radius:8px;border:1px solid var(--border);">Tất cả dự án Online trên Drive đều đã được liên kết với danh sách Local ở trên.</div>`
+            : unlinkedOnline.map((item, idx) => `
+              <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--bg-app);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="font-size:0.84rem;">
+                  <strong>${item.fileName || item.projectId}</strong>
+                  <span style="color:var(--text-muted);margin-left:8px;">(${item.sourceType === 'cpms' ? 'File .cpms' : 'Snapshot JSON'})</span>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="button button-primary button-sm btn-pm-open-online" data-idx="${idx}"><i class="fa-solid fa-cloud-arrow-down"></i> Tải & Mở</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-trash-online" data-idx="${idx}" style="color:var(--danger);border-color:#fca5a5;"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      ` : '';
+
+      modal.innerHTML = `
+        <div style="background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:100%;max-width:860px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,0.25);overflow:hidden;">
+          <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="font-weight:700;font-size:1.04rem;display:flex;align-items:center;gap:8px;">
+              <i class="fa-solid fa-sliders" style="color:var(--primary);"></i>
+              <span>Quản lý Dự án</span>
+            </div>
+            <button type="button" id="btn-pm-close" class="button button-outline button-sm"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div style="padding:12px 18px;border-bottom:1px solid var(--border);background:var(--bg-app);display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="btn-pm-create" class="button button-primary button-sm"><i class="fa-solid fa-folder-plus"></i> Tạo dự án mới</button>
+            <button type="button" id="btn-pm-import" class="button button-outline button-sm"><i class="fa-solid fa-laptop-file" style="color:var(--primary);"></i> Dẫn file .cpms từ máy tính</button>
+            ${isDriveSignedIn ? `<button type="button" id="btn-pm-refresh-drive" class="button button-outline button-sm"><i class="fa-solid fa-rotate-right"></i> Quét lại Drive</button>` : ''}
+          </div>
+          <div style="padding:14px 18px;overflow-y:auto;flex:1;">
+            ${localCardsHtml}
+            ${onlineSectionHtml}
+          </div>
+          <div style="padding:12px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:flex;justify-content:flex-end;">
+            <button type="button" id="btn-pm-done" class="button button-outline button-sm">Đóng</button>
+          </div>
+        </div>
+      `;
+
+      const close = () => modal.remove();
+      modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+      modal.querySelector('#btn-pm-close')?.addEventListener('click', close);
+      modal.querySelector('#btn-pm-done')?.addEventListener('click', close);
+
+      modal.querySelector('#btn-pm-create')?.addEventListener('click', () => {
+        close();
+        contractsManager.openCreateProjectModal();
+      });
+
+      modal.querySelector('#btn-pm-import')?.addEventListener('click', () => {
+        close();
+        contractsManager.pickAndLoadLocalCPMSFile();
+      });
+
+      modal.querySelector('#btn-pm-refresh-drive')?.addEventListener('click', () => renderManager(true));
+      modal.querySelector('#btn-pm-manage-online-detail')?.addEventListener('click', () => {
+        close();
+        this.openOnlineProjectManagerModal();
+      });
+
+      const switchToProject = async (id) => {
+        if (contractsManager.currentProjectId !== id) {
+          contractsManager.activeFileHandle = null;
+          contractsManager._lastKnownFileModified = 0;
+          contractsManager.currentProjectId = id;
+          await contractsManager.loadData();
+          contractsManager.render();
+          await this.updateDashboardStats();
+          this.updateProjectSourceBadge();
+        }
+      };
+
+      modal.querySelectorAll('.btn-pm-switch').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          close();
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-edit').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          const prj = (contractsManager.projects || []).find((x) => x.id === btn.dataset.id);
+          if (prj) {
+            close();
+            contractsManager.openEditProjectModal(prj);
+          }
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-open-folder').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          document.getElementById('btn-open-cpms-folder')?.click();
+          // Nếu nút cũ không còn trên DOM, gọi trực tiếp showOpenFilePicker qua activeFileHandle
+          if (!document.getElementById('btn-open-cpms-folder')) {
+            if (!contractsManager.activeFileHandle) {
+              contractsManager.activeFileHandle = await db.getProjectFileHandle(btn.dataset.id);
+            }
+            if (contractsManager.activeFileHandle && 'showOpenFilePicker' in window) {
+              try {
+                await window.showOpenFilePicker({ startIn: contractsManager.activeFileHandle, multiple: false });
+              } catch (_) {}
+            } else {
+              const curP = (contractsManager.projects || []).find((x) => x.id === btn.dataset.id);
+              if (curP?.source_full_path) {
+                await contractsManager.openLocalPath(curP.source_full_path, false, 'select');
+              } else {
+                contractsManager.showToast('Chưa có file CPMS Local liên kết cho dự án này.', 'warning');
+              }
+            }
+          }
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-export').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=5.9');
+          const fileName = await CPMSImporterExporter.exportToCPMSFormat(btn.dataset.id, 'cpms');
+          contractsManager.showToast(`Đã xuất file "${fileName}" thành công!`, 'success');
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-compare').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          const prj = (contractsManager.projects || []).find((x) => x.id === btn.dataset.id);
+          const matched = onlineList.find((o) => o.projectId === prj.id || o.fileId === prj.linked_online_file_id) || onlineList[0];
+          if (prj && matched) {
+            close();
+            await this.openCompareSyncProjectModal(prj, matched);
+          }
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-delete').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await switchToProject(btn.dataset.id);
+          close();
+          await contractsManager.deleteCurrentProject();
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-open-online').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = unlinkedOnline[Number(btn.dataset.idx)];
+          if (item) {
+            close();
+            await this.openOnlineDriveProject(item.fileId, item.projectId);
+          }
+        });
+      });
+
+      modal.querySelectorAll('.btn-pm-trash-online').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = unlinkedOnline[Number(btn.dataset.idx)];
+          if (!item) return;
+          try {
+            await gdrive.trashFile(item.fileId);
+            await this.refreshOnlineDriveProjects();
+            contractsManager.updateProjectSelectorUI();
+            renderManager(false);
+          } catch (err) {
+            window.maioAlert?.(`Không thể xóa file trên Drive: ${err.message}`);
+          }
+        });
+      });
+    };
+
+    renderManager(false);
   }
 
   /**
