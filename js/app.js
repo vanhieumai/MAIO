@@ -2634,22 +2634,29 @@ class App {
         if (!items.length) {
           return `<div style="padding:14px;text-align:center;color:var(--text-muted);font-size:0.82rem;">${emptyText}</div>`;
         }
-        return items.slice(0, 80).map((it) => {
+        return items.slice(0, 80).map((it, idx) => {
           const d = it.local || it.online;
           const docNo = d.doc_no || d.title || d.id;
-          const localFile = it.local?.local_link ? contractsManager.getBaseName(it.local.local_link) : '—';
+          const catBadge = contractsManager.getDocumentCategoryBadgeHtml
+            ? contractsManager.getDocumentCategoryBadgeHtml(d.category)
+            : `<span class="badge">${escHtml(d.category || 'HS')}</span>`;
+          const fullLocalLink = it.local?.local_link || (it.local?.file_link && !String(it.local.file_link).startsWith('http') ? it.local.file_link : '') || it.online?.local_link || '';
           const hasDrive = Boolean((it.local?.drive_link || it.online?.drive_link || '').includes('drive.google.com'));
           const driveLink = it.online?.drive_link || it.local?.drive_link || '';
           return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:0.8rem;flex-wrap:wrap;">
-              <div style="min-width:200px;flex:1;">
-                <div style="font-weight:700;color:var(--text-main);word-break:break-word;">${escHtml(docNo)}</div>
-                <div style="color:var(--text-muted);font-size:0.74rem;margin-top:2px;">
-                  <span>${escHtml(it.reason)}</span>
-                  ${localFile !== '—' ? ` · Local: <code>${escHtml(localFile)}</code>` : ''}
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:0.8rem;flex-wrap:wrap;">
+              <div style="min-width:240px;flex:1;">
+                <div style="font-weight:700;color:var(--text-main);word-break:break-word;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${catBadge}
+                  <span>${escHtml(docNo)}</span>
                 </div>
+                <div style="color:var(--text-muted);font-size:0.74rem;margin-top:3px;">
+                  <span>${escHtml(it.reason)}</span>
+                </div>
+                ${fullLocalLink ? `<div style="font-size:0.73rem;color:var(--text-muted);margin-top:2px;word-break:break-all;font-family:monospace;"><i class="fa-solid fa-laptop-file" style="color:#0f766e;"></i> ${escHtml(fullLocalLink)}</div>` : ''}
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;padding-top:2px;">
+                ${fullLocalLink ? `<button type="button" class="button button-outline button-sm btn-cmp-open-local-folder" data-doc-id="${escHtml(d.id)}" style="font-size:0.72rem;padding:2px 8px;" title="Mở thư mục chứa file Local"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i></button>` : ''}
                 ${hasDrive ? `<a href="${escHtml(driveLink)}" target="_blank" class="button button-outline button-sm" style="font-size:0.72rem;padding:2px 8px;"><i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Drive</a>` : '<span style="font-size:0.72rem;color:#d97706;">Chưa có Drive</span>'}
               </div>
             </div>
@@ -2750,6 +2757,17 @@ class App {
         diff: { items: diffDocs, empty: 'Không có hồ sơ nào sai khác thông tin.' },
         synced: { items: syncedDocs, empty: 'Chưa có hồ sơ nào khớp cả 2 nơi.' },
       };
+      const bindCompareDocRowButtons = () => {
+        modal.querySelectorAll('.btn-cmp-open-local-folder').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const dId = btn.dataset.docId;
+            const d = localDocMap.get(dId) || onlineDocMap.get(dId);
+            if (d) contractsManager.handleOpenDocFolder(d);
+          });
+        });
+      };
+      bindCompareDocRowButtons();
+
       modal.querySelectorAll('.cmp-doc-tab').forEach((btn) => {
         btn.addEventListener('click', () => {
           modal.querySelectorAll('.cmp-doc-tab').forEach((b) => {
@@ -2762,6 +2780,7 @@ class App {
           const panel = modal.querySelector('#cmp-doc-list-panel');
           if (panel && tabData[key]) {
             panel.innerHTML = renderDocCompareList(tabData[key].items, tabData[key].empty);
+            bindCompareDocRowButtons();
           }
         });
       });
