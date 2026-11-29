@@ -1566,7 +1566,7 @@ export class ContractsManager {
     if (!project) return '';
     const mode = this.getProjectOriginMode(project);
     const onlineList = window.__MAIO_APP__?.onlineDriveProjects || [];
-    const hasOnline = Boolean(
+    const hasOnline = !project.online_unlinked && Boolean(
       project.drive_synced ||
         mode === 'online' ||
         onlineList.some((o) => o.projectId === project.id)
@@ -1630,16 +1630,17 @@ export class ContractsManager {
       optionsHtml += `<option value="${p.id}" ${isSel}>${this.formatProjectOptionLabel(p)}</option>`;
     });
 
-    // Bổ sung các dự án Online trên Google Drive chưa có bản local trên máy này
-    const localIds = new Set(this.projects.map((p) => p.id));
+    // Bổ sung các dự án Online trên Google Drive chưa có bản local trên máy này (hoặc đã bị ngắt liên kết)
+    const activeLinkedProjects = this.projects.filter((p) => !p.online_unlinked);
+    const localIds = new Set(activeLinkedProjects.map((p) => p.id));
     const linkedOnlineIds = new Set(
-      this.projects.flatMap((p) => [
+      activeLinkedProjects.flatMap((p) => [
         ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
         p.linked_online_file_id || '',
       ]).filter(Boolean)
     );
     const localFileNames = new Set(
-      this.projects
+      activeLinkedProjects
         .flatMap((p) => [
           p.source_filename,
           p.id === this.currentProjectId ? this.activeFileHandle?.name : '',
@@ -1935,11 +1936,11 @@ export class ContractsManager {
       const prjName = curProject.name || curProject.id;
 
       const confirmed = await this.confirmAsync({
-        title: 'Cảnh báo xóa Dự án',
-        message: `Bạn có chắc chắn muốn xóa vĩnh viễn dự án "${prjName}" (Mã: ${this.currentProjectId}) không?`,
+        title: 'Ngắt liên kết Local / Gỡ dự án khỏi MAIO',
+        message: `Bạn có muốn ngắt liên kết file Local và gỡ dự án "${prjName}" (Mã: ${this.currentProjectId}) khỏi trình duyệt không?`,
         subMessage:
-          'Hành động này sẽ xóa vĩnh viễn toàn bộ Hợp đồng & Phụ lục, Sổ thanh toán (IPC) và Hồ sơ liên quan. Không thể phục hồi!',
-        confirmText: 'Xóa dự án',
+          'Thao tác này CHỈ gỡ dự án và liên kết file .cpms khỏi trình duyệt (để bạn chọn liên kết lại với file Local khác). File .cpms gốc trên máy tính và dữ liệu trên Google Drive vẫn được giữ nguyên!',
+        confirmText: 'Ngắt link & Gỡ khỏi MAIO',
         cancelText: 'Hủy bỏ',
         confirmType: 'danger',
       });

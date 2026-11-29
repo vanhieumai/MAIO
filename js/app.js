@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=5.7';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=12.7';
+import { contractsManager } from './modules/cpms/contracts.js?v=12.8';
 
 class App {
   constructor() {
@@ -828,8 +828,9 @@ class App {
     const linkedLocalName = localFileName || curPrj.source_filename || '';
     const isDriveOnline = Boolean(gdrive.isSignedIn() && !gdrive.currentUser?.isOffline);
     const onlineList = this.onlineDriveProjects || [];
-    const matchedOnline = onlineList.find((o) => o.projectId === curPrj.id);
-    const hasOnlineData = Boolean(matchedOnline || curPrj.drive_synced || mode === 'online');
+    const isUnlinked = Boolean(curPrj.online_unlinked);
+    const matchedOnline = !isUnlinked ? onlineList.find((o) => o.projectId === curPrj.id) : null;
+    const hasOnlineData = Boolean(matchedOnline || (!isUnlinked && (curPrj.drive_synced || mode === 'online')));
     const driveFolderLabel = curPrj.drive_folder_name || `DuAn_${curPrj.id}`;
 
     badge.classList.remove('source-local', 'source-drive', 'source-hybrid', 'source-browser');
@@ -2121,16 +2122,20 @@ class App {
       const curId = contractsManager.currentProjectId;
 
       const linkedOnlineSet = new Set(
-        localProjects.flatMap((p) => [
-          p.id,
-          p.linked_online_file_id || '',
-          ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
-        ]).filter(Boolean)
+        localProjects
+          .filter((p) => !p.online_unlinked)
+          .flatMap((p) => [
+            p.id,
+            p.linked_online_file_id || '',
+            ...(Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : []),
+          ])
+          .filter(Boolean)
       );
 
       const unlinkedOnline = onlineList.filter((item) => {
         const fLower = String(item.fileName || '').toLowerCase();
         const hasSameFile = localProjects.some((p) => {
+          if (p.online_unlinked) return false;
           const lf = (p.id === curId ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
           return lf && lf.toLowerCase() === fLower;
         });
@@ -2142,7 +2147,7 @@ class App {
         : localProjects.map((p) => {
             const isActive = p.id === curId;
             const fileName = (isActive ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
-            const isOnlineLinked = Boolean(p.drive_synced || onlineList.some((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id));
+            const isOnlineLinked = !p.online_unlinked && Boolean(p.drive_synced || onlineList.some((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id));
             const badgeHtml = isOnlineLinked
               ? `<span class="badge badge-success" style="font-size:0.72rem;"><i class="fa-brands fa-google-drive"></i> Online ↔ Local</span>`
               : `<span class="badge" style="font-size:0.72rem;background:var(--bg-card-subtle);color:var(--text-main);border:1px solid var(--border);"><i class="fa-solid fa-laptop-file"></i> Local</span>`;
@@ -2170,7 +2175,7 @@ class App {
                   <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
                   <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
                   ${isDriveSignedIn && matchedOnline ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh / Liên kết Online</button>` : ''}
-                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;margin-left:auto;"><i class="fa-solid fa-trash-can"></i> Xóa</button>
+                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;margin-left:auto;" title="Ngắt liên kết file Local và gỡ dự án khỏi trình duyệt (không xóa file gốc trên máy hay Drive)"><i class="fa-solid fa-link-slash"></i> Ngắt link Local / Xóa</button>
                 </div>
               </div>
             `;
@@ -2794,7 +2799,7 @@ class App {
             </div>
           </div>
           <div style="padding:14px 18px;border-top:1px solid var(--border);background:var(--bg-app);display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;width:100%;box-sizing:border-box;">
-            <button type="button" id="btn-cmp-unlink" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Hủy liên kết' : 'Không liên kết'}</button>
+            <button type="button" id="btn-cmp-unlink" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Ngắt liên kết Online' : 'Đóng'}</button>
             <button type="button" id="btn-cmp-link-only" class="button button-outline button-sm" style="justify-content:center;white-space:nowrap;">${isAlreadyLinked ? 'Giữ liên kết' : 'Chỉ liên kết'}</button>
             <button type="button" id="btn-cmp-pull" class="button button-outline button-sm" style="border-color:#2563eb;color:#1d4ed8;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-down"></i> Online → Local</button>
             <button type="button" id="btn-cmp-push" class="button button-outline button-sm" style="border-color:#0f766e;color:#0f766e;justify-content:center;white-space:nowrap;"><i class="fa-solid fa-cloud-arrow-up"></i> Local → Online</button>
@@ -2842,6 +2847,7 @@ class App {
         const p = allPrjs.find((x) => x.id === localPrj.id);
         if (p) {
           p.drive_synced = true;
+          p.online_unlinked = false;
           p.linked_online_file_id = onlineItem.fileId;
           const prevList = Array.isArray(p.linked_online_file_ids) ? p.linked_online_file_ids : [];
           p.linked_online_file_ids = Array.from(new Set([...prevList, onlineItem.fileId, onlineItem.projectId]));
@@ -2857,14 +2863,16 @@ class App {
           const p = allPrjs.find((x) => x.id === localPrj.id);
           if (p) {
             p.drive_synced = false;
+            p.online_unlinked = true;
             p.linked_online_file_id = '';
             p.linked_online_file_ids = [];
             await db.put('projects', p);
           }
           await contractsManager.loadData();
           contractsManager.render();
+          contractsManager.updateProjectSelectorUI();
           this.updateProjectSourceBadge();
-          contractsManager.showToast('Đã hủy liên kết dự án Local với bản Online này.', 'info');
+          contractsManager.showToast('Đã ngắt liên kết dự án Local với bản Online.', 'info');
         }
         modal.remove();
       });
