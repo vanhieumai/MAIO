@@ -33,6 +33,7 @@ export class ContractsManager {
     this.disburseContractSearchTerm = '';
     this.disburseEventsBound = false;
     this.reminderShowCompleted = false;
+    this.reminderOnlyUnassigned = false;
     this.reminderDocType = 'ALL';
     this.reminderCategory = 'ALL';
     this.reminderSearchTerm = '';
@@ -10603,6 +10604,15 @@ export class ContractsManager {
       list = list.filter((d) => !this.isDocCompleted(d));
     }
 
+    // 2b. Lọc theo checkbox Chưa gán HĐ
+    if (this.reminderOnlyUnassigned) {
+      const contractIdSet = new Set((this.contracts || []).map((c) => c.id));
+      list = list.filter((d) => {
+        const cid = String(d.contract_id || '').trim();
+        return !cid || cid.toUpperCase() === 'UNASSIGNED' || !contractIdSet.has(cid);
+      });
+    }
+
     // 3. Lọc theo Radio Type: ALL / IPC / OTHER
     if (this.reminderDocType === 'IPC') {
       list = list.filter((d) => {
@@ -10821,6 +10831,14 @@ export class ContractsManager {
 
               <span class="reminder-filter-vdivider"></span>
 
+              <!-- 2b. Checkbox Chưa gán HĐ -->
+              <label class="reminder-checkbox-wrap" title="Chỉ hiển thị các hồ sơ chưa gán vào Hợp đồng / Phụ lục nào">
+                <input type="checkbox" id="reminder-filter-unassigned" ${this.reminderOnlyUnassigned ? 'checked' : ''}>
+                <span>Chưa gán HĐ</span>
+              </label>
+
+              <span class="reminder-filter-vdivider"></span>
+
               <!-- 3. Radio Buttons -->
               <div class="reminder-radio-group">
                 <label class="reminder-radio-label" title="Tất cả hồ sơ (All Documents)">
@@ -10870,7 +10888,7 @@ export class ContractsManager {
             <div class="reminder-list-footer">
               <div class="reminder-pending-count-text">
                 Pending [All]: <strong id="reminder-pending-number" class="text-primary" style="font-size: 1.05rem;">${totalPending}</strong> document(s)
-                ${this.reminderShowCompleted ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
+                ${(this.reminderShowCompleted || this.reminderOnlyUnassigned) ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
               </div>
               <div class="reminder-footer-hint">
                 <i class="fa-solid fa-circle-info"></i> Nhấp đúp vào dòng để mở chi tiết hợp đồng
@@ -11272,7 +11290,7 @@ export class ContractsManager {
     if (countEl) {
       countEl.innerHTML = `
         Pending [All]: <strong id="reminder-pending-number" class="text-primary" style="font-size: 1.05rem;">${totalPending}</strong> document(s)
-        ${this.reminderShowCompleted ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
+        ${(this.reminderShowCompleted || this.reminderOnlyUnassigned) ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
       `;
     }
 
@@ -11476,6 +11494,11 @@ export class ContractsManager {
 
     document.getElementById('reminder-filter-show-completed')?.addEventListener('change', (e) => {
       this.reminderShowCompleted = e.target.checked;
+      this.refreshReminderListAndDetail();
+    });
+
+    document.getElementById('reminder-filter-unassigned')?.addEventListener('change', (e) => {
+      this.reminderOnlyUnassigned = e.target.checked;
       this.refreshReminderListAndDetail();
     });
 
