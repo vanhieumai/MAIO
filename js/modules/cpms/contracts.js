@@ -1648,7 +1648,12 @@ export class ContractsManager {
         .filter(Boolean)
         .map((n) => String(n).trim().toLowerCase())
     );
+    const hasSinglePureOnlineOpen =
+      onlineList.length === 1 &&
+      activeLinkedProjects.some((p) => (p.data_origin === 'online' || p.source === 'drive_sync') && !(p.id === this.currentProjectId ? this.activeFileHandle?.name : p.source_filename));
+
     onlineList.forEach((item) => {
+      if (hasSinglePureOnlineOpen) return;
       const itemFileLower = String(item.fileName || '').trim().toLowerCase();
       const itemIdAsCpmsLower = `${String(item.projectId || '').trim().toLowerCase()}.cpms`;
       if (

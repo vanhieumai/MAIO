@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=5.7';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=12.8';
+import { contractsManager } from './modules/cpms/contracts.js?v=12.9';
 
 class App {
   constructor() {
@@ -1951,6 +1951,9 @@ class App {
           prj.source = 'drive_sync';
           prj.drive_synced = true;
           prj.online_unlinked = false;
+          prj.linked_online_file_id = fileId;
+          const prevLinked = Array.isArray(prj.linked_online_file_ids) ? prj.linked_online_file_ids : [];
+          prj.linked_online_file_ids = Array.from(new Set([...prevLinked, fileId, projectId].filter(Boolean)));
           if (!existingHandle) {
             prj.source_filename = '';
           }
@@ -2139,7 +2142,12 @@ class App {
           .filter(Boolean)
       );
 
+      const hasSinglePureOnlineOpen =
+        onlineList.length === 1 &&
+        localProjects.some((p) => !p.online_unlinked && (p.data_origin === 'online' || p.source === 'drive_sync') && !(p.id === curId ? contractsManager.activeFileHandle?.name : p.source_filename));
+
       const unlinkedOnline = onlineList.filter((item) => {
+        if (hasSinglePureOnlineOpen) return false;
         const fLower = String(item.fileName || '').toLowerCase();
         const hasSameFile = localProjects.some((p) => {
           if (p.online_unlinked) return false;
@@ -2154,10 +2162,14 @@ class App {
         : localProjects.map((p) => {
             const isActive = p.id === curId;
             const fileName = (isActive ? contractsManager.activeFileHandle?.name : '') || p.source_filename || '';
-            const isOnlineLinked = !p.online_unlinked && Boolean(p.drive_synced || onlineList.some((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id));
+            const hasLocalFile = Boolean(fileName && fileName !== 'Chưa liên kết');
+            const isOnlinePure = !hasLocalFile && (p.data_origin === 'online' || p.source === 'drive_sync');
+            const isOnlineLinked = hasLocalFile && !p.online_unlinked && Boolean(p.drive_synced || onlineList.some((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id));
             const badgeHtml = isOnlineLinked
               ? `<span class="badge badge-success" style="font-size:0.72rem;"><i class="fa-brands fa-google-drive"></i> Online ↔ Local</span>`
-              : `<span class="badge" style="font-size:0.72rem;background:var(--bg-card-subtle);color:var(--text-main);border:1px solid var(--border);"><i class="fa-solid fa-laptop-file"></i> Local</span>`;
+              : isOnlinePure
+                ? `<span class="badge" style="font-size:0.72rem;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;"><i class="fa-brands fa-google-drive"></i> Online</span>`
+                : `<span class="badge" style="font-size:0.72rem;background:var(--bg-card-subtle);color:var(--text-main);border:1px solid var(--border);"><i class="fa-solid fa-laptop-file"></i> Local</span>`;
             const matchedOnline = onlineList.find((o) => o.projectId === p.id || o.fileId === p.linked_online_file_id) || onlineList[0] || null;
 
             return `
