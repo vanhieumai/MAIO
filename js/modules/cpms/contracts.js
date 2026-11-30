@@ -7911,28 +7911,78 @@ export class ContractsManager {
       });
     });
 
-    // Nút Duyệt file... (Browse file)
+    // Nút Duyệt file... (Browse file vào đúng thư mục dự án trên máy tính)
     const hiddenFileInput = modal.querySelector('#doc-file-hidden-picker');
     const localLinkInput = modal.querySelector('#input-doc-local-link');
     const titleInput = modal.querySelector('#input-doc-title');
+    let pickedLocalFileObj = null;
 
-    modal.querySelector('#btn-browse-doc-file')?.addEventListener('click', () => {
+    const applyPickedFile = (file, resolvedRelSegments = null) => {
+      if (!file) return;
+      pickedLocalFileObj = file;
+      const curVal = String(localLinkInput?.value || '').trim();
+      let suggestedPath = '';
+
+      if (Array.isArray(resolvedRelSegments) && resolvedRelSegments.length > 0) {
+        const relJoined = resolvedRelSegments.join('\\');
+        const rootName = window.__MAIO_APP__?.localDirectoryHandle?.name || '';
+        const basePrefix = curVal && rootName && curVal.includes(rootName)
+          ? curVal.slice(0, curVal.indexOf(rootName) + rootName.length)
+          : (rootName ? `D:\\OneDrive\\${rootName}` : `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}`);
+        suggestedPath = `${basePrefix.replace(/[\\/]+$/, '')}\\${relJoined}`;
+      } else if (curVal && (curVal.includes('\\') || curVal.includes('/'))) {
+        const lastSep = Math.max(curVal.lastIndexOf('\\'), curVal.lastIndexOf('/'));
+        suggestedPath = curVal.slice(0, lastSep + 1) + file.name;
+      } else {
+        suggestedPath = `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}\\${file.name}`;
+      }
+
+      if (localLinkInput) {
+        localLinkInput.value = suggestedPath;
+      }
+      if (titleInput && (!titleInput.value || titleInput.value.trim() === '')) {
+        const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+        titleInput.value = nameWithoutExt;
+      }
+    };
+
+    modal.querySelector('#btn-browse-doc-file')?.addEventListener('click', async () => {
+      if ('showOpenFilePicker' in window) {
+        try {
+          let dirHandle = window.__MAIO_APP__?.localDirectoryHandle || null;
+          if (!dirHandle) {
+            try {
+              dirHandle = await db.get('settings', 'localDirectoryHandle');
+              if (dirHandle && window.__MAIO_APP__) window.__MAIO_APP__.localDirectoryHandle = dirHandle;
+            } catch (_) {}
+          }
+          const startInHandle = dirHandle || this.activeFileHandle || undefined;
+          const [fileHandle] = await window.showOpenFilePicker({
+            ...(startInHandle ? { startIn: startInHandle } : {}),
+            multiple: false,
+          });
+          if (fileHandle) {
+            const file = await fileHandle.getFile();
+            let relSegs = null;
+            if (dirHandle && typeof dirHandle.resolve === 'function') {
+              try {
+                relSegs = await dirHandle.resolve(fileHandle);
+              } catch (_) {}
+            }
+            applyPickedFile(file, relSegs);
+            return;
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
       hiddenFileInput?.click();
     });
 
     hiddenFileInput?.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (file) {
-        // Lấy tên file hoặc đường dẫn gợi ý
-        const defaultDocFolder = `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}\\`;
-        const suggestedPath = defaultDocFolder + file.name;
-        if (localLinkInput) {
-          localLinkInput.value = suggestedPath;
-        }
-        if (titleInput && (!titleInput.value || titleInput.value.trim() === '')) {
-          const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-          titleInput.value = nameWithoutExt;
-        }
+        applyPickedFile(file, null);
       }
     });
 
@@ -8299,9 +8349,15 @@ export class ContractsManager {
       };
 
       await db.put('documents', docData);
+      closeSubModal();
+
+      // Tự động kiểm tra sai khác & upload file lên Google Drive luôn sau khi lưu hồ sơ
+      if (typeof window.__MAIO_APP__?.syncSingleDocumentToDrive === 'function') {
+        await window.__MAIO_APP__.syncSingleDocumentToDrive(docData, pickedLocalFileObj);
+      }
+
       await this.loadData();
       this.updateReminderBadge();
-      closeSubModal();
       await this.syncToLocalFile();
       if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
         this.selectedReminderDocId = docData.id;

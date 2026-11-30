@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.3';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=14.2';
+import { contractsManager } from './modules/cpms/contracts.js?v=14.3';
 
 class App {
   constructor() {
@@ -1588,6 +1588,113 @@ class App {
     } catch (err) {
       toast.remove();
       alert('Lỗi đồng bộ lên Google Drive: ' + err.message);
+    }
+  }
+
+  /**
+   * Đồng bộ & kiểm tra sai khác một hồ sơ đơn lẻ lên Google Drive ngay khi lưu form
+   */
+  async syncSingleDocumentToDrive(docData, explicitFileObj = null) {
+    if (!docData || gdrive.currentUser?.isOffline || !gdrive.isSignedIn()) {
+      return { status: 'offline' };
+    }
+
+    let fileObj = explicitFileObj;
+    const rawLocalPath = docData.local_link || (!String(docData.file_link || '').startsWith('http') ? docData.file_link : '');
+
+    if (!fileObj && rawLocalPath && this.localDirectoryHandle) {
+      try {
+        const perm = await this.localDirectoryHandle.queryPermission({ mode: 'read' });
+        if (perm === 'granted') {
+          const localIndex = await this.buildLocalFileIndex(this.localDirectoryHandle);
+          const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
+          if (entry) {
+            fileObj = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!fileObj) {
+      return { status: 'no_local_file' };
+    }
+
+    try {
+      contractsManager.showLocalSaveStatus(`Đang kiểm tra & đồng bộ "${fileObj.name}" lên Google Drive...`);
+      const curPrjId = docData.project_id || contractsManager.currentProjectId || 'CHC1';
+      const curPrj = (contractsManager.projects || []).find((p) => p.id === curPrjId);
+      const { targetProjectFolderId } = await contractsManager.ensureProjectDriveFolder(curPrj || { id: curPrjId }, gdrive);
+      const pathSegs = contractsManager.getDrivePathSegmentsForDoc(docData);
+      const targetFolderId = await gdrive.ensureFolderPath(pathSegs, targetProjectFolderId);
+      const folderFiles = await gdrive.listFolderContents(targetFolderId);
+
+      const existingDriveFile = (folderFiles || []).find(
+        (f) => f.name === fileObj.name || (docData.drive_file_id && f.id === docData.drive_file_id)
+      );
+      const localSize = Number(fileObj.size || 0);
+      const localMs = Number(fileObj.lastModified || 0);
+
+      if (existingDriveFile) {
+        const driveSize = Number(existingDriveFile.size || -1);
+        const driveMs = existingDriveFile.modifiedTime ? new Date(existingDriveFile.modifiedTime).getTime() : 0;
+        const isIdentical = driveSize === localSize && Math.abs(driveMs - localMs) <= 5000;
+
+        if (isIdentical) {
+          docData.drive_link = existingDriveFile.webViewLink || `https://drive.google.com/file/d/${existingDriveFile.id}/view`;
+          docData.drive_file_id = existingDriveFile.id;
+          docData.local_synced_size = localSize;
+          docData.local_synced_mtime = localMs;
+          docData.drive_synced_size = driveSize;
+          docData.drive_synced_mtime = driveMs;
+          await db.put('documents', docData);
+          contractsManager.showLocalSaveStatus(`File "${fileObj.name}" đã khớp với Google Drive.`);
+          return { status: 'unchanged', docData };
+        }
+
+        // Nếu file trên Drive mới hơn đáng kể so với file Local và khác kích thước -> hỏi xác nhận trước khi ghi đè
+        if (driveMs > localMs + 5000 && typeof window.maioConfirm === 'function') {
+          const wantOverwrite = await window.maioConfirm({
+            title: 'Phát hiện sai khác giữa Local và Google Drive',
+            message: `File "${fileObj.name}" trên Google Drive (cập nhật ${new Date(driveMs).toLocaleString('vi-VN')}) đang mới hơn file Local (${new Date(localMs).toLocaleString('vi-VN')}).`,
+            subMessage: 'Bạn có muốn dùng file Local này để cập nhật đè lên Google Drive không?',
+            confirmText: 'Cập nhật lên Drive',
+            cancelText: 'Giữ bản Drive',
+            confirmType: 'primary',
+          });
+          if (!wantOverwrite) {
+            docData.drive_link = existingDriveFile.webViewLink || `https://drive.google.com/file/d/${existingDriveFile.id}/view`;
+            docData.drive_file_id = existingDriveFile.id;
+            await db.put('documents', docData);
+            return { status: 'kept_drive', docData };
+          }
+        }
+      }
+
+      const uploaded = await gdrive.uploadBinaryFile(
+        fileObj.name,
+        fileObj,
+        fileObj.type || 'application/octet-stream',
+        targetFolderId,
+        folderFiles
+      );
+
+      if (uploaded && uploaded.webViewLink) {
+        docData.drive_link = uploaded.webViewLink;
+        docData.drive_file_id = uploaded.id;
+        docData.local_synced_size = localSize;
+        docData.local_synced_mtime = localMs;
+        docData.drive_synced_size = Number(uploaded.size || localSize);
+        docData.drive_synced_mtime = uploaded.modifiedTime ? new Date(uploaded.modifiedTime).getTime() : Date.now();
+        docData.updated_at = new Date().toISOString();
+        await db.put('documents', docData);
+        contractsManager.showToast(`Đã tải lên & đồng bộ "${fileObj.name}" lên Google Drive!`, 'success');
+        return { status: existingDriveFile ? 'updated' : 'uploaded', docData };
+      }
+      return { status: 'failed' };
+    } catch (err) {
+      console.warn('Lỗi đồng bộ hồ sơ đơn lẻ lên Drive:', err);
+      contractsManager.showToast(`Đã lưu hồ sơ ở Local, nhưng chưa tải lên Drive được: ${err.message}`, 'warning');
+      return { status: 'error', error: err.message };
     }
   }
 
