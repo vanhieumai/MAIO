@@ -1264,13 +1264,82 @@ export class ContractsManager {
     }
   }
 
+  /**
+   * Tìm đường dẫn thư mục gốc thật trên máy tính (VD: D:\OneDrive\_Cong Viec\_Westlake Residential)
+   * dựa trên tên thư mục đã cấp quyền (rootName) và các đường dẫn local_link có sẵn trong dự án.
+   */
+  resolveKnownLocalBasePrefix(rootName = '', currentInput = '') {
+    const cleanRoot = String(rootName || window.__MAIO_APP__?.localDirectoryHandle?.name || '').trim();
+    const rootLower = cleanRoot.toLowerCase();
+
+    const extractPrefixFromPath = (rawPath) => {
+      const p = String(rawPath || '').trim().replace(/\//g, '\\');
+      if (!/^[A-Za-z]:\\/.test(p) && !p.startsWith('\\\\')) return '';
+      if (!rootLower) return '';
+      const pLower = p.toLowerCase();
+      const idx = pLower.indexOf(`\\${rootLower}\\`);
+      if (idx >= 0) return p.slice(0, idx + 1 + cleanRoot.length);
+      if (pLower.endsWith(`\\${rootLower}`)) return p;
+      return '';
+    };
+
+    const fromCur = extractPrefixFromPath(currentInput);
+    if (fromCur) return fromCur;
+
+    if (cleanRoot) {
+      // Tìm trong danh sách hồ sơ hiện có của dự án (ưu tiên đường dẫn có nhiều cấp hơn đường dẫn đoán mặc định D:\OneDrive\<root>)
+      const defaultGuessed = `d:\\onedrive\\${rootLower}`;
+      let bestMatch = '';
+      for (const d of (this.documents || [])) {
+        const cand = extractPrefixFromPath(d.local_link || d.file_link);
+        if (cand) {
+          if (cand.toLowerCase() !== defaultGuessed) return cand;
+          if (!bestMatch) bestMatch = cand;
+        }
+      }
+      if (bestMatch) return bestMatch;
+
+      try {
+        const cached = localStorage.getItem(`maio_local_root_prefix_${this.currentProjectId || 'default'}`);
+        if (cached && cached.toLowerCase().endsWith(`\\${rootLower}`)) return cached;
+      } catch (_) {}
+
+      return `D:\\OneDrive\\${cleanRoot}`;
+    }
+
+    return `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}`;
+  }
+
+  /**
+   * Chuẩn hóa đường dẫn cục bộ trước khi mở bằng MAIO-Open (tự sửa nếu bị lưu thiếu thư mục cha của rootName)
+   */
+  normalizeLocalPathForOpen(targetPath) {
+    const raw = String(targetPath || '').trim().replace(/\//g, '\\');
+    const cleanRoot = String(window.__MAIO_APP__?.localDirectoryHandle?.name || '').trim();
+    if (!raw || !cleanRoot) return raw;
+
+    const knownBase = this.resolveKnownLocalBasePrefix(cleanRoot);
+    if (!knownBase) return raw;
+
+    const rawLower = raw.toLowerCase();
+    const rootToken = `\\${cleanRoot.toLowerCase()}\\`;
+    const idx = rawLower.indexOf(rootToken);
+    if (idx >= 0) {
+      const currentBase = raw.slice(0, idx + 1 + cleanRoot.length);
+      if (currentBase.toLowerCase() !== knownBase.toLowerCase()) {
+        return `${knownBase}${raw.slice(idx + 1 + cleanRoot.length)}`;
+      }
+    }
+    return raw;
+  }
+
   async openLocalPath(targetPath, isFolder = false, action = 'open', preOpenedWin = null, targetFileName = '', doc = null) {
     if (!targetPath || !String(targetPath).trim()) {
       if (preOpenedWin && !preOpenedWin.closed) preOpenedWin.close();
       this.showToast('Chưa có thông tin đường dẫn cục bộ trên máy tính!', 'warning');
       return false;
     }
-    const cleanPath = String(targetPath).trim();
+    const cleanPath = this.normalizeLocalPathForOpen(String(targetPath).trim());
     const protocolAction = isFolder ? 'folder' : (action === 'select' ? 'select' : 'open');
 
     // Nếu là Windows Desktop và đang Mở file (!isFolder): kiểm tra MAIO-Open (đã cài -> mở thẳng; lần đầu -> nhắc cài)
@@ -7971,15 +8040,14 @@ export class ContractsManager {
       if (Array.isArray(resolvedRelSegments) && resolvedRelSegments.length > 0) {
         const relJoined = resolvedRelSegments.join('\\');
         const rootName = window.__MAIO_APP__?.localDirectoryHandle?.name || '';
-        const basePrefix = curVal && rootName && curVal.includes(rootName)
-          ? curVal.slice(0, curVal.indexOf(rootName) + rootName.length)
-          : (rootName ? `D:\\OneDrive\\${rootName}` : `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}`);
+        const basePrefix = this.resolveKnownLocalBasePrefix(rootName, curVal);
         suggestedPath = `${basePrefix.replace(/[\\/]+$/, '')}\\${relJoined}`;
       } else if (curVal && (curVal.includes('\\') || curVal.includes('/'))) {
         const lastSep = Math.max(curVal.lastIndexOf('\\'), curVal.lastIndexOf('/'));
         suggestedPath = curVal.slice(0, lastSep + 1) + file.name;
       } else {
-        suggestedPath = `D:\\OneDrive\\DuAn_${this.currentProjectId || 'CHC1'}\\${file.name}`;
+        const basePrefix = this.resolveKnownLocalBasePrefix('', curVal);
+        suggestedPath = `${basePrefix.replace(/[\\/]+$/, '')}\\${file.name}`;
       }
 
       if (localLinkInput) {
