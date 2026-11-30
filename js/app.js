@@ -3,10 +3,10 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.3';
+import { gdrive } from './core/gdrive.js?v=6.4';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=14.8';
+import { contractsManager } from './modules/cpms/contracts.js?v=14.9';
 
 class App {
   constructor() {
@@ -1725,6 +1725,135 @@ class App {
       contractsManager.showToast(`Đã lưu hồ sơ ở Local, nhưng chưa tải lên Drive được: ${err.message}`, 'warning');
       return { status: 'error', error: err.message };
     }
+  }
+
+  /**
+   * Kiểm tra nhanh trạng thái đồng bộ giữa file Local và file Google Drive khi người dùng vào xem 1 hồ sơ
+   */
+  async checkSingleDocumentSyncStatus(doc) {
+    if (!doc) return { status: 'no_files', message: '' };
+    if (!gdrive.currentUser || gdrive.currentUser.isOffline || !gdrive.isSignedIn()) {
+      return { status: 'offline', message: 'Chưa kết nối Google Drive để kiểm tra đồng bộ' };
+    }
+
+    const rawLocalPath = doc.local_link || (!String(doc.file_link || '').startsWith('http') ? doc.file_link : '');
+    const rawDriveUrl = String(doc.drive_link || (String(doc.file_link || '').startsWith('http') ? doc.file_link : '')).trim();
+    const isDriveUrl = /https?:\/\/(drive|docs)\.google\.com\//i.test(rawDriveUrl);
+
+    const extractDriveId = (u) => {
+      const m1 = String(u || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (m1) return m1[1];
+      const m2 = String(u || '').match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      return m2 ? m2[1] : '';
+    };
+    const driveId = doc.drive_file_id || (isDriveUrl ? extractDriveId(rawDriveUrl) : '');
+    if (!rawLocalPath && !driveId) {
+      return { status: 'no_files', message: 'Hồ sơ chưa gắn tệp Local hay Drive' };
+    }
+
+    // 1. Lấy file Local (chỉ đọc ngầm nếu đã có quyền read, không bật popup hỏi)
+    let localFile = null;
+    if (rawLocalPath) {
+      try {
+        if (!this.localDirectoryHandle && typeof db.getProjectDirHandle === 'function') {
+          const savedDir = await db.getProjectDirHandle(doc.project_id || contractsManager.currentProjectId);
+          if (savedDir) this.localDirectoryHandle = savedDir;
+        }
+        if (this.localDirectoryHandle) {
+          const perm = typeof this.localDirectoryHandle.queryPermission === 'function'
+            ? await this.localDirectoryHandle.queryPermission({ mode: 'read' })
+            : 'granted';
+          if (perm === 'granted') {
+            const now = Date.now();
+            const useCache = this._localIndexCache &&
+              this._localIndexCache.dir === this.localDirectoryHandle &&
+              now - this._localIndexCache.at < 20000;
+            const localIndex = useCache
+              ? this._localIndexCache.index
+              : await this.indexLocalFiles(this.localDirectoryHandle).then((idx) => {
+                  this._localIndexCache = { dir: this.localDirectoryHandle, index: idx, at: Date.now() };
+                  return idx;
+                });
+            const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
+            if (entry) {
+              localFile = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Lấy metadata file trên Drive
+    let driveFile = driveId ? await gdrive.getFileMeta(driveId) : null;
+    let recovered = false;
+    if (!driveFile && rawLocalPath) {
+      const baseName = contractsManager.getBaseName(rawLocalPath).trim();
+      if (baseName) {
+        const found = await gdrive.findFilesByNames([baseName]);
+        if (found && found.length > 0) {
+          driveFile = found[0];
+          const resolvedLink = driveFile.webViewLink || `https://drive.google.com/file/d/${driveFile.id}/view`;
+          doc.drive_link = resolvedLink;
+          doc.drive_file_id = driveFile.id;
+          await db.put('documents', doc);
+          recovered = true;
+        }
+      }
+    }
+
+    if (!driveFile && rawLocalPath) {
+      return {
+        status: 'missing_on_drive',
+        message: 'Chưa có tệp trên Google Drive (cần tải lên)',
+        localFile,
+      };
+    }
+
+    if (driveFile && !localFile) {
+      return {
+        status: recovered ? 'recovered_drive' : 'drive_only',
+        message: recovered
+          ? `Đã tìm thấy & khôi phục Link Drive (${new Date(driveFile.modifiedTime).toLocaleString('vi-VN')})`
+          : `Đã có trên Drive (${new Date(driveFile.modifiedTime).toLocaleString('vi-VN')})`,
+        driveFile,
+        recovered,
+      };
+    }
+
+    if (driveFile && localFile) {
+      const localSize = Number(localFile.size || 0);
+      const localMs = Number(localFile.lastModified || 0);
+      const driveSize = Number(driveFile.size || -1);
+      const driveMs = driveFile.modifiedTime ? new Date(driveFile.modifiedTime).getTime() : 0;
+
+      if (driveSize === localSize && Math.abs(driveMs - localMs) <= 5000) {
+        return {
+          status: 'synced',
+          message: `Đã đồng bộ Local ↔ Drive (${(localSize / 1024).toFixed(0)} KB)`,
+          driveFile,
+          localFile,
+          recovered,
+        };
+      }
+      if (localMs > driveMs + 5000 || (localSize !== driveSize && localMs >= driveMs - 5000)) {
+        return {
+          status: 'local_newer',
+          message: `File Local mới hơn trên Drive (${new Date(localMs).toLocaleString('vi-VN')})`,
+          driveFile,
+          localFile,
+          recovered,
+        };
+      }
+      return {
+        status: 'drive_newer',
+        message: `File trên Drive mới hơn Local (${new Date(driveMs).toLocaleString('vi-VN')})`,
+        driveFile,
+        localFile,
+        recovered,
+      };
+    }
+
+    return { status: 'no_files', message: '' };
   }
 
   /**

@@ -7649,6 +7649,7 @@ export class ContractsManager {
                     </span>
                   </label>
                   <input type="url" class="form-control" name="drive_link" id="input-doc-drive-link" value="${editDoc?.drive_link || (String(editDoc?.file_link || '').startsWith('http') ? editDoc?.file_link : '') || ''}" placeholder="https://drive.google.com/file/d/..." style="font-size: 0.85rem;">
+                  <div id="doc-form-sync-status" style="margin-top: 6px; font-size: 0.76rem;"></div>
                 </div>
 
                 <!-- 7. Ngày xử lý & Ngày hoàn thành -->
@@ -8384,6 +8385,11 @@ export class ContractsManager {
       }
       this.showToast(`Đã lưu thành công Hồ sơ "${docData.doc_no || docData.id}"!`, 'success');
     });
+
+    // Kiểm tra trạng thái đồng bộ Local <-> Drive ngay khi mở xem/sửa hồ sơ
+    if (editDoc) {
+      this.runLiveDocSyncCheck(editDoc, modal.querySelector('#doc-form-sync-status'), modal.querySelector('#input-doc-drive-link'));
+    }
 
     // Tìm kiếm & chuyển nhanh Hợp đồng / Công ty khi tạo mới hồ sơ
     if (allowContractSelect) {
@@ -11502,6 +11508,7 @@ export class ContractsManager {
             <span style="color: #94a3b8; font-style: italic;">Chưa tải lên Drive</span>
           </div>
         </div>
+        <div id="reminder-drive-sync-badge" style="margin-top: 4px; font-size: 0.74rem;"></div>
       `;
     }
     const fileName = this.getBaseName(locLink) || doc?.doc_no || doc?.title || 'Tệp tin';
@@ -11520,6 +11527,7 @@ export class ContractsManager {
           </button>
         </div>
       </div>
+      <div id="reminder-drive-sync-badge" style="margin-top: 4px; font-size: 0.74rem;"></div>
     `;
   }
 
@@ -11691,6 +11699,58 @@ export class ContractsManager {
         }
       });
     });
+
+    // Kiểm tra trạng thái đồng bộ Local <-> Drive ngay khi click xem hồ sơ
+    if (selectedDoc) {
+      this.runLiveDocSyncCheck(selectedDoc, document.getElementById('reminder-drive-sync-badge'));
+    }
+  }
+
+  async runLiveDocSyncCheck(doc, statusEl, driveInputEl = null) {
+    if (!doc || !statusEl || typeof window.__MAIO_APP__?.checkSingleDocumentSyncStatus !== 'function') return;
+    const reqToken = `${doc.id}_${Date.now()}`;
+    statusEl.dataset.checkToken = reqToken;
+    statusEl.innerHTML = `<span style="color: #64748b;"><i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra đồng bộ Local ↔ Drive...</span>`;
+
+    try {
+      const res = await window.__MAIO_APP__.checkSingleDocumentSyncStatus(doc);
+      if (statusEl.dataset.checkToken !== reqToken) return;
+
+      if (res.recovered && driveInputEl && doc.drive_link) {
+        driveInputEl.value = doc.drive_link;
+      }
+
+      if (res.status === 'synced') {
+        statusEl.innerHTML = `<span style="color: #15803d; font-weight: 600;"><i class="fa-solid fa-circle-check"></i> ${res.message}</span>`;
+      } else if (res.status === 'local_newer' || res.status === 'missing_on_drive') {
+        statusEl.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="color: #b45309; font-weight: 600;"><i class="fa-solid fa-triangle-exclamation"></i> ${res.message}</span>
+            <button type="button" class="button button-outline btn-quick-sync-doc" style="padding: 1px 7px; font-size: 0.71rem; color: #0369a1; border-color: #7dd3fc; background: #f0f9ff;">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Cập nhật lên Drive
+            </button>
+          </div>
+        `;
+        statusEl.querySelector('.btn-quick-sync-doc')?.addEventListener('click', async () => {
+          statusEl.innerHTML = `<span style="color: #0369a1;"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải bản mới lên Drive...</span>`;
+          const syncRes = await window.__MAIO_APP__.syncSingleDocumentToDrive(doc, res.localFile || null);
+          if (syncRes?.docData?.drive_link && driveInputEl) {
+            driveInputEl.value = syncRes.docData.drive_link;
+          }
+          await this.loadData();
+          await this.syncToLocalFile();
+          this.runLiveDocSyncCheck(doc, statusEl, driveInputEl);
+        });
+      } else if (res.status === 'drive_newer') {
+        statusEl.innerHTML = `<span style="color: #1d4ed8; font-weight: 600;"><i class="fa-solid fa-cloud-arrow-down"></i> ${res.message}</span>`;
+      } else if (res.status === 'drive_only' || res.status === 'recovered_drive') {
+        statusEl.innerHTML = `<span style="color: #0284c7;"><i class="fa-brands fa-google-drive"></i> ${res.message}</span>`;
+      } else {
+        statusEl.innerHTML = '';
+      }
+    } catch (_) {
+      if (statusEl.dataset.checkToken === reqToken) statusEl.innerHTML = '';
+    }
   }
 
   bindReminderFilterEvents(container = document.getElementById('reminder-layout-container')) {

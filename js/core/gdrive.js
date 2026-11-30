@@ -952,6 +952,23 @@ export class GoogleDriveService {
   }
 
   /**
+   * Lấy nhanh metadata của 1 file trên Drive (1 request nhẹ)
+   */
+  async getFileMeta(fileId) {
+    if (!this.accessToken || !fileId) return null;
+    try {
+      const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,size,modifiedTime,webViewLink,trashed`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.trashed) return null;
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
    * Lấy nhanh danh sách tối đa N file vừa cập nhật gần nhất trên Drive (chỉ 1 request) để phát hiện file bị sửa đổi
    */
   async listRecentDriveFiles(limit = 200) {
