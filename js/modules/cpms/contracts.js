@@ -7909,8 +7909,17 @@ export class ContractsManager {
         const inputEl = modal.querySelector(`#${targetInputId}`);
         if (inputEl) {
           inputEl.value = new Date().toISOString().slice(0, 10);
+          inputEl.dispatchEvent(new Event('change'));
         }
       });
+    });
+
+    // Khi nhập xong Ngày hoàn thành -> tự động chuyển Tình trạng hồ sơ sang Completed
+    modal.querySelector('#input-doc-due-date')?.addEventListener('change', (e) => {
+      if (e.target.value && String(e.target.value).trim() !== '') {
+        const statusSel = modal.querySelector('#select-doc-status');
+        if (statusSel) statusSel.value = 'Completed';
+      }
     });
 
     // Nút Duyệt file... (Browse file vào đúng thư mục dự án trên máy tính)
