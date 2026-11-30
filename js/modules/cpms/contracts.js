@@ -2249,7 +2249,7 @@ export class ContractsManager {
     }
     // 3. CON / CONTRACT / HỢP ĐỒNG GỐC
     if (cat === 'CON' || cat.includes('CONTRACT') || cat.includes('HỢP ĐỒNG') || cat === 'HD') {
-      return `<span class="badge-doc-type badge-type-con" title="Contract - Hợp đồng chính">${raw}</span>`;
+      return `<span class="badge-doc-type badge-type-con" title="Contract - Hợp đồng chính">CON</span>`;
     }
     // 4. APP / PHỤ LỤC / APPENDIX
     if (cat === 'APP' || cat.includes('PHỤ LỤC') || cat.includes('APPENDIX') || cat === 'PLHD' || cat === 'PL') {
