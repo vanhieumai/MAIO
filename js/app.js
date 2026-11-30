@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.3';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=14.4';
+import { contractsManager } from './modules/cpms/contracts.js?v=14.5';
 
 class App {
   constructor() {
@@ -1595,8 +1595,14 @@ class App {
    * Đồng bộ & kiểm tra sai khác một hồ sơ đơn lẻ lên Google Drive ngay khi lưu form
    */
   async syncSingleDocumentToDrive(docData, explicitFileObj = null) {
-    if (!docData || gdrive.currentUser?.isOffline || !gdrive.isSignedIn()) {
+    if (!docData || !gdrive.currentUser || gdrive.currentUser.isOffline) {
       return { status: 'offline' };
+    }
+    if (!gdrive.isSignedIn()) {
+      const refreshed = await gdrive.trySilentRefreshToken();
+      if (!refreshed || !gdrive.isSignedIn()) {
+        return { status: 'offline' };
+      }
     }
 
     let fileObj = explicitFileObj;
@@ -1604,7 +1610,12 @@ class App {
 
     if (!fileObj && rawLocalPath && this.localDirectoryHandle) {
       try {
-        const perm = await this.localDirectoryHandle.queryPermission({ mode: 'read' });
+        let perm = typeof this.localDirectoryHandle.queryPermission === 'function'
+          ? await this.localDirectoryHandle.queryPermission({ mode: 'read' })
+          : 'granted';
+        if (perm === 'prompt' && typeof this.localDirectoryHandle.requestPermission === 'function') {
+          perm = await this.localDirectoryHandle.requestPermission({ mode: 'read' });
+        }
         if (perm === 'granted') {
           const localIndex = await this.buildLocalFileIndex(this.localDirectoryHandle);
           const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
@@ -1623,7 +1634,10 @@ class App {
       contractsManager.showLocalSaveStatus(`Đang kiểm tra & đồng bộ "${fileObj.name}" lên Google Drive...`);
       const curPrjId = docData.project_id || contractsManager.currentProjectId || 'CHC1';
       const curPrj = (contractsManager.projects || []).find((p) => p.id === curPrjId);
-      const { targetProjectFolderId } = await contractsManager.ensureProjectDriveFolder(curPrj || { id: curPrjId }, gdrive);
+      const safePrjId = String(curPrjId).replace(/[\/\\?%*:|"<>]/g, '_');
+      const targetProjectFolderId =
+        (await gdrive.findProjectFolderId(curPrj || { id: curPrjId })) ||
+        (await gdrive.ensureFolderPath(['01_QuanLy_DuAn', `DuAn_${safePrjId}`]));
       const pathSegs = contractsManager.getDrivePathSegmentsForDoc(docData);
       const targetFolderId = await gdrive.ensureFolderPath(pathSegs, targetProjectFolderId);
       const folderFiles = await gdrive.listFolderContents(targetFolderId);

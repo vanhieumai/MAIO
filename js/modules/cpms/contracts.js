@@ -4278,6 +4278,7 @@ export class ContractsManager {
       modal.className = 'modal-overlay';
       document.body.appendChild(modal);
     }
+    modal.dataset.currentContractId = contract.id;
 
     modal.innerHTML = `
       <div class="modal-container contract-detail-dialog" style="height: 88vh; max-height: 88vh; display: flex; flex-direction: column;">
@@ -8362,7 +8363,8 @@ export class ContractsManager {
       const contractModal = document.getElementById('contract-detail-modal');
       const isContractModalOpen = Boolean(contractModal && !contractModal.classList.contains('hidden'));
       if (isContractModalOpen) {
-        this.openContractDetail(activeContract.id);
+        const openDetailId = contractModal.dataset.currentContractId || activeContract.id;
+        this.openContractDetail(openDetailId);
         document.querySelector('#contract-detail-modal .modal-tab-btn[data-target="m-tab-docs"]')?.click();
         const newRow = document.querySelector(`#m-tab-docs tr[data-doc-id="${docData.id}"]`);
         if (newRow) {
@@ -8373,6 +8375,8 @@ export class ContractsManager {
       if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
         this.selectedReminderDocId = docData.id;
         this.refreshReminderListAndDetail();
+      } else {
+        this.render();
       }
       this.showToast(`Đã lưu thành công Hồ sơ "${docData.doc_no || docData.id}"!`, 'success');
     });
