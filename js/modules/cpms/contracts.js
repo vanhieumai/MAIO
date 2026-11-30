@@ -10863,29 +10863,29 @@ export class ContractsManager {
       list = list.filter((d) => String(d.category || '').toUpperCase() === targetCat);
     }
 
-    // 5. Tìm kiếm (Search term)
+    // 5. Tìm kiếm (Search term - hỗ trợ tiếng Việt không dấu & tên công ty)
     if (this.reminderSearchTerm && this.reminderSearchTerm.trim()) {
-      const q = this.reminderSearchTerm.trim().toLowerCase();
+      const q = this.removeAccents(this.reminderSearchTerm.trim());
       list = list.filter((d) => {
         const targetC = this.contracts.find((c) => c.id === d.contract_id);
-        const partyB = String(targetC?.company_b || '').toLowerCase();
-        const cNo = String(targetC?.contract_no || '').toLowerCase();
-        const scope = String(targetC?.scope_of_work || '').toLowerCase();
-        const docNo = String(d.doc_no || '').toLowerCase();
-        const title = String(d.title || '').toLowerCase();
-        const status = String(d.status || '').toLowerCase();
-        const cat = String(d.category || '').toLowerCase();
-        const id = String(d.id || '').toLowerCase();
-        return (
-          partyB.includes(q) ||
-          cNo.includes(q) ||
-          scope.includes(q) ||
-          docNo.includes(q) ||
-          title.includes(q) ||
-          status.includes(q) ||
-          cat.includes(q) ||
-          id.includes(q)
-        );
+        const haystack = this.removeAccents([
+          targetC?.company_b,
+          targetC?.company_a,
+          targetC?.company_b2,
+          targetC?.code_b,
+          targetC?.code_a,
+          targetC?.contract_no,
+          targetC?.scope_of_work,
+          d.doc_no,
+          d.title,
+          d.status,
+          d.category,
+          d.issuer,
+          d.recipients,
+          d.notes,
+          d.id,
+        ].filter(Boolean).join(' '));
+        return haystack.includes(q);
       });
     }
 
