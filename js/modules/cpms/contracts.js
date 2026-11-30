@@ -4204,16 +4204,20 @@ export class ContractsManager {
       d.received_date = this.getDocReceivedDate(d, contract);
     });
 
-    // Sắp xếp thứ tự hồ sơ theo ngày hoàn thành (return_date, fallback sang received_date; tăng dần từ cũ nhất đến mới nhất)
+    // Sắp xếp thứ tự hồ sơ theo ngày hoàn thành (chỉ dùng return_date/due_date; hồ sơ chưa HT xếp theo ngày nhận ở cuối)
     docs.sort((a, b) => {
-      const timeA = this.parsePaymentDateObj(a.return_date || a.received_date)?.getTime() || 0;
-      const timeB = this.parsePaymentDateObj(b.return_date || b.received_date)?.getTime() || 0;
-      if (timeA && timeB) {
-        if (timeA !== timeB) return timeA - timeB;
-      } else if (timeA && !timeB) {
-        return -1; // Hồ sơ có ngày hoàn thành/nhận xếp trước
-      } else if (!timeA && timeB) {
+      const doneA = this.parsePaymentDateObj(a.return_date || a.due_date)?.getTime() || 0;
+      const doneB = this.parsePaymentDateObj(b.return_date || b.due_date)?.getTime() || 0;
+      if (doneA && doneB) {
+        if (doneA !== doneB) return doneA - doneB;
+      } else if (doneA && !doneB) {
+        return -1;
+      } else if (!doneA && doneB) {
         return 1;
+      } else {
+        const recA = this.parsePaymentDateObj(a.received_date || a.start_date)?.getTime() || 0;
+        const recB = this.parsePaymentDateObj(b.received_date || b.start_date)?.getTime() || 0;
+        if (recA !== recB) return recA - recB;
       }
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
@@ -4501,11 +4505,12 @@ export class ContractsManager {
                             const rowTitle = cleanNote
                               ? `Ghi chú: ${escAttr(cleanNote)}&#10;(Nhấp đúp để mở sửa hồ sơ)`
                               : 'Nhấp đúp để mở popup sửa hồ sơ';
-                            const completedTime = this.parsePaymentDateObj(d.return_date || d.received_date)?.getTime() || 0;
-                            const displayDate = d.return_date ? this.formatDate(d.return_date) : this.formatDate(d.received_date);
-                            const dateCellTitle = d.return_date
-                              ? `Ngày hoàn thành: ${this.formatDate(d.return_date)}${d.received_date ? ` (Nhận: ${this.formatDate(d.received_date)})` : ''}`
-                              : `Ngày nhận: ${this.formatDate(d.received_date)}`;
+                            const rawCompleted = d.return_date || d.due_date;
+                            const completedTime = this.parsePaymentDateObj(rawCompleted)?.getTime() || 0;
+                            const displayDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
+                            const dateCellTitle = rawCompleted
+                              ? `Ngày hoàn thành: ${this.formatDate(rawCompleted)}${d.received_date ? ` (Ngày nhận: ${this.formatDate(d.received_date)})` : ''}`
+                              : `Chưa hoàn thành${d.received_date ? ` (Ngày nhận: ${this.formatDate(d.received_date)})` : ''}`;
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
                           <td style="padding: 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-size: 0.75rem; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
@@ -7437,8 +7442,8 @@ export class ContractsManager {
     };
 
     const defaultCategory = editDoc ? (editDoc.category || 'Other') : 'Other';
-    const initialProcessedDate = this.formatDateForInput(editDoc?.start_date || editDoc?.received_date) || new Date().toISOString().slice(0, 10);
-    const initialCompletedDate = this.formatDateForInput(editDoc?.due_date || editDoc?.return_date) || '';
+    const initialProcessedDate = this.formatDateForInput(editDoc?.received_date || editDoc?.start_date) || new Date().toISOString().slice(0, 10);
+    const initialCompletedDate = this.formatDateForInput(editDoc?.return_date || editDoc?.due_date) || '';
 
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
