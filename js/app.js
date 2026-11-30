@@ -1601,6 +1601,7 @@ class App {
     if (!gdrive.isSignedIn()) {
       const refreshed = await gdrive.trySilentRefreshToken();
       if (!refreshed || !gdrive.isSignedIn()) {
+        contractsManager.showToast('Đã lưu hồ sơ ở Local. Phiên Google Drive đã hết hạn — hãy đăng nhập/đồng bộ lại để tải tệp lên Drive.', 'warning');
         return { status: 'offline' };
       }
     }
@@ -1608,30 +1609,32 @@ class App {
     let fileObj = explicitFileObj;
     const rawLocalPath = docData.local_link || (!String(docData.file_link || '').startsWith('http') ? docData.file_link : '');
 
-    if (!fileObj && rawLocalPath && this.localDirectoryHandle) {
-      try {
-        let perm = typeof this.localDirectoryHandle.queryPermission === 'function'
-          ? await this.localDirectoryHandle.queryPermission({ mode: 'read' })
-          : 'granted';
-        if (perm === 'prompt' && typeof this.localDirectoryHandle.requestPermission === 'function') {
-          perm = await this.localDirectoryHandle.requestPermission({ mode: 'read' });
-        }
-        if (perm === 'granted') {
-          const localIndex = await this.buildLocalFileIndex(this.localDirectoryHandle);
-          const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
-          if (entry) {
-            fileObj = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+    if (!fileObj && rawLocalPath) {
+      if (!this.localDirectoryHandle) {
+        try {
+          this.localDirectoryHandle = await db.get('settings', 'localDirectoryHandle');
+        } catch (_) {}
+      }
+      if (this.localDirectoryHandle) {
+        try {
+          let perm = typeof this.localDirectoryHandle.queryPermission === 'function'
+            ? await this.localDirectoryHandle.queryPermission({ mode: 'read' })
+            : 'granted';
+          if (perm === 'prompt' && typeof this.localDirectoryHandle.requestPermission === 'function') {
+            perm = await this.localDirectoryHandle.requestPermission({ mode: 'read' });
           }
-        }
-      } catch (_) {}
-    }
-
-    if (!fileObj) {
-      return { status: 'no_local_file' };
+          if (perm === 'granted') {
+            const localIndex = await this.buildLocalFileIndex(this.localDirectoryHandle);
+            const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
+            if (entry) {
+              fileObj = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+            }
+          }
+        } catch (_) {}
+      }
     }
 
     try {
-      contractsManager.showLocalSaveStatus(`Đang kiểm tra & đồng bộ "${fileObj.name}" lên Google Drive...`);
       const curPrjId = docData.project_id || contractsManager.currentProjectId || 'CHC1';
       const curPrj = (contractsManager.projects || []).find((p) => p.id === curPrjId);
       const safePrjId = String(curPrjId).replace(/[\/\\?%*:|"<>]/g, '_');
@@ -1640,6 +1643,15 @@ class App {
         (await gdrive.ensureFolderPath(['01_QuanLy_DuAn', `DuAn_${safePrjId}`]));
       const pathSegs = contractsManager.getDrivePathSegmentsForDoc(docData);
       const targetFolderId = await gdrive.ensureFolderPath(pathSegs, targetProjectFolderId);
+
+      if (!fileObj) {
+        if (rawLocalPath) {
+          contractsManager.showToast('Đã tạo thư mục hồ sơ trên Drive. Hãy dùng nút "Duyệt file..." hoặc bấm Đồng bộ Drive để tải tệp lên!', 'info');
+        }
+        return { status: 'folder_only_no_local_file', targetFolderId };
+      }
+
+      contractsManager.showLocalSaveStatus(`Đang kiểm tra & đồng bộ "${fileObj.name}" lên Google Drive...`);
       const folderFiles = await gdrive.listFolderContents(targetFolderId);
 
       const existingDriveFile = (folderFiles || []).find(
