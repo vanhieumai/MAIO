@@ -745,21 +745,19 @@ export class ContractsManager {
       }
     }
 
-    // Tự động gán ngày nhận mặc định là ngày ký cho các hồ sơ hợp đồng, phụ lục nếu chưa có ngày nhận
+    // Tự động gán ngày nhận và ngày hoàn thành mặc định là ngày ký cho các hồ sơ Contract và APP
     for (const d of this.documents) {
-      const cat = String(d.category || '').trim().toUpperCase();
-      const isContractDoc = cat === 'CON' || cat === 'CONTRACT' || cat === 'HỢP ĐỒNG' || cat === 'PHỤ LỤC' || cat === 'PLHD' ||
-        String(d.title || '').toLowerCase().includes('contract') ||
-        String(d.title || '').toLowerCase().includes('hợp đồng') ||
-        String(d.title || '').toLowerCase().includes('phụ lục');
-
-      if (isContractDoc && (!d.received_date || String(d.received_date).trim() === '' || d.received_date === '—')) {
+      if (this.isContractOrAppDoc(d)) {
         const targetC = this.contracts.find((c) => c.id === d.contract_id);
         if (targetC && targetC.signing_date) {
-          d.received_date = targetC.signing_date;
-          await db.put('documents', d);
-        } else if (d.start_date) {
+          if (d.received_date !== targetC.signing_date || d.return_date !== targetC.signing_date) {
+            d.received_date = targetC.signing_date;
+            d.return_date = targetC.signing_date;
+            await db.put('documents', d);
+          }
+        } else if ((!d.received_date || String(d.received_date).trim() === '' || d.received_date === '—') && d.start_date) {
           d.received_date = d.start_date;
+          if (!d.return_date) d.return_date = d.start_date;
           await db.put('documents', d);
         }
       } else if ((!d.received_date || String(d.received_date).trim() === '' || d.received_date === '—') && d.doc_no) {
@@ -1413,26 +1411,36 @@ export class ContractsManager {
   }
 
   /**
-   * Lấy ngày nhận của hồ sơ (với hợp đồng, phụ lục mặc định để ngày nhận là ngày ký)
+   * Kiểm tra hồ sơ có phải loại Contract (CON) hoặc Appendix (APP / Phụ lục) không
+   */
+  isContractOrAppDoc(doc) {
+    if (!doc) return false;
+    const cat = String(doc.category || '').trim().toUpperCase();
+    const sub1 = String(doc.sub_type1 || '').trim().toUpperCase();
+    const title = String(doc.title || '').toLowerCase();
+    return (
+      cat === 'CON' || cat === 'CONTRACT' || cat === 'HỢP ĐỒNG' || cat === 'HD' ||
+      cat === 'APP' || cat === 'APPENDIX' || cat === 'PHỤ LỤC' || cat === 'PLHD' || cat === 'PL' ||
+      sub1 === 'APP' ||
+      title.includes('contract') || title.includes('hợp đồng') || title.includes('phụ lục') || title.includes('appendix')
+    );
+  }
+
+  /**
+   * Lấy ngày nhận của hồ sơ (riêng Contract và APP thì ngày nhận chính là ngày ký)
    */
   getDocReceivedDate(doc, fallbackContract = null) {
     if (!doc) return null;
+    if (this.isContractOrAppDoc(doc)) {
+      const targetC = (this.contracts || []).find((c) => c.id === doc.contract_id) || fallbackContract;
+      if (targetC && targetC.signing_date) {
+        return targetC.signing_date;
+      }
+      return doc.received_date || doc.start_date || null;
+    }
     let recDate = doc.received_date;
     if (!recDate || String(recDate).trim() === '' || recDate === '—') {
-      const cat = String(doc.category || '').trim().toUpperCase();
-      const isContractDoc = cat === 'CON' || cat === 'CONTRACT' || cat === 'HỢP ĐỒNG' || cat === 'PHỤ LỤC' || cat === 'PLHD' ||
-        String(doc.title || '').toLowerCase().includes('contract') ||
-        String(doc.title || '').toLowerCase().includes('hợp đồng') ||
-        String(doc.title || '').toLowerCase().includes('phụ lục');
-
-      if (isContractDoc) {
-        const targetC = (this.contracts || []).find((c) => c.id === doc.contract_id) || fallbackContract;
-        if (targetC && targetC.signing_date) {
-          recDate = targetC.signing_date;
-        } else if (doc.start_date) {
-          recDate = doc.start_date;
-        }
-      } else if (doc.doc_no && /^(\d{2})(\d{2})(\d{2})\./.test(String(doc.doc_no).trim())) {
+      if (doc.doc_no && /^(\d{2})(\d{2})(\d{2})\./.test(String(doc.doc_no).trim())) {
         const m = String(doc.doc_no).trim().match(/^(\d{2})(\d{2})(\d{2})\./);
         if (m) {
           const yr = Number(m[1]) > 50 ? `19${m[1]}` : `20${m[1]}`;
@@ -1441,6 +1449,21 @@ export class ContractsManager {
       }
     }
     return recDate;
+  }
+
+  /**
+   * Lấy ngày hoàn thành của hồ sơ (riêng Contract và APP thì ngày hoàn thành chính là ngày ký)
+   */
+  getDocCompletedDate(doc, fallbackContract = null) {
+    if (!doc) return null;
+    if (this.isContractOrAppDoc(doc)) {
+      const targetC = (this.contracts || []).find((c) => c.id === doc.contract_id) || fallbackContract;
+      if (targetC && targetC.signing_date) {
+        return targetC.signing_date;
+      }
+      return doc.return_date || doc.due_date || doc.received_date || doc.start_date || null;
+    }
+    return doc.return_date || doc.due_date || null;
   }
 
   removeAccents(str) {
@@ -4199,15 +4222,15 @@ export class ContractsManager {
     const realPayments = this.getRealPayments(contract.id);
     const docs = this.getDocuments(contract.id);
 
-    // Chuẩn hóa ngày nhận: Các hợp đồng, phụ lục mặc định để ngày nhận là ngày ký
+    // Chuẩn hóa ngày nhận & ngày hoàn thành: Riêng Contract và APP thì ngày nhận và ngày hoàn thành là ngày ký
     docs.forEach((d) => {
       d.received_date = this.getDocReceivedDate(d, contract);
     });
 
-    // Sắp xếp thứ tự hồ sơ theo ngày hoàn thành (chỉ dùng return_date/due_date; hồ sơ chưa HT xếp theo ngày nhận ở cuối)
+    // Sắp xếp thứ tự hồ sơ theo ngày hoàn thành (hồ sơ chưa HT xếp theo ngày nhận ở cuối)
     docs.sort((a, b) => {
-      const doneA = this.parsePaymentDateObj(a.return_date || a.due_date)?.getTime() || 0;
-      const doneB = this.parsePaymentDateObj(b.return_date || b.due_date)?.getTime() || 0;
+      const doneA = this.parsePaymentDateObj(this.getDocCompletedDate(a, contract))?.getTime() || 0;
+      const doneB = this.parsePaymentDateObj(this.getDocCompletedDate(b, contract))?.getTime() || 0;
       if (doneA && doneB) {
         if (doneA !== doneB) return doneA - doneB;
       } else if (doneA && !doneB) {
@@ -4505,7 +4528,7 @@ export class ContractsManager {
                             const rowTitle = cleanNote
                               ? `Ghi chú: ${escAttr(cleanNote)}&#10;(Nhấp đúp để mở sửa hồ sơ)`
                               : 'Nhấp đúp để mở popup sửa hồ sơ';
-                            const rawCompleted = d.return_date || d.due_date;
+                            const rawCompleted = this.getDocCompletedDate(d, contract);
                             const completedTime = this.parsePaymentDateObj(rawCompleted)?.getTime() || 0;
                             const displayDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
                             const dateCellTitle = rawCompleted
@@ -7442,8 +7465,14 @@ export class ContractsManager {
     };
 
     const defaultCategory = editDoc ? (editDoc.category || 'Other') : 'Other';
-    const initialProcessedDate = this.formatDateForInput(editDoc?.received_date || editDoc?.start_date) || new Date().toISOString().slice(0, 10);
-    const initialCompletedDate = this.formatDateForInput(editDoc?.return_date || editDoc?.due_date) || '';
+    const isEditContractOrApp = editDoc ? this.isContractOrAppDoc(editDoc) : false;
+    const contractSignInputDate = this.formatDateForInput(activeContract?.signing_date);
+    const initialProcessedDate = isEditContractOrApp && contractSignInputDate
+      ? contractSignInputDate
+      : (this.formatDateForInput(this.getDocReceivedDate(editDoc, activeContract) || editDoc?.start_date) || new Date().toISOString().slice(0, 10));
+    const initialCompletedDate = isEditContractOrApp && contractSignInputDate
+      ? contractSignInputDate
+      : (this.formatDateForInput(this.getDocCompletedDate(editDoc, activeContract)) || '');
 
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
@@ -8231,6 +8260,22 @@ export class ContractsManager {
       }
     };
 
+    // Tự động đồng bộ ngày nhận & ngày hoàn thành = ngày ký khi chọn loại Contract hoặc APP
+    const syncDatesForContractOrApp = () => {
+      if (!activeContract?.signing_date) return;
+      const signStr = this.formatDateForInput(activeContract.signing_date);
+      if (!signStr) return;
+      const catRadio = modal.querySelector('input[name="category"]:checked')?.value || '';
+      const dtVal = (modal.querySelector('#cboDocType')?.value || '').trim().toUpperCase();
+      const isConOrApp = catRadio === 'Contract' ||
+        (catRadio === 'Other' && ['APP', 'APPENDIX', 'PL', 'PLHD', 'CON', 'CONTRACT'].includes(dtVal));
+      if (!isConOrApp) return;
+      const startInput = modal.querySelector('#input-doc-start-date');
+      const dueInput = modal.querySelector('#input-doc-due-date');
+      if (startInput) startInput.value = signStr;
+      if (dueInput) dueInput.value = signStr;
+    };
+
     // Sự kiện chuyển đổi Document Type (Contract / IPC / Other)
     modal.querySelectorAll('input[name="category"]').forEach((r) => {
       r.addEventListener('change', () => {
@@ -8243,6 +8288,7 @@ export class ContractsManager {
           const dtVal = modal.querySelector('#cboDocType')?.value || 'RFA';
           updateSubType1(dtVal);
         }
+        syncDatesForContractOrApp();
         tryGenerateDocNumber();
       });
     });
@@ -8250,10 +8296,12 @@ export class ContractsManager {
     // Sự kiện khi thay đổi cboDocType, cboSubType1, cboSubType2
     modal.querySelector('#cboDocType')?.addEventListener('input', (e) => {
       updateSubType1(e.target.value);
+      syncDatesForContractOrApp();
       tryGenerateDocNumber();
     });
     modal.querySelector('#cboDocType')?.addEventListener('change', (e) => {
       updateSubType1(e.target.value);
+      syncDatesForContractOrApp();
       tryGenerateDocNumber();
     });
     modal.querySelector('#cboSubType1')?.addEventListener('change', (e) => {
@@ -11431,8 +11479,9 @@ export class ContractsManager {
           : partyBText;
         const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
         const shortSeq = this.getDocShortSequence(d);
-        const recDate = this.formatDate(d.received_date || this.getDocReceivedDate(d, c));
-        const completedDate = d.return_date ? this.formatDate(d.return_date) : '—';
+        const recDate = this.formatDate(this.getDocReceivedDate(d, c));
+        const rawCompleted = this.getDocCompletedDate(d, c);
+        const completedDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
         const isSelected = d.id === this.selectedReminderDocId;
 
         return `
@@ -11452,7 +11501,7 @@ export class ContractsManager {
             <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: #475569;">
               ${recDate}
             </td>
-            <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: ${d.return_date ? '#0f766e' : '#94a3b8'}; font-weight: ${d.return_date ? '600' : '400'};">
+            <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: ${rawCompleted ? '#0f766e' : '#94a3b8'}; font-weight: ${rawCompleted ? '600' : '400'};">
               ${completedDate}
             </td>
             <td style="text-align: center; white-space: nowrap;">
