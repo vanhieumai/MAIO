@@ -7443,7 +7443,7 @@ export class ContractsManager {
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 950px; max-height: 94vh; display: flex; flex-direction: column;">
+      <div class="modal-container" style="max-width: 950px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;">
         <!-- Header -->
         <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; background: #faf5ff; flex-wrap: nowrap !important; gap: 14px;">
           <div style="flex: 1; min-width: 0;">
@@ -7478,7 +7478,7 @@ export class ContractsManager {
         </div>
 
         <!-- Body -->
-        <div class="modal-body" style="overflow-y: auto; padding: 20px; box-sizing: border-box;">
+        <div class="modal-body" style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 0 20px; box-sizing: border-box;">
           <form id="form-doc-edit">
             <input type="hidden" name="id" value="${docId}">
             <input type="hidden" name="contract_id" value="${activeContract.id}">
@@ -7788,8 +7788,8 @@ export class ContractsManager {
               </div>
             </div>
 
-            <!-- Footer Buttons -->
-            <div style="display: flex; justify-content: ${isEdit ? 'space-between' : 'flex-end'}; align-items: center; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color); flex-wrap: wrap;">
+            <!-- Footer Buttons (Sticky luôn hiển thị ở đáy popup) -->
+            <div style="position: sticky; bottom: 0; z-index: 15; background: #ffffff; display: flex; justify-content: ${isEdit ? 'space-between' : 'flex-end'}; align-items: center; gap: 10px; margin: 14px -20px 0 -20px; padding: 12px 20px; border-top: 1px solid var(--border-color); box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06); flex-wrap: wrap;">
               ${
                 isEdit
                   ? `<button type="button" id="btn-doc-edit-delete" class="button button-outline" style="color: var(--danger); border-color: #fca5a5; font-weight: 600;">
