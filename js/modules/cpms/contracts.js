@@ -1521,6 +1521,53 @@ export class ContractsManager {
   }
 
   /**
+   * Parse chuỗi ngày linh hoạt (hỗ trợ dd/mm, dd-mm, dd.mm, ddmm, dd/mm/yy, dd/mm/yyyy, yyyy-mm-dd).
+   * Nếu người dùng không nhập năm thì mặc định dùng năm hiện tại. Trả về ISO 'yyyy-mm-dd' hoặc ''.
+   */
+  parseFlexibleDateInput(rawVal) {
+    const s = String(rawVal || '').trim();
+    if (!s || s === '—') return '';
+
+    const buildValidIso = (y, m, d) => {
+      if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+      return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+
+    const curYear = new Date().getFullYear();
+
+    // 1. ISO yyyy-mm-dd
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) return buildValidIso(Number(m[1]), Number(m[2]), Number(m[3]));
+
+    // 2. dd/mm/yyyy hoặc dd/mm/yy (dấu phân cách /, -, .)
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (m) {
+      let yr = Number(m[3]);
+      if (m[3].length === 2) yr += 2000;
+      return buildValidIso(yr, Number(m[2]), Number(m[1]));
+    }
+
+    // 3. Chỉ nhập ngày/tháng: dd/mm, dd-mm, dd.mm -> mặc định năm hiện tại
+    m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})$/);
+    if (m) return buildValidIso(curYear, Number(m[2]), Number(m[1]));
+
+    // 4. Nhập số liền: ddmm, ddmmyy, ddmmyyyy
+    if (/^\d{4}$/.test(s)) {
+      return buildValidIso(curYear, Number(s.slice(2, 4)), Number(s.slice(0, 2)));
+    }
+    if (/^\d{6}$/.test(s)) {
+      return buildValidIso(2000 + Number(s.slice(4, 6)), Number(s.slice(2, 4)), Number(s.slice(0, 2)));
+    }
+    if (/^\d{8}$/.test(s)) {
+      return buildValidIso(Number(s.slice(4, 8)), Number(s.slice(2, 4)), Number(s.slice(0, 2)));
+    }
+
+    return '';
+  }
+
+  /**
    * Lấy ngày hoàn thành của hồ sơ (riêng Contract và APP thì ngày hoàn thành chính là ngày ký)
    */
   getDocCompletedDate(doc, fallbackContract = null) {
@@ -7534,6 +7581,10 @@ export class ContractsManager {
     };
 
     const defaultCategory = editDoc ? (editDoc.category || 'Other') : 'Other';
+    const isGroupA = activeContract?.group === 'A' || String(activeContract?.id || '').startsWith('A-');
+    const defaultDocStatus = isGroupA ? 'Processing' : 'Checking';
+    const completedDocStatus = isGroupA ? 'Completed' : 'Approved';
+    const selectedDocStatus = editDoc?.status || defaultDocStatus;
     const isEditContractOrApp = editDoc ? this.isContractOrAppDoc(editDoc) : false;
     const contractSignInputDate = this.formatDateForInput(activeContract?.signing_date);
     const initialProcessedDate = isEditContractOrApp && contractSignInputDate
@@ -7542,6 +7593,8 @@ export class ContractsManager {
     const initialCompletedDate = isEditContractOrApp && contractSignInputDate
       ? contractSignInputDate
       : (this.formatDateForInput(this.getDocCompletedDate(editDoc, activeContract)) || '');
+    const initialProcessedDisplay = initialProcessedDate ? this.formatDate(initialProcessedDate) : '';
+    const initialCompletedDisplay = initialCompletedDate ? this.formatDate(initialCompletedDate) : '';
 
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
@@ -7764,7 +7817,13 @@ export class ContractsManager {
                         <i class="fa-regular fa-calendar-days" style="font-size: 0.68rem;"></i> Hôm nay
                       </button>
                     </label>
-                    <input type="date" class="form-control" name="start_date" id="input-doc-start-date" value="${initialProcessedDate}">
+                    <div style="position: relative; display: flex; align-items: center;">
+                      <input type="text" class="form-control doc-flex-date-input" name="start_date" id="input-doc-start-date" value="${initialProcessedDisplay}" placeholder="dd/mm hoặc dd/mm/yyyy" style="padding-right: 34px;">
+                      <input type="date" id="picker-doc-start-date" value="${initialProcessedDate}" tabindex="-1" style="position: absolute; right: 6px; width: 22px; height: 22px; opacity: 0; pointer-events: none;">
+                      <button type="button" class="btn-open-date-picker" data-picker="picker-doc-start-date" data-target="input-doc-start-date" title="Chọn từ lịch" style="position: absolute; right: 6px; border: none; background: transparent; color: #64748b; cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fa-regular fa-calendar"></i>
+                      </button>
+                    </div>
                   </div>
 
                   <div class="form-group" style="margin-bottom: 0;">
@@ -7774,7 +7833,13 @@ export class ContractsManager {
                         <i class="fa-regular fa-calendar-days" style="font-size: 0.68rem;"></i> Hôm nay
                       </button>
                     </label>
-                    <input type="date" class="form-control" name="due_date" id="input-doc-due-date" value="${initialCompletedDate}">
+                    <div style="position: relative; display: flex; align-items: center;">
+                      <input type="text" class="form-control doc-flex-date-input" name="due_date" id="input-doc-due-date" value="${initialCompletedDisplay}" placeholder="dd/mm hoặc dd/mm/yyyy" style="padding-right: 34px;">
+                      <input type="date" id="picker-doc-due-date" value="${initialCompletedDate}" tabindex="-1" style="position: absolute; right: 6px; width: 22px; height: 22px; opacity: 0; pointer-events: none;">
+                      <button type="button" class="btn-open-date-picker" data-picker="picker-doc-due-date" data-target="input-doc-due-date" title="Chọn từ lịch" style="position: absolute; right: 6px; border: none; background: transparent; color: #64748b; cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center;">
+                        <i class="fa-regular fa-calendar"></i>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -7788,13 +7853,14 @@ export class ContractsManager {
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label">Tình trạng hồ sơ</label>
                     <select class="form-control" name="status" id="select-doc-status">
-                      <option value="Checking" ${(editDoc?.status || 'Checking') === 'Checking' ? 'selected' : ''}>Đang kiểm tra / Rà soát (Checking)</option>
-                      <option value="Completed" ${editDoc?.status === 'Completed' ? 'selected' : ''}>Đã hoàn thành (Completed)</option>
-                      <option value="Accepted" ${editDoc?.status === 'Accepted' ? 'selected' : ''}>Đã phê duyệt (Accepted)</option>
-                      <option value="Approved" ${editDoc?.status === 'Approved' ? 'selected' : ''}>Đã chấp thuận (Approved)</option>
-                      <option value="Pending" ${editDoc?.status === 'Pending' ? 'selected' : ''}>Chờ xử lý (Pending)</option>
-                      <option value="UnderReview" ${editDoc?.status === 'UnderReview' ? 'selected' : ''}>Đang xem xét (UnderReview)</option>
-                      <option value="Draft" ${editDoc?.status === 'Draft' ? 'selected' : ''}>Dự thảo (Draft)</option>
+                      <option value="Processing" ${selectedDocStatus === 'Processing' ? 'selected' : ''}>Đang xử lý (Processing)</option>
+                      <option value="Checking" ${selectedDocStatus === 'Checking' ? 'selected' : ''}>Đang kiểm tra / Rà soát (Checking)</option>
+                      <option value="Completed" ${selectedDocStatus === 'Completed' ? 'selected' : ''}>Đã hoàn thành (Completed)</option>
+                      <option value="Accepted" ${selectedDocStatus === 'Accepted' ? 'selected' : ''}>Đã phê duyệt (Accepted)</option>
+                      <option value="Approved" ${selectedDocStatus === 'Approved' ? 'selected' : ''}>Đã chấp thuận (Approved)</option>
+                      <option value="Pending" ${selectedDocStatus === 'Pending' ? 'selected' : ''}>Chờ xử lý (Pending)</option>
+                      <option value="UnderReview" ${selectedDocStatus === 'UnderReview' ? 'selected' : ''}>Đang xem xét (UnderReview)</option>
+                      <option value="Draft" ${selectedDocStatus === 'Draft' ? 'selected' : ''}>Dự thảo (Draft)</option>
                     </select>
                   </div>
                 </div>
@@ -8005,24 +8071,74 @@ export class ContractsManager {
       }
     });
 
+    // Chuẩn hóa ngày linh hoạt (cho phép nhập dd/mm tự mặc định năm hiện tại) + đồng bộ date picker ẩn
+    const normalizeDocDateField = (textEl, pickerId) => {
+      if (!textEl) return '';
+      const iso = this.parseFlexibleDateInput(textEl.value);
+      if (iso) {
+        textEl.value = this.formatDate(iso);
+        const pickerEl = modal.querySelector(`#${pickerId}`);
+        if (pickerEl) pickerEl.value = iso;
+      }
+      return iso;
+    };
+
+    modal.querySelectorAll('.btn-open-date-picker').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pickerId = btn.getAttribute('data-picker');
+        const targetId = btn.getAttribute('data-target');
+        const pickerEl = modal.querySelector(`#${pickerId}`);
+        const textEl = modal.querySelector(`#${targetId}`);
+        if (!pickerEl) return;
+        const curIso = this.parseFlexibleDateInput(textEl?.value);
+        if (curIso) pickerEl.value = curIso;
+        if (typeof pickerEl.showPicker === 'function') {
+          pickerEl.showPicker();
+        } else {
+          pickerEl.click();
+        }
+      });
+    });
+
+    [
+      { textId: 'input-doc-start-date', pickerId: 'picker-doc-start-date' },
+      { textId: 'input-doc-due-date', pickerId: 'picker-doc-due-date' },
+    ].forEach(({ textId, pickerId }) => {
+      const textEl = modal.querySelector(`#${textId}`);
+      const pickerEl = modal.querySelector(`#${pickerId}`);
+      textEl?.addEventListener('blur', () => {
+        const iso = normalizeDocDateField(textEl, pickerId);
+        if (textId === 'input-doc-due-date' && iso) {
+          const statusSel = modal.querySelector('#select-doc-status');
+          if (statusSel) statusSel.value = completedDocStatus;
+        }
+      });
+      textEl?.addEventListener('change', () => {
+        const iso = normalizeDocDateField(textEl, pickerId);
+        if (textId === 'input-doc-due-date' && iso) {
+          const statusSel = modal.querySelector('#select-doc-status');
+          if (statusSel) statusSel.value = completedDocStatus;
+        }
+      });
+      pickerEl?.addEventListener('change', () => {
+        if (pickerEl.value && textEl) {
+          textEl.value = this.formatDate(pickerEl.value);
+          textEl.dispatchEvent(new Event('change'));
+        }
+      });
+    });
+
     // Nút Thiết lập ngày hôm nay (today)
     modal.querySelectorAll('.btn-set-today').forEach((btn) => {
       btn.addEventListener('click', () => {
         const targetInputId = btn.getAttribute('data-target');
         const inputEl = modal.querySelector(`#${targetInputId}`);
         if (inputEl) {
-          inputEl.value = new Date().toISOString().slice(0, 10);
+          const todayIso = new Date().toISOString().slice(0, 10);
+          inputEl.value = this.formatDate(todayIso);
           inputEl.dispatchEvent(new Event('change'));
         }
       });
-    });
-
-    // Khi nhập xong Ngày hoàn thành -> tự động chuyển Tình trạng hồ sơ sang Completed
-    modal.querySelector('#input-doc-due-date')?.addEventListener('change', (e) => {
-      if (e.target.value && String(e.target.value).trim() !== '') {
-        const statusSel = modal.querySelector('#select-doc-status');
-        if (statusSel) statusSel.value = 'Completed';
-      }
     });
 
     // Nút Duyệt file... (Browse file vào đúng thư mục dự án trên máy tính)
@@ -8255,7 +8371,7 @@ export class ContractsManager {
       }
 
       // Ngày YYMMDD & Mã dự án (ưu tiên PROJ ngắn như CHC1)
-      const dateVal = modal.querySelector('#input-doc-start-date')?.value || new Date().toISOString().slice(0, 10);
+      const dateVal = this.parseFlexibleDateInput(modal.querySelector('#input-doc-start-date')?.value) || new Date().toISOString().slice(0, 10);
       const yymmdd = dateVal.slice(2, 4) + dateVal.slice(5, 7) + dateVal.slice(8, 10);
       const curPrj = (this.projects || []).find((p) => p.id === (activeContract.project_id || this.currentProjectId));
       const projCode = curPrj?.code || this.currentProjectId || 'CHC1';
@@ -8354,8 +8470,16 @@ export class ContractsManager {
       if (!isConOrApp) return;
       const startInput = modal.querySelector('#input-doc-start-date');
       const dueInput = modal.querySelector('#input-doc-due-date');
-      if (startInput) startInput.value = signStr;
-      if (dueInput) dueInput.value = signStr;
+      if (startInput) {
+        startInput.value = this.formatDate(signStr);
+        const startPicker = modal.querySelector('#picker-doc-start-date');
+        if (startPicker) startPicker.value = signStr;
+      }
+      if (dueInput) {
+        dueInput.value = this.formatDate(signStr);
+        const duePicker = modal.querySelector('#picker-doc-due-date');
+        if (duePicker) duePicker.value = signStr;
+      }
     };
 
     // Sự kiện chuyển đổi Document Type (Contract / IPC / Other)
@@ -8466,6 +8590,9 @@ export class ContractsManager {
       const localLink = formData.get('local_link')?.trim() || '';
       const driveLink = formData.get('drive_link')?.trim() || '';
 
+      const parsedStartDate = this.parseFlexibleDateInput(formData.get('start_date')) || null;
+      const parsedDueDate = this.parseFlexibleDateInput(formData.get('due_date')) || null;
+
       const docData = {
         ...(editDoc || {}),
         id: formData.get('id'),
@@ -8482,12 +8609,12 @@ export class ContractsManager {
         local_link: localLink,
         drive_link: driveLink,
         file_link: driveLink || localLink || '',
-        start_date: formData.get('start_date') || null,
-        due_date: formData.get('due_date') || null,
-        received_date: formData.get('start_date') || null,
-        return_date: formData.get('due_date') || null,
+        start_date: parsedStartDate,
+        due_date: parsedDueDate,
+        received_date: parsedStartDate,
+        return_date: parsedDueDate,
         recipient: (formData.get('recipient') || '').trim(),
-        status: formData.get('status') || 'Completed',
+        status: formData.get('status') || (parsedDueDate ? completedDocStatus : defaultDocStatus),
         notes: (formData.get('notes') || '').trim(),
         supporting_docs: supportingDocsStr,
         quantity: 1,
