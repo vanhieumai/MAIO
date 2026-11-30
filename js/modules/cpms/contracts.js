@@ -8069,7 +8069,21 @@ export class ContractsManager {
               if (dirHandle && window.__MAIO_APP__) window.__MAIO_APP__.localDirectoryHandle = dirHandle;
             } catch (_) {}
           }
-          const startInHandle = dirHandle || this.activeFileHandle || undefined;
+          let startInHandle = dirHandle || this.activeFileHandle || undefined;
+          const curLocalPath = String(localLinkInput?.value || '').trim();
+          if (dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
+            try {
+              const perm = typeof dirHandle.queryPermission === 'function'
+                ? await dirHandle.queryPermission({ mode: 'read' })
+                : 'granted';
+              if (perm === 'granted') {
+                const folderPath = this.getFolderPath(curLocalPath) || curLocalPath;
+                const targetFileName = this.getBaseName(curLocalPath);
+                const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
+                if (subDir) startInHandle = subDir;
+              }
+            } catch (_) {}
+          }
           const [fileHandle] = await window.showOpenFilePicker({
             ...(startInHandle ? { startIn: startInHandle } : {}),
             multiple: false,
