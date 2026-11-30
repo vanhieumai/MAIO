@@ -8244,31 +8244,31 @@ export class ContractsManager {
     });
     modal.querySelector('#cboSubType1')?.addEventListener('change', (e) => {
       updateSubType2(e.target.value);
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
     modal.querySelector('#cboSubType2')?.addEventListener('change', () => {
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
 
     // Sự kiện tick / bỏ tick chkNewDoc
     modal.querySelector('#chkNewDoc')?.addEventListener('change', () => {
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
 
-    // Nút Sinh số chuẩn
+    // Nút Sinh số chuẩn (luôn cho phép sinh lại khi người dùng chủ động bấm)
     modal.querySelector('#btn-auto-gen-docno')?.addEventListener('click', () => {
       tryGenerateDocNumber();
     });
 
-    // Khi thay đổi ngày nhận hoặc đối tác -> cập nhật số nếu cần
+    // Khi thay đổi ngày nhận hoặc đối tác -> chỉ tự động cập nhật số khi đang Tạo mới (không ghi đè mã số khi Sửa)
     modal.querySelector('#input-doc-start-date')?.addEventListener('change', () => {
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
     modal.querySelector('#input-doc-issuer')?.addEventListener('change', () => {
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
     modal.querySelector('#input-doc-recipients')?.addEventListener('change', () => {
-      tryGenerateDocNumber();
+      if (!isEdit) tryGenerateDocNumber();
     });
 
     // Khởi tạo trạng thái ban đầu của cboSubType1 và cboSubType2
