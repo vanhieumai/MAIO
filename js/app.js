@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.4';
+import { gdrive } from './core/gdrive.js?v=6.5';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.9';
@@ -1475,6 +1475,7 @@ class App {
                 doc.local_synced_mtime = localMs;
                 doc.drive_synced_size = Number(existingDriveFile.size || fileObj.size || 0);
                 doc.drive_synced_mtime = driveMs || localMs;
+                if (existingDriveFile.md5Checksum) doc.drive_synced_md5 = existingDriveFile.md5Checksum;
                 if (!doc.drive_file_id) doc.drive_file_id = existingDriveFile.id;
                 await db.put('documents', doc);
                 skippedAlreadySynced++;
@@ -1497,6 +1498,7 @@ class App {
               doc.local_synced_mtime = Number(fileObj.lastModified || 0);
               doc.drive_synced_size = Number(uploaded.size || fileObj.size || 0);
               doc.drive_synced_mtime = uploaded.modifiedTime ? new Date(uploaded.modifiedTime).getTime() : Date.now();
+              if (uploaded.md5Checksum) doc.drive_synced_md5 = uploaded.md5Checksum;
               doc.updated_at = new Date().toISOString();
               await db.put('documents', doc);
               uploadedDocsCount++;
@@ -1666,7 +1668,12 @@ class App {
       if (existingDriveFile) {
         const driveSize = Number(existingDriveFile.size || -1);
         const driveMs = existingDriveFile.modifiedTime ? new Date(existingDriveFile.modifiedTime).getTime() : 0;
-        const isIdentical = driveSize === localSize && Math.abs(driveMs - localMs) <= 5000;
+        const isIdentical =
+          driveSize === localSize &&
+          (
+            Math.abs(driveMs - localMs) <= 5000 ||
+            (docData.local_synced_size === localSize && Math.abs(Number(docData.local_synced_mtime || 0) - localMs) <= 5000)
+          );
 
         if (isIdentical) {
           docData.drive_link = existingDriveFile.webViewLink || `https://drive.google.com/file/d/${existingDriveFile.id}/view`;
@@ -1675,13 +1682,19 @@ class App {
           docData.local_synced_mtime = localMs;
           docData.drive_synced_size = driveSize;
           docData.drive_synced_mtime = driveMs;
+          if (existingDriveFile.md5Checksum) docData.drive_synced_md5 = existingDriveFile.md5Checksum;
           await db.put('documents', docData);
           contractsManager.showLocalSaveStatus(`File "${fileObj.name}" đã khớp với Google Drive.`);
           return { status: 'unchanged', docData };
         }
 
-        // Nếu file trên Drive mới hơn đáng kể so với file Local và khác kích thước -> hỏi xác nhận trước khi ghi đè
-        if (driveMs > localMs + 5000 && typeof window.maioConfirm === 'function') {
+        // Nếu file trên Drive mới hơn và thực sự có thay đổi (khác md5 / khác size / mới hơn mốc đã sync) -> hỏi xác nhận
+        const driveChangedSinceSync = Boolean(
+          (docData.drive_synced_md5 && existingDriveFile.md5Checksum && existingDriveFile.md5Checksum !== docData.drive_synced_md5) ||
+          (docData.drive_synced_mtime && driveMs > Number(docData.drive_synced_mtime) + 5000) ||
+          driveSize !== localSize
+        );
+        if (driveChangedSinceSync && driveMs > localMs + 5000 && typeof window.maioConfirm === 'function') {
           const wantOverwrite = await window.maioConfirm({
             title: 'Phát hiện sai khác giữa Local và Google Drive',
             message: `File "${fileObj.name}" trên Google Drive (cập nhật ${new Date(driveMs).toLocaleString('vi-VN')}) đang mới hơn file Local (${new Date(localMs).toLocaleString('vi-VN')}).`,
@@ -1714,6 +1727,7 @@ class App {
         docData.local_synced_mtime = localMs;
         docData.drive_synced_size = Number(uploaded.size || localSize);
         docData.drive_synced_mtime = uploaded.modifiedTime ? new Date(uploaded.modifiedTime).getTime() : Date.now();
+        if (uploaded.md5Checksum) docData.drive_synced_md5 = uploaded.md5Checksum;
         docData.updated_at = new Date().toISOString();
         await db.put('documents', docData);
         contractsManager.showToast(`Đã tải lên & đồng bộ "${fileObj.name}" lên Google Drive!`, 'success');
@@ -1825,8 +1839,24 @@ class App {
       const localMs = Number(localFile.lastModified || 0);
       const driveSize = Number(driveFile.size || -1);
       const driveMs = driveFile.modifiedTime ? new Date(driveFile.modifiedTime).getTime() : 0;
+      const driveMd5 = driveFile.md5Checksum || '';
 
-      if (driveSize === localSize && Math.abs(driveMs - localMs) <= 5000) {
+      const localUnchangedSinceSync = Boolean(
+        doc.local_synced_size !== undefined &&
+        doc.local_synced_mtime !== undefined &&
+        Number(doc.local_synced_size) === localSize &&
+        Math.abs(Number(doc.local_synced_mtime) - localMs) <= 5000
+      );
+      const driveUnchangedSinceSync = Boolean(
+        (doc.drive_synced_md5 && driveMd5 && doc.drive_synced_md5 === driveMd5) ||
+        (doc.drive_synced_mtime && Math.abs(Number(doc.drive_synced_mtime) - driveMs) <= 5000 && Number(doc.drive_synced_size || driveSize) === driveSize)
+      );
+
+      // 1. Nếu cả Local và Drive đều không đổi kể từ lần đồng bộ gần nhất (hoặc cùng size + cùng md5/mtime) -> Đã đồng bộ
+      if (
+        (localUnchangedSinceSync && (driveUnchangedSinceSync || driveSize === localSize)) ||
+        (driveSize === localSize && Math.abs(driveMs - localMs) <= 5000)
+      ) {
         return {
           status: 'synced',
           message: `Đã đồng bộ Local ↔ Drive (${(localSize / 1024).toFixed(0)} KB)`,
@@ -1835,18 +1865,40 @@ class App {
           recovered,
         };
       }
-      if (localMs > driveMs + 5000 || (localSize !== driveSize && localMs >= driveMs - 5000)) {
+
+      // 2. Nếu file Local bị sửa sau lần đồng bộ (hoặc mới hơn Drive)
+      if (
+        (doc.local_synced_mtime && (localMs > Number(doc.local_synced_mtime) + 5000 || localSize !== Number(doc.local_synced_size))) ||
+        localMs > driveMs + 5000
+      ) {
         return {
           status: 'local_newer',
-          message: `File Local mới hơn trên Drive (${new Date(localMs).toLocaleString('vi-VN')})`,
+          message: `File Local mới hơn / đã chỉnh sửa (${new Date(localMs).toLocaleString('vi-VN')})`,
           driveFile,
           localFile,
           recovered,
         };
       }
+
+      // 3. Nếu file trên Drive thực sự thay đổi (khác md5 / khác size / mới hơn mốc drive_synced_mtime)
+      if (
+        driveSize !== localSize ||
+        (doc.drive_synced_md5 && driveMd5 && driveMd5 !== doc.drive_synced_md5) ||
+        (doc.drive_synced_mtime && driveMs > Number(doc.drive_synced_mtime) + 5000)
+      ) {
+        return {
+          status: 'drive_newer',
+          message: `File trên Drive mới hơn Local (${new Date(driveMs).toLocaleString('vi-VN')})`,
+          driveFile,
+          localFile,
+          recovered,
+        };
+      }
+
+      // 4. Trường hợp file cũ chưa từng lưu mốc sync nhưng cùng dung lượng -> coi như khớp dung lượng
       return {
-        status: 'drive_newer',
-        message: `File trên Drive mới hơn Local (${new Date(driveMs).toLocaleString('vi-VN')})`,
+        status: 'synced',
+        message: `Đã khớp dung lượng Local ↔ Drive (${(localSize / 1024).toFixed(0)} KB)`,
         driveFile,
         localFile,
         recovered,

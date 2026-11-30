@@ -663,10 +663,10 @@ export class GoogleDriveService {
       type: `multipart/related; boundary=${boundary}`,
     });
 
-    let url = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink';
+    let url = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,size,modifiedTime,md5Checksum';
     let method = 'POST';
     if (existingFile) {
-      url = `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=multipart&fields=id,name,webViewLink`;
+      url = `https://www.googleapis.com/upload/drive/v3/files/${existingFile.id}?uploadType=multipart&fields=id,name,webViewLink,size,modifiedTime,md5Checksum`;
       method = 'PATCH';
     }
 
@@ -957,7 +957,7 @@ export class GoogleDriveService {
   async getFileMeta(fileId) {
     if (!this.accessToken || !fileId) return null;
     try {
-      const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,size,modifiedTime,webViewLink,trashed`;
+      const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,size,modifiedTime,webViewLink,trashed,md5Checksum`;
       const res = await fetch(url, { headers: { Authorization: `Bearer ${this.accessToken}` } });
       if (!res.ok) return null;
       const data = await res.json();
