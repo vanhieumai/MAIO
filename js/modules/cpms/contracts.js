@@ -7951,9 +7951,9 @@ export class ContractsManager {
       if ('showOpenFilePicker' in window) {
         try {
           let dirHandle = window.__MAIO_APP__?.localDirectoryHandle || null;
-          if (!dirHandle) {
+          if (!dirHandle && typeof db.getProjectDirHandle === 'function') {
             try {
-              dirHandle = await db.get('settings', 'localDirectoryHandle');
+              dirHandle = await db.getProjectDirHandle(this.currentProjectId);
               if (dirHandle && window.__MAIO_APP__) window.__MAIO_APP__.localDirectoryHandle = dirHandle;
             } catch (_) {}
           }

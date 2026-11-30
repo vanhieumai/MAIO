@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.3';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=14.7';
+import { contractsManager } from './modules/cpms/contracts.js?v=14.8';
 
 class App {
   constructor() {
@@ -1610,9 +1610,10 @@ class App {
     const rawLocalPath = docData.local_link || (!String(docData.file_link || '').startsWith('http') ? docData.file_link : '');
 
     if (!fileObj && rawLocalPath) {
-      if (!this.localDirectoryHandle) {
+      if (!this.localDirectoryHandle && typeof db.getProjectDirHandle === 'function') {
         try {
-          this.localDirectoryHandle = await db.get('settings', 'localDirectoryHandle');
+          const savedDir = await db.getProjectDirHandle(docData.project_id || contractsManager.currentProjectId);
+          if (savedDir) this.localDirectoryHandle = savedDir;
         } catch (_) {}
       }
       if (this.localDirectoryHandle) {
@@ -1624,13 +1625,15 @@ class App {
             perm = await this.localDirectoryHandle.requestPermission({ mode: 'read' });
           }
           if (perm === 'granted') {
-            const localIndex = await this.buildLocalFileIndex(this.localDirectoryHandle);
+            const localIndex = await this.indexLocalFiles(this.localDirectoryHandle);
             const entry = this.matchLocalFileEntry(rawLocalPath, localIndex);
             if (entry) {
               fileObj = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
             }
           }
-        } catch (_) {}
+        } catch (errIdx) {
+          console.warn('Lỗi đọc file từ localDirectoryHandle:', errIdx);
+        }
       }
     }
 
