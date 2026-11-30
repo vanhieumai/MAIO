@@ -7802,7 +7802,7 @@ export class ContractsManager {
                 <!-- 9. Note (Ghi chú) -->
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label">Ghi chú diễn biến hồ sơ</label>
-                  <textarea class="form-control" name="notes" id="input-doc-notes" rows="2" placeholder="Nhập ghi chú chi tiết về tình trạng bàn giao, xử lý hồ sơ...">${editDoc?.notes || ''}</textarea>
+                  <textarea class="form-control" name="notes" id="input-doc-notes" rows="2" placeholder="Nhập ghi chú chi tiết về tình trạng bàn giao, xử lý hồ sơ...">${editDoc?.notes || editDoc?.note || ''}</textarea>
                 </div>
               </div>
 
@@ -11292,7 +11292,7 @@ export class ContractsManager {
 
                 <div class="reminder-field-row">
                   <div class="reminder-field-label">Note</div>
-                  <div class="reminder-field-value reminder-field-note">${selectedDoc.note || '—'}</div>
+                  <div class="reminder-field-value reminder-field-note">${selectedDoc.notes || selectedDoc.note || '—'}</div>
                 </div>
 
                 <!-- LINK LOCAL (MÁY TÍNH) -->
@@ -11496,7 +11496,7 @@ export class ContractsManager {
             </div>
             <div class="reminder-field-row">
               <div class="reminder-field-label">Note</div>
-              <div class="reminder-field-value reminder-field-note">${selectedDoc.note || '—'}</div>
+              <div class="reminder-field-value reminder-field-note">${selectedDoc.notes || selectedDoc.note || '—'}</div>
             </div>
             <div class="reminder-field-row">
               <div class="reminder-field-label"><i class="fa-solid fa-laptop" style="color: #475569; margin-right: 2px;"></i> Link Local</div>
