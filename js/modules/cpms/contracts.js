@@ -11097,6 +11097,9 @@ export class ContractsManager {
                 <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
                   <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở HS
                 </button>
+                <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
+                  <i class="fa-solid fa-pen-to-square"></i> Sửa HS
+                </button>
                 ${
                   isOrphanDoc
                     ? `
@@ -11287,6 +11290,9 @@ export class ContractsManager {
             </button>
             <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở HS
+            </button>
+            <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
+              <i class="fa-solid fa-pen-to-square"></i> Sửa HS
             </button>
             ${
               isOrphanDoc
@@ -11527,6 +11533,16 @@ export class ContractsManager {
       if (selectedDoc && targetContract) {
         this.handleReminderGoTo(selectedDoc);
       }
+    });
+
+    document.getElementById('btn-reminder-edit-doc')?.addEventListener('click', () => {
+      if (!selectedDoc) return;
+      const defaultContract = targetContract || (this.contracts || []).find((c) => !c.is_cpb && c.contract_type !== 'CPB') || this.contracts[0];
+      if (!defaultContract) {
+        this.showToast('Chưa có hợp đồng nào trong dự án để sửa hồ sơ.', 'warning');
+        return;
+      }
+      this.openDocumentFormModal(defaultContract, selectedDoc, { allowContractSelect: !targetContract });
     });
 
     document.getElementById('btn-reminder-assign-contract')?.addEventListener('click', () => {
