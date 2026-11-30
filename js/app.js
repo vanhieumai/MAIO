@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.2';
+import { gdrive } from './core/gdrive.js?v=6.3';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.1';
@@ -673,6 +673,36 @@ class App {
     // Lắng nghe thay đổi trạng thái đăng nhập Google (mỗi tài khoản gắn với DB riêng)
     gdrive.onAuthStateChanged(async (user) => {
       await this.handleUserAuthChange(user);
+    });
+
+    // Đồng bộ trạng thái Đăng xuất / Đổi tài khoản Google giữa các tab đang mở cùng lúc
+    const syncAuthAcrossTabs = () => {
+      const curUser = gdrive.currentUser;
+      const isCurrentlyGoogle = Boolean(curUser && !curUser.isOffline);
+      let storedUser = null;
+      try {
+        storedUser = JSON.parse(localStorage.getItem('maio_gdrive_user') || 'null');
+      } catch (_) {}
+      const storedIsGoogle = Boolean(storedUser && !storedUser.isOffline && storedUser.email);
+
+      if (isCurrentlyGoogle && (!storedIsGoogle || storedUser.email !== curUser.email)) {
+        sessionStorage.removeItem('maio_gdrive_token');
+        sessionStorage.removeItem('maio_gdrive_token_exp');
+        window.location.reload();
+      } else if (!isCurrentlyGoogle && storedIsGoogle) {
+        window.location.reload();
+      }
+    };
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'maio_auth_logout_at' || e.key === 'maio_gdrive_user' || e.key === 'maio_gdrive_token') {
+        syncAuthAcrossTabs();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        syncAuthAcrossTabs();
+      }
     });
 
     // Khởi tạo dịch vụ Google Drive

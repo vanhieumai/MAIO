@@ -247,6 +247,7 @@ export class GoogleDriveService {
     if (prevEmail) {
       localStorage.removeItem(`maio_online_projects_cache_${prevEmail}`);
     }
+    localStorage.setItem('maio_auth_logout_at', String(Date.now()));
     this.signInOffline();
   }
 
