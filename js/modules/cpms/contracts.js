@@ -8359,11 +8359,20 @@ export class ContractsManager {
       await this.loadData();
       this.updateReminderBadge();
       await this.syncToLocalFile();
+      const contractModal = document.getElementById('contract-detail-modal');
+      const isContractModalOpen = Boolean(contractModal && !contractModal.classList.contains('hidden'));
+      if (isContractModalOpen) {
+        this.openContractDetail(activeContract.id);
+        document.querySelector('#contract-detail-modal .modal-tab-btn[data-target="m-tab-docs"]')?.click();
+        const newRow = document.querySelector(`#m-tab-docs tr[data-doc-id="${docData.id}"]`);
+        if (newRow) {
+          newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          newRow.style.backgroundColor = '#eff6ff';
+        }
+      }
       if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
         this.selectedReminderDocId = docData.id;
         this.refreshReminderListAndDetail();
-      } else {
-        this.openContractDetail(activeContract.id);
       }
       this.showToast(`Đã lưu thành công Hồ sơ "${docData.doc_no || docData.id}"!`, 'success');
     });
