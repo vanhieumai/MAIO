@@ -7684,10 +7684,10 @@ export class ContractsManager {
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label">Tình trạng hồ sơ</label>
                     <select class="form-control" name="status" id="select-doc-status">
-                      <option value="Completed" ${(editDoc?.status || 'Completed') === 'Completed' ? 'selected' : ''}>Đã hoàn thành (Completed)</option>
+                      <option value="Checking" ${(editDoc?.status || 'Checking') === 'Checking' ? 'selected' : ''}>Đang kiểm tra / Rà soát (Checking)</option>
+                      <option value="Completed" ${editDoc?.status === 'Completed' ? 'selected' : ''}>Đã hoàn thành (Completed)</option>
                       <option value="Accepted" ${editDoc?.status === 'Accepted' ? 'selected' : ''}>Đã phê duyệt (Accepted)</option>
                       <option value="Approved" ${editDoc?.status === 'Approved' ? 'selected' : ''}>Đã chấp thuận (Approved)</option>
-                      <option value="Checking" ${editDoc?.status === 'Checking' ? 'selected' : ''}>Đang kiểm tra / Rà soát</option>
                       <option value="Pending" ${editDoc?.status === 'Pending' ? 'selected' : ''}>Chờ xử lý (Pending)</option>
                       <option value="UnderReview" ${editDoc?.status === 'UnderReview' ? 'selected' : ''}>Đang xem xét (UnderReview)</option>
                       <option value="Draft" ${editDoc?.status === 'Draft' ? 'selected' : ''}>Dự thảo (Draft)</option>
@@ -8375,6 +8375,10 @@ export class ContractsManager {
       if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
         this.selectedReminderDocId = docData.id;
         this.refreshReminderListAndDetail();
+        const remRow = document.querySelector(`#reminder-table-tbody tr[data-doc-id="${docData.id}"]`);
+        if (remRow) {
+          remRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
       } else {
         this.render();
       }
