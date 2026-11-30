@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.1';
+import { gdrive } from './core/gdrive.js?v=6.2';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=14.1';
@@ -449,7 +449,7 @@ class App {
       : Promise.resolve(confirm('Bạn có chắc muốn thoát phiên làm việc hiện tại không?')));
     if (ok) {
       gdrive.signOut();
-      contractsManager?.showLocalSaveStatus?.('Đã đăng xuất khỏi tài khoản Google Drive!');
+      window.location.reload();
     }
   }
 
@@ -666,6 +666,7 @@ class App {
         : Promise.resolve(confirm('Bạn có chắc muốn thoát phiên làm việc này không?')));
       if (ok) {
         gdrive.signOut();
+        window.location.reload();
       }
     });
 
@@ -1873,7 +1874,7 @@ class App {
   /**
    * Lấy danh sách dự án Online trên Google Drive để hiển thị chung trong danh sách dự án
    */
-  async refreshOnlineDriveProjects() {
+  async refreshOnlineDriveProjects(allowSilentPopup = false) {
     const email = gdrive.currentUser?.email || '';
     const cacheKey = email ? `maio_online_projects_cache_${email}` : '';
 
@@ -1883,7 +1884,7 @@ class App {
     }
 
     if (!gdrive.isSignedIn()) {
-      const refreshed = await gdrive.trySilentRefreshToken();
+      const refreshed = allowSilentPopup ? await gdrive.trySilentRefreshToken() : false;
       if (!refreshed || !gdrive.isSignedIn()) {
         // Giữ lại danh sách dự án Online đã biết của tài khoản Google này khi token vừa hết hạn sau reload
         if (cacheKey) {

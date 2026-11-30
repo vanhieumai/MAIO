@@ -73,6 +73,8 @@ export class GoogleDriveService {
                   const expiresAt = Date.now() + Math.max(60, expiresInSec - 60) * 1000;
                   sessionStorage.setItem('maio_gdrive_token', this.accessToken);
                   sessionStorage.setItem('maio_gdrive_token_exp', String(expiresAt));
+                  localStorage.setItem('maio_gdrive_token', this.accessToken);
+                  localStorage.setItem('maio_gdrive_token_exp', String(expiresAt));
                   await this.fetchUserInfo();
                   if (this.currentUser) {
                     localStorage.setItem('maio_gdrive_user', JSON.stringify(this.currentUser));
@@ -89,8 +91,8 @@ export class GoogleDriveService {
 
             // Khôi phục phiên người dùng nếu đã đăng nhập trước đó
             const savedUserJson = localStorage.getItem('maio_gdrive_user');
-            const savedToken = sessionStorage.getItem('maio_gdrive_token');
-            const savedExp = Number(sessionStorage.getItem('maio_gdrive_token_exp') || 0);
+            const savedToken = sessionStorage.getItem('maio_gdrive_token') || localStorage.getItem('maio_gdrive_token');
+            const savedExp = Number(sessionStorage.getItem('maio_gdrive_token_exp') || localStorage.getItem('maio_gdrive_token_exp') || 0);
             const isTokenValid =
               Boolean(savedToken) &&
               savedToken !== 'saved_session' &&
@@ -233,12 +235,18 @@ export class GoogleDriveService {
         console.warn('Lỗi thu hồi token Google:', e);
       }
     }
+    const prevEmail = this.currentUser?.email || '';
     this.accessToken = null;
     this.currentUser = null;
     this.appFolderId = null;
     sessionStorage.removeItem('maio_gdrive_token');
     sessionStorage.removeItem('maio_gdrive_token_exp');
+    localStorage.removeItem('maio_gdrive_token');
+    localStorage.removeItem('maio_gdrive_token_exp');
     localStorage.removeItem('maio_gdrive_user');
+    if (prevEmail) {
+      localStorage.removeItem(`maio_online_projects_cache_${prevEmail}`);
+    }
     this.signInOffline();
   }
 
@@ -268,8 +276,11 @@ export class GoogleDriveService {
           if (tokenResponse && !tokenResponse.error && tokenResponse.access_token) {
             this.accessToken = tokenResponse.access_token;
             const expiresInSec = Number(tokenResponse.expires_in || 3600);
+            const expiresAt = Date.now() + expiresInSec * 1000;
             sessionStorage.setItem('maio_gdrive_token', this.accessToken);
-            sessionStorage.setItem('maio_gdrive_token_exp', String(Date.now() + expiresInSec * 1000));
+            sessionStorage.setItem('maio_gdrive_token_exp', String(expiresAt));
+            localStorage.setItem('maio_gdrive_token', this.accessToken);
+            localStorage.setItem('maio_gdrive_token_exp', String(expiresAt));
             resolve(true);
           } else {
             resolve(false);
