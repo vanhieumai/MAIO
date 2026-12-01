@@ -7794,7 +7794,7 @@ export class ContractsManager {
       }
       const isActive = val > 0;
       return `
-        <select class="select-supporting-qty" data-code="${code}" style="width: 52px !important; min-width: 52px !important; max-width: 52px !important; flex: 0 0 52px !important; height: 26px; padding: 2px 4px; font-size: 0.82rem; font-weight: 700; text-align: center; border-radius: 4px; cursor: pointer; outline: none; box-sizing: border-box; background-color: ${isActive ? '#eff6ff' : '#f8fafc'}; border: 1px solid ${isActive ? '#93c5fd' : '#cbd5e1'}; color: ${isActive ? '#1d4ed8' : '#64748b'};">
+        <select class="select-supporting-qty" data-code="${code}" style="width: 52px !important; min-width: 52px !important; max-width: 52px !important; flex: 0 0 52px !important; height: 26px; padding: 2px 4px; font-size: 0.82rem; font-weight: 700; text-align: center; border-radius: 4px; cursor: pointer; outline: none; box-sizing: border-box; background-color: ${isActive ? 'rgba(59, 130, 246, 0.14)' : 'var(--bg-card)'}; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'}; color: ${isActive ? 'var(--primary)' : 'var(--text-muted)'};">
           ${opts}
         </select>
       `;
@@ -7821,32 +7821,32 @@ export class ContractsManager {
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 950px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;">
         <!-- Header -->
-        <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; background: #faf5ff; flex-wrap: nowrap !important; gap: 14px;">
+        <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle); flex-wrap: nowrap !important; gap: 14px;">
           <div style="flex: 1; min-width: 0;">
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-              <span id="doc-modal-hdr-no" style="font-size: 0.88rem; font-weight: 700; color: #7e22ce; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;">
+              <span id="doc-modal-hdr-no" style="font-size: 0.88rem; font-weight: 700; color: var(--primary); display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;">
                 <i class="fa-solid fa-file-invoice"></i> ${activeContract.contract_no || activeContract.id}
               </span>
-              <span style="color: #cbd5e1; flex-shrink: 0;">|</span>
-              <span id="doc-modal-hdr-company" style="color: #475569; font-weight: 600; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;" title="${activeContract.company_b || activeContract.company_a || '—'}">
+              <span style="color: var(--border-color); flex-shrink: 0;">|</span>
+              <span id="doc-modal-hdr-company" style="color: var(--text-main); font-weight: 600; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;" title="${activeContract.company_b || activeContract.company_a || '—'}">
                 ${activeContract.company_b || activeContract.company_a || '—'}
               </span>
-              <span style="color: #cbd5e1; flex-shrink: 0;">|</span>
-              <span id="doc-modal-hdr-val" style="color: #15803d; font-weight: 700; font-size: 0.85rem; flex-shrink: 0;">
+              <span style="color: var(--border-color); flex-shrink: 0;">|</span>
+              <span id="doc-modal-hdr-val" style="color: var(--success); font-weight: 700; font-size: 0.85rem; flex-shrink: 0;">
                 ${this.formatCurrency(activeContract.contract_val || 0)}
               </span>
-              <span id="doc-modal-hdr-date-wrap" style="${activeContract.signing_date ? '' : 'display:none;'}"><span style="color: #cbd5e1; flex-shrink: 0;">|</span> <span id="doc-modal-hdr-date" style="color: #64748b; font-size: 0.78rem; flex-shrink: 0;"><i class="fa-regular fa-calendar-check" style="margin-right: 3px;"></i>${activeContract.signing_date ? this.formatDate(activeContract.signing_date) : ''}</span></span>
+              <span id="doc-modal-hdr-date-wrap" style="${activeContract.signing_date ? '' : 'display:none;'}"><span style="color: var(--border-color); flex-shrink: 0;">|</span> <span id="doc-modal-hdr-date" style="color: var(--text-muted); font-size: 0.78rem; flex-shrink: 0;"><i class="fa-regular fa-calendar-check" style="margin-right: 3px;"></i>${activeContract.signing_date ? this.formatDate(activeContract.signing_date) : ''}</span></span>
             </div>
-            <div id="doc-modal-hdr-scope" style="font-size: 0.78rem; color: #64748b; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${activeContract.scope_of_work || ''}">
+            <div id="doc-modal-hdr-scope" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${activeContract.scope_of_work || ''}">
               ${activeContract.scope_of_work || 'Hồ sơ tài liệu chứng từ theo dõi (Document Tracker)'}
             </div>
           </div>
 
           <div style="display: flex; gap: 8px; align-items: center; flex-shrink: 0;">
-            <button type="button" class="button button-outline" id="btn-doc-edit-open-file" style="padding: 5px 12px; font-size: 0.8rem; color: #0284c7; border-color: #38bdf8; background: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+            <button type="button" class="button button-outline" id="btn-doc-edit-open-file" style="padding: 5px 12px; font-size: 0.8rem; color: #0284c7; border-color: #38bdf8; background: var(--bg-card); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-file-arrow-up"></i> Mở file
             </button>
-            <button type="button" class="button button-outline" id="btn-doc-edit-open-folder" style="padding: 5px 12px; font-size: 0.8rem; color: #d97706; border-color: #fde68a; background: #fff; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
+            <button type="button" class="button button-outline" id="btn-doc-edit-open-folder" style="padding: 5px 12px; font-size: 0.8rem; color: #d97706; border-color: #fbbf24; background: var(--bg-card); font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-folder-open"></i> Mở thư mục
             </button>
             <button class="button button-outline btn-close-submodal" style="padding: 4px 8px; margin-left: 4px;" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
@@ -7861,8 +7861,8 @@ export class ContractsManager {
             <input type="file" id="doc-file-hidden-picker" style="display: none;">
 
             ${allowContractSelect ? `
-              <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
-                <label class="form-label" style="font-weight: 700; color: #1e1b4b; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; font-size: 0.84rem;">
+              <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
+                <label class="form-label" style="font-weight: 700; color: var(--text-main); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; font-size: 0.84rem;">
                   <i class="fa-solid fa-magnifying-glass" style="color: var(--primary);"></i> Tìm kiếm & Chọn Hợp đồng / Công ty cho hồ sơ mới <span style="color: var(--danger);">*</span>
                 </label>
                 <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px;">
@@ -7883,30 +7883,30 @@ export class ContractsManager {
               <div>
                 <!-- 1. Document Type (Phân loại hồ sơ) -->
                 <div class="form-group" style="margin-bottom: 14px;">
-                  <label class="form-label" style="font-weight: 700; color: #1e1b4b; display: flex; justify-content: space-between;">
+                  <label class="form-label" style="font-weight: 700; color: var(--text-main); display: flex; justify-content: space-between;">
                     <span><i class="fa-solid fa-folder"></i> Document (Phân loại hồ sơ)</span>
-                    <span style="font-size: 0.75rem; color: #64748b; font-family: monospace;">Mã: ${docId}</span>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">Mã: ${docId}</span>
                   </label>
-                  <div style="display: flex; gap: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 0.85rem;">
-                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                  <div style="display: flex; gap: 16px; background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 0.85rem; color: var(--text-main);">
+                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-main);">
                       <input type="radio" name="category" value="Contract" ${defaultCategory.includes('Contract') || defaultCategory.includes('Hợp đồng') || defaultCategory === 'CON' ? 'checked' : ''}>
-                      <strong>Contract</strong> <span style="font-size: 0.72rem; color: #64748b;">(HĐ / Phụ lục)</span>
+                      <strong>Contract</strong> <span style="font-size: 0.72rem; color: var(--text-muted);">(HĐ / Phụ lục)</span>
                     </label>
-                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-main);">
                       <input type="radio" name="category" value="IPC" ${defaultCategory.includes('IPC') || defaultCategory.includes('thanh toán') ? 'checked' : ''}>
-                      <strong>IPC</strong> <span style="font-size: 0.72rem; color: #64748b;">(Thanh toán)</span>
+                      <strong>IPC</strong> <span style="font-size: 0.72rem; color: var(--text-muted);">(Thanh toán)</span>
                     </label>
-                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-main);">
                       <input type="radio" name="category" value="Other" ${!defaultCategory.includes('Contract') && !defaultCategory.includes('Hợp đồng') && !defaultCategory.includes('CON') && !defaultCategory.includes('IPC') && !defaultCategory.includes('thanh toán') ? 'checked' : ''}>
-                      <strong>Other</strong> <span style="font-size: 0.72rem; color: #64748b;">(Công văn / Khác)</span>
+                      <strong>Other</strong> <span style="font-size: 0.72rem; color: var(--text-muted);">(Công văn / Khác)</span>
                     </label>
                   </div>
 
                   <!-- Khối DocType, SubType 1, SubType 2 dành riêng cho Option Other (Chuẩn frmDocumentEdit) -->
-                  <div id="other-doctype-container" style="${defaultCategory === 'Other' || (!defaultCategory.includes('Contract') && !defaultCategory.includes('Hợp đồng') && !defaultCategory.includes('CON') && !defaultCategory.includes('IPC') && !defaultCategory.includes('thanh toán')) ? 'display: block;' : 'display: none;'} margin-top: 10px; padding: 10px 12px; background: #f1f5f9; border-radius: var(--radius-sm); border: 1px dashed #cbd5e1;">
+                  <div id="other-doctype-container" style="${defaultCategory === 'Other' || (!defaultCategory.includes('Contract') && !defaultCategory.includes('Hợp đồng') && !defaultCategory.includes('CON') && !defaultCategory.includes('IPC') && !defaultCategory.includes('thanh toán')) ? 'display: block;' : 'display: none;'} margin-top: 10px; padding: 10px 12px; background: var(--bg-card-subtle); border-radius: var(--radius-sm); border: 1px dashed var(--border-color);">
                     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
                       <div>
-                        <label style="font-size: 0.75rem; font-weight: 700; color: #334155; margin-bottom: 3px; display: block; white-space: nowrap;">Mã hồ sơ</label>
+                        <label style="font-size: 0.75rem; font-weight: 700; color: var(--text-main); margin-bottom: 3px; display: block; white-space: nowrap;">Mã hồ sơ</label>
                         <input type="text" class="form-control" name="other_doctype" id="cboDocType" list="list-other-doctypes" value="${editDoc?.category && editDoc.category !== 'Contract' && editDoc.category !== 'CON' && editDoc.category !== 'IPC' ? editDoc.category : (editDoc?.sub_type1 || 'RFA')}" placeholder="VD: RFA, LTR..." style="text-transform: uppercase; font-family: monospace; font-size: 0.82rem; font-weight: 700; height: 32px; padding: 4px 8px;">
                         <datalist id="list-other-doctypes">
                           <option value="RFA">RFA (Request For Approval)</option>
@@ -8093,93 +8093,93 @@ export class ContractsManager {
               </div>
 
               <!-- CỘT PHẢI: SUPPORTING DOCUMENTS (HỒ SƠ KÈM THEO CHUẨN CPMS PLUS) -->
-              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: var(--radius-sm); padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: 700; font-size: 0.9rem; color: #1e293b; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e8f0; padding: 0 4px 8px 4px;">
+              <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-main); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding: 0 4px 8px 4px;">
                   <span><i class="fa-solid fa-layer-group" style="color: #6366f1;"></i> Supporting Documents</span>
-                  <span style="font-size: 0.75rem; color: #64748b; font-weight: 600; white-space: nowrap;">Số lượng</span>
+                  <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; white-space: nowrap;">Số lượng</span>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem;">
                   <!-- 1. GTTT -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="GTTT" ${supportingObj['GTTT'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Payment Certificate (GTTT)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Payment Certificate (GTTT)</span>
                     </label>
                     ${renderQtySelect('GTTT', supportingObj['GTTT'] || 0)}
                   </div>
 
                   <!-- 2. THKL -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="THKL" ${supportingObj['THKL'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Quantity Summary (THKL)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Quantity Summary (THKL)</span>
                     </label>
                     ${renderQtySelect('THKL', supportingObj['THKL'] || 0)}
                   </div>
 
                   <!-- 3. DGKL -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="DGKL" ${supportingObj['DGKL'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Quantity Breakdown (DGKL)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Quantity Breakdown (DGKL)</span>
                     </label>
                     ${renderQtySelect('DGKL', supportingObj['DGKL'] || 0)}
                   </div>
 
                   <!-- 4. NTCL -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="NTCL" ${supportingObj['NTCL'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Quality Acceptance (NTCL)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Quality Acceptance (NTCL)</span>
                     </label>
                     ${renderQtySelect('NTCL', supportingObj['NTCL'] || 0)}
                   </div>
 
                   <!-- 5. NTVL -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="NTVL" ${supportingObj['NTVL'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Material Acceptance (NTVL)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Material Acceptance (NTVL)</span>
                     </label>
                     ${renderQtySelect('NTVL', supportingObj['NTVL'] || 0)}
                   </div>
 
                   <!-- 6. HC (As-Built / Hoàn công) -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="HC" ${supportingObj['HC'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">As-Built Documents (HC)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">As-Built Documents (HC)</span>
                     </label>
                     ${renderQtySelect('HC', supportingObj['HC'] || 0)}
                   </div>
 
                   <!-- 7. HSK (Hồ sơ khác) -->
-                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: #f8fafc; gap: 8px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; background: var(--bg-card-subtle); gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; margin: 0; user-select: none; min-width: 0; white-space: nowrap;">
                       <input type="checkbox" class="chk-supporting" data-code="HSK" ${supportingObj['HSK'] ? 'checked' : ''}>
-                      <span style="font-size: 0.82rem; font-weight: 500; color: #334155;">Other Documents (HSK)</span>
+                      <span style="font-size: 0.82rem; font-weight: 500; color: var(--text-main);">Other Documents (HSK)</span>
                     </label>
                     ${renderQtySelect('HSK', supportingObj['HSK'] || 0)}
                   </div>
 
                   <!-- Ghi chú hồ sơ kèm theo (txtHoSoKemNote chuẩn VBA) -->
                   <div style="margin-top: 6px;">
-                    <label class="form-label" style="font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 4px;">
+                    <label class="form-label" style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px;">
                       Ghi chú hồ sơ kèm theo (HoSoKem Note)
                     </label>
                     <input type="text" class="form-control" id="input-supporting-note" value="${supportingNote}" placeholder="Vd: Bộ CO CQ gốc x1 hoặc Báo cáo tiến độ x5" style="font-size: 0.8rem;">
                   </div>
                 </div>
 
-                <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 0.72rem; color: #64748b;">
+                <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-color); font-size: 0.72rem; color: var(--text-muted);">
                   Mã hóa tự động chuẩn CPMS Plus: Lưu chuỗi cấu trúc hồ sơ đính kèm vào sheet <code>DOCUMENT_TRACKER</code>.
                 </div>
               </div>
             </div>
 
             <!-- Footer Buttons (Sticky luôn hiển thị ở đáy popup) -->
-            <div style="position: sticky; bottom: 0; z-index: 15; background: #ffffff; display: flex; justify-content: ${isEdit ? 'space-between' : 'flex-end'}; align-items: center; gap: 10px; margin: 14px -20px 0 -20px; padding: 12px 20px; border-top: 1px solid var(--border-color); box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06); flex-wrap: wrap;">
+            <div style="position: sticky; bottom: 0; z-index: 15; background: var(--bg-card); display: flex; justify-content: ${isEdit ? 'space-between' : 'flex-end'}; align-items: center; gap: 10px; margin: 14px -20px 0 -20px; padding: 12px 20px; border-top: 1px solid var(--border-color); box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06); flex-wrap: wrap;">
               ${
                 isEdit
                   ? `<button type="button" id="btn-doc-edit-delete" class="button button-outline" style="color: var(--danger); border-color: #fca5a5; font-weight: 600;">
