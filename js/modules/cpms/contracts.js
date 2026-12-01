@@ -12836,14 +12836,15 @@ export class ContractsManager {
     const bodyEl = document.getElementById('overview-company-report-body');
     if (!bodyEl || !selectEl) return;
 
-    // Cập nhật trạng thái nút All A / All B / Tất cả
+    // Cập nhật trạng thái nút All A / All B / Tất cả (tương phản rõ cả Light & Dark mode)
     document.querySelectorAll('.btn-overview-group-filter').forEach((btn) => {
       const grp = btn.getAttribute('data-group') || 'ALL';
       const isActive = grp === (this.overviewFilterGroup || 'ALL');
       btn.classList.toggle('active', isActive);
-      btn.style.background = isActive ? 'var(--primary)' : 'transparent';
+      btn.style.backgroundColor = isActive ? 'var(--primary)' : 'transparent';
       btn.style.color = isActive ? '#ffffff' : 'var(--text-main)';
-      btn.style.fontWeight = isActive ? '700' : '500';
+      btn.style.fontWeight = isActive ? '700' : '600';
+      btn.style.opacity = isActive ? '1' : '0.82';
     });
 
     // Cập nhật danh sách Loại hợp đồng

@@ -252,16 +252,16 @@
                 <i class="fa-solid fa-building-magnifying-glass" style="color: var(--primary);"></i>
                 Tra cứu Công ty & Tổng hợp Dòng tiền Hợp đồng
               </h2>
-              <div class="overview-company-actions" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <div class="overview-group-filter-pills" style="display: inline-flex; background: var(--bg-body, #f1f5f9); border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; gap: 2px;">
-                  <button type="button" class="button button-sm btn-overview-group-filter active" data-group="ALL" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px;">Tất cả</button>
-                  <button type="button" class="button button-sm btn-overview-group-filter" data-group="A" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px;">All A</button>
-                  <button type="button" class="button button-sm btn-overview-group-filter" data-group="B" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px;">All B</button>
+              <div class="overview-company-actions" style="display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0;">
+                <div class="overview-group-filter-pills" style="display: inline-flex; align-items: center; background: transparent; border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; gap: 2px; flex-shrink: 0;">
+                  <button type="button" class="btn-overview-group-filter active" data-group="ALL" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">Tất cả</button>
+                  <button type="button" class="btn-overview-group-filter" data-group="A" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">All A</button>
+                  <button type="button" class="btn-overview-group-filter" data-group="B" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">All B</button>
                 </div>
-                <select id="overview-filter-category" class="form-control" style="width: auto; min-width: 150px; height: 32px; padding: 4px 8px; font-size: 0.78rem;" title="Lọc theo loại hợp đồng">
+                <select id="overview-filter-category" class="form-control" style="width: 165px !important; min-width: 140px; max-width: 190px; height: 30px; padding: 3px 8px; font-size: 0.78rem; flex-shrink: 0;" title="Lọc theo loại hợp đồng">
                   <option value="ALL">Tất cả loại HĐ</option>
                 </select>
-                <button type="button" id="btn-export-company-report" class="button button-primary button-sm" disabled title="Chọn công ty / bộ lọc và ít nhất 1 hợp đồng để xuất báo cáo theo 4 mẫu CPMS Plus">
+                <button type="button" id="btn-export-company-report" class="button button-primary button-sm" disabled style="white-space: nowrap; flex-shrink: 0;" title="Chọn công ty / bộ lọc và ít nhất 1 hợp đồng để xuất báo cáo theo 4 mẫu CPMS Plus">
                   <i class="fa-solid fa-file-excel"></i> Xuất báo cáo theo mẫu
                 </button>
               </div>
@@ -702,6 +702,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=21.3"></script>
+  <script type="module" src="js/app.js?v=21.4"></script>
 </body>
 </html>
