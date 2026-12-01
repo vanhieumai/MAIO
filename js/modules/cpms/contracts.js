@@ -13062,13 +13062,16 @@ export class ContractsManager {
             const realPayments = this.getRealPayments(c.id);
             const actualVnd = realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'actual_volume', 'actual_vol'), 0);
 
-            totals.signed += st.totalSigned;
-            totals.actual += actualVnd;
-            totals.accepted += st.totalAccepted;
-            totals.requested += st.totalRequested;
-            totals.paid += st.totalPaid;
-            totals.remaining += st.remaining;
-            totals.ipc += st.ipcCount;
+            // Chỉ cộng dồn vào tổng nhóm đối với hợp đồng gốc (level === 0) không bị hủy để tránh cộng trùng cha - con
+            if (level === 0 && !this.isContractOrAncestorCanceled(c)) {
+              totals.signed += st.totalSigned;
+              totals.actual += actualVnd;
+              totals.accepted += st.totalAccepted;
+              totals.requested += st.totalRequested;
+              totals.paid += st.totalPaid;
+              totals.remaining += st.remaining;
+              totals.ipc += st.ipcCount;
+            }
 
             const signDateText = c.signing_date ? ` • Ký: ${this.formatDate(c.signing_date)}` : '';
             const partnerTag = isMultiCompany ? ` • ${c.group === 'A' ? c.company_a : c.company_b || c.company_a || ''}` : '';
@@ -13814,12 +13817,14 @@ export class ContractsManager {
         const actualVnd = realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'actual_volume', 'actual_vol'), 0);
         const displayPayments = realPayments.filter((p) => p.contract_id === c.id || !selectedIdSet.has(p.contract_id));
 
-        gSigned += st.totalSigned;
-        gActual += actualVnd;
-        gAccepted += st.totalAccepted;
-        gRequested += st.totalRequested;
-        gPaid += st.totalPaid;
-        gRemaining += st.remaining;
+        if (level === 0 && !this.isContractOrAncestorCanceled(c)) {
+          gSigned += st.totalSigned;
+          gActual += actualVnd;
+          gAccepted += st.totalAccepted;
+          gRequested += st.totalRequested;
+          gPaid += st.totalPaid;
+          gRemaining += st.remaining;
+        }
 
         const signDateStr = c.signing_date ? ` ký ngày ${this.formatDate(c.signing_date)}` : '';
         const indentPrefix = level > 0 ? `${'  '.repeat(level)}↳ ` : '';
@@ -14035,12 +14040,14 @@ export class ContractsManager {
           (p) => p.contract_id === c.id || !selectedIdSet.has(p.contract_id)
         );
 
-        gSigned += st.totalSigned;
-        gActual += actualVnd;
-        gAccepted += st.totalAccepted;
-        gRequested += st.totalRequested;
-        gPaid += st.totalPaid;
-        gRemaining += st.remaining;
+        if (level === 0 && !this.isContractOrAncestorCanceled(c)) {
+          gSigned += st.totalSigned;
+          gActual += actualVnd;
+          gAccepted += st.totalAccepted;
+          gRequested += st.totalRequested;
+          gPaid += st.totalPaid;
+          gRemaining += st.remaining;
+        }
 
         const signDateStr = c.signing_date ? ` ký ngày ${this.formatDate(c.signing_date)}` : '';
         const indentPrefix = level > 0 ? `${'  '.repeat(level)}↳ ` : '';
