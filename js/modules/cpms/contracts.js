@@ -1344,18 +1344,27 @@ export class ContractsManager {
     const cleanPath = this.normalizeLocalPathForOpen(String(targetPath).trim());
     const protocolAction = isFolder ? 'folder' : (action === 'select' ? 'select' : 'open');
 
-    // Nếu là Windows Desktop và đang Mở file (!isFolder): kiểm tra MAIO-Open (đã cài -> mở thẳng; lần đầu -> nhắc cài)
-    // Tùy chọn Mở thư mục (isFolder) giữ nguyên luồng cũ (showOpenFilePicker)
-    if (!isFolder && maioOpen.isWindowsDesktop()) {
+    // Nếu là Windows Desktop:
+    // - Khi ĐÃ cài MAIO-Open ('installed'): cả Mở file và Mở thư mục đều mở trực tiếp trên Windows (File Explorer)
+    // - Khi CHƯA cài MAIO-Open: Mở thư mục giữ nguyên luồng showOpenFilePicker để chuột phải mở file; Mở file sẽ nhắc cài 1 lần
+    if (maioOpen.isWindowsDesktop()) {
       const maioOpenStatus = maioOpen.getStatus();
       if (maioOpenStatus === 'installed') {
         if (preOpenedWin && !preOpenedWin.closed) preOpenedWin.close();
-        maioOpen.openViaProtocol(protocolAction, cleanPath);
-        this.showToast(`Đang mở trực tiếp trên máy tính qua MAIO-Open: "${this.getBaseName(cleanPath)}"`, 'success');
+        const targetForProtocol = isFolder && doc && (doc.local_link || (!String(doc.file_link || '').startsWith('http') && doc.file_link))
+          ? this.normalizeLocalPathForOpen(String(doc.local_link || doc.file_link).trim())
+          : cleanPath;
+        maioOpen.openViaProtocol(protocolAction, targetForProtocol);
+        this.showToast(
+          isFolder
+            ? `Đang mở thư mục trên máy tính qua MAIO-Open: "${this.getBaseName(cleanPath)}"`
+            : `Đang mở trực tiếp trên máy tính qua MAIO-Open: "${this.getBaseName(cleanPath)}"`,
+          'success'
+        );
         return true;
       }
 
-      if (!maioOpenStatus) {
+      if (!isFolder && !maioOpenStatus) {
         if (preOpenedWin && !preOpenedWin.closed) preOpenedWin.close();
         const choice = await maioOpen.promptInstallModal({
           actionLabel: 'Mở file',
@@ -1476,9 +1485,9 @@ export class ContractsManager {
       return;
     }
 
-    // Gửi lệnh mở File Explorer hoặc hiển thị cửa sổ duyệt thư mục đã cấp quyền
+    // Gửi lệnh mở File Explorer (nếu đã cài MAIO-Open) hoặc hiển thị cửa sổ duyệt thư mục đã cấp quyền (để chuột phải mở file)
     const targetFileName = (rawLink && !rawLink.startsWith('http')) ? this.getBaseName(rawLink) : '';
-    await this.openLocalPath(folderPath, true, 'open', null, targetFileName);
+    await this.openLocalPath(folderPath, true, 'open', null, targetFileName, doc);
   }
 
   /**
