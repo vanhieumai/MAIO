@@ -42,6 +42,8 @@ export class ContractsManager {
     this.overviewCompanyQuery = '';
     this.overviewSelectedCompanies = new Set();
     this.overviewSelectedContractIds = new Set();
+    this.overviewFilterGroup = 'ALL'; // 'ALL' | 'A' | 'B'
+    this.overviewFilterCategory = 'ALL'; // 'ALL' | category name
     this.overviewCompanyEventsBound = false;
     this._driveAutoSaveTimer = null;
     this._driveFolderCache = new Map();
@@ -12598,6 +12600,39 @@ export class ContractsManager {
     return this.buildCompanyContractTreeRows(matched).map((item) => item.contract);
   }
 
+  getFilteredOverviewContracts(companyNames = null) {
+    const hasCompanySet = companyNames && companyNames.size > 0;
+    const targets = hasCompanySet
+      ? new Set(
+          Array.from(companyNames)
+            .map((n) => String(n || '').trim().toLowerCase())
+            .filter(Boolean)
+        )
+      : null;
+
+    const grpFilter = this.overviewFilterGroup || 'ALL';
+    const catFilter = this.overviewFilterCategory || 'ALL';
+
+    const matched = (this.contracts || []).filter((c) => {
+      if (c.is_cpb) return false;
+      if (grpFilter !== 'ALL') {
+        const g = (c.group || 'B').toUpperCase();
+        if (g !== grpFilter) return false;
+      }
+      if (catFilter !== 'ALL') {
+        const cat = String(c.category || 'Chưa phân loại').trim();
+        if (cat !== catFilter) return false;
+      }
+      if (targets) {
+        const a = String(c.company_a || '').trim().toLowerCase();
+        const b = String(c.company_b || '').trim().toLowerCase();
+        if (!targets.has(a) && !targets.has(b)) return false;
+      }
+      return true;
+    });
+    return this.buildCompanyContractTreeRows(matched).map((item) => item.contract);
+  }
+
   /**
    * Gắn sự kiện 1 lần cho bộ lọc nhiều công ty ở Tab Tổng quan (giữ nguyên focus input khi gõ)
    */
@@ -12608,11 +12643,54 @@ export class ContractsManager {
     const selectEl = document.getElementById('overview-company-select');
     const selectAllCompBtn = document.getElementById('btn-overview-select-all-companies');
     const unselectAllCompBtn = document.getElementById('btn-overview-unselect-all-companies');
+    const categorySelect = document.getElementById('overview-filter-category');
     const exportBtn = document.getElementById('btn-export-company-report');
     const bodyEl = document.getElementById('overview-company-report-body');
 
     if (!searchInput || !selectEl || !bodyEl) return;
     this.overviewCompanyEventsBound = true;
+
+    const autoSelectMatchedCompaniesAndContracts = () => {
+      const matched = this.getFilteredOverviewContracts(null);
+      this.overviewSelectedCompanies.clear();
+      this.overviewSelectedContractIds.clear();
+      matched.forEach((c) => {
+        if (c.group === 'A' && c.company_a) this.overviewSelectedCompanies.add(String(c.company_a).trim());
+        else if (c.company_b) this.overviewSelectedCompanies.add(String(c.company_b).trim());
+        else if (c.company_a) this.overviewSelectedCompanies.add(String(c.company_a).trim());
+        this.overviewSelectedContractIds.add(c.id);
+      });
+    };
+
+    document.querySelectorAll('.btn-overview-group-filter').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const grp = btn.getAttribute('data-group') || 'ALL';
+        this.overviewFilterGroup = grp;
+        if (grp !== 'ALL') {
+          autoSelectMatchedCompaniesAndContracts();
+        } else if (this.overviewFilterCategory === 'ALL') {
+          // Khi quay về "Tất cả" từ All A/B, giữ lại danh sách nếu đang có hoặc cập nhật theo bộ lọc hiện tại
+          const filtered = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
+          this.overviewSelectedContractIds = new Set(filtered.map((c) => c.id));
+        } else {
+          autoSelectMatchedCompaniesAndContracts();
+        }
+        this.renderOverviewCompanyReport(true);
+      });
+    });
+
+    if (categorySelect) {
+      categorySelect.addEventListener('change', (e) => {
+        this.overviewFilterCategory = e.target.value || 'ALL';
+        if (this.overviewSelectedCompanies.size === 0 || this.overviewFilterCategory !== 'ALL') {
+          autoSelectMatchedCompaniesAndContracts();
+        } else {
+          const filtered = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
+          this.overviewSelectedContractIds = new Set(filtered.map((c) => c.id));
+        }
+        this.renderOverviewCompanyReport(true);
+      });
+    }
 
     const addCompany = (companyName) => {
       const name = String(companyName || '').trim();
@@ -12693,7 +12771,7 @@ export class ContractsManager {
 
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {
-        this.exportCompanyCashflowReportCsv();
+        this.openCpmsExportModal();
       });
     }
 
@@ -12709,7 +12787,7 @@ export class ContractsManager {
         return;
       }
       if (e.target.closest('#btn-overview-select-all-contracts')) {
-        const related = this.getContractsByCompanies(this.overviewSelectedCompanies);
+        const related = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
         this.overviewSelectedContractIds = new Set(related.map((c) => c.id));
         this.renderOverviewCompanyReport(true);
         return;
@@ -12753,9 +12831,41 @@ export class ContractsManager {
     const searchInput = document.getElementById('overview-company-search');
     const clearBtn = document.getElementById('btn-clear-overview-company-search');
     const selectEl = document.getElementById('overview-company-select');
+    const categorySelect = document.getElementById('overview-filter-category');
     const exportBtn = document.getElementById('btn-export-company-report');
     const bodyEl = document.getElementById('overview-company-report-body');
     if (!bodyEl || !selectEl) return;
+
+    // Cập nhật trạng thái nút All A / All B / Tất cả
+    document.querySelectorAll('.btn-overview-group-filter').forEach((btn) => {
+      const grp = btn.getAttribute('data-group') || 'ALL';
+      const isActive = grp === (this.overviewFilterGroup || 'ALL');
+      btn.classList.toggle('active', isActive);
+      btn.style.background = isActive ? 'var(--primary)' : 'transparent';
+      btn.style.color = isActive ? '#ffffff' : 'var(--text-main)';
+      btn.style.fontWeight = isActive ? '700' : '500';
+    });
+
+    // Cập nhật danh sách Loại hợp đồng
+    if (categorySelect) {
+      const catCounts = new Map();
+      (this.contracts || []).forEach((c) => {
+        if (c.is_cpb) return;
+        if (this.overviewFilterGroup !== 'ALL' && (c.group || 'B').toUpperCase() !== this.overviewFilterGroup) return;
+        const cat = String(c.category || 'Chưa phân loại').trim();
+        catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+      });
+      const sortedCats = Array.from(catCounts.keys()).sort((a, b) => a.localeCompare(b, 'vi'));
+      if (this.overviewFilterCategory !== 'ALL' && !catCounts.has(this.overviewFilterCategory)) {
+        this.overviewFilterCategory = 'ALL';
+      }
+      categorySelect.innerHTML =
+        `<option value="ALL">Tất cả loại HĐ (${Array.from(catCounts.values()).reduce((s, v) => s + v, 0)})</option>` +
+        sortedCats
+          .map((cat) => `<option value="${cat.replace(/"/g, '&quot;')}">${cat} (${catCounts.get(cat)})</option>`)
+          .join('');
+      categorySelect.value = this.overviewFilterCategory || 'ALL';
+    }
 
     const companies = this.getProjectCompanies();
     const companyNameSet = new Set(companies.map((c) => c.name));
@@ -12818,7 +12928,7 @@ export class ContractsManager {
     }
 
     const selectedCompanyList = Array.from(this.overviewSelectedCompanies);
-    const companyContracts = this.getContractsByCompanies(this.overviewSelectedCompanies);
+    const companyContracts = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
     const selectedContracts = companyContracts.filter((c) => this.overviewSelectedContractIds.has(c.id));
     const isMultiCompany = selectedCompanyList.length > 1;
 
@@ -13122,12 +13232,630 @@ export class ContractsManager {
   }
 
   /**
+   * Mở Modal tùy chọn xuất báo cáo theo 4 mẫu chuẩn CPMS Plus
+   */
+  openCpmsExportModal() {
+    if (!this.overviewSelectedCompanies || this.overviewSelectedCompanies.size === 0) return;
+    const companyContracts = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
+    const selectedContracts = companyContracts.filter((c) => this.overviewSelectedContractIds.has(c.id));
+    if (selectedContracts.length === 0) {
+      this.showAppAlert?.('Vui lòng chọn ít nhất 1 hợp đồng để xuất báo cáo.');
+      return;
+    }
+
+    const existing = document.getElementById('cpms-export-modal');
+    if (existing) existing.remove();
+
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth() + 1;
+    const grpLabel = this.overviewFilterGroup === 'A' ? 'All A' : this.overviewFilterGroup === 'B' ? 'All B' : 'Tất cả nhóm';
+    const catLabel = this.overviewFilterCategory && this.overviewFilterCategory !== 'ALL' ? this.overviewFilterCategory : 'Tất cả loại HĐ';
+
+    const modal = document.createElement('div');
+    modal.id = 'cpms-export-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 620px; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 14px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-file-excel" style="color: #10b981;"></i> Xuất Báo cáo Chuẩn CPMS Plus (4 Mẫu)
+          </h3>
+          <button type="button" class="btn-close-export-modal" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; font-size: 0.85rem;">
+          <!-- Tóm tắt phạm vi -->
+          <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 6px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;">
+            <span><strong>Phạm vi:</strong> ${selectedContracts.length} Hợp đồng / Phụ lục</span>
+            <span><strong>Nhóm:</strong> ${grpLabel}</span>
+            <span><strong>Loại HĐ:</strong> ${catLabel}</span>
+          </div>
+
+          <!-- Tùy chọn lọc bổ sung & thời gian (giống CPMS Plus) -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div style="font-weight: 700; font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Tùy chọn Hợp đồng</div>
+              <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; margin: 0;">
+                <input type="checkbox" id="chk-cpms-exp-canceled">
+                <span>Bao gồm HĐ đã hủy (Include Cancel)</span>
+              </label>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <div style="font-weight: 700; font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Thời gian (Period)</div>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;"><input type="radio" name="cpms_exp_period" value="all" checked> All Time</label>
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;"><input type="radio" name="cpms_exp_period" value="year"> Yearly</label>
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer;"><input type="radio" name="cpms_exp_period" value="month"> Monthly</label>
+              </div>
+              <div id="cpms-exp-period-inputs" style="display: none; gap: 6px; align-items: center; margin-top: 2px;">
+                <select id="cpms-exp-month" class="form-control" style="height: 28px; padding: 2px 6px; font-size: 0.8rem; width: 92px; display: none;">
+                  ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === curMonth ? 'selected' : ''}>Tháng ${i + 1}</option>`).join('')}
+                </select>
+                <input type="number" id="cpms-exp-year" class="form-control" value="${curYear}" min="2000" max="2100" style="height: 28px; padding: 2px 6px; font-size: 0.8rem; width: 84px;">
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Mẫu Báo cáo (Report Table) -->
+          <div style="border: 1px solid var(--border-color); border-radius: 6px; padding: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <strong style="font-size: 0.86rem;">Report Table (Chọn mẫu xuất thành các Sheet Excel)</strong>
+              <button type="button" id="btn-cpms-exp-toggle-all" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem;">Chọn / Bỏ tất cả</button>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <label style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-cpms-report-table" value="contract_info" checked style="margin-top: 3px;">
+                <div>
+                  <div style="font-weight: 700;">1. Contract Information</div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">Thông tin chi tiết HĐ & Phụ lục</div>
+                </div>
+              </label>
+              <label style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-cpms-report-table" value="doc_tracking" checked style="margin-top: 3px;">
+                <div>
+                  <div style="font-weight: 700;">2. Document Tracking</div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">Danh mục theo dõi hồ sơ, công văn</div>
+                </div>
+              </label>
+              <label style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-cpms-report-table" value="payment_report" checked style="margin-top: 3px;">
+                <div>
+                  <div style="font-weight: 700;">3. Payment Report</div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">Chi tiết các đợt thanh toán / tạm ứng</div>
+                </div>
+              </label>
+              <label style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-cpms-report-table" value="consolidated" checked style="margin-top: 3px;">
+                <div>
+                  <div style="font-weight: 700;">4. Consolidated Contract Report</div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">Bảng tổng hợp theo từng Hợp đồng</div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="button button-outline btn-close-export-modal">Hủy</button>
+          <button type="button" id="btn-confirm-cpms-export" class="button button-primary" style="font-weight: 700;">
+            <i class="fa-solid fa-download"></i> Xuất Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    const closeModal = () => modal.remove();
+    modal.querySelectorAll('.btn-close-export-modal').forEach((b) => b.addEventListener('click', closeModal));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    modal.querySelectorAll('input[name="cpms_exp_period"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        const mode = r.value;
+        const wrap = modal.querySelector('#cpms-exp-period-inputs');
+        const monthSel = modal.querySelector('#cpms-exp-month');
+        if (wrap) wrap.style.display = mode === 'all' ? 'none' : 'flex';
+        if (monthSel) monthSel.style.display = mode === 'month' ? 'block' : 'none';
+      });
+    });
+
+    modal.querySelector('#btn-cpms-exp-toggle-all')?.addEventListener('click', () => {
+      const boxes = Array.from(modal.querySelectorAll('.chk-cpms-report-table'));
+      const allChecked = boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allChecked; });
+    });
+
+    modal.querySelector('#btn-confirm-cpms-export')?.addEventListener('click', async () => {
+      const tables = Array.from(modal.querySelectorAll('.chk-cpms-report-table:checked')).map((b) => b.value);
+      if (tables.length === 0) {
+        this.showAppAlert?.('Vui lòng chọn ít nhất 1 mẫu báo cáo trong mục Report Table.');
+        return;
+      }
+      const includeCanceled = Boolean(modal.querySelector('#chk-cpms-exp-canceled')?.checked);
+      const periodMode = modal.querySelector('input[name="cpms_exp_period"]:checked')?.value || 'all';
+      const periodYear = Number(modal.querySelector('#cpms-exp-year')?.value) || curYear;
+      const periodMonth = Number(modal.querySelector('#cpms-exp-month')?.value) || curMonth;
+      closeModal();
+      await this.exportCpmsPlusReports({
+        selectedContracts,
+        includeCanceled,
+        periodMode,
+        periodYear,
+        periodMonth,
+        tables,
+      });
+    });
+  }
+
+  /**
+   * Xuất file Excel (.xlsx) gồm tối đa 4 sheet tương ứng 4 mẫu của CPMS Plus
+   */
+  async exportCpmsPlusReports({
+    selectedContracts,
+    includeCanceled = false,
+    periodMode = 'all',
+    periodYear = new Date().getFullYear(),
+    periodMonth = new Date().getMonth() + 1,
+    tables = ['contract_info', 'doc_tracking', 'payment_report', 'consolidated'],
+  }) {
+    if (!window.ExcelJS) {
+      this.showAppAlert?.('Thư viện xuất báo cáo Excel (ExcelJS) chưa sẵn sàng. Vui lòng tải lại trang.');
+      return;
+    }
+
+    const contractsToExport = includeCanceled
+      ? selectedContracts
+      : selectedContracts.filter((c) => !this.isContractOrAncestorCanceled(c));
+
+    if (contractsToExport.length === 0) {
+      this.showAppAlert?.('Không có hợp đồng hợp lệ nào để xuất báo cáo.');
+      return;
+    }
+
+    const matchPeriod = (rawDate) => {
+      if (periodMode === 'all') return true;
+      const d = this.parsePaymentDateObj(rawDate);
+      if (!d) return false;
+      if (d.getFullYear() !== periodYear) return false;
+      if (periodMode === 'month' && d.getMonth() + 1 !== periodMonth) return false;
+      return true;
+    };
+
+    const curPrj = this.projects.find((p) => p.id === this.currentProjectId);
+    const rawPrjName = String(curPrj?.name || this.currentProjectId || 'DỰ ÁN').trim();
+    const prjUpper = rawPrjName.toUpperCase();
+    const prjTitle = prjUpper.startsWith('DỰ ÁN') ? prjUpper : `DỰ ÁN ${prjUpper}`;
+    const periodText = periodMode === 'all'
+      ? 'TOÀN BỘ THỜI GIAN'
+      : periodMode === 'year'
+      ? `NĂM ${periodYear}`
+      : `THÁNG ${String(periodMonth).padStart(2, '0')}/${periodYear}`;
+
+    const wb = new window.ExcelJS.Workbook();
+    wb.creator = 'MAIO CPMS';
+    wb.created = new Date();
+
+    const baseFont = { name: 'Times New Roman', size: 11 };
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    };
+    const styleHeaderRow = (row) => {
+      row.height = 34;
+      row.eachCell((cell) => {
+        cell.font = { ...baseFont, size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+      });
+    };
+
+    const treeRowsAll = this.buildCompanyContractTreeRows(contractsToExport);
+
+    // MẪU 1: Contract Information
+    if (tables.includes('contract_info')) {
+      const ws = wb.addWorksheet('1_Contract_Info', {
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+      });
+      ws.columns = [
+        { width: 7 }, { width: 28 }, { width: 10 }, { width: 15 }, { width: 40 },
+        { width: 32 }, { width: 32 }, { width: 13 }, { width: 13 }, { width: 20 }, { width: 13 }, { width: 24 },
+      ];
+      const r1 = ws.addRow([`DANH MỤC THÔNG TIN HỢP ĐỒNG & PHỤ LỤC - ${prjTitle}`]);
+      ws.mergeCells('A1:L1');
+      r1.height = 28;
+      r1.getCell(1).font = { ...baseFont, size: 13, bold: true };
+      r1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const hRow = ws.addRow([
+        'TT', 'Số hiệu HĐ / Phụ lục', 'Nhóm', 'Loại HĐ', 'Phạm vi công việc',
+        'Bên A (Chủ đầu tư / Tổng thầu)', 'Bên B (Nhà thầu / NCC)', 'Ngày ký', 'Hết hạn',
+        'Giá trị ký kết (VNĐ)', 'Tình trạng', 'Tài khoản ngân hàng',
+      ]);
+      styleHeaderRow(hRow);
+
+      treeRowsAll.forEach(({ contract: c, level, treeNo }) => {
+        const st = this.calculateTotals(c);
+        const row = ws.addRow([
+          treeNo,
+          `${level > 0 ? '  ↳ ' : ''}${c.contract_no || c.id}`,
+          `Nhóm ${c.group || 'B'}`,
+          c.category || '',
+          c.scope_of_work || '',
+          c.company_a || '',
+          [c.company_b, c.company_b2].filter(Boolean).join(' / '),
+          c.signing_date ? this.formatDate(c.signing_date) : '',
+          c.end_date ? this.formatDate(c.end_date) : '',
+          st.baseVal || 0,
+          c.status || '',
+          [c.bank_account, c.bank_name].filter(Boolean).join(' - '),
+        ]);
+        row.height = 22;
+        for (let col = 1; col <= 12; col++) {
+          const cell = row.getCell(col);
+          cell.font = { ...baseFont, size: 10.5, bold: level === 0 };
+          cell.border = thinBorder;
+          if (col === 1 || col === 3 || col === 8 || col === 9 || col === 11) {
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          } else if (col === 10) {
+            cell.alignment = { horizontal: 'right', vertical: 'middle' };
+            cell.numFmt = '#,##0';
+          } else {
+            cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          }
+        }
+      });
+    }
+
+    // MẪU 2: Document Tracking
+    if (tables.includes('doc_tracking')) {
+      const ws = wb.addWorksheet('2_Document_Tracking', {
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+      });
+      ws.columns = [
+        { width: 7 }, { width: 24 }, { width: 16 }, { width: 24 }, { width: 10 },
+        { width: 38 }, { width: 10 }, { width: 10 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 26 }, { width: 26 },
+      ];
+      const r1 = ws.addRow([`THEO DÕI HỒ SƠ & CHỨNG TỪ (${periodText}) - ${prjTitle}`]);
+      ws.mergeCells('A1:M1');
+      r1.height = 28;
+      r1.getCell(1).font = { ...baseFont, size: 13, bold: true };
+      r1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const hRow = ws.addRow([
+        'TT', 'Số hiệu HĐ', 'Mã HS', 'Số công văn / HS', 'Loại',
+        'Tiêu đề tài liệu', 'Bên gửi', 'Bên nhận', 'Ngày nhận', 'Ngày HT', 'Tình trạng', 'Hồ sơ kèm theo', 'Ghi chú',
+      ]);
+      styleHeaderRow(hRow);
+
+      let docSeq = 0;
+      const contractMap = new Map(contractsToExport.map((c) => [c.id, c]));
+      const docsMatched = (this.documents || []).filter((d) => {
+        if (!contractMap.has(d.contract_id)) return false;
+        const c = contractMap.get(d.contract_id);
+        const rec = this.getDocReceivedDate(d, c);
+        const comp = this.getDocCompletedDate(d, c);
+        return matchPeriod(comp || rec);
+      });
+
+      docsMatched.forEach((d) => {
+        docSeq += 1;
+        const c = contractMap.get(d.contract_id);
+        const rec = this.getDocReceivedDate(d, c);
+        const comp = this.getDocCompletedDate(d, c);
+        const row = ws.addRow([
+          docSeq,
+          c?.contract_no || d.contract_id || '',
+          d.id || '',
+          d.doc_no || '',
+          d.category || '',
+          d.title || '',
+          d.issuer || '',
+          d.recipients || '',
+          rec ? this.formatDate(rec) : '',
+          comp ? this.formatDate(comp) : '',
+          d.status || '',
+          d.supporting_docs || '',
+          d.notes || d.note || '',
+        ]);
+        row.height = 22;
+        for (let col = 1; col <= 13; col++) {
+          const cell = row.getCell(col);
+          cell.font = { ...baseFont, size: 10 };
+          cell.border = thinBorder;
+          cell.alignment = {
+            horizontal: [1, 5, 7, 8, 9, 10, 11].includes(col) ? 'center' : 'left',
+            vertical: 'middle',
+            wrapText: true,
+          };
+        }
+      });
+    }
+
+    // MẪU 3: Payment Report (giữ nguyên chuẩn mẫu Báo cáo dòng tiền)
+    if (tables.includes('payment_report')) {
+      this.appendPaymentReportSheet(wb, contractsToExport, { prjTitle, periodText, matchPeriod });
+    }
+
+    // MẪU 4: Consolidated Contract Report
+    if (tables.includes('consolidated')) {
+      const ws = wb.addWorksheet('4_Consolidated_Report', {
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+      });
+      ws.columns = [
+        { width: 7 }, { width: 28 }, { width: 28 }, { width: 10 }, { width: 14 },
+        { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 12 }, { width: 10 },
+      ];
+      const r1 = ws.addRow([`BÁO CÁO TỔNG HỢP HỢP ĐỒNG (${periodText}) - ${prjTitle}`]);
+      ws.mergeCells('A1:M1');
+      r1.height = 28;
+      r1.getCell(1).font = { ...baseFont, size: 13, bold: true };
+      r1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const hRow = ws.addRow([
+        'TT', 'Số hiệu HĐ / Phụ lục', 'Đối tác', 'Nhóm', 'Loại HĐ',
+        'Giá trị Hợp đồng', 'KL hoàn thành', 'KL nghiệm thu', 'Đề nghị TT',
+        'Đã thanh toán / Tạm ứng', 'Còn lại / Chênh lệch', 'Tỷ lệ (%)', 'Số đợt',
+      ]);
+      styleHeaderRow(hRow);
+
+      let sumSigned = 0; let sumAct = 0; let sumAcc = 0; let sumReq = 0; let sumPaid = 0; let sumRem = 0; let sumIpc = 0;
+      treeRowsAll.forEach(({ contract: c, level, treeNo }) => {
+        const st = this.calculateTotals(c);
+        const realPayments = this.getRealPayments(c.id).filter((p) => matchPeriod(p.payment_date));
+        const actVnd = realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'actual_volume', 'actual_vol'), 0);
+        const accVnd = periodMode === 'all' ? st.totalAccepted : realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'accepted_vol'), 0);
+        const reqVnd = periodMode === 'all' ? st.totalRequested : realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'request_amount'), 0);
+        const paidVnd = periodMode === 'all' ? st.totalPaid : realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'paid_amount'), 0);
+        const remVnd = reqVnd - paidVnd;
+        const rate = st.totalSigned > 0 ? Math.round((paidVnd / st.totalSigned) * 1000) / 10 : 0;
+
+        if (level === 0) {
+          sumSigned += st.totalSigned;
+          sumAct += actVnd;
+          sumAcc += accVnd;
+          sumReq += reqVnd;
+          sumPaid += paidVnd;
+          sumRem += remVnd;
+          sumIpc += realPayments.length;
+        }
+
+        const partner = (c.group === 'A' ? c.company_a : c.company_b || c.company_a) || '';
+        const row = ws.addRow([
+          treeNo,
+          `${level > 0 ? '  ↳ ' : ''}${c.contract_no || c.id}`,
+          partner,
+          `Nhóm ${c.group || 'B'}`,
+          c.category || '',
+          st.totalSigned,
+          actVnd,
+          accVnd,
+          reqVnd,
+          paidVnd,
+          remVnd,
+          `${rate}%`,
+          `${realPayments.length} đợt`,
+        ]);
+        row.height = 22;
+        for (let col = 1; col <= 13; col++) {
+          const cell = row.getCell(col);
+          cell.font = { ...baseFont, size: 10.5, bold: level === 0 };
+          cell.border = thinBorder;
+          if ([1, 4, 12, 13].includes(col)) {
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          } else if (col >= 6 && col <= 11) {
+            cell.alignment = { horizontal: 'right', vertical: 'middle' };
+            cell.numFmt = '#,##0';
+          } else {
+            cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          }
+        }
+      });
+
+      const totRow = ws.addRow([
+        '', 'TỔNG CỘNG (CÁC HỢP ĐỒNG GỐC)', '', '', '',
+        sumSigned, sumAct, sumAcc, sumReq, sumPaid, sumRem,
+        sumSigned > 0 ? `${Math.round((sumPaid / sumSigned) * 1000) / 10}%` : '0%',
+        `${sumIpc} đợt`,
+      ]);
+      totRow.height = 24;
+      for (let col = 1; col <= 13; col++) {
+        const cell = totRow.getCell(col);
+        cell.font = { ...baseFont, size: 11, bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+        cell.border = thinBorder;
+        if (col >= 6 && col <= 11) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          cell.numFmt = '#,##0';
+        } else {
+          cell.alignment = { horizontal: col === 2 ? 'left' : 'center', vertical: 'middle' };
+        }
+      }
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const grpTag = this.overviewFilterGroup === 'A' ? 'AllA' : this.overviewFilterGroup === 'B' ? 'AllB' : 'TongHop';
+    const fileName = `CPMS_Report_${grpTag}_${today}.xlsx`;
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    this.showLocalSaveStatus(`Đã xuất báo cáo CPMS Plus "${fileName}" (${tables.length} mẫu / ${contractsToExport.length} HĐ)!`);
+  }
+
+  appendPaymentReportSheet(wb, selectedContracts, { prjTitle, periodText, matchPeriod }) {
+    const ws = wb.addWorksheet('3_Payment_Report', {
+      pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+    ws.columns = [
+      { key: 'tt', width: 8 },
+      { key: 'content', width: 56 },
+      { key: 'contract_val', width: 20 },
+      { key: 'actual_vol', width: 20 },
+      { key: 'accepted_vol', width: 20 },
+      { key: 'request_amt', width: 20 },
+      { key: 'paid_amt', width: 20 },
+      { key: 'remaining', width: 20 },
+      { key: 'invoice', width: 16 },
+      { key: 'note', width: 26 },
+    ];
+    const baseFont = { name: 'Times New Roman', size: 11 };
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    };
+    const titleRow = ws.addRow([
+      `BÁO CÁO TÌNH HÌNH THỰC HIỆN HỢP ĐỒNG VÀ THANH TOÁN (${periodText}) - ${prjTitle}`,
+    ]);
+    ws.mergeCells('A1:J1');
+    titleRow.height = 32;
+    titleRow.getCell(1).font = { ...baseFont, size: 13, bold: true, color: { argb: 'FF0F172A' } };
+    titleRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    const unitRow = ws.addRow(['', '', '', '', '', '', '', '', '', 'Đvt: VNĐ']);
+    unitRow.height = 18;
+    unitRow.getCell(10).font = { ...baseFont, size: 10, italic: true };
+    unitRow.getCell(10).alignment = { horizontal: 'right', vertical: 'middle' };
+
+    const headers = [
+      'TT', 'Nội dung', 'Giá trị Hợp đồng\n(đã bao gồm VAT)', 'Giá trị sản lượng thực hiện\n(đã bao gồm VAT)',
+      'Giá trị sản lượng đã được nghiệm thu\n(đã bao gồm VAT)', 'Giá trị đề nghị thanh toán / tạm ứng\n(đã bao gồm VAT)',
+      'Giá trị đã được thanh toán / tạm ứng\n(đã bao gồm VAT)', 'Chênh lệch sau khi giải ngân\n(VNĐ - đã bao gồm VAT)',
+      'Số hóa đơn VAT', 'Ghi chú',
+    ];
+    const headerRow = ws.addRow(headers);
+    headerRow.height = 44;
+    headerRow.eachCell((cell) => {
+      cell.font = { ...baseFont, size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    const estimateRowHeight = (text, colChars = 50, minH = 20) => {
+      const s = String(text || '');
+      const lines = Math.max(1, Math.ceil(s.length / colChars));
+      return Math.max(minH, lines * 15 + 6);
+    };
+    const styleDataRow = (row, { isContract = false, isRoot = false, isTotal = false } = {}) => {
+      const contentLen = String(row.getCell(2).value || '').length;
+      row.height = isTotal ? 24 : estimateRowHeight(row.getCell(2).value, 50, isContract ? 24 : 20);
+      for (let c = 1; c <= 10; c++) {
+        const cell = row.getCell(c);
+        cell.font = { ...baseFont, size: isTotal ? 11 : 10.5, bold: isTotal || isContract, color: { argb: isRoot ? 'FF1E3A8A' : 'FF0F172A' } };
+        if (isTotal) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+        else if (isRoot) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2FF' } };
+        else if (isContract) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        cell.border = thinBorder;
+        if (c === 1) cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        else if (c >= 3 && c <= 8) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          if (typeof cell.value === 'number') cell.numFmt = '#,##0';
+        } else if (c === 9) cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        else {
+          cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          if (c === 10 && contentLen > 0) row.height = Math.max(row.height, estimateRowHeight(cell.value, 24, 20));
+        }
+      }
+    };
+
+    const selectedA = selectedContracts.filter((c) => (c.group || 'B') === 'A');
+    const selectedB = selectedContracts.filter((c) => (c.group || 'B') !== 'A');
+    const hasBothGroups = selectedA.length > 0 && selectedB.length > 0;
+    const selectedIdSet = new Set(selectedContracts.map((item) => item.id));
+    const isMultiCompany = this.overviewSelectedCompanies.size > 1;
+
+    const writeGroupSection = (groupContracts, sectionTitle, totalLabel) => {
+      let gSigned = 0; let gActual = 0; let gAccepted = 0; let gRequested = 0; let gPaid = 0; let gRemaining = 0; let gRootCount = 0;
+      if (sectionTitle) {
+        const secRow = ws.addRow(['', sectionTitle]);
+        ws.mergeCells(`B${secRow.number}:J${secRow.number}`);
+        styleDataRow(secRow, { isContract: true, isRoot: true });
+      }
+      this.buildCompanyContractTreeRows(groupContracts).forEach(({ contract: c, level, treeNo }) => {
+        if (level === 0) gRootCount += 1;
+        const st = this.calculateTotals(c);
+        const realPayments = this.getRealPayments(c.id).filter((p) => matchPeriod(p.payment_date));
+        const actualVnd = realPayments.reduce((s, p) => s + this.getPaymentVnd(p, 'actual_volume', 'actual_vol'), 0);
+        const displayPayments = realPayments.filter((p) => p.contract_id === c.id || !selectedIdSet.has(p.contract_id));
+
+        gSigned += st.totalSigned;
+        gActual += actualVnd;
+        gAccepted += st.totalAccepted;
+        gRequested += st.totalRequested;
+        gPaid += st.totalPaid;
+        gRemaining += st.remaining;
+
+        const signDateStr = c.signing_date ? ` ký ngày ${this.formatDate(c.signing_date)}` : '';
+        const indentPrefix = level > 0 ? `${'  '.repeat(level)}↳ ` : '';
+        const kindLabel = level > 0 ? 'Phụ lục số' : 'Hợp đồng số';
+        const partnerSuffix = isMultiCompany ? ` [${c.group === 'A' ? c.company_a : c.company_b || c.company_a || ''}]` : '';
+        const contractTitle = `${indentPrefix}${kindLabel}: ${c.contract_no || c.id}${signDateStr}${partnerSuffix}${c.scope_of_work ? ' - ' + c.scope_of_work : ''}`;
+
+        const contractRow = ws.addRow([treeNo, contractTitle, st.totalSigned, actualVnd, st.totalAccepted, st.totalRequested, st.totalPaid, st.remaining, '', c.status || '']);
+        styleDataRow(contractRow, { isContract: true, isRoot: level === 0 });
+
+        displayPayments.forEach((p, pIdx) => {
+          const pAct = this.getPaymentVnd(p, 'actual_volume', 'actual_vol');
+          const pAcc = this.getPaymentVnd(p, 'accepted_vol');
+          const pReq = this.getPaymentVnd(p, 'request_amount');
+          const pPaid = this.getPaymentVnd(p, 'paid_amount');
+          const pRem = pReq - pPaid;
+          const pLabel = this.getPaymentContent(p) || `Đợt thanh toán ${pIdx + 1}`;
+          const pDateStr = p.payment_date ? ` (${this.formatDate(p.payment_date)})` : '';
+          const payRow = ws.addRow([
+            `${treeNo}.${pIdx + 1}`, `${'  '.repeat(level + 1)}${pLabel}${pDateStr}`,
+            null, pAct || null, pAcc || null, pReq || null, pPaid || null, pRem || null, p.invoice_ref || '', p.note || '',
+          ]);
+          styleDataRow(payRow);
+        });
+      });
+
+      const groupTotalRow = ws.addRow([gRootCount + 1, totalLabel, gSigned, gActual, gAccepted, gRequested, gPaid, gRemaining, '', '']);
+      styleDataRow(groupTotalRow, { isTotal: true });
+      return { gSigned, gActual, gAccepted, gRequested, gPaid, gRemaining };
+    };
+
+    if (hasBothGroups) {
+      const totA = writeGroupSection(selectedA, 'NHÓM A — HỢP ĐỒNG CHỦ ĐẦU TƯ (THU)', 'Tổng cộng Nhóm A (Thu)');
+      const totB = writeGroupSection(selectedB, 'NHÓM B — HỢP ĐỒNG THẦU PHỤ / NCC (CHI)', 'Tổng cộng Nhóm B (Chi)');
+      const diffRow = ws.addRow([
+        '', 'Chênh lệch dòng tiền (Thu A - Chi B)',
+        totA.gSigned - totB.gSigned, totA.gActual - totB.gActual, totA.gAccepted - totB.gAccepted,
+        totA.gRequested - totB.gRequested, totA.gPaid - totB.gPaid, totA.gRemaining - totB.gRemaining, '', '',
+      ]);
+      styleDataRow(diffRow, { isTotal: true });
+    } else if (selectedA.length > 0) {
+      writeGroupSection(selectedA, '', 'Tổng cộng Nhóm A (Thu)');
+    } else {
+      writeGroupSection(selectedB, '', 'Tổng cộng Nhóm B (Chi)');
+    }
+  }
+
+  /**
    * Xuất Báo cáo Tình hình Thực hiện Hợp đồng và Thanh toán theo mẫu Excel (.xlsx) định dạng chuẩn đẹp
    */
   async exportCompanyCashflowReportCsv() {
     if (!this.overviewSelectedCompanies || this.overviewSelectedCompanies.size === 0) return;
     const selectedCompanyList = Array.from(this.overviewSelectedCompanies);
-    const companyContracts = this.getContractsByCompanies(this.overviewSelectedCompanies);
+    const companyContracts = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
     const selectedContracts = companyContracts.filter((c) => this.overviewSelectedContractIds.has(c.id));
     if (selectedContracts.length === 0) return;
 
