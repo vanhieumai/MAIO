@@ -2912,6 +2912,174 @@ export class ContractsManager {
     document.getElementById('btn-edit-project-info')?.addEventListener('click', () => {
       this.openEditProjectModal(curPrj);
     });
+
+    this.renderOverviewPaymentDashboards();
+  }
+
+  /**
+   * Tính toán các chỉ số Dashboard thanh toán cho một tập hợp đồng (tự tránh cộng trùng cha-con)
+   */
+  computePaymentDashboardMetrics(contractsList = []) {
+    const validList = (contractsList || []).filter((c) => c && !this.isContractOrAncestorCanceled(c));
+    const idSet = new Set(validList.map((c) => c.id));
+    const rootList = validList.filter((c) => !c.parent_id || !idSet.has(c.parent_id));
+
+    let totalSigned = 0;
+    let totalAccepted = 0;
+    let totalRequested = 0;
+    let totalPaid = 0;
+    let totalAdvance = 0;
+    let ipcCount = 0;
+
+    rootList.forEach((c) => {
+      const st = this.calculateTotals(c);
+      totalSigned += st.totalSigned;
+      totalAccepted += st.totalAccepted;
+      totalRequested += st.totalRequested;
+      totalPaid += st.totalPaid;
+      ipcCount += st.ipcCount;
+
+      const realPayments = this.getRealPayments(c.id);
+      realPayments.forEach((p) => {
+        const isAdv = (p.item_name && /tạm\s*ứng/i.test(p.item_name)) ||
+                      (p.payment_ref && /tạm\s*ứng/i.test(p.payment_ref)) ||
+                      (p.note && /tạm\s*ứng/i.test(p.note));
+        if (isAdv) {
+          totalAdvance += this.getPaymentVnd(p, 'paid_amount');
+        }
+      });
+    });
+
+    const baseTarget = totalSigned > 0
+      ? totalSigned
+      : (totalAccepted > 0 ? totalAccepted : (totalPaid > 0 ? totalPaid : 0));
+    const paidVolume = Math.max(0, totalPaid - totalAdvance);
+    const remaining = totalRequested - totalPaid;
+
+    const calcRate = (val) => (baseTarget > 0 ? Math.min(100, Math.round((val / baseTarget) * 1000) / 10) : 0);
+    return {
+      count: validList.length,
+      rootCount: rootList.length,
+      ipcCount,
+      totalSigned,
+      baseTarget,
+      totalAdvance,
+      paidVolume,
+      totalAccepted,
+      totalRequested,
+      totalPaid,
+      remaining,
+      advanceRate: calcRate(totalAdvance),
+      payVolumeRate: calcRate(paidVolume),
+      paidRate: calcRate(totalPaid),
+      acceptedRate: calcRate(totalAccepted),
+      remainingRate: baseTarget > 0 ? Math.max(0, Math.round((remaining / baseTarget) * 1000) / 10) : 0,
+    };
+  }
+
+  /**
+   * Render 1 thẻ Dashboard tiến độ thanh toán (dùng chung cho All A, All B và các hợp đồng lọc được)
+   */
+  renderPaymentDashboardCardHtml({ title, badgeHtml = '', metrics, borderLeftColor = '#3b82f6' }) {
+    const m = metrics;
+    return `
+      <div class="card" style="margin-bottom: 0; border-left: 4px solid ${borderLeftColor}; padding: 14px 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            ${badgeHtml}
+            <h3 class="card-title" style="margin-bottom: 0; font-size: 0.94rem;">${title}</h3>
+          </div>
+          <div style="font-size: 0.78rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <span>Tạm ứng: <strong style="color: #d97706;">${m.advanceRate}%</strong></span>
+            <span>TT KL: <strong style="color: #059669;">${m.payVolumeRate}%</strong></span>
+            <span>Giải ngân: <strong style="color: #2563eb; font-size: 0.92rem;">${m.paidRate}%</strong></span>
+            <span>Nghiệm thu: <strong style="color: #ea580c;">${m.acceptedRate}%</strong></span>
+          </div>
+        </div>
+
+        <div class="dashboard-progress-container" style="margin: 26px 0 16px 0;">
+          <div class="dashboard-progress-track">
+            ${m.advanceRate > 0 ? `
+              <div class="dashboard-progress-advance" style="width: ${m.advanceRate}%;" title="Đã tạm ứng: ${this.formatCurrency(m.totalAdvance)} (${m.advanceRate}%)">
+                ${m.advanceRate >= 10 ? `<span class="progress-bar-label">Tạm ứng ${m.advanceRate}%</span>` : ''}
+              </div>
+            ` : ''}
+            ${m.payVolumeRate > 0 ? `
+              <div class="dashboard-progress-volume" style="width: ${m.payVolumeRate}%; ${m.advanceRate === 0 ? 'border-radius: 9999px 0 0 9999px;' : ''}" title="Thanh toán khối lượng: ${this.formatCurrency(m.paidVolume)} (${m.payVolumeRate}%)">
+                ${m.payVolumeRate >= 10 ? `<span class="progress-bar-label">TT KL ${m.payVolumeRate}%</span>` : ''}
+              </div>
+            ` : ''}
+            <div class="dashboard-progress-marker-accepted" style="left: ${Math.min(100, m.acceptedRate)}%;" title="Mốc nghiệm thu: ${this.formatCurrency(m.totalAccepted)} (${m.acceptedRate}%)">
+              <div class="dashboard-marker-pin">
+                <i class="fa-solid fa-location-pin"></i> NT: ${m.acceptedRate}%
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+          <div class="stat-box" style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0;">
+            <div class="stat-label" style="font-size: 0.7rem;"><i class="fa-solid fa-file-contract"></i> Giá trị HĐ / Ký kết</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.baseTarget)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #64748b;">100% (${m.ipcCount} đợt)</div>
+          </div>
+          <div class="stat-box" style="padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a;">
+            <div class="stat-label" style="font-size: 0.7rem; color: #b45309;"><i class="fa-solid fa-coins"></i> Giá trị Tạm ứng</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: #d97706; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalAdvance)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #b45309;">${m.advanceRate}%</div>
+          </div>
+          <div class="stat-box" style="padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0;">
+            <div class="stat-label" style="font-size: 0.7rem; color: #166534;"><i class="fa-solid fa-file-invoice-dollar"></i> Thanh toán KL</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: #15803d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.paidVolume)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #166534;">${m.payVolumeRate}%</div>
+          </div>
+          <div class="stat-box" style="padding: 8px 10px; background: #fff7ed; border: 1px solid #fed7aa;">
+            <div class="stat-label" style="font-size: 0.7rem; color: #c2410c;"><i class="fa-solid fa-clipboard-check"></i> Tổng Nghiệm thu</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: #ea580c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalAccepted)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #c2410c;">${m.acceptedRate}%</div>
+          </div>
+          <div class="stat-box" style="padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe;">
+            <div class="stat-label" style="font-size: 0.7rem; color: #1e40af;"><i class="fa-solid fa-money-bill-transfer"></i> Tổng Đã giải ngân</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: #2563eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalPaid)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #1e40af;">${m.paidRate}%</div>
+          </div>
+          <div class="stat-box" style="padding: 8px 10px; background: ${m.remaining > 0 ? '#fef2f2' : '#f8fafc'}; border: 1px solid ${m.remaining > 0 ? '#fecaca' : '#e2e8f0'};">
+            <div class="stat-label" style="font-size: 0.7rem; color: ${m.remaining > 0 ? '#b91c1c' : '#64748b'};"><i class="fa-solid fa-clock-rotate-left"></i> Công nợ tồn / Còn lại</div>
+            <div style="font-weight: 700; font-size: 0.88rem; color: ${m.remaining > 0 ? 'var(--danger)' : '#64748b'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.remaining)}</div>
+            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: ${m.remaining > 0 ? '#b91c1c' : '#64748b'};">${m.remainingRate}%</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Render Dashboard thanh toán mặc định cho All A và All B trên Tab Tổng quan
+   */
+  renderOverviewPaymentDashboards() {
+    const container = document.getElementById('overview-ab-payment-dashboard');
+    if (!container) return;
+
+    const mainA = (this.contracts || []).filter((c) => !c.parent_id && c.group === 'A' && !this.isContractCanceled(c));
+    const mainB = (this.contracts || []).filter((c) => !c.parent_id && c.group === 'B' && !this.isContractCanceled(c));
+
+    const metricsA = this.computePaymentDashboardMetrics(mainA);
+    const metricsB = this.computePaymentDashboardMetrics(mainB);
+
+    container.innerHTML = [
+      this.renderPaymentDashboardCardHtml({
+        title: `Dashboard Thanh toán — All A (${mainA.length} HĐ)`,
+        badgeHtml: `<span class="badge badge-primary"><i class="fa-solid fa-landmark"></i> ALL A</span>`,
+        metrics: metricsA,
+        borderLeftColor: '#2563eb',
+      }),
+      this.renderPaymentDashboardCardHtml({
+        title: `Dashboard Thanh toán — All B (${mainB.length} HĐ)`,
+        badgeHtml: `<span class="badge badge-warning"><i class="fa-solid fa-handshake"></i> ALL B</span>`,
+        metrics: metricsB,
+        borderLeftColor: '#d97706',
+      }),
+    ].join('');
   }
 
   openEditProjectModal(project) {
@@ -12834,6 +13002,35 @@ export class ContractsManager {
             <td style="text-align: right; font-weight: 700; color: ${activeBlock.totals.remaining > 0 ? 'var(--danger)' : 'inherit'};">${this.formatMoneyPlain(activeBlock.totals.remaining)}</td>
             <td style="text-align: center; font-weight: 700;">${activeBlock.totals.ipc} đợt</td>
           </tr>
+        `;
+      }
+
+      const filteredDashCards = [];
+      if (selectedA.length > 0) {
+        filteredDashCards.push(
+          this.renderPaymentDashboardCardHtml({
+            title: `Dashboard Thanh toán — Nhóm A đã lọc (${selectedA.length} HĐ)`,
+            badgeHtml: `<span class="badge badge-primary"><i class="fa-solid fa-filter"></i> LỌC NHÓM A</span>`,
+            metrics: this.computePaymentDashboardMetrics(selectedA),
+            borderLeftColor: '#2563eb',
+          })
+        );
+      }
+      if (selectedB.length > 0) {
+        filteredDashCards.push(
+          this.renderPaymentDashboardCardHtml({
+            title: `Dashboard Thanh toán — Nhóm B đã lọc (${selectedB.length} HĐ)`,
+            badgeHtml: `<span class="badge badge-warning"><i class="fa-solid fa-filter"></i> LỌC NHÓM B</span>`,
+            metrics: this.computePaymentDashboardMetrics(selectedB),
+            borderLeftColor: '#d97706',
+          })
+        );
+      }
+      if (filteredDashCards.length > 0) {
+        html += `
+          <div id="overview-filtered-payment-dashboard" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; margin: 12px 0 16px 0;">
+            ${filteredDashCards.join('')}
+          </div>
         `;
       }
 
