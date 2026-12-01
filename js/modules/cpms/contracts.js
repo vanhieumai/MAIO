@@ -4665,51 +4665,101 @@ export class ContractsManager {
         <div class="modal-body" style="flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 20px;">
           <!-- PHÂN KHU 1: THÔNG TIN -->
           <div id="m-tab-info" class="modal-tab-pane">
-            <div class="card" style="margin-bottom: 20px;">
-              <h3 class="card-title"><i class="fa-solid fa-file-contract"></i> Thông tin ${isMain ? 'Hợp đồng' : 'Phụ lục'}</h3>
-              <div class="form-grid-2">
-                <div><strong>Mã nội bộ (Contract ID):</strong> <p style="color: var(--text-muted); font-family: monospace; font-weight: 600;">${contract.id}</p></div>
-                <div><strong>Số hiệu chính thức:</strong> <p style="font-weight: 700; color: var(--primary);">${contract.contract_no}</p></div>
-                <div><strong>Loại hợp đồng:</strong> <p><span class="badge" style="background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; font-weight: 600;"><i class="fa-solid fa-tag"></i> ${contract.category || 'Chưa phân loại'}</span></p></div>
-                <div><strong>Tình trạng:</strong> <p>${this.getContractStatusBadgeHtml(contract.status)}</p></div>
-                <div><strong>Ngày ký kết:</strong> <p style="color: var(--text-muted);">${this.formatDate(contract.signing_date)}</p></div>
-                <div><strong>Thời hạn kết thúc:</strong> <p style="color: var(--text-muted);">${contract.end_date ? this.formatDate(contract.end_date) : '—'}</p></div>
+            <div class="card" style="margin-bottom: 16px; padding: 14px 16px;">
+              <h3 class="card-title" style="font-size: 0.9rem; margin-bottom: 10px;"><i class="fa-solid fa-file-contract"></i> Thông tin ${isMain ? 'Hợp đồng' : 'Phụ lục'}</h3>
+
+              <!-- Hàng 1: Thông tin chung & Giá trị (lưới 3 cột cân đối) -->
+              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; font-size: 0.8rem; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
                 <div>
-                  <strong>Giá trị ký kết Hợp đồng:</strong>
-                  <p style="font-weight: 700; color: var(--primary);">
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Số hiệu chính thức</div>
+                  <div style="font-weight: 700; color: var(--primary); word-break: break-word;">${contract.contract_no}</div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Loại hợp đồng</div>
+                  <div><span class="badge" style="background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; font-weight: 600; font-size: 0.72rem;"><i class="fa-solid fa-tag"></i> ${contract.category || 'Chưa phân loại'}</span></div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Tình trạng</div>
+                  <div>${this.getContractStatusBadgeHtml(contract.status)}</div>
+                </div>
+
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Ngày ký kết</div>
+                  <div style="font-weight: 600; color: var(--text-main);">${this.formatDate(contract.signing_date)}</div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Thời hạn kết thúc</div>
+                  <div style="font-weight: 600; color: var(--text-main);">${contract.end_date ? this.formatDate(contract.end_date) : '—'}</div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Giá trị ký kết Hợp đồng</div>
+                  <div style="font-weight: 700; color: var(--primary);">
                     ${this.formatCurrency(stats.baseVal)}
-                    ${contract.exchange_rate && contract.exchange_rate !== 1 ? `<small style="font-weight: normal; color: var(--text-muted); display: block;">(${this.formatNumberWithDots(contract.contract_val)} nguyên tệ × Tỷ giá ${contract.exchange_rate})</small>` : ''}
-                    ${!isMain ? (contract.is_additive ? `<span class="badge badge-success" style="font-size: 0.72rem; margin-top: 3px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ cha</span>` : `<span class="badge" style="font-size: 0.72rem; margin-top: 3px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ cha</span>`) : ''}
-                  </p>
+                    ${contract.exchange_rate && contract.exchange_rate !== 1 ? `<small style="font-weight: normal; color: var(--text-muted); display: block; font-size: 0.72rem;">(${this.formatNumberWithDots(contract.contract_val)} nguyên tệ × Tỷ giá ${contract.exchange_rate})</small>` : ''}
+                    ${!isMain ? (contract.is_additive ? `<span class="badge badge-success" style="font-size: 0.68rem; margin-top: 2px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ cha</span>` : `<span class="badge" style="font-size: 0.68rem; margin-top: 2px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ cha</span>`) : ''}
+                  </div>
                 </div>
                 ${
                   isMain && directChildren.length > 0
-                    ? `<div><strong>Tổng giá trị các Phụ lục đã giao:</strong> <p style="font-weight: 700; color: #0284c7;">${this.formatCurrency(stats.appendixSum)}</p></div>`
-                    : (!isMain ? `<div><strong>Thuộc HĐ / Phụ lục cha:</strong> <p style="color: var(--primary); font-weight: 600;">${parentContract?.contract_no || contract.parent_id}</p></div>` : '')
-                }
-                <div><strong>Bên A (Chủ đầu tư / Tổng thầu):</strong> <p style="color: var(--text-muted);">${contract.company_a || '—'} ${contract.code_a ? `[${contract.code_a}]` : ''} ${contract.tax_code_a ? `— MST: ${contract.tax_code_a}` : ''} ${contract.rep_a ? `<span style="color: #64748b; font-size: 0.8rem;">(Đại diện: ${contract.rep_a})</span>` : ''}</p></div>
-                <div><strong>Bên B1 (Nhà thầu chính):</strong> <p style="color: var(--text-muted);">${contract.company_b || '—'} ${contract.code_b || contract.company_code ? `[${contract.code_b || contract.company_code}]` : ''} ${contract.tax_code ? `— MST: ${contract.tax_code}` : ''} ${contract.rep_b ? `<span style="color: #64748b; font-size: 0.8rem;">(Đại diện: ${contract.rep_b})</span>` : ''}</p></div>
-                ${
-                  contract.company_b2
-                    ? `<div><strong>Bên B2 (Nhà thầu Liên danh):</strong> <p style="color: var(--text-muted);">${contract.company_b2} ${contract.code_b2 ? `[${contract.code_b2}]` : ''} ${contract.tax_code_b2 ? `— MST: ${contract.tax_code_b2}` : ''} ${contract.rep_b2 ? `<span style="color: #64748b; font-size: 0.8rem;">(Đại diện: ${contract.rep_b2})</span>` : ''}</p></div>`
-                    : ''
-                }
-                ${
-                  contract.contact_person_b || contract.contact_person_a
-                    ? `<div><strong>Người liên hệ:</strong> <p style="color: var(--text-muted);">${[contract.contact_person_a ? `Bên A: ${contract.contact_person_a}` : '', contract.contact_person_b ? `Bên B: ${contract.contact_person_b}` : ''].filter(Boolean).join(' | ')}</p></div>`
-                    : ''
+                    ? `<div>
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Tổng giá trị Phụ lục đã giao</div>
+                        <div style="font-weight: 700; color: #0284c7;">${this.formatCurrency(stats.appendixSum)}</div>
+                      </div>`
+                    : (!isMain
+                        ? `<div>
+                            <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Thuộc HĐ / Phụ lục cha</div>
+                            <div style="color: var(--primary); font-weight: 600;">${parentContract?.contract_no || contract.parent_id}</div>
+                          </div>`
+                        : '')
                 }
                 ${
                   contract.linked_contract_id
-                    ? `<div><strong>Hợp đồng liên kết tương tự:</strong> <p>
-                        <button type="button" class="btn-jump-linked-contract" data-jump-id="${contract.linked_contract_id}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 3px 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
-                          <i class="fa-solid fa-link"></i> Đi đến HĐ: <strong>${(this.contracts.find((tc) => tc.id === contract.linked_contract_id)?.contract_no) || contract.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.68rem;"></i>
-                        </button>
-                       </p></div>`
+                    ? `<div>
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Hợp đồng liên kết tương tự</div>
+                        <div>
+                          <button type="button" class="btn-jump-linked-contract" data-jump-id="${contract.linked_contract_id}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 7px; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                            <i class="fa-solid fa-link"></i> <strong>${(this.contracts.find((tc) => tc.id === contract.linked_contract_id)?.contract_no) || contract.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.64rem;"></i>
+                          </button>
+                        </div>
+                      </div>`
                     : ''
                 }
-                <div><strong>Đơn vị thụ hưởng:</strong> <p style="color: var(--text-muted);">${contract.payee || contract.company_b || '—'}</p></div>
-                <div><strong>Tài khoản ngân hàng:</strong> <p style="color: var(--text-muted);">${contract.bank_account || '—'} ${contract.bank_name ? `(${contract.bank_name})` : ''}</p></div>
+              </div>
+
+              <!-- Hàng 2: Các bên ký kết hợp đồng (hiển thị lần lượt, thẳng hàng) -->
+              <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; padding: 10px 0; border-bottom: 1px dashed var(--border-color);">
+                <div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
+                  <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên A (Chủ đầu tư / Tổng thầu):</span>
+                  <span style="color: var(--text-main); font-weight: 500;">${contract.company_a || '—'} ${contract.code_a ? `[${contract.code_a}]` : ''} ${contract.tax_code_a ? `— MST: ${contract.tax_code_a}` : ''} ${contract.rep_a ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_a})</span>` : ''}</span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
+                  <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên B1 (Nhà thầu chính):</span>
+                  <span style="color: var(--text-main); font-weight: 500;">${contract.company_b || '—'} ${contract.code_b || contract.company_code ? `[${contract.code_b || contract.company_code}]` : ''} ${contract.tax_code ? `— MST: ${contract.tax_code}` : ''} ${contract.rep_b ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_b})</span>` : ''}</span>
+                </div>
+                ${
+                  contract.company_b2
+                    ? `<div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
+                        <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên B2 (Nhà thầu Liên danh):</span>
+                        <span style="color: var(--text-main); font-weight: 500;">${contract.company_b2} ${contract.code_b2 ? `[${contract.code_b2}]` : ''} ${contract.tax_code_b2 ? `— MST: ${contract.tax_code_b2}` : ''} ${contract.rep_b2 ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_b2})</span>` : ''}</span>
+                      </div>`
+                    : ''
+                }
+              </div>
+
+              <!-- Hàng 3: Thông tin thanh toán & liên hệ (cân đối 3 cột) -->
+              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; font-size: 0.8rem; padding-top: 10px;">
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Đơn vị thụ hưởng</div>
+                  <div style="color: var(--text-main);">${contract.payee || contract.company_b || '—'}</div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Tài khoản ngân hàng</div>
+                  <div style="color: var(--text-main);">${contract.bank_account || '—'} ${contract.bank_name ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(${contract.bank_name})</span>` : ''}</div>
+                </div>
+                <div>
+                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Người liên hệ</div>
+                  <div style="color: var(--text-main);">${[contract.contact_person_a ? `Bên A: ${contract.contact_person_a}` : '', contract.contact_person_b ? `Bên B: ${contract.contact_person_b}` : ''].filter(Boolean).join(' | ') || '—'}</div>
+                </div>
               </div>
             </div>
 
