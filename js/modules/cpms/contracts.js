@@ -12503,15 +12503,35 @@ export class ContractsManager {
 
       names.forEach((name) => {
         if (!map.has(name)) {
-          map.set(name, { name, count: 0, groups: new Set() });
+          map.set(name, { name, count: 0, groups: new Set(), scopes: new Set() });
         }
         const entry = map.get(name);
         entry.count += 1;
         if (c.group) entry.groups.add(c.group);
+        if (c.scope_of_work) entry.scopes.add(String(c.scope_of_work).trim());
+        if (c.contract_no) entry.scopes.add(String(c.contract_no).trim());
+        if (c.category) entry.scopes.add(String(c.category).trim());
       });
     });
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    return Array.from(map.values())
+      .map((entry) => ({
+        ...entry,
+        searchBlob: this.removeAccents([entry.name, ...entry.scopes].join(' ')),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }
+
+  /**
+   * Lọc danh sách công ty theo tên công ty hoặc hạng mục/phạm vi công việc (hỗ trợ tiếng Việt không dấu)
+   */
+  filterProjectCompaniesByQuery(companies, query) {
+    const qNorm = this.removeAccents(String(query || '').trim());
+    if (!qNorm) return companies || [];
+    return (companies || []).filter((c) => {
+      const blob = c.searchBlob || this.removeAccents(c.name || '');
+      return blob.includes(qNorm);
+    });
   }
 
   /**
@@ -12750,9 +12770,8 @@ export class ContractsManager {
 
     if (selectAllCompBtn) {
       selectAllCompBtn.addEventListener('click', () => {
-        const q = (this.overviewCompanyQuery || '').trim().toLowerCase();
         const companies = this.getProjectCompanies();
-        const matched = q ? companies.filter((c) => c.name.toLowerCase().includes(q)) : companies;
+        const matched = this.filterProjectCompaniesByQuery(companies, this.overviewCompanyQuery);
         matched.forEach((c) => this.overviewSelectedCompanies.add(c.name));
         this.getContractsByCompanies(this.overviewSelectedCompanies).forEach((c) =>
           this.overviewSelectedContractIds.add(c.id)
@@ -12893,10 +12912,8 @@ export class ContractsManager {
       }
     }
 
-    const q = (this.overviewCompanyQuery || '').trim().toLowerCase();
-    const matchedCompanies = q
-      ? companies.filter((c) => c.name.toLowerCase().includes(q))
-      : companies;
+    const qRaw = (this.overviewCompanyQuery || '').trim();
+    const matchedCompanies = this.filterProjectCompaniesByQuery(companies, qRaw);
 
     // Cập nhật dropdown thêm nhanh công ty
     selectEl.innerHTML =
@@ -12910,11 +12927,11 @@ export class ContractsManager {
 
     let html = '';
     if (this.overviewSelectedCompanies.size === 0) {
-      html = matchedCompanies.length === 0 && q
+      html = matchedCompanies.length === 0 && qRaw
         ? `
           <div class="overview-company-empty">
             <i class="fa-solid fa-magnifying-glass-minus"></i>
-            <span>Không tìm thấy công ty nào khớp với "<strong>${q}</strong>".</span>
+            <span>Không tìm thấy công ty hoặc hạng mục nào khớp với "<strong>${qRaw}</strong>".</span>
           </div>
         `
         : `
