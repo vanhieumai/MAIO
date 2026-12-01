@@ -175,6 +175,7 @@ export class ContractsManager {
     if (curPrj) {
       curPrj.drive_synced = true;
       curPrj.drive_folder_id = cached.projectFolderId;
+      curPrj.updated_at = new Date().toISOString();
       await db.put('projects', curPrj);
     }
 
@@ -190,14 +191,15 @@ export class ContractsManager {
   /**
    * Tự động lưu mọi thay đổi trực tiếp vào file máy tính đã liên kết (và Google Drive nếu đang Online)
    */
-  async syncToLocalFile(isManual = false) {
+  async syncToLocalFile(isManual = false, options = {}) {
+    const skipDriveUpload = Boolean(options?.skipDriveUpload);
     const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
-    if (gdriveSvc && !gdriveSvc.isSignedIn() && gdriveSvc.currentUser && !gdriveSvc.currentUser.isOffline && typeof gdriveSvc.trySilentRefreshToken === 'function') {
+    if (!skipDriveUpload && gdriveSvc && !gdriveSvc.isSignedIn() && gdriveSvc.currentUser && !gdriveSvc.currentUser.isOffline && typeof gdriveSvc.trySilentRefreshToken === 'function') {
       await gdriveSvc.trySilentRefreshToken();
     }
     const isDriveOnline = Boolean(gdriveSvc && gdriveSvc.isSignedIn());
 
-    if (isDriveOnline) {
+    if (isDriveOnline && !skipDriveUpload) {
       this.scheduleAutoSaveToDrive(isManual);
     }
 

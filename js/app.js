@@ -3,10 +3,10 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.5';
+import { gdrive } from './core/gdrive.js?v=6.6';
 import { db } from './core/db.js?v=5.3';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=16.8';
+import { contractsManager } from './modules/cpms/contracts.js?v=16.9';
 
 class App {
   constructor() {
@@ -150,14 +150,14 @@ class App {
       this.updateProjectSourceBadge();
       this.updateProfileView(user);
 
-      // Khi đăng nhập Google Drive thật -> tải danh sách dự án Online & kiểm tra bản cập nhật mới nhất
+      // Khi đăng nhập Google Drive thật -> ưu tiên tải bản dữ liệu Online mới nhất từ Drive
       if (!user.isOffline) {
-        const onlineList = await this.refreshOnlineDriveProjects();
+        const onlineList = await this.refreshOnlineDriveProjects(true);
         contractsManager.updateProjectSelectorUI();
         if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
           await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
         } else {
-          await this.checkDriveProjectUpdates(contractsManager.currentProjectId);
+          await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
         }
       } else {
         this.onlineDriveProjects = [];
@@ -709,6 +709,16 @@ class App {
     gdrive.init().catch((err) => {
       console.warn('Google Drive Service chưa sẵn sàng:', err);
     });
+
+    // Tự động kiểm tra bản cập nhật mới nhất từ Google Drive khi mở lại tab / quay lại ứng dụng trên điện thoại
+    const triggerResumeSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!gdrive.currentUser || gdrive.currentUser.isOffline) return;
+      if (!contractsManager?.currentProjectId) return;
+      this.checkDriveProjectUpdates(contractsManager.currentProjectId);
+    };
+    document.addEventListener('visibilitychange', triggerResumeSync);
+    window.addEventListener('focus', triggerResumeSync);
 
     // 0. Nút Quản lý & So sánh Dự án Online <-> Local
     document.getElementById('btn-manage-online-projects')?.addEventListener('click', () => {
@@ -2338,38 +2348,67 @@ class App {
   /**
    * Kiểm tra xem trên Google Drive có bản cập nhật mới hơn bản trên máy tính không
    */
-  async checkDriveProjectUpdates(projectId) {
-    if (!projectId || !gdrive.isSignedIn() || this._isCheckingDriveUpdate) return;
+  /**
+   * Tự động ưu tiên kiểm tra và đồng bộ dữ liệu Online mới nhất từ Google Drive về máy (và đồng bộ file .cpms local nếu có)
+   */
+  async checkDriveProjectUpdates(projectId, { force = false } = {}) {
+    if (!projectId || !gdrive.currentUser || gdrive.currentUser.isOffline || this._isCheckingDriveUpdate) return;
     const now = Date.now();
-    if (this._lastDriveCheckAt && now - this._lastDriveCheckAt < 25000) return;
+    if (!force && this._lastDriveCheckAt && now - this._lastDriveCheckAt < 15000) return;
     this._lastDriveCheckAt = now;
     this._isCheckingDriveUpdate = true;
 
     try {
-      const onlineList = await this.refreshOnlineDriveProjects();
-      const matched = onlineList.find((item) => item.projectId === projectId);
-      if (!matched || !matched.modifiedTime) return;
+      // Nếu token OAuth2 vừa hết hạn khi mở lại tab/điện thoại -> tự làm mới im lặng
+      if (!gdrive.isSignedIn()) {
+        const refreshed = await gdrive.trySilentRefreshToken();
+        if (!refreshed || !gdrive.isSignedIn()) {
+          // Trình duyệt mobile có thể chặn popup làm mới ngầm khi không có thao tác chạm -> tự đồng bộ ở lần chạm đầu tiên
+          if (!this._pendingTouchDriveSync) {
+            this._pendingTouchDriveSync = true;
+            const onFirstGesture = async () => {
+              this._pendingTouchDriveSync = false;
+              await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
+            };
+            window.addEventListener('pointerdown', onFirstGesture, { once: true });
+          }
+          return;
+        }
+      }
 
+      const onlineList = await this.refreshOnlineDriveProjects(true);
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
+
+      const linkedIds = new Set([
+        projectId,
+        curPrj.linked_online_file_id,
+        ...(Array.isArray(curPrj.linked_online_file_ids) ? curPrj.linked_online_file_ids : []),
+      ].filter(Boolean));
+      const matched = onlineList.find((item) => linkedIds.has(item.projectId) || linkedIds.has(item.fileId) || linkedIds.has(item.cpmsFileId));
+      if (!matched || !matched.modifiedTime) return;
 
       const driveMs = new Date(matched.modifiedTime).getTime();
       const localMs = new Date(curPrj.updated_at || curPrj.source_file_updated || curPrj.created_at || 0).getTime();
 
-      if (driveMs > localMs + 10000) {
-        const timeStr = new Date(driveMs).toLocaleString('vi-VN');
-        const wantPull = await (window.maioConfirm
-          ? window.maioConfirm({
-              title: 'Có bản cập nhật mới trên Google Drive',
-              message: `Dự án "${curPrj.name || projectId}" có bản cập nhật mới hơn trên Google Drive (lúc ${timeStr}).`,
-              subMessage: 'Bạn có muốn tải bản mới nhất từ Drive về máy (giữ nguyên đường dẫn thư mục Local của máy này) không?',
-              confirmText: 'Cập nhật ngay',
-              cancelText: 'Giữ bản hiện tại',
-              confirmType: 'primary',
-            })
-          : Promise.resolve(false));
+      if (driveMs > localMs + 3000) {
+        const snapMs = matched.snapshotModifiedTime ? new Date(matched.snapshotModifiedTime).getTime() : 0;
+        const cpmsMs = matched.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : 0;
 
-        if (wantPull) {
+        if (matched.cpmsFileId && (matched.sourceType === 'cpms' || cpmsMs > snapMs + 3000)) {
+          const blob = await gdrive.downloadBlobFile(matched.cpmsFileId);
+          const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.2');
+          const result = await CPMSImporterExporter.importCPMSFile(fileObj);
+          result.projectData.data_origin = 'online';
+          result.projectData.source = 'drive_sync';
+          result.projectData.drive_synced = true;
+          result.projectData.updated_at = matched.modifiedTime;
+          await db.put('projects', result.projectData);
+          for (const c of (result.contracts || [])) await db.put('contracts', c);
+          for (const p of (result.payments || [])) await db.put('payments', p);
+          for (const d of (result.documents || [])) await db.put('documents', d);
+        } else {
           const snapshotData = await gdrive.readJsonFile(matched.fileId);
           await db.importSnapshot(snapshotData);
           const allPrjs = await db.getAll('projects');
@@ -2377,16 +2416,19 @@ class App {
           if (updatedPrj) {
             updatedPrj.updated_at = matched.modifiedTime;
             updatedPrj.drive_synced = true;
+            updatedPrj.data_origin = 'online';
             await db.put('projects', updatedPrj);
           }
-          await contractsManager.loadData();
-          contractsManager.render();
-          if (contractsManager.activeFileHandle) {
-            await contractsManager.syncToLocalFile();
-          }
-          await this.updateDashboardStats();
-          contractsManager.showLocalSaveStatus('Đã cập nhật dữ liệu mới nhất từ Google Drive!');
         }
+
+        await contractsManager.loadData();
+        contractsManager.render();
+        if (contractsManager.activeFileHandle) {
+          await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
+        }
+        await this.updateDashboardStats();
+        this.updateProjectSourceBadge();
+        contractsManager.showLocalSaveStatus('Đã tự động cập nhật dữ liệu mới nhất từ Google Drive Online!');
       }
     } catch (e) {
       console.warn('Lỗi kiểm tra cập nhật trên Drive:', e);

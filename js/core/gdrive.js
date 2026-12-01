@@ -792,6 +792,8 @@ export class GoogleDriveService {
           fileId: f.id,
           fileName: f.name,
           modifiedTime: f.modifiedTime,
+          snapshotModifiedTime: f.modifiedTime,
+          cpmsModifiedTime: '',
           sourceType: 'snapshot',
           parentFolderId: parentId,
           cpmsFileId: '',
@@ -810,6 +812,7 @@ export class GoogleDriveService {
         if (!existingEntry.cpmsFileId) {
           existingEntry.cpmsFileId = f.id;
           existingEntry.cpmsFileName = f.name;
+          existingEntry.cpmsModifiedTime = f.modifiedTime || '';
         }
         if (f.modifiedTime && (!existingEntry.modifiedTime || new Date(f.modifiedTime) > new Date(existingEntry.modifiedTime))) {
           existingEntry.modifiedTime = f.modifiedTime;
