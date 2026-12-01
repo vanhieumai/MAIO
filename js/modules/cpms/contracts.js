@@ -11366,10 +11366,22 @@ export class ContractsManager {
       });
     }
 
-    // 6. Sắp xếp: Mặc định sắp xếp theo ngày nhận/xử lý (mới nhất lên đầu để tiện theo dõi nhắc việc)
+    // 6. Sắp xếp: Hồ sơ chưa hoàn thành xếp lên đầu theo thời gian xử lý (received_date || start_date) mới nhất;
+    // hồ sơ đã hoàn thành xếp bên dưới theo ngày hoàn thành (hoặc ngày xử lý) mới nhất
     list.sort((a, b) => {
-      const tA = this.parsePaymentDateObj(a.received_date)?.getTime() || 0;
-      const tB = this.parsePaymentDateObj(b.received_date)?.getTime() || 0;
+      const compA = this.isDocCompleted(a);
+      const compB = this.isDocCompleted(b);
+      if (compA !== compB) return compA ? 1 : -1;
+
+      const dateA = compA
+        ? (this.getDocCompletedDate(a) || a.received_date || a.start_date)
+        : (a.received_date || a.start_date);
+      const dateB = compB
+        ? (this.getDocCompletedDate(b) || b.received_date || b.start_date)
+        : (b.received_date || b.start_date);
+
+      const tA = this.parsePaymentDateObj(dateA)?.getTime() || 0;
+      const tB = this.parsePaymentDateObj(dateB)?.getTime() || 0;
       if (tA && tB) {
         if (tA !== tB) return tB - tA;
       } else if (tA && !tB) {
