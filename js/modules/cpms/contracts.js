@@ -11298,17 +11298,19 @@ export class ContractsManager {
       if (mPkg) return mPkg[1].padStart(2, '0');
     }
 
-    // 1. Nếu docNo chỉ là số thứ tự thuần (vd: "4", "5", "12") -> chuẩn hóa 3 chữ số (004, 005)
-    if (/^\d{1,4}$/.test(docNo)) {
-      return docNo.padStart(3, '0');
+    // 1. Nếu docNo là số thứ tự thuần hoặc kèm revision (vd: "4", "5", "001.A", "2.B") -> chuẩn hóa 3 chữ số
+    const matchPureWithRev = docNo.match(/^(\d{1,4})(?:\.([A-Z]{1,2}))?$/i);
+    if (matchPureWithRev) {
+      const num = matchPureWithRev[1].padStart(3, '0');
+      return matchPureWithRev[2] ? `${num}.${matchPureWithRev[2].toUpperCase()}` : num;
     }
 
     // 1b. Nếu docNo có cụm "Gói thầu số 3..." hoặc "Gói số 2..." -> trả về 03, 02
     const matchPkgNo = docNo.match(/gói\s*(?:thầu\s*)?(?:số\s*)?(\d{1,3})/i);
     if (matchPkgNo) return matchPkgNo[1].padStart(2, '0');
 
-    // 2. Nếu là số công văn / hợp đồng có dấu '/' ở đầu (vd: 58C/2024-..., 68/2022/..., 114/2023-...)
-    const matchSlashHead = docNo.match(/^(\d{1,4}[A-Z]?)\//i);
+    // 2. Nếu là số công văn / hợp đồng có dấu '/' ở đầu (vd: 58C/2024-..., 070526/HĐNT/..., 15052026/HĐKT/...)
+    const matchSlashHead = docNo.match(/^(\d{1,8}[A-Z]?)\//i);
     if (matchSlashHead) return matchSlashHead[1].toUpperCase();
 
     // 3. Số đợt ở cuối mã chuẩn CPMS hoặc mã gạch ngang (vd: ...IPC.EC.001, ...001.A, APP-07, PKG-02)
