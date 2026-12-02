@@ -1522,7 +1522,9 @@ export class ContractsManager {
     }
     let recDate = doc.received_date;
     if (!recDate || String(recDate).trim() === '' || recDate === '—') {
-      if (doc.doc_no && /^(\d{2})(\d{2})(\d{2})\./.test(String(doc.doc_no).trim())) {
+      if (doc.start_date && String(doc.start_date).trim() !== '' && doc.start_date !== '—') {
+        recDate = doc.start_date;
+      } else if (doc.doc_no && /^(\d{2})(\d{2})(\d{2})\./.test(String(doc.doc_no).trim())) {
         const m = String(doc.doc_no).trim().match(/^(\d{2})(\d{2})(\d{2})\./);
         if (m) {
           const yr = Number(m[1]) > 50 ? `19${m[1]}` : `20${m[1]}`;
@@ -1592,7 +1594,14 @@ export class ContractsManager {
       }
       return doc.return_date || doc.due_date || doc.received_date || doc.start_date || null;
     }
-    return doc.return_date || doc.due_date || null;
+    const rawDone = doc.return_date || doc.due_date;
+    if (rawDone && String(rawDone).trim() !== '' && rawDone !== '—') {
+      return rawDone;
+    }
+    if (this.isDocCompleted(doc)) {
+      return this.getDocReceivedDate(doc, fallbackContract) || null;
+    }
+    return null;
   }
 
   removeAccents(str) {
