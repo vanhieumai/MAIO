@@ -7924,6 +7924,7 @@ export class ContractsManager {
                           <option value="MOM">MOM (Minutes of Meeting)</option>
                           <option value="VO">VO (Variation Order)</option>
                           <option value="APP">APP (Appendix / Phụ lục)</option>
+                          <option value="PKG">PKG (Package / Gói thầu)</option>
                           <option value="ITP">ITP (Inspection & Test Plan)</option>
                           <option value="RFC">RFC (Request For Change)</option>
                           <option value="RFI">RFI (Request For Information)</option>
@@ -8399,8 +8400,9 @@ export class ContractsManager {
       if (localLinkInput) {
         localLinkInput.value = suggestedPath;
       }
-      if (titleInput && (!titleInput.value || titleInput.value.trim() === '')) {
-        const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+      if (titleInput) {
+        const lastDot = file.name.lastIndexOf('.');
+        const nameWithoutExt = lastDot > 0 ? file.name.substring(0, lastDot) : file.name;
         titleInput.value = nameWithoutExt;
       }
     };
@@ -8556,17 +8558,30 @@ export class ContractsManager {
     };
 
     // Hàm sinh số chuẩn CPMS Plus (TryGenerateDocNumber chuẩn 100% VBA)
-    const tryGenerateDocNumber = () => {
+    const tryGenerateDocNumber = (isManualClick = false) => {
       const catRadio = modal.querySelector('input[name="category"]:checked')?.value || 'Other';
       const docNoInput = modal.querySelector('#input-doc-no');
       const chkNew = modal.querySelector('#chkNewDoc');
       if (!docNoInput) return;
 
-      if (catRadio === 'Contract') {
-        docNoInput.value = targetContract.contract_no || targetContract.id;
+      const cboDocTypeVal = (modal.querySelector('#cboDocType')?.value || '').trim().toUpperCase();
+      const isContractType = catRadio === 'Contract' || (catRadio === 'Other' && ['CON', 'CONTRACT'].includes(cboDocTypeVal));
+      if (isContractType) {
+        docNoInput.value = activeContract.contract_no || activeContract.id;
         if (chkNew) {
           chkNew.checked = true;
           chkNew.disabled = true;
+        }
+        return;
+      }
+
+      // Khi tạo APP, PKG thì không tự sinh số mà để người dùng tự nhập số
+      const isManualAppOrPkg = catRadio === 'Other' && ['APP', 'APPENDIX', 'PL', 'PLHD', 'PKG'].includes(cboDocTypeVal);
+      if (isManualAppOrPkg && !isManualClick) {
+        if (chkNew) chkNew.disabled = false;
+        if (!isEdit) {
+          docNoInput.value = '';
+          docNoInput.placeholder = 'Nhập số phụ lục / gói thầu (vd: APP-10, PKG-03, 01/PLHD...)';
         }
         return;
       }
@@ -8755,7 +8770,7 @@ export class ContractsManager {
 
     // Nút Sinh số chuẩn (luôn cho phép sinh lại khi người dùng chủ động bấm)
     modal.querySelector('#btn-auto-gen-docno')?.addEventListener('click', () => {
-      tryGenerateDocNumber();
+      tryGenerateDocNumber(true);
     });
 
     // Khi thay đổi ngày nhận hoặc đối tác -> chỉ tự động cập nhật số khi đang Tạo mới (không ghi đè mã số khi Sửa)
