@@ -11279,20 +11279,37 @@ export class ContractsManager {
   }
 
   /**
-   * Lấy số hiệu hoặc số đợt rút gọn cho hồ sơ (hiển thị giống cột 3 trong CPMS Plus Reminders)
+   * Lấy số hiệu hoặc số đợt rút gọn cho hồ sơ (chỉ hiển thị số thứ tự ngắn gọn)
    */
-  getDocShortSequence(doc) {
+  getDocShortSequence(doc, fallbackContract = null) {
     if (!doc) return '—';
-    const docNo = String(doc.doc_no || '').trim();
+    let docNo = String(doc.doc_no || '').trim();
+    if (!docNo && this.isContractOrAppDoc(doc)) {
+      const targetC = fallbackContract || (this.contracts || []).find((c) => c.id === doc.contract_id);
+      docNo = String(targetC?.contract_no || '').trim();
+    }
     const title = String(doc.title || '').trim();
 
-    // 1. Tìm số đợt dạng .001, .004, -001, .05 ở đuôi mã hồ sơ
-    const matchNo = docNo.match(/(?:\.|\-)(\d{2,4})(?:[^\d]|$)/);
+    // 1. Nếu docNo chỉ là số thứ tự thuần (vd: "4", "5", "12") -> chuẩn hóa 3 chữ số (004, 005)
+    if (/^\d{1,4}$/.test(docNo)) {
+      return docNo.padStart(3, '0');
+    }
+
+    // 2. Nếu là số công văn / hợp đồng có dấu '/' ở đầu (vd: 58C/2024-..., 68/2022/..., 114/2023-...)
+    const matchSlashHead = docNo.match(/^(\d{1,4}[A-Z]?)\//i);
+    if (matchSlashHead) return matchSlashHead[1].toUpperCase();
+
+    // 3. Số đợt ở cuối mã chuẩn CPMS hoặc mã gạch ngang (vd: ...IPC.EC.001, ...001.A, APP-07, PKG-02)
+    const matchTail = docNo.match(/(?:\.|-)(\d{1,4})(?:\.[A-Z])?$/i);
+    if (matchTail) return matchTail[1];
+
+    // 4. Tìm số đợt dạng .001, -001 trong chuỗi (tránh bắt nhầm năm 4 chữ số như 2024-)
+    const matchNo = docNo.match(/(?:\.|-)(\d{2,3})(?:[^\d]|$)/);
     if (matchNo) return matchNo[1];
 
-    // 2. Tìm số trong tiêu đề (ví dụ: đợt 01, IPC 02)
-    const matchTitle = title.match(/(?:đợt|ipc|dn|số|no\.)\s*(\d+)/i);
-    if (matchTitle) return matchTitle[1];
+    // 5. Tìm số trong tiêu đề (ví dụ: đợt 01, IPC 02, số 5)
+    const matchTitle = title.match(/(?:đợt|ipc|dn|số|no\.?)\s*(\d+)/i);
+    if (matchTitle) return matchTitle[1].padStart(3, '0');
 
     if (doc.version) return String(doc.version);
     return '—';
@@ -11929,7 +11946,7 @@ export class ContractsManager {
           ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
           : partyBText;
         const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
-        const shortSeq = this.getDocShortSequence(d);
+        const shortSeq = this.getDocShortSequence(d, c);
         const recDate = this.formatDate(this.getDocReceivedDate(d, c));
         const rawCompleted = this.getDocCompletedDate(d, c);
         const completedDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
