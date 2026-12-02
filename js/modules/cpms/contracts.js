@@ -3034,7 +3034,6 @@ export class ContractsManager {
           <div class="stat-box" style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0;">
             <div class="stat-label" style="font-size: 0.7rem;"><i class="fa-solid fa-file-contract"></i> Giá trị HĐ / Ký kết</div>
             <div style="font-weight: 700; font-size: 0.88rem; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.baseTarget)}</div>
-            <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #64748b;">100% (${m.ipcCount} đợt)</div>
           </div>
           <div class="stat-box" style="padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a;">
             <div class="stat-label" style="font-size: 0.7rem; color: #b45309;"><i class="fa-solid fa-coins"></i> Giá trị Tạm ứng</div>
