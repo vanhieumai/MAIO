@@ -11279,23 +11279,30 @@ export class ContractsManager {
   }
 
   /**
-   * Lấy số hiệu hoặc số đợt rút gọn cho hồ sơ (chỉ hiển thị số thứ tự ngắn gọn)
+   * Lấy số hiệu hoặc số đợt rút gọn cho hồ sơ (chỉ hiển thị số thứ tự ngắn gọn).
+   * Riêng CON của Hợp đồng chính để '—'; chỉ khi gắn với APP hoặc PKG mới hiển thị số phụ lục / gói thầu.
    */
   getDocShortSequence(doc, fallbackContract = null) {
     if (!doc) return '—';
-    let docNo = String(doc.doc_no || '').trim();
-    if (!docNo && this.isContractOrAppDoc(doc)) {
-      const targetC = fallbackContract || (this.contracts || []).find((c) => c.id === doc.contract_id);
-      docNo = String(targetC?.contract_no || '').trim();
-    }
-    const title = String(doc.title || '').trim();
-
-    // 0. Nếu là Contract/APP gắn với hợp đồng có mã dạng PKG-02, PKG-03, APP-07... -> ưu tiên lấy số thứ tự gói/phụ lục (02, 03, 07)
+    const cat = String(doc.category || '').trim().toUpperCase();
+    const isCon = cat === 'CON' || cat === 'CONTRACT' || cat === 'HỢP ĐỒNG' || cat === 'HD';
     const targetC = fallbackContract || (this.contracts || []).find((c) => c.id === doc.contract_id);
     const contractNo = String(targetC?.contract_no || '').trim();
-    if (this.isContractOrAppDoc(doc) && contractNo) {
+    const docNo = String(doc.doc_no || '').trim();
+    const title = String(doc.title || '').trim();
+
+    if (isCon) {
       const mPkg = contractNo.match(/(?:PKG|APP|PL)[.\-_ ]?(\d{1,3})$/i);
       if (mPkg) return mPkg[1].padStart(2, '0');
+      const mDocPkg = docNo.match(/(?:gói\s*(?:thầu\s*)?(?:số\s*)?|phụ\s*lục\s*(?:số\s*)?|PKG|APP|PL)[.\-_ ]?(\d{1,3})/i);
+      if (mDocPkg) return mDocPkg[1].padStart(2, '0');
+      return '—';
+    }
+
+    // 0. Nếu là APP gắn với hợp đồng có mã dạng PKG-02, APP-07...
+    if ((cat === 'APP' || cat.includes('PHỤ LỤC') || cat.includes('APPENDIX') || cat === 'PL' || cat === 'PLHD') && contractNo) {
+      const mPkg = contractNo.match(/(?:PKG|APP|PL)[.\-_ ]?(\d{1,3})$/i);
+      if (mPkg && !docNo) return mPkg[1].padStart(2, '0');
     }
 
     // 1. Nếu docNo là số thứ tự thuần hoặc kèm revision (vd: "4", "5", "001.A", "2.B") -> chuẩn hóa 3 chữ số
@@ -11309,8 +11316,8 @@ export class ContractsManager {
     const matchPkgNo = docNo.match(/gói\s*(?:thầu\s*)?(?:số\s*)?(\d{1,3})/i);
     if (matchPkgNo) return matchPkgNo[1].padStart(2, '0');
 
-    // 2. Nếu là số công văn / hợp đồng có dấu '/' ở đầu (vd: 58C/2024-..., 070526/HĐNT/..., 15052026/HĐKT/...)
-    const matchSlashHead = docNo.match(/^(\d{1,8}[A-Z]?)\//i);
+    // 2. Nếu là số công văn có dấu '/' ở đầu (vd: 125/CV-CHC1)
+    const matchSlashHead = docNo.match(/^(\d{1,4}[A-Z]?)\//i);
     if (matchSlashHead) return matchSlashHead[1].toUpperCase();
 
     // 3. Số đợt ở cuối mã chuẩn CPMS hoặc mã gạch ngang (vd: ...IPC.EC.001, ...001.A, APP-07, PKG-02)
@@ -11320,10 +11327,6 @@ export class ContractsManager {
     // 4. Tìm số đợt dạng .001, -001 trong chuỗi (tránh bắt nhầm năm 4 chữ số như 2024-)
     const matchNo = docNo.match(/(?:\.|-)(\d{2,3})(?:[^\d]|$)/);
     if (matchNo) return matchNo[1];
-
-    // 4b. Tìm số đứng trước /năm (vd: "... - 58C/2024-...")
-    const matchSlashMid = docNo.match(/(?:^|[\s\-])(\d{1,4}[A-Z]?)\/\d{4}/i);
-    if (matchSlashMid) return matchSlashMid[1].toUpperCase();
 
     // 5. Tìm số trong tiêu đề (ví dụ: đợt 01, IPC 02, số 5)
     const matchTitle = title.match(/(?:đợt|ipc|dn|số|no\.?)\s*(\d+)/i);
