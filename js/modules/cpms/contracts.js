@@ -11290,10 +11290,22 @@ export class ContractsManager {
     }
     const title = String(doc.title || '').trim();
 
+    // 0. Nếu là Contract/APP gắn với hợp đồng có mã dạng PKG-02, PKG-03, APP-07... -> ưu tiên lấy số thứ tự gói/phụ lục (02, 03, 07)
+    const targetC = fallbackContract || (this.contracts || []).find((c) => c.id === doc.contract_id);
+    const contractNo = String(targetC?.contract_no || '').trim();
+    if (this.isContractOrAppDoc(doc) && contractNo) {
+      const mPkg = contractNo.match(/(?:PKG|APP|PL)[.\-_ ]?(\d{1,3})$/i);
+      if (mPkg) return mPkg[1].padStart(2, '0');
+    }
+
     // 1. Nếu docNo chỉ là số thứ tự thuần (vd: "4", "5", "12") -> chuẩn hóa 3 chữ số (004, 005)
     if (/^\d{1,4}$/.test(docNo)) {
       return docNo.padStart(3, '0');
     }
+
+    // 1b. Nếu docNo có cụm "Gói thầu số 3..." hoặc "Gói số 2..." -> trả về 03, 02
+    const matchPkgNo = docNo.match(/gói\s*(?:thầu\s*)?(?:số\s*)?(\d{1,3})/i);
+    if (matchPkgNo) return matchPkgNo[1].padStart(2, '0');
 
     // 2. Nếu là số công văn / hợp đồng có dấu '/' ở đầu (vd: 58C/2024-..., 68/2022/..., 114/2023-...)
     const matchSlashHead = docNo.match(/^(\d{1,4}[A-Z]?)\//i);
@@ -11306,6 +11318,10 @@ export class ContractsManager {
     // 4. Tìm số đợt dạng .001, -001 trong chuỗi (tránh bắt nhầm năm 4 chữ số như 2024-)
     const matchNo = docNo.match(/(?:\.|-)(\d{2,3})(?:[^\d]|$)/);
     if (matchNo) return matchNo[1];
+
+    // 4b. Tìm số đứng trước /năm (vd: "... - 58C/2024-...")
+    const matchSlashMid = docNo.match(/(?:^|[\s\-])(\d{1,4}[A-Z]?)\/\d{4}/i);
+    if (matchSlashMid) return matchSlashMid[1].toUpperCase();
 
     // 5. Tìm số trong tiêu đề (ví dụ: đợt 01, IPC 02, số 5)
     const matchTitle = title.match(/(?:đợt|ipc|dn|số|no\.?)\s*(\d+)/i);
