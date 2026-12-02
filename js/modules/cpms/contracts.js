@@ -14700,16 +14700,16 @@ export class ContractsManager {
           <thead style="position: sticky; top: 0; z-index: 5;">
             <tr>
               <th style="width: 34px; text-align: center;">Chọn</th>
-              <th style="width: 96px; text-align: center;">Trạng thái</th>
-              <th style="width: 72px; text-align: center;">Số ĐN</th>
-              <th style="width: 120px; text-align: center;">Ngày ĐN</th>
-              <th style="min-width: 220px;">Hợp đồng gán</th>
-              <th style="min-width: 200px;">Nội dung đợt thanh toán</th>
-              <th style="width: 120px; text-align: right;">KL hoàn thành</th>
-              <th style="width: 120px; text-align: right;">KL nghiệm thu</th>
-              <th style="width: 120px; text-align: right;">Đề nghị TT</th>
-              <th style="width: 120px; text-align: right;">Đã thanh toán</th>
-              <th style="min-width: 130px;">Ghi chú</th>
+              <th style="width: 92px; text-align: center;">Trạng thái</th>
+              <th style="width: 64px; text-align: center;">Số ĐN</th>
+              <th style="width: 112px; text-align: center;">Ngày ĐN</th>
+              <th style="width: 175px; min-width: 165px; max-width: 185px;">Hợp đồng gán</th>
+              <th style="width: 160px; min-width: 145px; max-width: 175px;">Nội dung đợt thanh toán</th>
+              <th style="width: 122px; min-width: 115px; text-align: right;">KL hoàn thành</th>
+              <th style="width: 122px; min-width: 115px; text-align: right;">KL nghiệm thu</th>
+              <th style="width: 122px; min-width: 115px; text-align: right;">Đề nghị TT</th>
+              <th style="width: 122px; min-width: 115px; text-align: right;">Đã thanh toán</th>
+              <th style="min-width: 110px;">Ghi chú</th>
             </tr>
           </thead>
           <tbody>
@@ -14733,17 +14733,17 @@ export class ContractsManager {
                     </td>
                     <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: center; font-weight: 700;"></td>
                     <td><input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem;"></td>
-                    <td>
-                      <select class="form-control dn-edit-field" data-uid="${it.uid}" data-field="contract_id" style="height: 26px; padding: 2px 4px; font-size: 0.74rem;" title="${it.sectionContext.replace(/"/g, '&quot;')}">
+                    <td style="width: 175px; max-width: 185px;">
+                      <select class="form-control dn-edit-field" data-uid="${it.uid}" data-field="contract_id" style="height: 26px; padding: 2px 4px; font-size: 0.73rem; width: 100%;" title="${it.sectionContext.replace(/"/g, '&quot;')}">
                         ${contractOptionsHtml(it.contract_id)}
                       </select>
-                      <div style="font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;" title="${it.sectionContext.replace(/"/g, '&quot;')}">${it.sectionContext}</div>
+                      <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 172px;" title="${it.sectionContext.replace(/"/g, '&quot;')}">${it.sectionContext}</div>
                     </td>
-                    <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="item_name" value="${String(it.item_name).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 6px; font-size: 0.76rem;"></td>
-                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="actual_volume" value="${Math.round(it.actual_volume || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
-                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="accepted_vol" value="${Math.round(it.accepted_vol || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
-                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="request_amount" value="${Math.round(it.request_amount || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
-                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="paid_amount" value="${Math.round(it.paid_amount || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right; font-weight: 700;"></td>
+                    <td style="width: 160px; max-width: 175px;"><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="item_name" value="${String(it.item_name).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 6px; font-size: 0.75rem; width: 100%;" title="${String(it.item_name).replace(/"/g, '&quot;')}"></td>
+                    <td><input type="text" class="form-control dn-edit-field dn-money-input" data-uid="${it.uid}" data-field="actual_volume" value="${this.formatNumberWithDots(Math.round(it.actual_volume || 0))}" style="height: 26px; padding: 2px 6px; font-size: 0.75rem; text-align: right; font-variant-numeric: tabular-nums;"></td>
+                    <td><input type="text" class="form-control dn-edit-field dn-money-input" data-uid="${it.uid}" data-field="accepted_vol" value="${this.formatNumberWithDots(Math.round(it.accepted_vol || 0))}" style="height: 26px; padding: 2px 6px; font-size: 0.75rem; text-align: right; font-variant-numeric: tabular-nums;"></td>
+                    <td><input type="text" class="form-control dn-edit-field dn-money-input" data-uid="${it.uid}" data-field="request_amount" value="${this.formatNumberWithDots(Math.round(it.request_amount || 0))}" style="height: 26px; padding: 2px 6px; font-size: 0.75rem; text-align: right; font-variant-numeric: tabular-nums;"></td>
+                    <td><input type="text" class="form-control dn-edit-field dn-money-input" data-uid="${it.uid}" data-field="paid_amount" value="${this.formatNumberWithDots(Math.round(it.paid_amount || 0))}" style="height: 26px; padding: 2px 6px; font-size: 0.75rem; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;"></td>
                     <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="note" value="${String(it.note || '').replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 6px; font-size: 0.74rem;"></td>
                   </tr>
                 `;
@@ -14767,7 +14767,9 @@ export class ContractsManager {
           if (!item) return;
           const field = el.dataset.field;
           if (['actual_volume', 'accepted_vol', 'request_amount', 'paid_amount'].includes(field)) {
-            item[field] = Number(el.value) || 0;
+            const parsedVal = this.parseNumberFromDots(el.value) || 0;
+            item[field] = parsedVal;
+            el.value = this.formatNumberWithDots(Math.round(parsedVal));
           } else {
             item[field] = el.value;
           }
