@@ -14301,21 +14301,35 @@ export class ContractsManager {
   /**
    * Parse ngày linh hoạt từ cột M của sheet NK thanh toan (Excel serial, yyyy-mm-dd, dd/mm/yyyy, kể cả lỗi gõ như 07/10//2022, 23/042024)
    */
-  parseNkDateCell(rawVal) {
+  parseNkDateCell(rawVal, swapDateSerial = false) {
     if (rawVal === null || rawVal === undefined || rawVal === '') return '';
+    const swapIfValid = (y, m, d) => {
+      if (swapDateSerial && d >= 1 && d <= 12 && m >= 1 && m <= 12) {
+        return `${String(y).padStart(4, '0')}-${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}`;
+      }
+      return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+
     if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 20000 && rawVal < 80000) {
       if (window.XLSX?.SSF?.parse_date_code) {
         const d = window.XLSX.SSF.parse_date_code(rawVal);
         if (d && d.y && d.m && d.d) {
-          return `${String(d.y).padStart(4, '0')}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+          return swapIfValid(d.y, d.m, d.d);
         }
       }
       const epoch = new Date(Math.round((rawVal - 25569) * 86400 * 1000));
-      if (!isNaN(epoch.getTime())) return epoch.toISOString().slice(0, 10);
+      if (!isNaN(epoch.getTime())) {
+        return swapIfValid(epoch.getUTCFullYear(), epoch.getUTCMonth() + 1, epoch.getUTCDate());
+      }
     }
 
     let s = String(rawVal).trim().replace(/\/{2,}/g, '/');
     if (!s) return '';
+    // Nếu là chuỗi ISO yyyy-mm-dd (từ Date Excel xuất sang CSV) -> áp dụng swapDateSerial nếu được bật
+    const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (mIso) {
+      return swapIfValid(Number(mIso[1]), Number(mIso[2]), Number(mIso[3]));
+    }
     // Trường hợp dính số kiểu 23/042024 hoặc 26/082026
     const mJoined = s.match(/^(\d{1,2})\/(\d{2})(\d{4})$/);
     if (mJoined) {
@@ -14384,7 +14398,7 @@ export class ContractsManager {
   /**
    * Đọc file Excel/CSV (sheet NK thanh toan, cột L = số ĐN, cột M = ngày ĐN) và đối chiếu với tab Giải ngân
    */
-  async parseNkThanhToanFile(file) {
+  async parseNkThanhToanFile(file, { swapDateSerial = false } = {}) {
     if (!window.XLSX) {
       throw new Error('Thư viện đọc Excel (SheetJS) chưa sẵn sàng.');
     }
@@ -14460,7 +14474,7 @@ export class ContractsManager {
       if (!colL || /^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
       if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
 
-      const dnDate = this.parseNkDateCell(colM);
+      const dnDate = this.parseNkDateCell(colM, swapDateSerial);
       const actualVol = parseNum(r[5]);
       const acceptedVol = parseNum(r[6]);
       const reqAmt = parseNum(r[7]);
@@ -14545,6 +14559,8 @@ export class ContractsManager {
 
     let parsedItems = [];
     let currentSheetName = '';
+    let lastPickedFile = null;
+    let swapDateSerial = false;
     let filterMode = 'actionable'; // 'actionable' (new + changed) | 'new' | 'changed' | 'all'
     let includeUnchanged = false;
     let searchQuery = '';
@@ -14586,6 +14602,10 @@ export class ContractsManager {
               <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
                 <input type="checkbox" id="chk-dn-include-old">
                 <span>Kiểm tra cả ĐN cũ</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer; white-space: nowrap; color: #0284c7; font-weight: 600;" title="Dùng khi file Excel được lập trên máy hệ US (MM/DD/YYYY) khiến các ngày <= 12 bị đảo ngược ngày và tháng">
+                <input type="checkbox" id="chk-dn-swap-date">
+                <span>⇄ Đảo ngày↔tháng (US)</span>
               </label>
             </div>
           </div>
@@ -14732,7 +14752,12 @@ export class ContractsManager {
                       ${it.diffs.length > 0 ? `<div style="font-size: 0.66rem; color: #d97706; margin-top: 2px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${it.diffs[0]}</div>` : ''}
                     </td>
                     <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: center; font-weight: 700;"></td>
-                    <td><input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem;"></td>
+                    <td>
+                      <div style="display: flex; align-items: center; gap: 3px;">
+                        <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem; flex: 1; min-width: 0;">
+                        <button type="button" class="button button-outline btn-dn-swap-row-date" data-uid="${it.uid}" title="Đảo ngày ↔ tháng dòng này" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">⇄</button>
+                      </div>
+                    </td>
                     <td style="width: 175px; max-width: 185px;">
                       <select class="form-control dn-edit-field" data-uid="${it.uid}" data-field="contract_id" style="height: 26px; padding: 2px 4px; font-size: 0.73rem; width: 100%;" title="${it.sectionContext.replace(/"/g, '&quot;')}">
                         ${contractOptionsHtml(it.contract_id)}
@@ -14782,7 +14807,36 @@ export class ContractsManager {
         });
       });
 
+      wrap.querySelectorAll('.btn-dn-swap-row-date').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = parsedItems.find((x) => x.uid === btn.dataset.uid);
+          if (!item || !item.dn_date) return;
+          const m = String(item.dn_date).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          if (!m) return;
+          const mm = Number(m[2]);
+          const dd = Number(m[3]);
+          if (dd >= 1 && dd <= 12 && mm >= 1 && mm <= 12) {
+            item.dn_date = `${m[1]}-${m[3]}-${m[2]}`;
+            const dateInp = wrap.querySelector(`.dn-edit-field[data-uid="${item.uid}"][data-field="dn_date"]`);
+            if (dateInp) dateInp.value = item.dn_date;
+          } else {
+            this.showToast('Không thể đảo vì ngày lớn hơn 12!', 'warning');
+          }
+        });
+      });
+
       updateApplyButtonCount();
+    };
+
+    const loadFileWithCurrentOptions = async (fileObj) => {
+      if (!fileObj) return;
+      lastPickedFile = fileObj;
+      modal.querySelector('#dn-import-file-label').textContent = `Đang đọc "${fileObj.name}"...`;
+      const res = await this.parseNkThanhToanFile(fileObj, { swapDateSerial });
+      parsedItems = res.items;
+      currentSheetName = res.sheetName;
+      modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${fileObj.name} (Sheet: ${currentSheetName})`;
+      renderTable();
     };
 
     const fileInput = modal.querySelector('#dn-import-file-input');
@@ -14791,14 +14845,16 @@ export class ContractsManager {
       const f = e.target.files?.[0];
       if (!f) return;
       try {
-        modal.querySelector('#dn-import-file-label').textContent = `Đang đọc "${f.name}"...`;
-        const res = await this.parseNkThanhToanFile(f);
-        parsedItems = res.items;
-        currentSheetName = res.sheetName;
-        modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${f.name} (Sheet: ${currentSheetName})`;
-        renderTable();
+        await loadFileWithCurrentOptions(f);
       } catch (err) {
         this.showAppAlert?.(`Lỗi đọc file dữ liệu giải ngân: ${err.message}`);
+      }
+    });
+
+    modal.querySelector('#chk-dn-swap-date')?.addEventListener('change', async (e) => {
+      swapDateSerial = Boolean(e.target.checked);
+      if (lastPickedFile) {
+        await loadFileWithCurrentOptions(lastPickedFile);
       }
     });
 
