@@ -14506,23 +14506,24 @@ export class ContractsManager {
       const matchedContract = this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
       const dnNorm = normalizeDn(colL);
 
-      // Đối chiếu với dữ liệu hiện có trong this.payments
-      const realPays = (this.payments || []).filter((p) => !p.is_header);
-      let candidates = realPays.filter((p) => normalizeDn(p.payment_no) === dnNorm);
-      if (matchedContract) {
-        const sameContract = candidates.filter((p) => p.contract_id === matchedContract.id);
-        if (sameContract.length > 0) candidates = sameContract;
-      }
-
+      // Đối chiếu với dữ liệu hiện có trong this.payments:
+      // CHỈ đối chiếu khi đã xác định được hợp đồng khớp (tránh gán nhầm sang HĐ khác cùng số ĐN)
       let existingPay = null;
-      if (candidates.length === 1) {
-        existingPay = candidates[0];
-      } else if (candidates.length > 1) {
-        const itemNorm = this.removeAccents(colB);
-        existingPay =
-          candidates.find((p) => Math.abs((Number(p.request_amount) || 0) - reqAmt) < 2 && Math.abs((Number(p.paid_amount) || 0) - paidAmt) < 2) ||
-          candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
-          candidates[0];
+      if (matchedContract) {
+        const realPays = (this.payments || []).filter((p) => !p.is_header);
+        const candidates = realPays.filter(
+          (p) => p.contract_id === matchedContract.id && normalizeDn(p.payment_no) === dnNorm
+        );
+
+        if (candidates.length === 1) {
+          existingPay = candidates[0];
+        } else if (candidates.length > 1) {
+          const itemNorm = this.removeAccents(colB);
+          existingPay =
+            candidates.find((p) => Math.abs((Number(p.request_amount) || 0) - reqAmt) < 2 && Math.abs((Number(p.paid_amount) || 0) - paidAmt) < 2) ||
+            candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
+            candidates[0];
+        }
       }
 
       let statusType = 'new';
@@ -14571,7 +14572,7 @@ export class ContractsManager {
         statusType,
         diffs,
         existingPayId: existingPay?.id || null,
-        selected: statusType === 'new',
+        selected: statusType === 'new' && Boolean(matchedContract),
       });
     }
 
