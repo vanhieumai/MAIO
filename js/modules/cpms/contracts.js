@@ -10703,6 +10703,11 @@ export class ContractsManager {
       document.getElementById('btn-export-disbursements-excel')?.addEventListener('click', () => {
         this.exportAllDisbursementsToExcel();
       });
+
+      // Nhập & đối chiếu giải ngân theo số ĐN từ file (sheet NK thanh toan)
+      document.getElementById('btn-disburse-import-dn')?.addEventListener('click', () => {
+        this.openImportDnLedgerModal();
+      });
     }
   }
 
@@ -14291,6 +14296,594 @@ export class ContractsManager {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 
     this.showLocalSaveStatus(`Đã xuất báo cáo Excel "${fileName}" (${selectedContracts.length} hợp đồng)!`);
+  }
+
+  /**
+   * Parse ngày linh hoạt từ cột M của sheet NK thanh toan (Excel serial, yyyy-mm-dd, dd/mm/yyyy, kể cả lỗi gõ như 07/10//2022, 23/042024)
+   */
+  parseNkDateCell(rawVal) {
+    if (rawVal === null || rawVal === undefined || rawVal === '') return '';
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 20000 && rawVal < 80000) {
+      if (window.XLSX?.SSF?.parse_date_code) {
+        const d = window.XLSX.SSF.parse_date_code(rawVal);
+        if (d && d.y && d.m && d.d) {
+          return `${String(d.y).padStart(4, '0')}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+        }
+      }
+      const epoch = new Date(Math.round((rawVal - 25569) * 86400 * 1000));
+      if (!isNaN(epoch.getTime())) return epoch.toISOString().slice(0, 10);
+    }
+
+    let s = String(rawVal).trim().replace(/\/{2,}/g, '/');
+    if (!s) return '';
+    // Trường hợp dính số kiểu 23/042024 hoặc 26/082026
+    const mJoined = s.match(/^(\d{1,2})\/(\d{2})(\d{4})$/);
+    if (mJoined) {
+      s = `${mJoined[1]}/${mJoined[2]}/${mJoined[3]}`;
+    }
+    return this.parseFlexibleDateInput(s) || '';
+  }
+
+  /**
+   * Khớp ngữ cảnh hợp đồng từ sheet NK thanh toan với danh sách hợp đồng trong dự án
+   */
+  matchContractFromNkContext(mainLabel, subLabel) {
+    const subNorm = this.removeAccents(String(subLabel || ''));
+    const mainNorm = this.removeAccents(String(mainLabel || ''));
+    const combined = `${subNorm} ${mainNorm}`.trim();
+    if (!combined) return null;
+
+    // 1. Nếu là Chi phí Ban điều hành
+    if (combined.includes('chi phi ban') || combined.includes('ban dieu hanh')) {
+      const cpb = (this.contracts || []).find((c) => c.is_cpb || c.contract_type === 'CPB');
+      if (cpb) return cpb;
+    }
+
+    // 2. Ưu tiên khớp theo số hợp đồng (vd 67/2025-HĐKT/EC-HHG, 2310/2024-HĐXD/EC-KD, 01042026/...)
+    const validContracts = (this.contracts || []).filter((c) => !c.is_cpb);
+    for (const c of validContracts) {
+      const cNo = this.removeAccents(String(c.contract_no || ''));
+      if (cNo.length >= 6 && combined.includes(cNo)) {
+        return c;
+      }
+    }
+
+    // 3. Khớp đặc biệt cho gói con / phụ lục Coteccons (Gói 2, Gói 3, Phụ lục 01)
+    if (subNorm.includes('goi 2') || subNorm.includes('goi thau 2') || subNorm.includes('coc dai tra')) {
+      const pkg2 = validContracts.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-02');
+      if (pkg2) return pkg2;
+    }
+    if (subNorm.includes('goi 3') || subNorm.includes('goi thau 3') || subNorm.includes('phan than')) {
+      const pkg3 = validContracts.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-03');
+      if (pkg3) return pkg3;
+    }
+
+    // 4. Khớp theo tên công ty (company_b hoặc company_a)
+    let bestContract = null;
+    let bestScore = 0;
+    for (const c of validContracts) {
+      const compName = this.removeAccents(String(c.company_b || c.company_a || ''));
+      if (!compName) continue;
+      // Bỏ tiền tố công ty chung để so khớp lõi tên
+      const core = compName
+        .replace(/cong ty|co phan|tnhh|mtv|dich vu|xay dung|thuong mai|ky thuat|dau tu|san xuat|thiet bi/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length >= 2);
+      if (core.length === 0) continue;
+      const hit = core.filter((w) => combined.includes(w)).length;
+      const ratio = hit / core.length;
+      if (hit >= 1 && ratio >= 0.6 && ratio > bestScore) {
+        bestScore = ratio;
+        bestContract = c;
+      }
+    }
+    return bestContract;
+  }
+
+  /**
+   * Đọc file Excel/CSV (sheet NK thanh toan, cột L = số ĐN, cột M = ngày ĐN) và đối chiếu với tab Giải ngân
+   */
+  async parseNkThanhToanFile(file) {
+    if (!window.XLSX) {
+      throw new Error('Thư viện đọc Excel (SheetJS) chưa sẵn sàng.');
+    }
+    const buf = await file.arrayBuffer();
+    const wb = window.XLSX.read(buf, { type: 'array' });
+    const targetSheetName =
+      wb.SheetNames.find((n) => this.removeAccents(n).includes('nk thanh toan')) ||
+      wb.SheetNames.find((n) => this.removeAccents(n).includes('thanh toan')) ||
+      wb.SheetNames[0];
+
+    const ws = wb.Sheets[targetSheetName];
+    const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+
+    const parseNum = (v) => {
+      if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+      const s = String(v || '').trim().replace(/,/g, '');
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const normalizeDn = (v) =>
+      String(v || '')
+        .trim()
+        .replace(/^ĐN[-_\s]*/i, '')
+        .replace(/^DN[-_\s]*/i, '')
+        .replace(/^0+(?=\d)/, '')
+        .toLowerCase();
+
+    // Tìm dòng bắt đầu phần NK thanh toan (nếu là file tổng hợp nhiều phần)
+    let startIdx = rows.findIndex((r) =>
+      r.some((cell) => this.removeAccents(String(cell || '')).includes('bang theo doi thanh toan'))
+    );
+    if (startIdx < 0) startIdx = 0;
+
+    let currentMainLabel = '';
+    let currentSubLabel = '';
+    let inSubSection = false;
+    const parsedItems = [];
+
+    for (let i = startIdx; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const colA = String(r[0] ?? '').trim();
+      const colB = String(r[1] ?? '').trim();
+      const colL = String(r[11] ?? '').trim();
+      const colM = r[12];
+
+      if (!colA && !colB && !colL) continue;
+      if (/^stt$/i.test(colA) || /^đntt số$/i.test(colL) || /^ref\.?$/i.test(colL)) continue;
+      // Bỏ qua nếu sang bảng khác phía dưới (vd BẢNG THEO DÕI CHI PHÍ..., HỒ SƠ PHÁP LÝ...)
+      const colANorm = this.removeAccents(colA);
+      if (colANorm.includes('ho so phap ly') || colANorm.includes('bao cao gia tri') || colANorm.includes('bang tong hop')) {
+        break;
+      }
+
+      if (colA === 'B' || this.removeAccents(colB).startsWith('hop dong vncn e&c - thau phu')) {
+        inSubSection = true;
+      }
+
+      // Cập nhật ngữ cảnh Hợp đồng / Gói con
+      if (colB && !colL) {
+        if (/^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2') {
+          currentMainLabel = colB;
+          currentSubLabel = '';
+          continue;
+        }
+        if (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB)) {
+          currentSubLabel = colB;
+          continue;
+        }
+      }
+
+      // Dòng có số ĐN ở cột L (cột 11)
+      if (!colL || /^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
+      if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
+
+      const dnDate = this.parseNkDateCell(colM);
+      const actualVol = parseNum(r[5]);
+      const acceptedVol = parseNum(r[6]);
+      const reqAmt = parseNum(r[7]);
+      const paidAmt = parseNum(r[8]);
+      const note = String(r[10] ?? '').trim();
+      const exRateRaw = parseNum(r[13]);
+      const exRate = exRateRaw > 1 ? exRateRaw : 1.0;
+
+      // Bỏ qua các dòng rác không có cả nội dung lẫn số tiền
+      if (!colB && actualVol === 0 && acceptedVol === 0 && reqAmt === 0 && paidAmt === 0) continue;
+
+      const matchedContract = this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
+      const dnNorm = normalizeDn(colL);
+
+      // Đối chiếu với dữ liệu hiện có trong this.payments
+      const realPays = (this.payments || []).filter((p) => !p.is_header);
+      let candidates = realPays.filter((p) => normalizeDn(p.payment_no) === dnNorm);
+      if (matchedContract) {
+        const sameContract = candidates.filter((p) => p.contract_id === matchedContract.id);
+        if (sameContract.length > 0) candidates = sameContract;
+      }
+
+      let existingPay = null;
+      if (candidates.length === 1) {
+        existingPay = candidates[0];
+      } else if (candidates.length > 1) {
+        const itemNorm = this.removeAccents(colB);
+        existingPay =
+          candidates.find((p) => Math.abs((Number(p.request_amount) || 0) - reqAmt) < 2 && Math.abs((Number(p.paid_amount) || 0) - paidAmt) < 2) ||
+          candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
+          candidates[0];
+      }
+
+      let statusType = 'new';
+      const diffs = [];
+      if (existingPay) {
+        const eqMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 2;
+        const oldDate = this.formatDateForInput(existingPay.payment_date) || '';
+        if (dnDate && oldDate && dnDate !== oldDate) diffs.push(`Ngày: ${this.formatDate(oldDate)} → ${this.formatDate(dnDate)}`);
+        if (!dnDate && oldDate) {
+          // Không ghi đè nếu file thiếu ngày mà DB đã có
+        } else if (dnDate && !oldDate) {
+          diffs.push(`Ngày: Trống → ${this.formatDate(dnDate)}`);
+        }
+        if (!eqMoney(existingPay.actual_volume, actualVol)) diffs.push(`KL TH: ${this.formatMoneyPlain(existingPay.actual_volume || 0)} → ${this.formatMoneyPlain(actualVol)}`);
+        if (!eqMoney(existingPay.accepted_vol, acceptedVol)) diffs.push(`KL NT: ${this.formatMoneyPlain(existingPay.accepted_vol || 0)} → ${this.formatMoneyPlain(acceptedVol)}`);
+        if (!eqMoney(existingPay.request_amount, reqAmt)) diffs.push(`ĐNTT: ${this.formatMoneyPlain(existingPay.request_amount || 0)} → ${this.formatMoneyPlain(reqAmt)}`);
+        if (!eqMoney(existingPay.paid_amount, paidAmt)) diffs.push(`Đã TT: ${this.formatMoneyPlain(existingPay.paid_amount || 0)} → ${this.formatMoneyPlain(paidAmt)}`);
+        statusType = diffs.length > 0 ? 'changed' : 'unchanged';
+      }
+
+      parsedItems.push({
+        uid: `nk_${i}_${colL}`,
+        rowIndex: i + 1,
+        sectionContext: [currentMainLabel, currentSubLabel].filter(Boolean).join(' › ') || (inSubSection ? 'Nhóm B' : 'Nhóm A'),
+        contract_id: existingPay?.contract_id || matchedContract?.id || '',
+        dn_no: colL,
+        dn_date: dnDate || (existingPay ? this.formatDateForInput(existingPay.payment_date) : ''),
+        item_name: colB || `Đợt thanh toán ĐN ${colL}`,
+        actual_volume: actualVol,
+        accepted_vol: acceptedVol,
+        request_amount: reqAmt,
+        paid_amount: paidAmt,
+        exchange_rate: exRate,
+        note,
+        statusType,
+        diffs,
+        existingPayId: existingPay?.id || null,
+        selected: statusType === 'new',
+      });
+    }
+
+    return { sheetName: targetSheetName, items: parsedItems };
+  }
+
+  /**
+   * Mở Modal đọc file NK thanh toan, lọc danh sách ĐN, cho phép sửa trực tiếp và cập nhật vào Tab Giải ngân
+   */
+  openImportDnLedgerModal() {
+    const existing = document.getElementById('disburse-import-dn-modal');
+    if (existing) existing.remove();
+
+    let parsedItems = [];
+    let currentSheetName = '';
+    let filterMode = 'actionable'; // 'actionable' (new + changed) | 'new' | 'changed' | 'all'
+    let includeUnchanged = false;
+    let searchQuery = '';
+    let dnFrom = '';
+    let dnTo = '';
+
+    const modal = document.createElement('div');
+    modal.id = 'disburse-import-dn-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 1220px; width: 96vw; height: 90vh; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 12px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-file-import" style="color: #0284c7;"></i>
+            Nhập & Đối chiếu Dữ liệu Giải ngân theo Số ĐN (Sheet NK thanh toan)
+          </h3>
+          <button type="button" class="btn-close-dn-import" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+
+        <div class="modal-body" style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px; gap: 12px; overflow: hidden;">
+          <!-- Thanh chọn file + bộ lọc -->
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+            <input type="file" id="dn-import-file-input" accept=".xlsx,.xls,.xlsb,.xlsm,.csv" style="display: none;">
+            <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap;">
+              <i class="fa-solid fa-folder-open"></i> Chọn file Excel / CSV...
+            </button>
+            <span id="dn-import-file-label" style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">Chưa chọn file (cột L = Số ĐN, cột M = Ngày ĐN)</span>
+
+            <div style="margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 190px !important; height: 30px; font-size: 0.78rem; padding: 3px 8px;">
+              <input type="number" id="dn-import-from" class="form-control" placeholder="Từ ĐN" style="width: 76px !important; height: 30px; font-size: 0.78rem; padding: 3px 6px;" title="Lọc từ số ĐN">
+              <input type="number" id="dn-import-to" class="form-control" placeholder="Đến ĐN" style="width: 76px !important; height: 30px; font-size: 0.78rem; padding: 3px 6px;" title="Lọc đến số ĐN">
+              <select id="dn-import-filter-mode" class="form-control" style="width: 175px !important; height: 30px; font-size: 0.78rem; padding: 3px 8px;">
+                <option value="actionable">Cần xử lý (Mới + Thay đổi)</option>
+                <option value="new">Chỉ ĐN mới chưa có</option>
+                <option value="changed">Chỉ ĐN cũ có thay đổi</option>
+                <option value="all">Tất cả ĐN trong file</option>
+              </select>
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
+                <input type="checkbox" id="chk-dn-include-old">
+                <span>Kiểm tra cả ĐN cũ</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Thống kê nhanh -->
+          <div id="dn-import-stats-bar" style="display: none; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.8rem;"></div>
+
+          <!-- Bảng danh sách ĐN xem trước & chỉnh sửa -->
+          <div id="dn-import-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px;">
+            <div style="padding: 50px 20px; text-align: center; color: var(--text-muted);">
+              <i class="fa-solid fa-file-excel" style="font-size: 2.4rem; color: #10b981; margin-bottom: 10px; display: block;"></i>
+              Hãy chọn file Excel / CSV chứa sheet <strong>NK thanh toan</strong> để hệ thống tự động lọc các ĐN mới và đối chiếu ĐN cũ.
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg-card);">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" id="btn-dn-select-all-visible" class="button button-outline button-sm" disabled>Chọn tất cả đang hiện</button>
+            <button type="button" id="btn-dn-unselect-all" class="button button-outline button-sm" disabled>Bỏ chọn</button>
+          </div>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <button type="button" class="button button-outline btn-close-dn-import">Đóng</button>
+            <button type="button" id="btn-dn-apply-import" class="button button-primary" disabled style="font-weight: 700;">
+              <i class="fa-solid fa-check"></i> Cập nhật vào Tab Giải ngân (0)
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    const closeModal = () => modal.remove();
+    modal.querySelectorAll('.btn-close-dn-import').forEach((b) => b.addEventListener('click', closeModal));
+
+    const validContracts = (this.contracts || []).filter((c) => !this.isContractOrAncestorCanceled(c));
+    const contractOptionsHtml = (selectedCid) =>
+      `<option value="">-- Chưa khớp HĐ (chọn thủ công) --</option>` +
+      validContracts
+        .map((c) => {
+          const label = `[Nhóm ${c.group || 'B'}] ${c.contract_no || c.id} — ${c.company_b || c.company_a || ''}`;
+          return `<option value="${c.id}" ${c.id === selectedCid ? 'selected' : ''}>${label.slice(0, 75)}</option>`;
+        })
+        .join('');
+
+    const getVisibleItems = () => {
+      const qNorm = this.removeAccents(searchQuery.trim());
+      const fromNum = dnFrom !== '' ? Number(dnFrom) : null;
+      const toNum = dnTo !== '' ? Number(dnTo) : null;
+
+      return parsedItems.filter((it) => {
+        if (!includeUnchanged && filterMode !== 'all' && it.statusType === 'unchanged') return false;
+        if (filterMode === 'new' && it.statusType !== 'new') return false;
+        if (filterMode === 'changed' && it.statusType !== 'changed') return false;
+        if (filterMode === 'actionable' && !includeUnchanged && it.statusType === 'unchanged') return false;
+
+        const dnNum = parseInt(String(it.dn_no).replace(/[^\d]/g, ''), 10);
+        if (fromNum !== null && !isNaN(fromNum) && (isNaN(dnNum) || dnNum < fromNum)) return false;
+        if (toNum !== null && !isNaN(toNum) && (isNaN(dnNum) || dnNum > toNum)) return false;
+
+        if (qNorm) {
+          const cObj = validContracts.find((c) => c.id === it.contract_id);
+          const hay = this.removeAccents([it.dn_no, it.item_name, it.sectionContext, cObj?.contract_no, cObj?.company_b, it.note].filter(Boolean).join(' '));
+          if (!hay.includes(qNorm)) return false;
+        }
+        return true;
+      });
+    };
+
+    const updateApplyButtonCount = () => {
+      const chosenCount = parsedItems.filter((it) => it.selected && it.contract_id).length;
+      const applyBtn = modal.querySelector('#btn-dn-apply-import');
+      if (applyBtn) {
+        applyBtn.disabled = chosenCount === 0;
+        applyBtn.innerHTML = `<i class="fa-solid fa-check"></i> Cập nhật vào Tab Giải ngân (${chosenCount})`;
+      }
+    };
+
+    const renderTable = () => {
+      const statsBar = modal.querySelector('#dn-import-stats-bar');
+      const wrap = modal.querySelector('#dn-import-table-wrap');
+      const selAllBtn = modal.querySelector('#btn-dn-select-all-visible');
+      const unselBtn = modal.querySelector('#btn-dn-unselect-all');
+      if (!wrap) return;
+
+      const countNew = parsedItems.filter((i) => i.statusType === 'new').length;
+      const countChanged = parsedItems.filter((i) => i.statusType === 'changed').length;
+      const countSame = parsedItems.filter((i) => i.statusType === 'unchanged').length;
+      const visible = getVisibleItems();
+
+      if (statsBar) {
+        statsBar.style.display = parsedItems.length > 0 ? 'flex' : 'none';
+        statsBar.innerHTML = `
+          <span class="badge badge-primary">Sheet: ${currentSheetName} (${parsedItems.length} dòng ĐN)</span>
+          <span class="badge badge-success">Mới: ${countNew}</span>
+          <span class="badge badge-warning">ĐN cũ thay đổi: ${countChanged}</span>
+          <span class="badge" style="background: var(--bg-card-subtle); color: var(--text-muted); border: 1px solid var(--border-color);">Khớp cũ: ${countSame}</span>
+          <span style="margin-left: auto; color: var(--text-muted);">Đang hiển thị: <strong>${visible.length}</strong> dòng</span>
+        `;
+      }
+      if (selAllBtn) selAllBtn.disabled = visible.length === 0;
+      if (unselBtn) unselBtn.disabled = parsedItems.length === 0;
+
+      if (visible.length === 0) {
+        wrap.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-muted);">Không có dòng ĐN nào khớp bộ lọc hiện tại.</div>`;
+        updateApplyButtonCount();
+        return;
+      }
+
+      wrap.innerHTML = `
+        <table class="data-table" style="width: 100%; font-size: 0.78rem; margin: 0;">
+          <thead style="position: sticky; top: 0; z-index: 5;">
+            <tr>
+              <th style="width: 34px; text-align: center;">Chọn</th>
+              <th style="width: 96px; text-align: center;">Trạng thái</th>
+              <th style="width: 72px; text-align: center;">Số ĐN</th>
+              <th style="width: 120px; text-align: center;">Ngày ĐN</th>
+              <th style="min-width: 220px;">Hợp đồng gán</th>
+              <th style="min-width: 200px;">Nội dung đợt thanh toán</th>
+              <th style="width: 120px; text-align: right;">KL hoàn thành</th>
+              <th style="width: 120px; text-align: right;">KL nghiệm thu</th>
+              <th style="width: 120px; text-align: right;">Đề nghị TT</th>
+              <th style="width: 120px; text-align: right;">Đã thanh toán</th>
+              <th style="min-width: 130px;">Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${visible
+              .map((it) => {
+                const badge =
+                  it.statusType === 'new'
+                    ? `<span class="badge badge-success" style="font-size: 0.68rem;">Mới</span>`
+                    : it.statusType === 'changed'
+                    ? `<span class="badge badge-warning" style="font-size: 0.68rem;" title="${it.diffs.join('\n').replace(/"/g, '&quot;')}">Thay đổi</span>`
+                    : `<span class="badge" style="font-size: 0.68rem; background: var(--bg-card-subtle); color: var(--text-muted);">Khớp</span>`;
+
+                return `
+                  <tr data-uid="${it.uid}">
+                    <td style="text-align: center;">
+                      <input type="checkbox" class="chk-dn-row" data-uid="${it.uid}" ${it.selected ? 'checked' : ''}>
+                    </td>
+                    <td style="text-align: center;" title="${it.diffs.join(' | ').replace(/"/g, '&quot;')}">
+                      ${badge}
+                      ${it.diffs.length > 0 ? `<div style="font-size: 0.66rem; color: #d97706; margin-top: 2px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${it.diffs[0]}</div>` : ''}
+                    </td>
+                    <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: center; font-weight: 700;"></td>
+                    <td><input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem;"></td>
+                    <td>
+                      <select class="form-control dn-edit-field" data-uid="${it.uid}" data-field="contract_id" style="height: 26px; padding: 2px 4px; font-size: 0.74rem;" title="${it.sectionContext.replace(/"/g, '&quot;')}">
+                        ${contractOptionsHtml(it.contract_id)}
+                      </select>
+                      <div style="font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px;" title="${it.sectionContext.replace(/"/g, '&quot;')}">${it.sectionContext}</div>
+                    </td>
+                    <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="item_name" value="${String(it.item_name).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 6px; font-size: 0.76rem;"></td>
+                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="actual_volume" value="${Math.round(it.actual_volume || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
+                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="accepted_vol" value="${Math.round(it.accepted_vol || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
+                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="request_amount" value="${Math.round(it.request_amount || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right;"></td>
+                    <td><input type="number" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="paid_amount" value="${Math.round(it.paid_amount || 0)}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: right; font-weight: 700;"></td>
+                    <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="note" value="${String(it.note || '').replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 6px; font-size: 0.74rem;"></td>
+                  </tr>
+                `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      `;
+
+      wrap.querySelectorAll('.chk-dn-row').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const item = parsedItems.find((x) => x.uid === chk.dataset.uid);
+          if (item) item.selected = chk.checked;
+          updateApplyButtonCount();
+        });
+      });
+
+      wrap.querySelectorAll('.dn-edit-field').forEach((el) => {
+        el.addEventListener('change', () => {
+          const item = parsedItems.find((x) => x.uid === el.dataset.uid);
+          if (!item) return;
+          const field = el.dataset.field;
+          if (['actual_volume', 'accepted_vol', 'request_amount', 'paid_amount'].includes(field)) {
+            item[field] = Number(el.value) || 0;
+          } else {
+            item[field] = el.value;
+          }
+          if (field === 'contract_id' && item.contract_id) {
+            item.selected = true;
+            const rowChk = wrap.querySelector(`.chk-dn-row[data-uid="${item.uid}"]`);
+            if (rowChk) rowChk.checked = true;
+          }
+          updateApplyButtonCount();
+        });
+      });
+
+      updateApplyButtonCount();
+    };
+
+    const fileInput = modal.querySelector('#dn-import-file-input');
+    modal.querySelector('#btn-pick-dn-file')?.addEventListener('click', () => fileInput?.click());
+    fileInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        modal.querySelector('#dn-import-file-label').textContent = `Đang đọc "${f.name}"...`;
+        const res = await this.parseNkThanhToanFile(f);
+        parsedItems = res.items;
+        currentSheetName = res.sheetName;
+        modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${f.name} (Sheet: ${currentSheetName})`;
+        renderTable();
+      } catch (err) {
+        this.showAppAlert?.(`Lỗi đọc file dữ liệu giải ngân: ${err.message}`);
+      }
+    });
+
+    modal.querySelector('#dn-import-search')?.addEventListener('input', (e) => {
+      searchQuery = e.target.value || '';
+      renderTable();
+    });
+    modal.querySelector('#dn-import-from')?.addEventListener('input', (e) => {
+      dnFrom = e.target.value || '';
+      renderTable();
+    });
+    modal.querySelector('#dn-import-to')?.addEventListener('input', (e) => {
+      dnTo = e.target.value || '';
+      renderTable();
+    });
+    modal.querySelector('#dn-import-filter-mode')?.addEventListener('change', (e) => {
+      filterMode = e.target.value || 'actionable';
+      renderTable();
+    });
+    modal.querySelector('#chk-dn-include-old')?.addEventListener('change', (e) => {
+      includeUnchanged = Boolean(e.target.checked);
+      if (includeUnchanged && filterMode === 'actionable') {
+        filterMode = 'all';
+        const sel = modal.querySelector('#dn-import-filter-mode');
+        if (sel) sel.value = 'all';
+      }
+      renderTable();
+    });
+
+    modal.querySelector('#btn-dn-select-all-visible')?.addEventListener('click', () => {
+      getVisibleItems().forEach((it) => { it.selected = true; });
+      renderTable();
+    });
+    modal.querySelector('#btn-dn-unselect-all')?.addEventListener('click', () => {
+      parsedItems.forEach((it) => { it.selected = false; });
+      renderTable();
+    });
+
+    modal.querySelector('#btn-dn-apply-import')?.addEventListener('click', async () => {
+      const toApply = parsedItems.filter((it) => it.selected && it.contract_id);
+      if (toApply.length === 0) {
+        this.showAppAlert?.('Vui lòng chọn ít nhất 1 dòng ĐN đã gán Hợp đồng.');
+        return;
+      }
+
+      let addedCount = 0;
+      let updatedCount = 0;
+      for (const it of toApply) {
+        const targetC = (this.contracts || []).find((c) => c.id === it.contract_id);
+        if (!targetC) continue;
+        const existing = it.existingPayId ? (this.payments || []).find((p) => p.id === it.existingPayId) : null;
+        const contractPays = this.getRealPayments(targetC.id);
+        const nextIdx = existing?.item_index || (contractPays.length + 1);
+        const payId = existing?.id || `PAY-${targetC.id}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+        const payObj = {
+          ...(existing || {}),
+          id: payId,
+          is_header: false,
+          project_id: targetC.project_id || this.currentProjectId,
+          contract_id: targetC.id,
+          parent_id: targetC.parent_id || targetC.id,
+          payment_no: String(it.dn_no || '').trim(),
+          item_index: nextIdx,
+          item_name: String(it.item_name || '').trim(),
+          payment_ref: String(it.item_name || '').trim(),
+          exchange_rate: it.exchange_rate || existing?.exchange_rate || 1.0,
+          payment_date: it.dn_date || existing?.payment_date || '',
+          actual_volume: Number(it.actual_volume) || 0,
+          accepted_vol: Number(it.accepted_vol) || 0,
+          request_amount: Number(it.request_amount) || 0,
+          paid_amount: Number(it.paid_amount) || 0,
+          remaining: (Number(it.request_amount) || 0) - (Number(it.paid_amount) || 0),
+          note: String(it.note || '').trim(),
+        };
+        await db.put('payments', payObj);
+        if (existing) updatedCount += 1;
+        else addedCount += 1;
+      }
+
+      await this.loadData();
+      closeModal();
+      this.render();
+      this.renderDisbursementsTab();
+      await this.syncToLocalFile();
+      this.showToast(`Đã cập nhật Tab Giải ngân: ${addedCount} ĐN mới, ${updatedCount} ĐN cập nhật!`, 'success');
+    });
   }
 }
 
