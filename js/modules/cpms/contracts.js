@@ -14398,7 +14398,7 @@ export class ContractsManager {
   /**
    * Đọc file Excel/CSV (sheet NK thanh toan, cột L = số ĐN, cột M = ngày ĐN) và đối chiếu với tab Giải ngân
    */
-  async parseNkThanhToanFile(file, { swapDateSerial = false } = {}) {
+  async parseNkThanhToanFile(file, { swapDateSerial = false, autoDetectUsDates = false } = {}) {
     if (!window.XLSX) {
       throw new Error('Thư viện đọc Excel (SheetJS) chưa sẵn sàng.');
     }
@@ -14411,6 +14411,17 @@ export class ContractsManager {
 
     const ws = wb.Sheets[targetSheetName];
     const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+
+    const swapIsoDayMonth = (iso) => {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return '';
+      const mm = Number(m[2]);
+      const dd = Number(m[3]);
+      if (dd >= 1 && dd <= 12 && mm >= 1 && mm <= 12 && mm !== dd) {
+        return `${m[1]}-${m[3]}-${m[2]}`;
+      }
+      return '';
+    };
 
     const parseNum = (v) => {
       if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
@@ -14437,6 +14448,8 @@ export class ContractsManager {
     let currentSubLabel = '';
     let inSubSection = false;
     const parsedItems = [];
+    let usSwappedOldMatches = 0;
+    let directOldMatches = 0;
 
     for (let i = startIdx; i < rows.length; i++) {
       const r = rows[i] || [];
@@ -14474,7 +14487,11 @@ export class ContractsManager {
       if (!colL || /^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
       if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
 
-      const dnDate = this.parseNkDateCell(colM, swapDateSerial);
+      let dnDate = this.parseNkDateCell(colM, swapDateSerial);
+      const rawDateNoSwap = swapDateSerial ? this.parseNkDateCell(colM, false) : dnDate;
+      const isExcelDateSerialOrIso =
+        (typeof colM === 'number' && Number.isFinite(colM) && colM > 20000 && colM < 80000) ||
+        /^\d{4}-\d{1,2}-\d{1,2}$/.test(String(colM || '').trim());
       const actualVol = parseNum(r[5]);
       const acceptedVol = parseNum(r[6]);
       const reqAmt = parseNum(r[7]);
@@ -14513,6 +14530,15 @@ export class ContractsManager {
       if (existingPay) {
         const eqMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 2;
         const oldDate = this.formatDateForInput(existingPay.payment_date) || '';
+        const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
+        if (oldDate && rawDateNoSwap && rawDateNoSwap === oldDate) {
+          directOldMatches += 1;
+        } else if (oldDate && swappedRaw && swappedRaw === oldDate) {
+          usSwappedOldMatches += 1;
+          // Nếu ngày trong file bị ngược (<= 12) nhưng khớp đúng ngày trong CPMS khi đảo lại -> giữ ngày chuẩn CPMS, không báo sai khác
+          dnDate = oldDate;
+        }
+
         if (dnDate && oldDate && dnDate !== oldDate) diffs.push(`Ngày: ${this.formatDate(oldDate)} → ${this.formatDate(dnDate)}`);
         if (!dnDate && oldDate) {
           // Không ghi đè nếu file thiếu ngày mà DB đã có
@@ -14533,6 +14559,8 @@ export class ContractsManager {
         contract_id: existingPay?.contract_id || matchedContract?.id || '',
         dn_no: colL,
         dn_date: dnDate || (existingPay ? this.formatDateForInput(existingPay.payment_date) : ''),
+        raw_col_m: colM,
+        is_serial_or_iso_date: isExcelDateSerialOrIso,
         item_name: colB || `Đợt thanh toán ĐN ${colL}`,
         actual_volume: actualVol,
         accepted_vol: acceptedVol,
@@ -14547,7 +14575,19 @@ export class ContractsManager {
       });
     }
 
-    return { sheetName: targetSheetName, items: parsedItems };
+    // Tự động nhận diện file nguồn US (bị ngược ngày <= 12): nếu số ĐN cũ khớp sau khi đảo >= 2 dòng và nhiều hơn khớp trực tiếp -> tự đảo cho cả các ĐN mới
+    let autoSwapped = false;
+    if (autoDetectUsDates && !swapDateSerial && usSwappedOldMatches >= 2 && usSwappedOldMatches >= directOldMatches) {
+      autoSwapped = true;
+      parsedItems.forEach((it) => {
+        if (it.statusType === 'new' && it.is_serial_or_iso_date && it.dn_date) {
+          const swapped = swapIsoDayMonth(it.dn_date);
+          if (swapped) it.dn_date = swapped;
+        }
+      });
+    }
+
+    return { sheetName: targetSheetName, items: parsedItems, autoSwapped, usSwappedOldMatches };
   }
 
   /**
@@ -14561,6 +14601,7 @@ export class ContractsManager {
     let currentSheetName = '';
     let lastPickedFile = null;
     let swapDateSerial = false;
+    let userToggledSwap = false;
     let filterMode = 'actionable'; // 'actionable' (new + changed) | 'new' | 'changed' | 'all'
     let includeUnchanged = false;
     let searchQuery = '';
@@ -14832,10 +14873,20 @@ export class ContractsManager {
       if (!fileObj) return;
       lastPickedFile = fileObj;
       modal.querySelector('#dn-import-file-label').textContent = `Đang đọc "${fileObj.name}"...`;
-      const res = await this.parseNkThanhToanFile(fileObj, { swapDateSerial });
+      const res = await this.parseNkThanhToanFile(fileObj, {
+        swapDateSerial,
+        autoDetectUsDates: !userToggledSwap,
+      });
       parsedItems = res.items;
       currentSheetName = res.sheetName;
-      modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${fileObj.name} (Sheet: ${currentSheetName})`;
+      if (res.autoSwapped) {
+        swapDateSerial = true;
+        const swapChk = modal.querySelector('#chk-dn-swap-date');
+        if (swapChk) swapChk.checked = true;
+        modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${fileObj.name} (Đã tự đảo ngày<=12 theo dữ liệu CPMS)`;
+      } else {
+        modal.querySelector('#dn-import-file-label').textContent = `Đã đọc: ${fileObj.name} (Sheet: ${currentSheetName})`;
+      }
       renderTable();
     };
 
@@ -14844,6 +14895,10 @@ export class ContractsManager {
     fileInput?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
+      userToggledSwap = false;
+      swapDateSerial = false;
+      const swapChk = modal.querySelector('#chk-dn-swap-date');
+      if (swapChk) swapChk.checked = false;
       try {
         await loadFileWithCurrentOptions(f);
       } catch (err) {
@@ -14852,6 +14907,7 @@ export class ContractsManager {
     });
 
     modal.querySelector('#chk-dn-swap-date')?.addEventListener('change', async (e) => {
+      userToggledSwap = true;
       swapDateSerial = Boolean(e.target.checked);
       if (lastPickedFile) {
         await loadFileWithCurrentOptions(lastPickedFile);
