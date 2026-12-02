@@ -2954,8 +2954,26 @@ select.reminder-category-select {
   transition: background-color 0.15s ease;
 }
 
+.reminder-table-row.is-group-a {
+  background-color: rgba(59, 130, 246, 0.045);
+  border-left: 3px solid rgba(59, 130, 246, 0.45);
+}
+
+.reminder-table-row.is-group-b {
+  background-color: rgba(245, 158, 11, 0.045);
+  border-left: 3px solid rgba(245, 158, 11, 0.45);
+}
+
 .reminder-table-row:hover {
   background-color: #f8fafc;
+}
+
+.reminder-table-row.is-group-a:hover {
+  background-color: rgba(59, 130, 246, 0.09);
+}
+
+.reminder-table-row.is-group-b:hover {
+  background-color: rgba(245, 158, 11, 0.09);
 }
 
 .reminder-table-row.selected {

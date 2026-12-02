@@ -12005,9 +12005,11 @@ export class ContractsManager {
         const rawCompleted = this.getDocCompletedDate(d, c);
         const completedDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
         const isSelected = d.id === this.selectedReminderDocId;
+        const isGroupA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
+        const groupClass = isRowOrphan ? '' : (isGroupA ? 'is-group-a' : 'is-group-b');
 
         return `
-          <tr class="reminder-table-row ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
+          <tr class="reminder-table-row ${groupClass} ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
             <td class="reminder-col-party" style="max-width: 185px;" title="${partyBText}">
               <div class="reminder-party-cell" style="max-width: 175px;">
                 <span class="reminder-party-name">${partyBHtml}</span>
