@@ -11644,8 +11644,7 @@ export class ContractsManager {
             <!-- FOOTER DANH SÁCH -->
             <div class="reminder-list-footer">
               <div class="reminder-pending-count-text">
-                Pending [All]: <strong id="reminder-pending-number" class="text-primary" style="font-size: 1.05rem;">${totalPending}</strong> document(s)
-                ${(this.reminderShowCompleted || this.reminderOnlyUnassigned) ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
+                ${this.buildReminderFooterCountHtml(totalPending, filteredDocs, allDocs)}
               </div>
               <div class="reminder-footer-hint">
                 <i class="fa-solid fa-circle-info"></i> Nhấp đúp vào dòng để mở chi tiết hợp đồng
@@ -12036,6 +12035,20 @@ export class ContractsManager {
       .join('');
   }
 
+  buildReminderFooterCountHtml(totalPending, filteredDocs, allDocs) {
+    let extraHtml = '';
+    if (this.reminderShowCompleted) {
+      const completedInFiltered = filteredDocs.filter((d) => this.isDocCompleted(d)).length;
+      extraHtml = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-left: 8px;">(Hoàn thành: <strong style="color: var(--success);">${completedInFiltered} / ${filteredDocs.length}</strong> hồ sơ)</span>`;
+    } else if (this.reminderOnlyUnassigned) {
+      extraHtml = `<span style="font-size: 0.8rem; color: var(--text-muted); margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>`;
+    }
+    return `
+      Pending [All]: <strong id="reminder-pending-number" class="text-primary" style="font-size: 1.05rem;">${totalPending}</strong> document(s)
+      ${extraHtml}
+    `;
+  }
+
   /**
    * Chỉ cập nhật lại tbody bảng và cột chi tiết khi tìm kiếm/lọc (giữ nguyên ô input tìm kiếm & focus)
    */
@@ -12058,10 +12071,7 @@ export class ContractsManager {
 
     const countEl = document.querySelector('.reminder-pending-count-text');
     if (countEl) {
-      countEl.innerHTML = `
-        Pending [All]: <strong id="reminder-pending-number" class="text-primary" style="font-size: 1.05rem;">${totalPending}</strong> document(s)
-        ${(this.reminderShowCompleted || this.reminderOnlyUnassigned) ? `<span style="font-size: 0.8rem; color: #64748b; margin-left: 8px;">(Đang hiện ${filteredDocs.length} / ${allDocs.length} hồ sơ)</span>` : ''}
-      `;
+      countEl.innerHTML = this.buildReminderFooterCountHtml(totalPending, filteredDocs, allDocs);
     }
 
     this.bindReminderRowEvents();
