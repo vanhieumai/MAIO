@@ -8869,37 +8869,47 @@ export class ContractsManager {
       await db.put('documents', docData);
       closeSubModal();
 
-      // Tự động kiểm tra sai khác & upload file lên Google Drive luôn sau khi lưu hồ sơ
-      if (typeof window.__MAIO_APP__?.syncSingleDocumentToDrive === 'function') {
-        await window.__MAIO_APP__.syncSingleDocumentToDrive(docData, pickedLocalFileObj);
-      }
-
+      // Cập nhật dữ liệu & giao diện ngay lập tức sau khi đóng popup (không bắt người dùng chờ Drive/Local sync)
       await this.loadData();
       this.updateReminderBadge();
-      await this.syncToLocalFile();
-      const contractModal = document.getElementById('contract-detail-modal');
-      const isContractModalOpen = Boolean(contractModal && !contractModal.classList.contains('hidden'));
-      if (isContractModalOpen) {
-        const openDetailId = contractModal.dataset.currentContractId || activeContract.id;
-        this.openContractDetail(openDetailId);
-        document.querySelector('#contract-detail-modal .modal-tab-btn[data-target="m-tab-docs"]')?.click();
-        const newRow = document.querySelector(`#m-tab-docs tr[data-doc-id="${docData.id}"]`);
-        if (newRow) {
-          newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          newRow.style.backgroundColor = '#eff6ff';
+      const refreshDocViews = () => {
+        const contractModal = document.getElementById('contract-detail-modal');
+        const isContractModalOpen = Boolean(contractModal && !contractModal.classList.contains('hidden'));
+        if (isContractModalOpen) {
+          const openDetailId = contractModal.dataset.currentContractId || activeContract.id;
+          this.openContractDetail(openDetailId);
+          document.querySelector('#contract-detail-modal .modal-tab-btn[data-target="m-tab-docs"]')?.click();
+          const newRow = document.querySelector(`#m-tab-docs tr[data-doc-id="${docData.id}"]`);
+          if (newRow) {
+            newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            newRow.style.backgroundColor = '#eff6ff';
+          }
         }
-      }
-      if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
-        this.selectedReminderDocId = docData.id;
-        this.refreshReminderListAndDetail();
-        const remRow = document.querySelector(`#reminder-table-tbody tr[data-doc-id="${docData.id}"]`);
-        if (remRow) {
-          remRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (this.currentCpmsTab === 'reminder' || document.getElementById('reminder-table-tbody')) {
+          this.selectedReminderDocId = docData.id;
+          this.refreshReminderListAndDetail();
+          const remRow = document.querySelector(`#reminder-table-tbody tr[data-doc-id="${docData.id}"]`);
+          if (remRow) {
+            remRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        } else {
+          this.render();
         }
-      } else {
-        this.render();
-      }
+      };
+      refreshDocViews();
       this.showToast(`Đã lưu thành công Hồ sơ "${docData.doc_no || docData.id}"!`, 'success');
+
+      // Tự động kiểm tra sai khác & upload file lên Google Drive + đồng bộ file local ở nền
+      try {
+        if (typeof window.__MAIO_APP__?.syncSingleDocumentToDrive === 'function') {
+          await window.__MAIO_APP__.syncSingleDocumentToDrive(docData, pickedLocalFileObj);
+          await this.loadData();
+          refreshDocViews();
+        }
+      } catch (e) {
+        console.warn('Lỗi đồng bộ hồ sơ lên Drive:', e);
+      }
+      await this.syncToLocalFile();
     });
 
     // Kiểm tra trạng thái đồng bộ Local <-> Drive ngay khi mở xem/sửa hồ sơ
