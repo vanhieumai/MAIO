@@ -14640,6 +14640,28 @@ export class ContractsManager {
       if (!existingPay && dnNorm) {
         const hasPositiveMoney = actualVol > 0 || acceptedVol > 0 || reqAmt > 0 || paidAmt > 0;
         const itemNorm = this.removeAccents(colB);
+        const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
+        const narrowCandidates = (list) => {
+          let res = list;
+          if (res.length > 1) {
+            const byDate = res.filter((p) => {
+              const oldDate = this.formatDateForInput(p.payment_date) || '';
+              return oldDate && ((rawDateNoSwap && oldDate === rawDateNoSwap) || (swappedRaw && oldDate === swappedRaw));
+            });
+            if (byDate.length > 0) res = byDate;
+          }
+          if (res.length > 1 && itemNorm) {
+            const byName = res.filter((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm);
+            if (byName.length > 0) res = byName;
+          }
+          if (res.length > 1) {
+            const byVol = res.filter((p) => eqMoney(p.accepted_vol, acceptedVol) || eqMoney(p.actual_volume, actualVol));
+            if (byVol.length > 0) res = byVol;
+          }
+          return res;
+        };
+
+        // Tầng 2A: Khớp Số ĐN + cả 4 giá trị tiền
         let exactCandidates = realPays.filter(
           (p) =>
             allContractMap.has(p.contract_id) &&
@@ -14650,22 +14672,26 @@ export class ContractsManager {
             eqMoney(p.paid_amount, paidAmt) &&
             (hasPositiveMoney || (itemNorm && this.removeAccents(this.getPaymentContent(p)) === itemNorm))
         );
+        exactCandidates = narrowCandidates(exactCandidates);
+        let distinctContractIds = new Set(exactCandidates.map((p) => p.contract_id));
 
-        if (exactCandidates.length > 1) {
-          const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
-          const byDate = exactCandidates.filter((p) => {
-            const oldDate = this.formatDateForInput(p.payment_date) || '';
-            return oldDate && ((rawDateNoSwap && oldDate === rawDateNoSwap) || (swappedRaw && oldDate === swappedRaw));
-          });
-          if (byDate.length > 0) exactCandidates = byDate;
-
-          if (exactCandidates.length > 1 && itemNorm) {
-            const byName = exactCandidates.filter((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm);
-            if (byName.length > 0) exactCandidates = byName;
+        // Tầng 2B: Nếu Tầng 2A chưa khớp (vd: chỉ thay đổi KL TH hoặc KL NT), khớp theo Số ĐN + Đề nghị TT + Đã thanh toán (> 0)
+        if (distinctContractIds.size !== 1 && (reqAmt > 0 || paidAmt > 0)) {
+          let payMoneyCandidates = realPays.filter(
+            (p) =>
+              allContractMap.has(p.contract_id) &&
+              normalizeDn(p.payment_no) === dnNorm &&
+              eqMoney(p.request_amount, reqAmt) &&
+              eqMoney(p.paid_amount, paidAmt)
+          );
+          payMoneyCandidates = narrowCandidates(payMoneyCandidates);
+          const payDistinctIds = new Set(payMoneyCandidates.map((p) => p.contract_id));
+          if (payDistinctIds.size === 1) {
+            exactCandidates = payMoneyCandidates;
+            distinctContractIds = payDistinctIds;
           }
         }
 
-        const distinctContractIds = new Set(exactCandidates.map((p) => p.contract_id));
         if (distinctContractIds.size === 1) {
           existingPay = exactCandidates[0];
           matchedContract = allContractMap.get(existingPay.contract_id) || null;
