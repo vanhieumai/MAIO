@@ -255,6 +255,7 @@ export class GoogleDriveService {
     if (this.accessToken && this.isSignedIn()) return true;
     if (!this.tokenClient || !this.currentUser || this.currentUser.isOffline) return false;
     if (this._silentRefreshPromise) return this._silentRefreshPromise;
+    if (this._lastSilentFailAt && Date.now() - this._lastSilentFailAt < 60000) return false;
 
     this._silentRefreshPromise = new Promise((resolve) => {
       const prevCallback = this.tokenClient.callback;
@@ -264,6 +265,7 @@ export class GoogleDriveService {
           settled = true;
           this.tokenClient.callback = prevCallback;
           this._silentRefreshPromise = null;
+          this._lastSilentFailAt = Date.now();
           resolve(false);
         }
       }, 3500);
@@ -275,6 +277,7 @@ export class GoogleDriveService {
         if (!settled) {
           settled = true;
           if (tokenResponse && !tokenResponse.error && tokenResponse.access_token) {
+            this._lastSilentFailAt = 0;
             this.accessToken = tokenResponse.access_token;
             const expiresInSec = Number(tokenResponse.expires_in || 3600);
             const expiresAt = Date.now() + expiresInSec * 1000;
@@ -284,6 +287,7 @@ export class GoogleDriveService {
             localStorage.setItem('maio_gdrive_token_exp', String(expiresAt));
             resolve(true);
           } else {
+            this._lastSilentFailAt = Date.now();
             resolve(false);
           }
         }
@@ -297,6 +301,7 @@ export class GoogleDriveService {
         this._silentRefreshPromise = null;
         if (!settled) {
           settled = true;
+          this._lastSilentFailAt = Date.now();
           resolve(false);
         }
       }

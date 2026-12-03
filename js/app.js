@@ -3,7 +3,7 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.6';
+import { gdrive } from './core/gdrive.js?v=6.7';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=19.3';
@@ -2353,7 +2353,7 @@ class App {
   /**
    * Tự động ưu tiên kiểm tra và đồng bộ dữ liệu Online mới nhất từ Google Drive về máy (và đồng bộ file .cpms local nếu có)
    */
-  async checkDriveProjectUpdates(projectId, { force = false } = {}) {
+  async checkDriveProjectUpdates(projectId, { force = false, allowPopupRefresh = false } = {}) {
     if (!projectId || !gdrive.currentUser || gdrive.currentUser.isOffline || this._isCheckingDriveUpdate) return;
     const now = Date.now();
     if (!force && this._lastDriveCheckAt && now - this._lastDriveCheckAt < 15000) return;
@@ -2361,24 +2361,14 @@ class App {
     this._isCheckingDriveUpdate = true;
 
     try {
-      // Nếu token OAuth2 vừa hết hạn khi mở lại tab/điện thoại -> tự làm mới im lặng
+      // Không tự gọi GIS requestAccessToken({ prompt: '' }) khi quay lại tab vì sẽ làm chớp popup Google OAuth2
       if (!gdrive.isSignedIn()) {
+        if (!allowPopupRefresh) return;
         const refreshed = await gdrive.trySilentRefreshToken();
-        if (!refreshed || !gdrive.isSignedIn()) {
-          // Trình duyệt mobile có thể chặn popup làm mới ngầm khi không có thao tác chạm -> tự đồng bộ ở lần chạm đầu tiên
-          if (!this._pendingTouchDriveSync) {
-            this._pendingTouchDriveSync = true;
-            const onFirstGesture = async () => {
-              this._pendingTouchDriveSync = false;
-              await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
-            };
-            window.addEventListener('pointerdown', onFirstGesture, { once: true });
-          }
-          return;
-        }
+        if (!refreshed || !gdrive.isSignedIn()) return;
       }
 
-      const onlineList = await this.refreshOnlineDriveProjects(true);
+      const onlineList = await this.refreshOnlineDriveProjects(allowPopupRefresh);
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
 
