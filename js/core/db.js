@@ -10,6 +10,7 @@ const DB_VERSION = 1;
 class DatabaseEngine {
   constructor() {
     this.db = null;
+    this._initPromise = null;
     this.activeProjectId = 'CHC1';
     this.currentUserEmail = null;
     this.currentDbName = 'MAIO_GuestDB';
@@ -26,6 +27,7 @@ class DatabaseEngine {
   }
 
   async switchUser(userEmail) {
+    this._initPromise = null;
     if (this.db) {
       try {
         this.db.close();
@@ -38,6 +40,7 @@ class DatabaseEngine {
   }
 
   close() {
+    this._initPromise = null;
     if (this.db) {
       try {
         this.db.close();
@@ -49,14 +52,17 @@ class DatabaseEngine {
   }
 
   async init() {
+    if (this.db) return this.db;
+    if (this._initPromise) return this._initPromise;
+
     const targetDbName = this.currentDbName || 'MAIO_GuestDB';
 
-    return new Promise((resolve, reject) => {
+    this._initPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(targetDbName, DB_VERSION);
 
       request.onupgradeneeded = (event) => {
         const db = event.target.result;
-        
+
         // Bảng dự án
         if (!db.objectStoreNames.contains('projects')) {
           db.createObjectStore('projects', { keyPath: 'id' });
@@ -91,28 +97,58 @@ class DatabaseEngine {
       };
 
       request.onsuccess = (event) => {
-        this.db = event.target.result;
+        const openedDb = event.target.result;
+        openedDb.onversionchange = () => {
+          try {
+            openedDb.close();
+          } catch (_) {}
+          if (this.db === openedDb) this.db = null;
+        };
+        openedDb.onclose = () => {
+          if (this.db === openedDb) this.db = null;
+        };
+        this.db = openedDb;
+        this._initPromise = null;
         resolve(this.db);
       };
 
       request.onerror = (event) => {
+        this._initPromise = null;
         console.error('IndexedDB Error:', event.target.error);
         reject(event.target.error);
       };
+
+      request.onblocked = () => {
+        console.warn('IndexedDB đang bị chặn bởi tab khác:', targetDbName);
+      };
     });
+
+    return this._initPromise;
+  }
+
+  async ensureDb() {
+    if (!this.db) {
+      await this.init();
+    }
+    return this.db;
   }
 
   /**
-   * Thêm hoặc cập nhật bản ghi
+   * Thêm hoặc cập nhật bản ghi (đợi transaction commit hoàn tất)
    */
   async put(storeName, data) {
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
     return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([storeName], 'readwrite');
+      const tx = db.transaction([storeName], 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.put(data);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      let resultKey;
+      req.onsuccess = () => {
+        resultKey = req.result;
+      };
+      tx.oncomplete = () => resolve(resultKey);
+      tx.onerror = () => reject(tx.error || req.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
     });
   }
 
@@ -120,9 +156,9 @@ class DatabaseEngine {
    * Lấy toàn bộ bản ghi theo storeName
    */
   async getAll(storeName) {
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
     return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([storeName], 'readonly');
+      const tx = db.transaction([storeName], 'readonly');
       const store = tx.objectStore(storeName);
       const req = store.getAll();
       req.onsuccess = () => resolve(req.result || []);
@@ -134,9 +170,9 @@ class DatabaseEngine {
    * Lấy một bản ghi theo khóa chính
    */
   async get(storeName, key) {
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
     return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([storeName], 'readonly');
+      const tx = db.transaction([storeName], 'readonly');
       const store = tx.objectStore(storeName);
       const req = store.get(key);
       req.onsuccess = () => resolve(req.result || null);
@@ -145,51 +181,76 @@ class DatabaseEngine {
   }
 
   /**
-   * Xóa một bản ghi
+   * Xóa một bản ghi (đợi transaction commit hoàn tất)
    */
   async delete(storeName, key) {
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
     return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([storeName], 'readwrite');
+      const tx = db.transaction([storeName], 'readwrite');
       const store = tx.objectStore(storeName);
       const req = store.delete(key);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || req.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
     });
   }
 
   /**
-   * Xóa toàn bộ dữ liệu của một dự án (dự án, hợp đồng, thanh toán, hồ sơ)
+   * Xóa toàn bộ dữ liệu trong tất cả object store của tài khoản hiện tại
+   */
+  async clear() {
+    const db = await this.ensureDb();
+    const storeNames = Array.from(db.objectStoreNames || []);
+    if (storeNames.length === 0) return true;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeNames, 'readwrite');
+      storeNames.forEach((name) => {
+        tx.objectStore(name).clear();
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('Lỗi xóa IndexedDB'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB clear aborted'));
+    });
+  }
+
+  /**
+   * Xóa toàn bộ dữ liệu của một dự án (dự án, hợp đồng, thanh toán, hồ sơ & handles)
    */
   async deleteProjectCascade(projectId) {
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
+    const [allContracts, allPayments, allDocs] = await Promise.all([
+      this.getAll('contracts'),
+      this.getAll('payments'),
+      this.getAll('documents'),
+    ]);
 
-    // 1. Xóa trong projects
-    await this.delete('projects', projectId);
-
-    // 2. Xóa trong contracts
-    const allContracts = await this.getAll('contracts');
-    for (const c of allContracts) {
-      if (c.project_id === projectId) {
-        await this.delete('contracts', c.id);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['projects', 'contracts', 'payments', 'documents'], 'readwrite');
+      tx.objectStore('projects').delete(projectId);
+      const cStore = tx.objectStore('contracts');
+      for (const c of allContracts) {
+        if (c.project_id === projectId) cStore.delete(c.id);
       }
-    }
-
-    // 3. Xóa trong payments
-    const allPayments = await this.getAll('payments');
-    for (const p of allPayments) {
-      if (p.project_id === projectId) {
-        await this.delete('payments', p.id);
+      const pStore = tx.objectStore('payments');
+      for (const p of allPayments) {
+        if (p.project_id === projectId) pStore.delete(p.id);
       }
-    }
-
-    // 4. Xóa trong documents
-    const allDocs = await this.getAll('documents');
-    for (const d of allDocs) {
-      if (d.project_id === projectId) {
-        await this.delete('documents', d.id);
+      const dStore = tx.objectStore('documents');
+      for (const d of allDocs) {
+        if (d.project_id === projectId) dStore.delete(d.id);
       }
-    }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB deleteProjectCascade aborted'));
+    });
+
+    await Promise.all([
+      this.deleteHandleKey(`prj_${projectId}`),
+      this.deleteHandleKey(`cpms_file_${projectId}`),
+    ]);
+    try {
+      localStorage.removeItem(`maio_local_root_${projectId}`);
+    } catch (_) {}
 
     return true;
   }
@@ -234,7 +295,7 @@ class DatabaseEngine {
    */
   async importSnapshot(snapshot) {
     if (!snapshot || !snapshot.data) throw new Error('Dữ liệu không đúng định dạng snapshot MAIO.');
-    if (!this.db) await this.init();
+    const db = await this.ensureDb();
 
     // Đọc trước local_link hiện có trên máy này để không bị ghi đè đường dẫn của máy khác
     const existingDocs = await this.getAll('documents');
@@ -245,9 +306,15 @@ class DatabaseEngine {
       }
     });
 
-    for (const [storeName, records] of Object.entries(snapshot.data)) {
-      if (Array.isArray(records)) {
-        const tx = this.db.transaction([storeName], 'readwrite');
+    const validEntries = Object.entries(snapshot.data).filter(
+      ([storeName, records]) => Array.isArray(records) && db.objectStoreNames.contains(storeName)
+    );
+    if (validEntries.length === 0) return true;
+
+    await new Promise((resolve, reject) => {
+      const storeNames = validEntries.map(([storeName]) => storeName);
+      const tx = db.transaction(storeNames, 'readwrite');
+      for (const [storeName, records] of validEntries) {
         const store = tx.objectStore(storeName);
         store.clear();
         for (const item of records) {
@@ -267,7 +334,11 @@ class DatabaseEngine {
           }
         }
       }
-    }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('Lỗi ghi snapshot vào IndexedDB'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB importSnapshot aborted'));
+    });
+
     return true;
   }
 
@@ -345,15 +416,15 @@ class DatabaseEngine {
       const localPayments = await this.readAllFromNamedDb('MAIO_LocalDB', 'payments');
       const localDocs = await this.readAllFromNamedDb('MAIO_LocalDB', 'documents');
 
-      for (const p of projectsToCopy) await this.save('projects', p);
+      for (const p of projectsToCopy) await this.put('projects', p);
       for (const c of localContracts) {
-        if (!c.project_id || copyPrjIds.has(c.project_id)) await this.save('contracts', c);
+        if (!c.project_id || copyPrjIds.has(c.project_id)) await this.put('contracts', c);
       }
       for (const pay of localPayments) {
-        if (!pay.project_id || copyPrjIds.has(pay.project_id)) await this.save('payments', pay);
+        if (!pay.project_id || copyPrjIds.has(pay.project_id)) await this.put('payments', pay);
       }
       for (const d of localDocs) {
-        if (!d.project_id || copyPrjIds.has(d.project_id)) await this.save('documents', d);
+        if (!d.project_id || copyPrjIds.has(d.project_id)) await this.put('documents', d);
       }
 
       console.log(`Đã đồng bộ ${projectsToCopy.length} dự án từ Cục bộ sang tài khoản Google: ${newUserEmail}`);
@@ -392,12 +463,7 @@ class DatabaseEngine {
     });
   }
 
-  /**
-   * Lưu FileSystemDirectoryHandle theo dự án vào IndexedDB riêng (MAIO_HandlesDB)
-   * để các lần đồng bộ sau không phải chọn lại thư mục
-   */
-  async saveProjectDirHandle(projectId, dirHandle) {
-    if (!projectId || !dirHandle) return false;
+  openHandlesDb() {
     return new Promise((resolve) => {
       const req = indexedDB.open('MAIO_HandlesDB', 1);
       req.onupgradeneeded = (e) => {
@@ -406,166 +472,123 @@ class DatabaseEngine {
           hdb.createObjectStore('dir_handles', { keyPath: 'key' });
         }
       };
-      req.onsuccess = (e) => {
-        const hdb = e.target.result;
-        try {
-          const tx = hdb.transaction(['dir_handles'], 'readwrite');
-          tx.objectStore('dir_handles').put({ key: `prj_${projectId}`, handle: dirHandle, updated_at: Date.now() });
-          tx.oncomplete = () => {
-            hdb.close();
-            resolve(true);
-          };
-          tx.onerror = () => {
-            hdb.close();
-            resolve(false);
-          };
-        } catch (_) {
+      req.onsuccess = (e) => resolve(e.target.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    });
+  }
+
+  async putHandleKey(key, handle) {
+    if (!key || !handle) return false;
+    const hdb = await this.openHandlesDb();
+    if (!hdb) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = hdb.transaction(['dir_handles'], 'readwrite');
+        tx.objectStore('dir_handles').put({ key, handle, updated_at: Date.now() });
+        tx.oncomplete = () => {
+          hdb.close();
+          resolve(true);
+        };
+        tx.onerror = () => {
           hdb.close();
           resolve(false);
-        }
-      };
-      req.onerror = () => resolve(false);
+        };
+        tx.onabort = () => {
+          hdb.close();
+          resolve(false);
+        };
+      } catch (_) {
+        hdb.close();
+        resolve(false);
+      }
     });
+  }
+
+  async getHandleKey(key) {
+    if (!key) return null;
+    const hdb = await this.openHandlesDb();
+    if (!hdb) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = hdb.transaction(['dir_handles'], 'readonly');
+        const getReq = tx.objectStore('dir_handles').get(key);
+        getReq.onsuccess = () => {
+          hdb.close();
+          resolve(getReq.result?.handle || null);
+        };
+        getReq.onerror = () => {
+          hdb.close();
+          resolve(null);
+        };
+      } catch (_) {
+        hdb.close();
+        resolve(null);
+      }
+    });
+  }
+
+  async deleteHandleKey(key) {
+    if (!key) return false;
+    const hdb = await this.openHandlesDb();
+    if (!hdb) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = hdb.transaction(['dir_handles'], 'readwrite');
+        tx.objectStore('dir_handles').delete(key);
+        tx.oncomplete = () => {
+          hdb.close();
+          resolve(true);
+        };
+        tx.onerror = () => {
+          hdb.close();
+          resolve(false);
+        };
+        tx.onabort = () => {
+          hdb.close();
+          resolve(false);
+        };
+      } catch (_) {
+        hdb.close();
+        resolve(false);
+      }
+    });
+  }
+
+  /**
+   * Lưu FileSystemDirectoryHandle theo dự án vào IndexedDB riêng (MAIO_HandlesDB)
+   * để các lần đồng bộ sau không phải chọn lại thư mục
+   */
+  async saveProjectDirHandle(projectId, dirHandle) {
+    return this.putHandleKey(projectId ? `prj_${projectId}` : '', dirHandle);
   }
 
   /**
    * Lấy FileSystemDirectoryHandle đã lưu cho dự án
    */
   async getProjectDirHandle(projectId) {
-    if (!projectId) return null;
-    return new Promise((resolve) => {
-      const req = indexedDB.open('MAIO_HandlesDB', 1);
-      req.onupgradeneeded = (e) => {
-        const hdb = e.target.result;
-        if (!hdb.objectStoreNames.contains('dir_handles')) {
-          hdb.createObjectStore('dir_handles', { keyPath: 'key' });
-        }
-      };
-      req.onsuccess = (e) => {
-        const hdb = e.target.result;
-        try {
-          const tx = hdb.transaction(['dir_handles'], 'readonly');
-          const getReq = tx.objectStore('dir_handles').get(`prj_${projectId}`);
-          getReq.onsuccess = () => {
-            hdb.close();
-            resolve(getReq.result?.handle || null);
-          };
-          getReq.onerror = () => {
-            hdb.close();
-            resolve(null);
-          };
-        } catch (_) {
-          hdb.close();
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-    });
+    return this.getHandleKey(projectId ? `prj_${projectId}` : '');
   }
 
   /**
    * Lưu FileSystemFileHandle (file .cpms local) theo dự án vào MAIO_HandlesDB
    */
   async saveProjectFileHandle(projectId, fileHandle) {
-    if (!projectId || !fileHandle) return false;
-    return new Promise((resolve) => {
-      const req = indexedDB.open('MAIO_HandlesDB', 1);
-      req.onupgradeneeded = (e) => {
-        const hdb = e.target.result;
-        if (!hdb.objectStoreNames.contains('dir_handles')) {
-          hdb.createObjectStore('dir_handles', { keyPath: 'key' });
-        }
-      };
-      req.onsuccess = (e) => {
-        const hdb = e.target.result;
-        try {
-          const tx = hdb.transaction(['dir_handles'], 'readwrite');
-          tx.objectStore('dir_handles').put({ key: `cpms_file_${projectId}`, handle: fileHandle, updated_at: Date.now() });
-          tx.oncomplete = () => {
-            hdb.close();
-            resolve(true);
-          };
-          tx.onerror = () => {
-            hdb.close();
-            resolve(false);
-          };
-        } catch (_) {
-          hdb.close();
-          resolve(false);
-        }
-      };
-      req.onerror = () => resolve(false);
-    });
+    return this.putHandleKey(projectId ? `cpms_file_${projectId}` : '', fileHandle);
   }
 
   /**
    * Lấy FileSystemFileHandle (file .cpms local) đã lưu cho dự án
    */
   async getProjectFileHandle(projectId) {
-    if (!projectId) return null;
-    return new Promise((resolve) => {
-      const req = indexedDB.open('MAIO_HandlesDB', 1);
-      req.onupgradeneeded = (e) => {
-        const hdb = e.target.result;
-        if (!hdb.objectStoreNames.contains('dir_handles')) {
-          hdb.createObjectStore('dir_handles', { keyPath: 'key' });
-        }
-      };
-      req.onsuccess = (e) => {
-        const hdb = e.target.result;
-        try {
-          const tx = hdb.transaction(['dir_handles'], 'readonly');
-          const getReq = tx.objectStore('dir_handles').get(`cpms_file_${projectId}`);
-          getReq.onsuccess = () => {
-            hdb.close();
-            resolve(getReq.result?.handle || null);
-          };
-          getReq.onerror = () => {
-            hdb.close();
-            resolve(null);
-          };
-        } catch (_) {
-          hdb.close();
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-    });
+    return this.getHandleKey(projectId ? `cpms_file_${projectId}` : '');
   }
 
   /**
    * Xóa FileSystemFileHandle đã lưu khi xóa dự án
    */
   async deleteProjectFileHandle(projectId) {
-    if (!projectId) return false;
-    return new Promise((resolve) => {
-      const req = indexedDB.open('MAIO_HandlesDB', 1);
-      req.onupgradeneeded = (e) => {
-        const hdb = e.target.result;
-        if (!hdb.objectStoreNames.contains('dir_handles')) {
-          hdb.createObjectStore('dir_handles', { keyPath: 'key' });
-        }
-      };
-      req.onsuccess = (e) => {
-        const hdb = e.target.result;
-        try {
-          const tx = hdb.transaction(['dir_handles'], 'readwrite');
-          tx.objectStore('dir_handles').delete(`cpms_file_${projectId}`);
-          tx.oncomplete = () => {
-            hdb.close();
-            resolve(true);
-          };
-          tx.onerror = () => {
-            hdb.close();
-            resolve(false);
-          };
-        } catch (_) {
-          hdb.close();
-          resolve(false);
-        }
-      };
-      req.onerror = () => resolve(false);
-    });
+    return this.deleteHandleKey(projectId ? `cpms_file_${projectId}` : '');
   }
 
   /**

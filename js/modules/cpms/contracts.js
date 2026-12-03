@@ -10,7 +10,7 @@
  * 2. Giải ngân & Thanh toán: CHỈ cộng các dòng giao dịch thực tế (is_header !== true), tuyệt đối không cộng dòng Header tổng hợp.
  */
 
-import { db } from '../../core/db.js?v=5.3';
+import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.2';
 
@@ -8489,6 +8489,7 @@ export class ContractsManager {
                   if (this.currentProjectId && typeof db.saveProjectDirHandle === 'function') {
                     await db.saveProjectDirHandle(this.currentProjectId, pickedRoot);
                   }
+                  window.__MAIO_APP__?.updateLocalFolderSettingsLabel?.();
                 }
               } catch (_) {}
             }
