@@ -14503,6 +14503,13 @@ export class ContractsManager {
     const parsedItems = [];
     let usSwappedOldMatches = 0;
     let directOldMatches = 0;
+    const realPays = (this.payments || []).filter((p) => !p.is_header);
+    const activeContractMap = new Map(
+      (this.contracts || [])
+        .filter((c) => !this.isContractOrAncestorCanceled(c))
+        .map((c) => [c.id, c])
+    );
+    const eqMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 2;
 
     for (let i = startIdx; i < rows.length; i++) {
       const r = rows[i] || [];
@@ -14555,16 +14562,16 @@ export class ContractsManager {
       if (!colB && actualVol === 0 && acceptedVol === 0 && reqAmt === 0 && paidAmt === 0) continue;
 
       const explicitContractText = map.contractCol >= 0 ? String(r[map.contractCol] ?? '').trim() : '';
-      const matchedContract = explicitContractText
+      let matchedContract = explicitContractText
         ? this.matchContractFromNkContext(explicitContractText, explicitContractText)
         : this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
       const dnNorm = normalizeDn(colL);
 
       // Đối chiếu với dữ liệu hiện có trong this.payments:
-      // CHỈ đối chiếu khi đã xác định được hợp đồng khớp (tránh gán nhầm sang HĐ khác cùng số ĐN)
+      // 1) Nếu đã xác định được hợp đồng -> lọc theo contract_id + Số ĐN
+      // 2) Nếu chưa khớp được hợp đồng từ tên/ngữ cảnh Excel -> fallback đối chiếu theo Số ĐN + khớp chính xác các giá trị tiền trong DB
       let existingPay = null;
       if (matchedContract) {
-        const realPays = (this.payments || []).filter((p) => !p.is_header);
         const candidates = realPays.filter(
           (p) => p.contract_id === matchedContract.id && normalizeDn(p.payment_no) === dnNorm
         );
@@ -14574,16 +14581,48 @@ export class ContractsManager {
         } else if (candidates.length > 1) {
           const itemNorm = this.removeAccents(colB);
           existingPay =
-            candidates.find((p) => Math.abs((Number(p.request_amount) || 0) - reqAmt) < 2 && Math.abs((Number(p.paid_amount) || 0) - paidAmt) < 2) ||
+            candidates.find((p) => eqMoney(p.request_amount, reqAmt) && eqMoney(p.paid_amount, paidAmt)) ||
             candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
             candidates[0];
+        }
+      } else if (dnNorm) {
+        const hasPositiveMoney = actualVol > 0 || acceptedVol > 0 || reqAmt > 0 || paidAmt > 0;
+        const itemNorm = this.removeAccents(colB);
+        let exactCandidates = realPays.filter(
+          (p) =>
+            activeContractMap.has(p.contract_id) &&
+            normalizeDn(p.payment_no) === dnNorm &&
+            eqMoney(p.actual_volume, actualVol) &&
+            eqMoney(p.accepted_vol, acceptedVol) &&
+            eqMoney(p.request_amount, reqAmt) &&
+            eqMoney(p.paid_amount, paidAmt) &&
+            (hasPositiveMoney || (itemNorm && this.removeAccents(this.getPaymentContent(p)) === itemNorm))
+        );
+
+        if (exactCandidates.length > 1) {
+          const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
+          const byDate = exactCandidates.filter((p) => {
+            const oldDate = this.formatDateForInput(p.payment_date) || '';
+            return oldDate && ((rawDateNoSwap && oldDate === rawDateNoSwap) || (swappedRaw && oldDate === swappedRaw));
+          });
+          if (byDate.length > 0) exactCandidates = byDate;
+
+          if (exactCandidates.length > 1 && itemNorm) {
+            const byName = exactCandidates.filter((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm);
+            if (byName.length > 0) exactCandidates = byName;
+          }
+        }
+
+        const distinctContractIds = new Set(exactCandidates.map((p) => p.contract_id));
+        if (distinctContractIds.size === 1) {
+          existingPay = exactCandidates[0];
+          matchedContract = activeContractMap.get(existingPay.contract_id) || null;
         }
       }
 
       let statusType = 'new';
       const diffs = [];
       if (existingPay) {
-        const eqMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 2;
         const oldDate = this.formatDateForInput(existingPay.payment_date) || '';
         const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
         if (oldDate && rawDateNoSwap && rawDateNoSwap === oldDate) {
