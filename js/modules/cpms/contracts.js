@@ -1040,6 +1040,7 @@ export class ContractsManager {
 
     const rootNameLower = String(rootHandle.name || '').toLowerCase();
     const rootIdx = segments.findIndex(s => s.toLowerCase() === rootNameLower);
+    let deepestMatchedDir = rootHandle;
     if (rootIdx >= 0) {
       let cur = rootHandle;
       let matchedAll = true;
@@ -1059,9 +1060,11 @@ export class ContractsManager {
         cur = nextDir;
       }
       if (matchedAll) return cur;
+      deepestMatchedDir = cur;
     }
 
-    // Fallback 1: Nếu biết tên file, tìm chính xác thư mục cha chứa file đó trong dirHandle
+    // Fallback 1: Nếu biết tên file, tìm chính xác thư mục cha chứa file đó (giới hạn trong nhánh sâu nhất đã khớp nếu có)
+    const searchRoot = deepestMatchedDir;
     const fileLower = String(targetFileName || '').trim().toLowerCase();
     const normFolder = `/${String(folderPath || '').replace(/\\/g, '/').toLowerCase()}/`;
     if (fileLower) {
@@ -1082,8 +1085,13 @@ export class ContractsManager {
         }
         return null;
       };
-      const parentByFile = await findParentOfFile(rootHandle);
+      const parentByFile = await findParentOfFile(searchRoot);
       if (parentByFile) return parentByFile;
+    }
+
+    // Nếu đã khớp được ít nhất một thư mục con theo đường dẫn gốc -> dừng tại nhánh sâu nhất đó, tránh nhảy nhầm sang thư mục cùng tên ở HĐ khác
+    if (deepestMatchedDir !== rootHandle) {
+      return deepestMatchedDir;
     }
 
     // Fallback 2: Tìm theo tên thư mục đích cuối cùng trong cây thư mục đã cấp quyền
@@ -8442,29 +8450,19 @@ export class ContractsManager {
     modal.querySelector('#btn-browse-doc-file')?.addEventListener('click', async () => {
       if ('showOpenFilePicker' in window) {
         try {
-          let dirHandle = window.__MAIO_APP__?.localDirectoryHandle || null;
-          if (!dirHandle && typeof db.getProjectDirHandle === 'function') {
-            try {
-              dirHandle = await db.getProjectDirHandle(this.currentProjectId);
-              if (dirHandle && window.__MAIO_APP__) window.__MAIO_APP__.localDirectoryHandle = dirHandle;
-            } catch (_) {}
-          }
+          const dirHandle = await this.getAuthorizedLocalDirHandle();
           let startInHandle = dirHandle || this.activeFileHandle || undefined;
           const curLocalPath = String(localLinkInput?.value || '').trim();
           if (dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
             try {
-              const perm = typeof dirHandle.queryPermission === 'function'
-                ? await dirHandle.queryPermission({ mode: 'read' })
-                : 'granted';
-              if (perm === 'granted') {
-                const folderPath = this.getFolderPath(curLocalPath) || curLocalPath;
-                const targetFileName = this.getBaseName(curLocalPath);
-                const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
-                if (subDir) startInHandle = subDir;
-              }
+              const folderPath = this.getFolderPath(curLocalPath) || curLocalPath;
+              const targetFileName = this.getBaseName(curLocalPath);
+              const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
+              if (subDir) startInHandle = subDir;
             } catch (_) {}
           }
           const [fileHandle] = await window.showOpenFilePicker({
+            id: 'maio-doc-file-picker',
             ...(startInHandle ? { startIn: startInHandle } : {}),
             multiple: false,
           });
