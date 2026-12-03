@@ -1239,6 +1239,17 @@ export class ContractsManager {
     });
   }
 
+  buildFilePickerId(keyStr) {
+    const raw = String(keyStr || '').trim().toLowerCase();
+    if (!raw) return 'maio_root';
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `d_${(h >>> 0).toString(36)}`;
+  }
+
   async tryOpenFolderFromLocalDirHandle(folderPath, targetFileName = '') {
     try {
       const dirHandle = await this.getAuthorizedLocalDirHandle();
@@ -1251,6 +1262,7 @@ export class ContractsManager {
       if ('showOpenFilePicker' in window) {
         try {
           const [picked] = await window.showOpenFilePicker({
+            id: this.buildFilePickerId(folderPath || targetDir.name),
             startIn: targetDir,
             multiple: false
           });
@@ -8453,16 +8465,22 @@ export class ContractsManager {
           const dirHandle = await this.getAuthorizedLocalDirHandle();
           let startInHandle = dirHandle || this.activeFileHandle || undefined;
           const curLocalPath = String(localLinkInput?.value || '').trim();
+          let pickerKey = dirHandle ? dirHandle.name : 'default';
           if (dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
             try {
               const folderPath = this.getFolderPath(curLocalPath) || curLocalPath;
               const targetFileName = this.getBaseName(curLocalPath);
               const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
-              if (subDir) startInHandle = subDir;
+              if (subDir) {
+                startInHandle = subDir;
+                pickerKey = folderPath;
+              }
             } catch (_) {}
+          } else if (!dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
+            this.showToast('Chưa cấp quyền thư mục dự án trên trình duyệt nên cửa sổ mở theo mặc định.', 'info');
           }
           const [fileHandle] = await window.showOpenFilePicker({
-            id: 'maio-doc-file-picker',
+            id: this.buildFilePickerId(pickerKey),
             ...(startInHandle ? { startIn: startInHandle } : {}),
             multiple: false,
           });
