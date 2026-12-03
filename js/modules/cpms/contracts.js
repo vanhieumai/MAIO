@@ -14421,19 +14421,36 @@ export class ContractsManager {
   /**
    * Đọc file Excel/CSV (sheet NK thanh toan, cột L = số ĐN, cột M = ngày ĐN) và đối chiếu với tab Giải ngân
    */
-  async parseNkThanhToanFile(file, { swapDateSerial = false, autoDetectUsDates = false } = {}) {
+  async parseNkThanhToanFile(file, { swapDateSerial = false, autoDetectUsDates = false, sheetName = '', colMap = null, startRow = null } = {}) {
     if (!window.XLSX) {
       throw new Error('Thư viện đọc Excel (SheetJS) chưa sẵn sàng.');
     }
     const buf = await file.arrayBuffer();
     const wb = window.XLSX.read(buf, { type: 'array' });
     const targetSheetName =
+      (sheetName && wb.SheetNames.includes(sheetName) ? sheetName : '') ||
       wb.SheetNames.find((n) => this.removeAccents(n).includes('nk thanh toan')) ||
       wb.SheetNames.find((n) => this.removeAccents(n).includes('thanh toan')) ||
       wb.SheetNames[0];
 
     const ws = wb.Sheets[targetSheetName];
     const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+
+    const map = {
+      stt: 0,
+      content: 1,
+      contractCol: -1, // -1 = tự nhận theo dòng cha trong NK thanh toan
+      actual: 5,
+      accepted: 6,
+      request: 7,
+      paid: 8,
+      note: 10,
+      dnNo: 11,
+      dnDate: 12,
+      exRate: 13,
+      ...(colMap || {}),
+    };
+    const isStandardLayout = !colMap || (map.dnNo === 11 && map.dnDate === 12 && map.contractCol === -1);
 
     const swapIsoDayMonth = (iso) => {
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -14462,10 +14479,23 @@ export class ContractsManager {
         .toLowerCase();
 
     // Tìm dòng bắt đầu phần NK thanh toan (nếu là file tổng hợp nhiều phần)
-    let startIdx = rows.findIndex((r) =>
-      r.some((cell) => this.removeAccents(String(cell || '')).includes('bang theo doi thanh toan'))
-    );
-    if (startIdx < 0) startIdx = 0;
+    let startIdx = Number.isInteger(startRow) && startRow >= 1 ? startRow - 1 : -1;
+    if (startIdx < 0) {
+      startIdx = rows.findIndex((r) =>
+        r.some((cell) => this.removeAccents(String(cell || '')).includes('bang theo doi thanh toan'))
+      );
+      if (startIdx < 0) startIdx = 0;
+    }
+
+    // Lấy gợi ý tên các cột từ dòng tiêu đề đầu tiên tìm thấy
+    const maxCols = Math.max(16, ...rows.slice(0, 40).map((r) => (r ? r.length : 0)));
+    const colHeaders = Array.from({ length: maxCols }, (_, idx) => {
+      const sampleRow = rows.slice(startIdx, startIdx + 15).find((r) => {
+        const v = String(r?.[idx] ?? '').trim();
+        return v && !/^\d+$/.test(v);
+      });
+      return sampleRow ? String(sampleRow[idx] ?? '').trim().replace(/\s+/g, ' ').slice(0, 28) : '';
+    });
 
     let currentMainLabel = '';
     let currentSubLabel = '';
@@ -14476,37 +14506,35 @@ export class ContractsManager {
 
     for (let i = startIdx; i < rows.length; i++) {
       const r = rows[i] || [];
-      const colA = String(r[0] ?? '').trim();
-      const colB = String(r[1] ?? '').trim();
-      const colL = String(r[11] ?? '').trim();
-      const colM = r[12];
+      const colA = map.stt >= 0 ? String(r[map.stt] ?? '').trim() : '';
+      const colB = map.content >= 0 ? String(r[map.content] ?? '').trim() : '';
+      const colL = map.dnNo >= 0 ? String(r[map.dnNo] ?? '').trim() : '';
+      const colM = map.dnDate >= 0 ? r[map.dnDate] : '';
 
       if (!colA && !colB && !colL) continue;
-      if (/^stt$/i.test(colA) || /^đntt số$/i.test(colL) || /^ref\.?$/i.test(colL)) continue;
-      // Bỏ qua nếu sang bảng khác phía dưới (vd BẢNG THEO DÕI CHI PHÍ..., HỒ SƠ PHÁP LÝ...)
-      const colANorm = this.removeAccents(colA);
-      if (colANorm.includes('ho so phap ly') || colANorm.includes('bao cao gia tri') || colANorm.includes('bang tong hop')) {
-        break;
-      }
-
-      if (colA === 'B' || this.removeAccents(colB).startsWith('hop dong vncn e&c - thau phu')) {
-        inSubSection = true;
-      }
-
-      // Cập nhật ngữ cảnh Hợp đồng / Gói con
-      if (colB && !colL) {
-        if (/^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2') {
-          currentMainLabel = colB;
-          currentSubLabel = '';
-          continue;
+      if (/^stt$/i.test(colA) || /^đntt số$/i.test(colL) || /^số đn$/i.test(colL) || /^ref\.?$/i.test(colL)) continue;
+      if (isStandardLayout) {
+        const colANorm = this.removeAccents(colA);
+        if (colANorm.includes('ho so phap ly') || colANorm.includes('bao cao gia tri') || colANorm.includes('bang tong hop')) {
+          break;
         }
-        if (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB)) {
-          currentSubLabel = colB;
-          continue;
+        if (colA === 'B' || this.removeAccents(colB).startsWith('hop dong vncn e&c - thau phu')) {
+          inSubSection = true;
+        }
+        if (colB && !colL) {
+          if (/^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2') {
+            currentMainLabel = colB;
+            currentSubLabel = '';
+            continue;
+          }
+          if (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB)) {
+            currentSubLabel = colB;
+            continue;
+          }
         }
       }
 
-      // Dòng có số ĐN ở cột L (cột 11)
+      // Dòng có số ĐN ở cột đã cấu hình
       if (!colL || /^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
       if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
 
@@ -14515,18 +14543,21 @@ export class ContractsManager {
       const isExcelDateSerialOrIso =
         (typeof colM === 'number' && Number.isFinite(colM) && colM > 20000 && colM < 80000) ||
         /^\d{4}-\d{1,2}-\d{1,2}$/.test(String(colM || '').trim());
-      const actualVol = parseNum(r[5]);
-      const acceptedVol = parseNum(r[6]);
-      const reqAmt = parseNum(r[7]);
-      const paidAmt = parseNum(r[8]);
-      const note = String(r[10] ?? '').trim();
-      const exRateRaw = parseNum(r[13]);
+      const actualVol = map.actual >= 0 ? parseNum(r[map.actual]) : 0;
+      const acceptedVol = map.accepted >= 0 ? parseNum(r[map.accepted]) : 0;
+      const reqAmt = map.request >= 0 ? parseNum(r[map.request]) : 0;
+      const paidAmt = map.paid >= 0 ? parseNum(r[map.paid]) : 0;
+      const note = map.note >= 0 ? String(r[map.note] ?? '').trim() : '';
+      const exRateRaw = map.exRate >= 0 ? parseNum(r[map.exRate]) : 1;
       const exRate = exRateRaw > 1 ? exRateRaw : 1.0;
 
       // Bỏ qua các dòng rác không có cả nội dung lẫn số tiền
       if (!colB && actualVol === 0 && acceptedVol === 0 && reqAmt === 0 && paidAmt === 0) continue;
 
-      const matchedContract = this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
+      const explicitContractText = map.contractCol >= 0 ? String(r[map.contractCol] ?? '').trim() : '';
+      const matchedContract = explicitContractText
+        ? this.matchContractFromNkContext(explicitContractText, explicitContractText)
+        : this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
       const dnNorm = normalizeDn(colL);
 
       // Đối chiếu với dữ liệu hiện có trong this.payments:
@@ -14611,7 +14642,57 @@ export class ContractsManager {
       });
     }
 
-    return { sheetName: targetSheetName, items: parsedItems, autoSwapped, usSwappedOldMatches };
+    return {
+      sheetName: targetSheetName,
+      sheetNames: wb.SheetNames,
+      colHeaders,
+      items: parsedItems,
+      autoSwapped,
+      usSwappedOldMatches,
+    };
+  }
+
+  /**
+   * Tải xuống file Excel mẫu chuẩn (Sheet NK thanh toan) để người dùng nhập liệu theo đúng cấu trúc
+   */
+  async downloadDnImportTemplate() {
+    if (window.ExcelJS) {
+      const wb = new window.ExcelJS.Workbook();
+      const ws = wb.addWorksheet('NK thanh toan');
+      ws.columns = [
+        { width: 8 }, { width: 42 }, { width: 10 }, { width: 10 }, { width: 18 },
+        { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 16 },
+        { width: 22 }, { width: 12 }, { width: 14 }, { width: 10 },
+      ];
+      ws.addRow(['Công ty CP Đầu tư XD và KT VNCN E&C']);
+      ws.addRow(['BẢNG THEO DÕI THANH TOÁN (MẪU CHUẨN NHẬP ĐN)']);
+      const hdr = ws.addRow([
+        'STT', 'Nội dung', '', 'Tỷ lệ', 'Giá trị HĐ (đã gồm VAT)',
+        'KL hoàn thành thực tế', 'KL được nghiệm thu', 'Đề nghị thanh toán',
+        'Đã thanh toán (VAT)', 'Còn lại', 'Ghi chú', 'ĐNTT số', 'Ngày ĐN', 'Tỷ giá',
+      ]);
+      hdr.eachCell((cell) => {
+        cell.font = { bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      });
+      ws.addRow(['1', 'Tên Công ty / Số hợp đồng (Dòng tiêu đề hợp đồng - Cột L để trống)']);
+      ws.addRow(['', 'Thanh toán đợt 1 (Ví dụ)', '', '', '', 500000000, 500000000, 450000000, 450000000, 0, 'Ghi chú mẫu', '199', '30/11/2026', 1]);
+      ws.addRow(['', 'Thanh toán đợt 2 (Ví dụ)', '', '', '', 300000000, 300000000, 270000000, 0, 270000000, 'Chờ giải ngân', '200', '02/12/2026', 1]);
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Mau_Nhap_Giai_Ngan_DN_Chuan.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      return;
+    }
+    this.showAppAlert?.('Thư viện ExcelJS chưa sẵn sàng để tạo file mẫu.');
   }
 
   /**
@@ -14623,6 +14704,10 @@ export class ContractsManager {
 
     let parsedItems = [];
     let currentSheetName = '';
+    let availableSheets = [];
+    let colHeaders = [];
+    let customColMap = null;
+    let customStartRow = null;
     let lastPickedFile = null;
     let swapDateSerial = false;
     let userToggledSwap = false;
@@ -14652,7 +14737,13 @@ export class ContractsManager {
             <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap;">
               <i class="fa-solid fa-folder-open"></i> Chọn file Excel / CSV...
             </button>
-            <span id="dn-import-file-label" style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">Chưa chọn file (cột L = Số ĐN, cột M = Ngày ĐN)</span>
+            <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
+              <i class="fa-solid fa-download"></i> Tải mẫu chuẩn
+            </button>
+            <button type="button" id="btn-toggle-dn-col-mapping" class="button button-outline button-sm" style="white-space: nowrap;" title="Tùy chọn Sheet và ánh xạ các cột nếu file Excel không theo mẫu chuẩn">
+              <i class="fa-solid fa-table-columns"></i> Chọn cột
+            </button>
+            <span id="dn-import-file-label" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Chưa chọn file (cột L = Số ĐN, cột M = Ngày ĐN)</span>
 
             <div style="margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 190px !important; height: 30px; font-size: 0.78rem; padding: 3px 8px;">
@@ -14672,6 +14763,30 @@ export class ContractsManager {
                 <input type="checkbox" id="chk-dn-swap-date">
                 <span>⇄ Đảo ngày↔tháng (US)</span>
               </label>
+            </div>
+          </div>
+
+          <!-- Bảng cấu hình ánh xạ cột (ẩn mặc định, tự mở nếu file không khớp chuẩn hoặc khi user bấm Chọn cột) -->
+          <div id="dn-column-mapping-panel" style="display: none; padding: 10px 12px; border: 1px dashed var(--primary); border-radius: 8px; background: var(--bg-card); gap: 8px; flex-direction: column; font-size: 0.78rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+              <strong style="color: var(--primary);"><i class="fa-solid fa-sliders"></i> Ánh xạ cột theo chuẩn (nếu file Excel không theo mẫu NK thanh toan mặc định)</strong>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button type="button" id="btn-dn-reset-mapping" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem;">Mặc định chuẩn</button>
+                <button type="button" id="btn-dn-apply-mapping" class="button button-primary button-sm" style="padding: 2px 10px; font-size: 0.74rem;">Áp dụng & Đọc lại</button>
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;">
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Sheet dữ liệu</label><select id="map-dn-sheet" class="form-control" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Dòng bắt đầu đọc</label><input type="number" id="map-dn-start-row" class="form-control" min="1" placeholder="Tự động" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Số ĐN *</label><select id="map-col-dnNo" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Ngày ĐN</label><select id="map-col-dnDate" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Hợp đồng / Đối tác</label><select id="map-col-contractCol" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Nội dung</label><select id="map-col-content" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột KL hoàn thành</label><select id="map-col-actual" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột KL nghiệm thu</label><select id="map-col-accepted" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Đề nghị TT</label><select id="map-col-request" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Đã thanh toán</label><select id="map-col-paid" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
+              <div><label style="font-size: 0.7rem; color: var(--text-muted); display: block;">Cột Ghi chú</label><select id="map-col-note" class="form-control map-col-select" style="height: 28px; font-size: 0.75rem; padding: 2px 6px;"></select></div>
             </div>
           </div>
 
@@ -14893,6 +15008,32 @@ export class ContractsManager {
       updateApplyButtonCount();
     };
 
+    const populateMappingUI = () => {
+      const sheetSel = modal.querySelector('#map-dn-sheet');
+      if (sheetSel) {
+        sheetSel.innerHTML = (availableSheets || []).map((s) => `<option value="${s.replace(/"/g, '&quot;')}" ${s === currentSheetName ? 'selected' : ''}>${s}</option>`).join('');
+      }
+      const defaults = { dnNo: 11, dnDate: 12, contractCol: -1, content: 1, actual: 5, accepted: 6, request: 7, paid: 8, note: 10 };
+      const curMap = customColMap || defaults;
+      const colLetter = (i) => {
+        let s = ''; let n = i;
+        while (n >= 0) { s = String.fromCharCode((n % 26) + 65) + s; n = Math.floor(n / 26) - 1; }
+        return s;
+      };
+      const maxC = Math.max(16, colHeaders.length || 16);
+      Object.keys(defaults).forEach((key) => {
+        const sel = modal.querySelector(`#map-col-${key}`);
+        if (!sel) return;
+        const noneLabel = key === 'contractCol' ? '-- Tự nhận theo dòng cha (Chuẩn) --' : '-- Bỏ qua --';
+        let opts = `<option value="-1" ${curMap[key] === -1 ? 'selected' : ''}>${noneLabel}</option>`;
+        for (let i = 0; i < maxC; i++) {
+          const hint = colHeaders[i] ? ` (${colHeaders[i]})` : '';
+          opts += `<option value="${i}" ${curMap[key] === i ? 'selected' : ''}>Cột ${colLetter(i)}${hint}</option>`;
+        }
+        sel.innerHTML = opts;
+      });
+    };
+
     const loadFileWithCurrentOptions = async (fileObj) => {
       if (!fileObj) return;
       lastPickedFile = fileObj;
@@ -14900,9 +15041,19 @@ export class ContractsManager {
       const res = await this.parseNkThanhToanFile(fileObj, {
         swapDateSerial,
         autoDetectUsDates: !userToggledSwap,
+        sheetName: currentSheetName,
+        colMap: customColMap,
+        startRow: customStartRow,
       });
       parsedItems = res.items;
       currentSheetName = res.sheetName;
+      availableSheets = res.sheetNames || [currentSheetName];
+      colHeaders = res.colHeaders || [];
+      populateMappingUI();
+      if (parsedItems.length === 0) {
+        const mapPanel = modal.querySelector('#dn-column-mapping-panel');
+        if (mapPanel) mapPanel.style.display = 'flex';
+      }
       if (res.autoSwapped) {
         swapDateSerial = true;
         const swapChk = modal.querySelector('#chk-dn-swap-date');
@@ -14913,6 +15064,45 @@ export class ContractsManager {
       }
       renderTable();
     };
+
+    modal.querySelector('#btn-download-dn-template')?.addEventListener('click', () => {
+      this.downloadDnImportTemplate();
+    });
+
+    modal.querySelector('#btn-toggle-dn-col-mapping')?.addEventListener('click', () => {
+      const mapPanel = modal.querySelector('#dn-column-mapping-panel');
+      if (mapPanel) {
+        mapPanel.style.display = mapPanel.style.display === 'none' ? 'flex' : 'none';
+      }
+    });
+
+    modal.querySelector('#btn-dn-reset-mapping')?.addEventListener('click', async () => {
+      customColMap = null;
+      customStartRow = null;
+      const startInp = modal.querySelector('#map-dn-start-row');
+      if (startInp) startInp.value = '';
+      populateMappingUI();
+      if (lastPickedFile) await loadFileWithCurrentOptions(lastPickedFile);
+    });
+
+    modal.querySelector('#btn-dn-apply-mapping')?.addEventListener('click', async () => {
+      const sheetSel = modal.querySelector('#map-dn-sheet');
+      if (sheetSel && sheetSel.value) currentSheetName = sheetSel.value;
+      const startVal = parseInt(modal.querySelector('#map-dn-start-row')?.value || '', 10);
+      customStartRow = Number.isInteger(startVal) && startVal >= 1 ? startVal : null;
+      customColMap = {
+        dnNo: parseInt(modal.querySelector('#map-col-dnNo')?.value ?? '11', 10),
+        dnDate: parseInt(modal.querySelector('#map-col-dnDate')?.value ?? '12', 10),
+        contractCol: parseInt(modal.querySelector('#map-col-contractCol')?.value ?? '-1', 10),
+        content: parseInt(modal.querySelector('#map-col-content')?.value ?? '1', 10),
+        actual: parseInt(modal.querySelector('#map-col-actual')?.value ?? '5', 10),
+        accepted: parseInt(modal.querySelector('#map-col-accepted')?.value ?? '6', 10),
+        request: parseInt(modal.querySelector('#map-col-request')?.value ?? '7', 10),
+        paid: parseInt(modal.querySelector('#map-col-paid')?.value ?? '8', 10),
+        note: parseInt(modal.querySelector('#map-col-note')?.value ?? '10', 10),
+      };
+      if (lastPickedFile) await loadFileWithCurrentOptions(lastPickedFile);
+    });
 
     const fileInput = modal.querySelector('#dn-import-file-input');
     modal.querySelector('#btn-pick-dn-file')?.addEventListener('click', () => fileInput?.click());
