@@ -1241,13 +1241,13 @@ export class ContractsManager {
 
   buildFilePickerId(keyStr) {
     const raw = String(keyStr || '').trim().toLowerCase();
-    if (!raw) return 'maio_root';
+    if (!raw) return 'maio_root_v2';
     let h = 2166136261;
     for (let i = 0; i < raw.length; i++) {
       h ^= raw.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    return `d_${(h >>> 0).toString(36)}`;
+    return `p2_${(h >>> 0).toString(36)}`;
   }
 
   async tryOpenFolderFromLocalDirHandle(folderPath, targetFileName = '') {
@@ -8462,25 +8462,58 @@ export class ContractsManager {
     modal.querySelector('#btn-browse-doc-file')?.addEventListener('click', async () => {
       if ('showOpenFilePicker' in window) {
         try {
-          const dirHandle = await this.getAuthorizedLocalDirHandle();
-          let startInHandle = dirHandle || this.activeFileHandle || undefined;
+          let dirHandle = await this.getAuthorizedLocalDirHandle();
           const curLocalPath = String(localLinkInput?.value || '').trim();
-          let pickerKey = dirHandle ? dirHandle.name : 'default';
-          if (dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
-            try {
-              const folderPath = this.getFolderPath(curLocalPath) || curLocalPath;
-              const targetFileName = this.getBaseName(curLocalPath);
-              const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
-              if (subDir) {
-                startInHandle = subDir;
-                pickerKey = folderPath;
-              }
-            } catch (_) {}
-          } else if (!dirHandle && curLocalPath && !curLocalPath.startsWith('http')) {
-            this.showToast('Chưa cấp quyền thư mục dự án trên trình duyệt nên cửa sổ mở theo mặc định.', 'info');
+          const siblingDocPath = (!curLocalPath || curLocalPath.startsWith('http'))
+            ? (this.documents || []).find(
+                (d) => d.contract_id === activeContract?.id && d.local_link && !String(d.local_link).startsWith('http')
+              )?.local_link || ''
+            : '';
+          const refPath = (curLocalPath && !curLocalPath.startsWith('http')) ? curLocalPath : siblingDocPath;
+
+          if (!dirHandle && refPath && 'showDirectoryPicker' in window) {
+            const wantGrant = await this.confirmAsync({
+              title: 'Cấp quyền thư mục dự án trên trình duyệt',
+              message:
+                'Trình duyệt chưa được cấp quyền truy cập thư mục gốc dự án nên nút Duyệt file sẽ mở thư mục mặc định.\n\nBạn có muốn chọn thư mục gốc dự án (VD: _Westlake Residential) 1 lần ngay bây giờ để mở thẳng vào đúng thư mục hồ sơ không?',
+              confirmText: 'Chọn thư mục gốc ngay',
+              cancelText: 'Mở mặc định',
+              type: 'info',
+            });
+            if (wantGrant) {
+              try {
+                const pickedRoot = await window.showDirectoryPicker({ mode: 'read' });
+                if (pickedRoot) {
+                  dirHandle = pickedRoot;
+                  if (window.__MAIO_APP__) window.__MAIO_APP__.localDirectoryHandle = pickedRoot;
+                  if (this.currentProjectId && typeof db.saveProjectDirHandle === 'function') {
+                    await db.saveProjectDirHandle(this.currentProjectId, pickedRoot);
+                  }
+                }
+              } catch (_) {}
+            }
           }
+
+          let startInHandle = dirHandle || this.activeFileHandle || undefined;
+          let pickerId = null;
+          if (dirHandle) {
+            pickerId = this.buildFilePickerId(dirHandle.name);
+            if (refPath) {
+              try {
+                const normRef = this.normalizeLocalPathForOpen(refPath);
+                const folderPath = this.getFolderPath(normRef) || normRef;
+                const targetFileName = this.getBaseName(normRef);
+                const subDir = await this.resolveSubDirHandleByPath(dirHandle, folderPath, targetFileName);
+                if (subDir) {
+                  startInHandle = subDir;
+                  pickerId = this.buildFilePickerId(folderPath);
+                }
+              } catch (_) {}
+            }
+          }
+
           const [fileHandle] = await window.showOpenFilePicker({
-            id: this.buildFilePickerId(pickerKey),
+            ...(pickerId ? { id: pickerId } : {}),
             ...(startInHandle ? { startIn: startInHandle } : {}),
             multiple: false,
           });
