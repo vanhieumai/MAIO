@@ -14553,6 +14553,7 @@ export class ContractsManager {
     let usSwappedOldMatches = 0;
     let directOldMatches = 0;
     const realPays = (this.payments || []).filter((p) => !p.is_header);
+    const allContractMap = new Map((this.contracts || []).map((c) => [c.id, c]));
     const activeContractMap = new Map(
       (this.contracts || [])
         .filter((c) => !this.isContractOrAncestorCanceled(c))
@@ -14618,7 +14619,7 @@ export class ContractsManager {
 
       // Đối chiếu với dữ liệu hiện có trong this.payments:
       // 1) Nếu đã xác định được hợp đồng -> lọc theo contract_id + Số ĐN
-      // 2) Nếu chưa khớp được hợp đồng từ tên/ngữ cảnh Excel -> fallback đối chiếu theo Số ĐN + khớp chính xác các giá trị tiền trong DB
+      // 2) Nếu chưa có existingPay (chưa khớp HĐ hoặc HĐ đoán theo tên không có ĐN này) -> đối chiếu toàn bộ DB theo Số ĐN + khớp chính xác 4 giá trị tiền
       let existingPay = null;
       if (matchedContract) {
         const candidates = realPays.filter(
@@ -14634,12 +14635,14 @@ export class ContractsManager {
             candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
             candidates[0];
         }
-      } else if (dnNorm) {
+      }
+
+      if (!existingPay && dnNorm) {
         const hasPositiveMoney = actualVol > 0 || acceptedVol > 0 || reqAmt > 0 || paidAmt > 0;
         const itemNorm = this.removeAccents(colB);
         let exactCandidates = realPays.filter(
           (p) =>
-            activeContractMap.has(p.contract_id) &&
+            allContractMap.has(p.contract_id) &&
             normalizeDn(p.payment_no) === dnNorm &&
             eqMoney(p.actual_volume, actualVol) &&
             eqMoney(p.accepted_vol, acceptedVol) &&
@@ -14665,7 +14668,7 @@ export class ContractsManager {
         const distinctContractIds = new Set(exactCandidates.map((p) => p.contract_id));
         if (distinctContractIds.size === 1) {
           existingPay = exactCandidates[0];
-          matchedContract = activeContractMap.get(existingPay.contract_id) || null;
+          matchedContract = allContractMap.get(existingPay.contract_id) || null;
         }
       }
 
@@ -14910,14 +14913,24 @@ export class ContractsManager {
     modal.querySelectorAll('.btn-close-dn-import').forEach((b) => b.addEventListener('click', closeModal));
 
     const validContracts = (this.contracts || []).filter((c) => !this.isContractOrAncestorCanceled(c));
-    const contractOptionsHtml = (selectedCid) =>
-      `<option value="">-- Chưa khớp HĐ (chọn thủ công) --</option>` +
-      validContracts
-        .map((c) => {
-          const label = `[Nhóm ${c.group || 'B'}] ${c.contract_no || c.id} — ${c.company_b || c.company_a || ''}`;
-          return `<option value="${c.id}" ${c.id === selectedCid ? 'selected' : ''}>${label.slice(0, 75)}</option>`;
-        })
-        .join('');
+    const contractOptionsHtml = (selectedCid) => {
+      const hasSelectedInValid = validContracts.some((c) => c.id === selectedCid);
+      const extraCanceledContract =
+        selectedCid && !hasSelectedInValid ? (this.contracts || []).find((c) => c.id === selectedCid) : null;
+      const extraOpt = extraCanceledContract
+        ? `<option value="${extraCanceledContract.id}" selected>${`[Đã hủy] [Nhóm ${extraCanceledContract.group || 'B'}] ${extraCanceledContract.contract_no || extraCanceledContract.id} — ${extraCanceledContract.company_b || extraCanceledContract.company_a || ''}`.slice(0, 75)}</option>`
+        : '';
+      return (
+        `<option value="">-- Chưa khớp HĐ (chọn thủ công) --</option>` +
+        extraOpt +
+        validContracts
+          .map((c) => {
+            const label = `[Nhóm ${c.group || 'B'}] ${c.contract_no || c.id} — ${c.company_b || c.company_a || ''}`;
+            return `<option value="${c.id}" ${c.id === selectedCid ? 'selected' : ''}>${label.slice(0, 75)}</option>`;
+          })
+          .join('')
+      );
+    };
 
     const getVisibleItems = () => {
       const qNorm = this.removeAccents(searchQuery.trim());
@@ -14935,7 +14948,7 @@ export class ContractsManager {
         if (toNum !== null && !isNaN(toNum) && (isNaN(dnNum) || dnNum > toNum)) return false;
 
         if (qNorm) {
-          const cObj = validContracts.find((c) => c.id === it.contract_id);
+          const cObj = (this.contracts || []).find((c) => c.id === it.contract_id);
           const hay = this.removeAccents([it.dn_no, it.item_name, it.sectionContext, cObj?.contract_no, cObj?.company_b, it.note].filter(Boolean).join(' '));
           if (!hay.includes(qNorm)) return false;
         }
