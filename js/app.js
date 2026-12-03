@@ -489,6 +489,8 @@ class App {
       this.switchCpmsTab(this.currentCpmsTab || 'overview');
     } else if (viewName === 'profile') {
       this.updateProfileView();
+    } else if (viewName === 'settings') {
+      this.renderSettingsInfo();
     }
   }
 
@@ -2513,6 +2515,38 @@ class App {
     if (cfgClientId) {
       cfgClientId.textContent = config.clientId || 'Chưa thiết lập trong gdrive-config.js';
     }
+    this.updateLocalFolderSettingsLabel();
+  }
+
+  async updateLocalFolderSettingsLabel() {
+    const pathLabel = document.getElementById('local-folder-path');
+    if (!pathLabel) return;
+
+    try {
+      let dirHandle = this.localDirectoryHandle || null;
+      const projectId = contractsManager?.currentProjectId;
+      if (!dirHandle && projectId && typeof db.getProjectDirHandle === 'function') {
+        dirHandle = await db.getProjectDirHandle(projectId);
+        if (dirHandle) this.localDirectoryHandle = dirHandle;
+      }
+
+      if (dirHandle) {
+        let perm = 'granted';
+        if (typeof dirHandle.queryPermission === 'function') {
+          perm = await dirHandle.queryPermission({ mode: 'read' });
+        }
+        if (perm === 'granted') {
+          pathLabel.textContent = `Thư mục đã chọn: ${dirHandle.name} (Đã cấp quyền đọc trực tiếp)`;
+          pathLabel.style.color = 'var(--success)';
+        } else {
+          pathLabel.textContent = `Thư mục đã lưu: ${dirHandle.name} (Nhấn Duyệt file hoặc Chọn lại để kích hoạt quyền đọc)`;
+          pathLabel.style.color = 'var(--warning, #d97706)';
+        }
+      } else {
+        pathLabel.textContent = 'Chưa chọn thư mục';
+        pathLabel.style.color = '';
+      }
+    } catch (_) {}
   }
 
   /**
