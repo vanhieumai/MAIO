@@ -1319,11 +1319,34 @@ export class ContractsManager {
    */
   normalizeLocalPathForOpen(targetPath) {
     const raw = String(targetPath || '').trim().replace(/\//g, '\\');
-    const cleanRoot = String(window.__MAIO_APP__?.localDirectoryHandle?.name || '').trim();
-    if (!raw || !cleanRoot) return raw;
+    if (!raw) return raw;
+
+    let cleanRoot = String(window.__MAIO_APP__?.localDirectoryHandle?.name || '').trim();
+    if (!cleanRoot) {
+      try {
+        cleanRoot = String(localStorage.getItem(`maio_local_root_name_${this.currentProjectId || 'default'}`) || '').trim();
+      } catch (_) {}
+    }
+
+    // Nếu vẫn chưa có cleanRoot (do chưa chọn thư mục trong phiên hiện tại), thử suy ra từ chính đường dẫn dạng D:\OneDrive\<RootFolder>\...
+    if (!cleanRoot) {
+      const mOneDrive = raw.match(/^[A-Za-z]:\\OneDrive\\([^\\]+)\\/i);
+      if (mOneDrive && mOneDrive[1]) {
+        cleanRoot = mOneDrive[1].trim();
+      }
+    }
+    if (!cleanRoot) return raw;
+
+    try {
+      localStorage.setItem(`maio_local_root_name_${this.currentProjectId || 'default'}`, cleanRoot);
+    } catch (_) {}
 
     const knownBase = this.resolveKnownLocalBasePrefix(cleanRoot);
     if (!knownBase) return raw;
+
+    try {
+      localStorage.setItem(`maio_local_root_prefix_${this.currentProjectId || 'default'}`, knownBase);
+    } catch (_) {}
 
     const rawLower = raw.toLowerCase();
     const rootToken = `\\${cleanRoot.toLowerCase()}\\`;
