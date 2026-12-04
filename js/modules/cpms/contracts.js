@@ -2406,6 +2406,23 @@ export class ContractsManager {
     return `<span class="badge badge-success"${style}>${raw}</span>`;
   }
 
+  isDocCanceledOrReturned(doc) {
+    if (!doc) return false;
+    const s = String(doc.status || '').trim().toLowerCase();
+    return (
+      s.startsWith('cancel') ||
+      s === 'hủy' ||
+      s === 'đã hủy' ||
+      s === 'rejected' ||
+      s === 'reject' ||
+      s === 'từ chối' ||
+      s === 'returned' ||
+      s === 'return' ||
+      s === 'trả lại' ||
+      s === 'yêu cầu sửa'
+    );
+  }
+
   getDocumentStatusBadgeHtml(status) {
     const raw = String(status || 'Completed').trim();
     const s = raw.toLowerCase();
@@ -8703,12 +8720,13 @@ export class ContractsManager {
       const curPrj = (this.projects || []).find((p) => p.id === (activeContract.project_id || this.currentProjectId));
       const projCode = curPrj?.code || this.currentProjectId || 'CHC1';
 
-      // Tính serial lớn nhất theo đúng hợp đồng và loại hồ sơ (không khóa cứng chiều gửi Issuer/Recipient)
+      // Tính serial lớn nhất theo đúng hợp đồng và loại hồ sơ (bỏ qua các hồ sơ Cancel / Returned / Rejected)
       const allDocs = this.documents || [];
       let maxSerial = 0;
       let latestDocNo = '';
       allDocs.forEach((d) => {
         if (d.contract_id !== activeContract.id) return;
+        if (this.isDocCanceledOrReturned(d)) return;
 
         let dCat = String(d.category || '').trim().toUpperCase();
         if (dCat === 'CONTRACT') dCat = 'CON';
@@ -8757,6 +8775,7 @@ export class ContractsManager {
           const usedSuffixes = new Set();
           allDocs.forEach((d) => {
             if (d.contract_id !== activeContract.id) return;
+            if (this.isDocCanceledOrReturned(d)) return;
             const parts = String(d.doc_no || '').split('.');
             const sIdx = parts.findIndex((p) => p === serialStr);
             if (sIdx !== -1 && sIdx + 1 < parts.length) {
