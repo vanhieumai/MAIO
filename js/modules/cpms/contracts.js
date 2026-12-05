@@ -11567,11 +11567,12 @@ export class ContractsManager {
       list = list.filter((d) => String(d.category || '').toUpperCase() === targetCat);
     }
 
-    // 5. Tìm kiếm (Search term - hỗ trợ tiếng Việt không dấu & tên công ty)
+    // 5. Tìm kiếm (Search term - hỗ trợ tiếng Việt không dấu & tên công ty, kèm mở rộng hồ sơ của HĐ / APP liên kết)
     if (this.reminderSearchTerm && this.reminderSearchTerm.trim()) {
       const q = this.removeAccents(this.reminderSearchTerm.trim());
-      list = list.filter((d) => {
-        const targetC = this.contracts.find((c) => c.id === d.contract_id);
+      const contractMap = new Map((this.contracts || []).map((c) => [c.id, c]));
+      const directMatches = list.filter((d) => {
+        const targetC = contractMap.get(d.contract_id);
         const haystack = this.removeAccents([
           targetC?.company_b,
           targetC?.company_a,
@@ -11591,6 +11592,32 @@ export class ContractsManager {
         ].filter(Boolean).join(' '));
         return haystack.includes(q);
       });
+
+      const directIds = new Set(directMatches.map((d) => d.id));
+      const relatedContractIds = new Set();
+      const queue = [];
+      const enqueue = (cid) => {
+        if (cid && contractMap.has(cid) && !relatedContractIds.has(cid)) {
+          relatedContractIds.add(cid);
+          queue.push(cid);
+        }
+      };
+
+      directMatches.forEach((d) => enqueue(d.contract_id));
+      while (queue.length > 0) {
+        const curId = queue.shift();
+        const curC = contractMap.get(curId);
+        if (!curC) continue;
+        if (curC.parent_id) enqueue(curC.parent_id);
+        if (curC.linked_contract_id) enqueue(curC.linked_contract_id);
+        for (const other of (this.contracts || [])) {
+          if (other.parent_id === curId || other.linked_contract_id === curId) {
+            enqueue(other.id);
+          }
+        }
+      }
+
+      list = list.filter((d) => directIds.has(d.id) || (d.contract_id && relatedContractIds.has(d.contract_id)));
     }
 
     // 6. Sắp xếp: Hồ sơ chưa hoàn thành xếp lên đầu theo thời gian xử lý (received_date || start_date) mới nhất;
