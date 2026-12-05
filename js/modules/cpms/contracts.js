@@ -15163,6 +15163,22 @@ export class ContractsManager {
           }
         }
 
+        // Tầng 2C: Nếu cột Đã thanh toán trong file khác DB, khớp theo Số ĐN + Đề nghị TT (> 0) duy nhất 1 HĐ
+        if (distinctContractIds.size !== 1 && reqAmt > 0) {
+          let reqOnlyCandidates = realPays.filter(
+            (p) =>
+              allContractMap.has(p.contract_id) &&
+              normalizeDn(p.payment_no) === dnNorm &&
+              eqMoney(p.request_amount, reqAmt)
+          );
+          reqOnlyCandidates = narrowCandidates(reqOnlyCandidates);
+          const reqDistinctIds = new Set(reqOnlyCandidates.map((p) => p.contract_id));
+          if (reqDistinctIds.size === 1) {
+            exactCandidates = reqOnlyCandidates;
+            distinctContractIds = reqDistinctIds;
+          }
+        }
+
         if (distinctContractIds.size === 1) {
           existingPay = exactCandidates[0];
           matchedContract = allContractMap.get(existingPay.contract_id) || null;
