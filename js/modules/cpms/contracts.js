@@ -3517,77 +3517,114 @@ export class ContractsManager {
     modal.className = 'modal-overlay';
     modal.style.zIndex = '10020';
 
-    const buildOptionsHtml = (q = '') => {
+    let selectedTargetId = sourceContract.parent_id || '';
+    const buildTargetListHtml = (q = '') => {
       const qNorm = this.removeAccents(q.trim());
-      return validTargets
-        .filter(({ contract: c }) => {
-          if (!qNorm) return true;
-          const hay = this.removeAccents(
-            [c.contract_no, c.id, c.company_b, c.company_a, c.scope_of_work].filter(Boolean).join(' ')
-          );
-          return hay.includes(qNorm);
-        })
+      const items = validTargets.filter(({ contract: c }) => {
+        if (!qNorm) return true;
+        const hay = this.removeAccents(
+          [c.contract_no, c.id, c.company_b, c.company_a, c.scope_of_work].filter(Boolean).join(' ')
+        );
+        return hay.includes(qNorm);
+      });
+      if (items.length === 0) {
+        return `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 0.82rem;">Không tìm thấy hợp đồng / phụ lục phù hợp.</div>`;
+      }
+      return items
         .map(({ contract: c, depth }) => {
-          const indent = depth > 0 ? `${'— '.repeat(depth)}↳ ` : '';
-          const comp = c.company_b || c.company_a || '';
-          const canceledTag = this.isContractOrAncestorCanceled(c) ? ' [Đã hủy]' : '';
+          const isSelected = selectedTargetId === c.id;
           const isCurParent = sourceContract.parent_id === c.id;
-          const label = `${indent}[Nhóm ${c.group || 'B'}] ${c.contract_no || c.id}${canceledTag}${comp ? ` — ${comp}` : ''}`;
-          return `<option value="${c.id}" ${isCurParent ? 'selected' : ''}>${label.slice(0, 105)}</option>`;
+          const comp = c.company_b || c.company_a || '';
+          const canceledTag = this.isContractOrAncestorCanceled(c)
+            ? '<span style="font-size: 0.68rem; color: #dc2626; font-weight: 600; margin-left: 4px;">[Đã hủy]</span>'
+            : '';
+          const curTag = isCurParent
+            ? '<span style="font-size: 0.68rem; background: #e0f2fe; color: #0369a1; padding: 1px 6px; border-radius: 4px; margin-left: 6px; font-weight: 600;">Hiện tại</span>'
+            : '';
+          const grpBadge =
+            (c.group || 'B') === 'A'
+              ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(37,99,235,0.12); color: #2563eb; flex-shrink: 0;">Nhóm A</span>'
+              : '<span style="font-size: 0.68rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(217,119,6,0.12); color: #d97706; flex-shrink: 0;">Nhóm B</span>';
+
+          return `
+            <div class="move-target-item" data-target-id="${c.id}" style="padding: 8px 12px; padding-left: ${12 + depth * 18}px; border-bottom: 1px solid var(--border-color); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: ${isSelected ? 'rgba(37,99,235,0.12)' : 'transparent'}; transition: background 0.12s ease;">
+              <div style="min-width: 0; flex: 1;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  ${depth > 0 ? '<span style="color: var(--primary); font-weight: 700;">↳</span>' : ''}
+                  ${grpBadge}
+                  <strong style="font-size: 0.84rem; color: ${isSelected ? 'var(--primary)' : 'var(--text-main)'};">${c.contract_no || c.id}</strong>
+                  ${canceledTag}${curTag}
+                </div>
+                <div style="font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;">
+                  ${comp || '—'}${c.scope_of_work ? ` • ${c.scope_of_work}` : ''}
+                </div>
+              </div>
+              <i class="fa-solid ${isSelected ? 'fa-circle-check' : 'fa-regular fa-circle'}" style="color: ${isSelected ? 'var(--primary)' : 'var(--text-muted)'}; font-size: 0.95rem; flex-shrink: 0;"></i>
+            </div>
+          `;
         })
         .join('');
     };
 
     const defaultMode = sourceContract.parent_id ? 'child' : 'child';
     modal.innerHTML = `
-      <div class="modal-content" style="max-width: 660px; width: 95%; padding: 0; overflow: hidden;">
+      <div class="modal-container" style="max-width: 720px; width: 95%; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.28); display: flex; flex-direction: column; overflow: hidden;">
         <div class="modal-header" style="padding: 14px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
-          <h3 style="margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
+          <h3 style="margin: 0; font-size: 1rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i>
             Di chuyển Hợp đồng / Phụ lục
           </h3>
           <button type="button" class="button button-outline btn-close-move-modal" style="padding: 4px 10px;">&times;</button>
         </div>
 
-        <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
-          <div style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); font-size: 0.84rem;">
-            <div><strong>Đối tượng:</strong> <span style="color: var(--primary); font-weight: 700;">${sourceContract.contract_no || sourceContract.id}</span> <span class="badge ${sourceContract.group === 'A' ? 'badge-primary' : 'badge-warning'}">Nhóm ${sourceContract.group || 'B'}</span></div>
-            <div style="color: var(--text-muted); margin-top: 3px;">${sourceContract.company_b || sourceContract.company_a || '—'} • ${sourceContract.scope_of_work || '—'}</div>
-            <div style="margin-top: 4px; font-size: 0.78rem; color: var(--text-muted);">
-              Vị trí hiện tại: <strong>${currentParent ? `Phụ lục cấp ${sourceContract.level || 1} thuộc ${currentParent.contract_no || currentParent.id}` : 'Hợp đồng gốc (Cấp 0)'}</strong>
-              ${descendantCount > 0 ? ` • <span style="color: #d97706;">Có ${descendantCount} mục con đi kèm sẽ tự động cập nhật cấp bậc theo.</span>` : ''}
+        <div class="modal-body" style="padding: 16px 20px; background: var(--bg-card); display: flex; flex-direction: column; gap: 14px;">
+          <div style="padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); font-size: 0.84rem;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <strong>Đối tượng:</strong>
+              <span style="color: var(--primary); font-weight: 700;">${sourceContract.contract_no || sourceContract.id}</span>
+              <span class="badge ${sourceContract.group === 'A' ? 'badge-primary' : 'badge-warning'}">Nhóm ${sourceContract.group || 'B'}</span>
+            </div>
+            <div style="color: var(--text-muted); margin-top: 4px; line-height: 1.4;">${sourceContract.company_b || sourceContract.company_a || '—'} • ${sourceContract.scope_of_work || '—'}</div>
+            <div style="margin-top: 6px; font-size: 0.78rem; color: var(--text-muted);">
+              Vị trí hiện tại: <strong style="color: var(--text-main);">${currentParent ? `Phụ lục cấp ${sourceContract.level || 1} thuộc ${currentParent.contract_no || currentParent.id}` : 'Hợp đồng gốc (Cấp 0)'}</strong>
+              ${descendantCount > 0 ? ` • <span style="color: #d97706; font-weight: 600;">Có ${descendantCount} mục con đi kèm sẽ tự động cập nhật cấp bậc theo.</span>` : ''}
             </div>
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 8px;">
-            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: ${sourceContract.parent_id ? 'pointer' : 'not-allowed'}; font-weight: 600; font-size: 0.88rem; color: ${sourceContract.parent_id ? 'var(--text-main)' : 'var(--text-muted)'};">
               <input type="radio" name="move-target-mode" value="root" ${!sourceContract.parent_id ? 'disabled' : ''}>
               <span>Tách thành Hợp đồng gốc độc lập (Cấp 0)</span>
             </label>
-            <div id="move-root-group-wrap" style="display: none; padding-left: 24px; align-items: center; gap: 10px; font-size: 0.82rem;">
+            <div id="move-root-group-wrap" style="display: none; padding-left: 24px; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--text-main);">
               <span>Thuộc nhóm:</span>
-              <select id="move-root-group-select" class="form-control" style="width: 160px; height: 32px; padding: 2px 8px;">
+              <select id="move-root-group-select" class="form-control" style="width: 170px; height: 34px; padding: 4px 10px;">
                 <option value="A" ${sourceContract.group === 'A' ? 'selected' : ''}>Nhóm A (Thu)</option>
                 <option value="B" ${sourceContract.group !== 'A' ? 'selected' : ''}>Nhóm B (Chi)</option>
               </select>
             </div>
 
-            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; margin-top: 4px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; color: var(--text-main); margin-top: 2px;">
               <input type="radio" name="move-target-mode" value="child" checked>
               <span>Chuyển thành Phụ lục / Gói con của Hợp đồng hoặc Phụ lục khác</span>
             </label>
           </div>
 
-          <div id="move-child-picker-wrap" style="display: flex; flex-direction: column; gap: 8px; padding-left: 24px;">
-            <input type="text" id="move-target-search" class="form-control" placeholder="Tìm nhanh số HĐ, phụ lục, tên đối tác đích..." style="height: 34px; font-size: 0.84rem;">
-            <select id="move-target-parent-select" class="form-control" size="8" style="width: 100%; font-size: 0.82rem; padding: 4px;">
-              ${buildOptionsHtml('')}
-            </select>
-            <small style="color: var(--text-muted); font-size: 0.75rem;">Lưu ý: Nếu chuyển sang Hợp đồng thuộc nhóm khác (A ↔ B), đối tượng và các mục con sẽ tự động chuyển nhóm theo Hợp đồng đích.</small>
+          <div id="move-child-picker-wrap" style="display: flex; flex-direction: column; gap: 8px;">
+            <div class="search-input-wrap" style="flex: none;">
+              <i class="fa-solid fa-magnifying-glass search-icon"></i>
+              <input type="text" id="move-target-search" class="search-input" placeholder="Tìm nhanh số HĐ, phụ lục, tên đối tác đích...">
+            </div>
+            <div id="move-target-list" style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
+              ${buildTargetListHtml('')}
+            </div>
+            <small style="color: var(--text-muted); font-size: 0.76rem; line-height: 1.4;">
+              <i class="fa-solid fa-circle-info"></i> Lưu ý: Nếu chuyển sang Hợp đồng thuộc nhóm khác (A ↔ B), đối tượng và các mục con sẽ tự động chuyển nhóm theo Hợp đồng đích.
+            </small>
           </div>
         </div>
 
-        <div class="modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px; background: var(--bg-card);">
+        <div class="modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px; background: var(--bg-card-subtle);">
           <button type="button" class="button button-outline btn-close-move-modal">Hủy</button>
           <button type="button" id="btn-confirm-move-contract" class="button button-primary" style="font-weight: 700;">
             <i class="fa-solid fa-check"></i> Xác nhận di chuyển
@@ -3607,7 +3644,20 @@ export class ContractsManager {
     const rootGroupWrap = modal.querySelector('#move-root-group-wrap');
     const childPickerWrap = modal.querySelector('#move-child-picker-wrap');
     const targetSearchInp = modal.querySelector('#move-target-search');
-    const targetSelect = modal.querySelector('#move-target-parent-select');
+    const targetListEl = modal.querySelector('#move-target-list');
+
+    const bindTargetClicks = () => {
+      targetListEl?.querySelectorAll('.move-target-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          selectedTargetId = el.getAttribute('data-target-id') || '';
+          if (targetListEl) {
+            targetListEl.innerHTML = buildTargetListHtml(targetSearchInp?.value || '');
+            bindTargetClicks();
+          }
+        });
+      });
+    };
+    bindTargetClicks();
 
     const updateModeUI = () => {
       const mode = modal.querySelector('input[name="move-target-mode"]:checked')?.value || defaultMode;
@@ -3618,8 +3668,9 @@ export class ContractsManager {
     updateModeUI();
 
     targetSearchInp?.addEventListener('input', (e) => {
-      if (targetSelect) {
-        targetSelect.innerHTML = buildOptionsHtml(e.target.value || '');
+      if (targetListEl) {
+        targetListEl.innerHTML = buildTargetListHtml(e.target.value || '');
+        bindTargetClicks();
       }
     });
 
@@ -3638,7 +3689,7 @@ export class ContractsManager {
         newGroup = modal.querySelector('#move-root-group-select')?.value || sourceContract.group || 'B';
         newLevel = 0;
       } else {
-        const pickedTargetId = targetSelect?.value || '';
+        const pickedTargetId = selectedTargetId || '';
         if (!pickedTargetId) {
           this.showToast('Vui lòng chọn Hợp đồng / Phụ lục đích để di chuyển vào.', 'warning');
           return;
