@@ -3327,22 +3327,30 @@ html[data-theme="dark"] .reminder-party-name {
   min-width: 0;
 }
 
-.reminder-link-btn-group {
+.reminder-link-actions-row {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.reminder-link-btn-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .btn-reminder-inline-icon {
-  width: 26px !important;
-  height: 26px !important;
+  width: 36px !important;
+  height: 32px !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 0.76rem !important;
-  border-radius: 5px !important;
+  font-size: 1rem !important;
+  border-radius: 6px !important;
 }
 
 /* Nút hành động phân biệt rõ ràng giữa Local (Máy tính) và Google Drive (Cloud) */

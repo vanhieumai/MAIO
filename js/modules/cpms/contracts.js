@@ -12044,18 +12044,20 @@ export class ContractsManager {
             ? `<span class="font-mono text-muted" style="font-size: 0.78rem; word-break: break-all;" title="${locLink}">${locLink}</span>`
             : '<span style="color: #94a3b8;">—</span>'}
         </div>
-        <div class="reminder-link-btn-group">
+        <div class="reminder-link-actions-row">
           ${locLink
             ? `<button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-local" data-path="${encodeURIComponent(locLink)}" title="Sao chép đường dẫn máy tính">
                  <i class="fa-regular fa-copy"></i>
                </button>`
             : ''}
-          <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
-            <i class="fa-solid fa-file-lines"></i>
-          </button>
-          <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
-            <i class="fa-solid fa-folder-open"></i>
-          </button>
+          <div class="reminder-link-btn-group">
+            <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
+              <i class="fa-solid fa-file-lines"></i>
+            </button>
+            <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
+              <i class="fa-solid fa-folder-open"></i>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -12361,18 +12363,20 @@ export class ContractsManager {
             ? `<span class="font-mono text-muted" style="font-size: 0.78rem; word-break: break-all;" title="${locLink}">${locLink}</span>`
             : '<span style="color: #94a3b8;">—</span>'}
         </div>
-        <div class="reminder-link-btn-group">
+        <div class="reminder-link-actions-row">
           ${locLink
             ? `<button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-local" data-path="${encodeURIComponent(locLink)}" title="Sao chép đường dẫn máy tính">
                  <i class="fa-regular fa-copy"></i>
                </button>`
             : ''}
-          <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
-            <i class="fa-solid fa-file-lines"></i>
-          </button>
-          <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
-            <i class="fa-solid fa-folder-open"></i>
-          </button>
+          <div class="reminder-link-btn-group">
+            <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
+              <i class="fa-solid fa-file-lines"></i>
+            </button>
+            <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
+              <i class="fa-solid fa-folder-open"></i>
+            </button>
+          </div>
         </div>
       </div>
     `;
