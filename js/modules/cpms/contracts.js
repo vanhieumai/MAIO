@@ -11595,27 +11595,52 @@ export class ContractsManager {
 
       const directIds = new Set(directMatches.map((d) => d.id));
       const relatedContractIds = new Set();
-      const queue = [];
-      const enqueue = (cid) => {
-        if (cid && contractMap.has(cid) && !relatedContractIds.has(cid)) {
+      const allContractsList = this.contracts || [];
+
+      const addDescendants = (rootCid) => {
+        const qDown = [rootCid];
+        while (qDown.length > 0) {
+          const cid = qDown.shift();
+          if (!cid || !contractMap.has(cid)) continue;
           relatedContractIds.add(cid);
-          queue.push(cid);
+          for (const other of allContractsList) {
+            if (other.parent_id === cid && !relatedContractIds.has(other.id)) {
+              relatedContractIds.add(other.id);
+              qDown.push(other.id);
+            }
+          }
         }
       };
 
-      directMatches.forEach((d) => enqueue(d.contract_id));
-      while (queue.length > 0) {
-        const curId = queue.shift();
-        const curC = contractMap.get(curId);
-        if (!curC) continue;
-        if (curC.parent_id) enqueue(curC.parent_id);
-        if (curC.linked_contract_id) enqueue(curC.linked_contract_id);
-        for (const other of (this.contracts || [])) {
-          if (other.parent_id === curId || other.linked_contract_id === curId) {
-            enqueue(other.id);
+      // 1) Mở rộng theo cây của chính các HĐ/APP khớp trực tiếp (xuống con/cháu, và lên cha trực tiếp)
+      directMatches.forEach((d) => {
+        const cid = d.contract_id;
+        if (!cid || !contractMap.has(cid)) return;
+        addDescendants(cid);
+        const curC = contractMap.get(cid);
+        if (curC?.parent_id && contractMap.has(curC.parent_id)) {
+          relatedContractIds.add(curC.parent_id);
+          // Nếu là Nhóm B (thầu phụ/NCC), hiển thị luôn các phụ lục anh em cùng HĐ; Nhóm A không lan sang toàn bộ APP khác
+          const parentC = contractMap.get(curC.parent_id);
+          if ((parentC?.group || 'B').toUpperCase() !== 'A') {
+            addDescendants(curC.parent_id);
           }
         }
-      }
+      });
+
+      // 2) Chỉ lấy các HĐ/APP liên kết chéo trực tiếp (linked_contract_id) + con trực thuộc của chúng (không đi ngược lên cha)
+      const baseIds = Array.from(relatedContractIds);
+      baseIds.forEach((cid) => {
+        const curC = contractMap.get(cid);
+        if (curC?.linked_contract_id && contractMap.has(curC.linked_contract_id)) {
+          addDescendants(curC.linked_contract_id);
+        }
+        for (const other of allContractsList) {
+          if (other.linked_contract_id === cid) {
+            addDescendants(other.id);
+          }
+        }
+      });
 
       list = list.filter((d) => directIds.has(d.id) || (d.contract_id && relatedContractIds.has(d.contract_id)));
     }
