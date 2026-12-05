@@ -11737,7 +11737,7 @@ export class ContractsManager {
               <table class="data-table reminder-data-table">
                 <thead>
                   <tr>
-                    <th style="text-align: left; width: 175px; max-width: 185px;">Party B (Đối tác)</th>
+                    <th style="text-align: left; width: 190px; max-width: 205px;">HĐ / Đối tác</th>
                     <th style="text-align: center; width: 58px;">Type</th>
                     <th style="text-align: center; width: 74px;">Số đợt/hiệu</th>
                     <th style="text-align: center; width: 86px;">Ngày nhận</th>
@@ -12120,10 +12120,10 @@ export class ContractsManager {
 
         return `
           <tr class="reminder-table-row ${groupClass} ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
-            <td class="reminder-col-party" style="max-width: 185px;" title="${partyBText}">
-              <div class="reminder-party-cell" style="max-width: 175px;">
-                <span class="reminder-party-name">${partyBHtml}</span>
+            <td class="reminder-col-party" style="max-width: 205px;" title="${contractSub} — ${partyBText}">
+              <div class="reminder-party-cell" style="max-width: 195px;">
                 <span class="reminder-contract-sub">${contractSub}</span>
+                <span class="reminder-party-name">${partyBHtml}</span>
               </div>
             </td>
             <td style="text-align: center; white-space: nowrap;">

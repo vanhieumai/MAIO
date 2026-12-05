@@ -3027,9 +3027,14 @@ select.reminder-category-select {
   font-weight: 600;
 }
 
+.reminder-table-row.selected .reminder-contract-sub {
+  color: #1e1b4b;
+  font-weight: 800;
+}
+
 .reminder-table-row.selected .reminder-party-name {
-  color: #312e81;
-  font-weight: 700;
+  color: #4338ca;
+  font-weight: 600;
 }
 
 .reminder-party-cell {
@@ -3038,19 +3043,32 @@ select.reminder-category-select {
   gap: 2px;
 }
 
+.reminder-contract-sub {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .reminder-party-name {
-  font-weight: 600;
-  color: #1e293b;
+  font-size: 0.71rem;
+  font-weight: 500;
+  color: #64748b;
   max-width: 260px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.reminder-contract-sub {
-  font-size: 0.72rem;
-  color: #64748b;
-  font-family: monospace;
+html[data-theme="dark"] .reminder-contract-sub {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] .reminder-party-name {
+  color: #94a3b8;
 }
 
 /* Badge phân loại hồ sơ (Type Badges) - Tô màu riêng biệt cho từng loại */
