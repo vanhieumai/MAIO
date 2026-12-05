@@ -15304,6 +15304,8 @@ export class ContractsManager {
     let searchQuery = '';
     let dnFrom = '';
     let dnTo = '';
+    let showContractDiffPanel = false;
+    let diffOnlyContracts = true;
 
     const modal = document.createElement('div');
     modal.id = 'disburse-import-dn-modal';
@@ -15380,6 +15382,9 @@ export class ContractsManager {
 
           <!-- Thống kê nhanh -->
           <div id="dn-import-stats-bar" style="display: none; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.8rem;"></div>
+
+          <!-- Bảng so sánh tổng giá trị theo Hợp đồng (Đề nghị TT & Đã thanh toán) -->
+          <div id="dn-contract-diff-panel" style="display: none; max-height: 240px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);"></div>
 
           <!-- Bảng danh sách ĐN xem trước & chỉnh sửa -->
           <div id="dn-import-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px;">
@@ -15462,6 +15467,174 @@ export class ContractsManager {
       }
     };
 
+    const computeContractTotalsCompare = () => {
+      const realDbPays = (this.payments || []).filter((p) => !p.is_header);
+      const allCMap = new Map((this.contracts || []).map((c) => [c.id, c]));
+      const groups = new Map();
+
+      const ensureGroup = (cid) => {
+        const key = cid || '__UNASSIGNED__';
+        if (!groups.has(key)) {
+          const cObj = cid ? allCMap.get(cid) : null;
+          groups.set(key, {
+            key,
+            contractId: cid || '',
+            contractNo: cObj ? (cObj.contract_no || cObj.id) : '[Chưa gán hợp đồng]',
+            company: cObj ? (cObj.company_b || cObj.company_a || '') : '',
+            group: cObj ? (cObj.group || 'B') : '',
+            excelReq: 0,
+            excelPaid: 0,
+            excelCount: 0,
+            dbReq: 0,
+            dbPaid: 0,
+            dbCount: 0,
+          });
+        }
+        return groups.get(key);
+      };
+
+      parsedItems.forEach((it) => {
+        const rate = Number(it.exchange_rate) > 1 ? Number(it.exchange_rate) : 1;
+        const g = ensureGroup(it.contract_id);
+        g.excelReq += (Number(it.request_amount) || 0) * rate;
+        g.excelPaid += (Number(it.paid_amount) || 0) * rate;
+        g.excelCount += 1;
+      });
+
+      groups.forEach((g) => {
+        if (!g.contractId) return;
+        const dbPays = realDbPays.filter((p) => p.contract_id === g.contractId);
+        g.dbCount = dbPays.length;
+        dbPays.forEach((p) => {
+          g.dbReq += this.getPaymentVnd(p, 'request_amount');
+          g.dbPaid += this.getPaymentVnd(p, 'paid_amount');
+        });
+      });
+
+      const list = Array.from(groups.values()).map((g) => {
+        const diffReq = g.excelReq - g.dbReq;
+        const diffPaid = g.excelPaid - g.dbPaid;
+        const hasDiff = Math.abs(diffReq) > 2 || Math.abs(diffPaid) > 2;
+        return { ...g, diffReq, diffPaid, hasDiff };
+      });
+
+      list.sort((a, b) => {
+        if (a.hasDiff !== b.hasDiff) return a.hasDiff ? -1 : 1;
+        const maxDiffA = Math.max(Math.abs(a.diffReq), Math.abs(a.diffPaid));
+        const maxDiffB = Math.max(Math.abs(b.diffReq), Math.abs(b.diffPaid));
+        if (maxDiffA !== maxDiffB) return maxDiffB - maxDiffA;
+        return String(a.contractNo).localeCompare(String(b.contractNo), 'vi', { numeric: true });
+      });
+
+      const totalExcelReq = list.reduce((s, x) => s + x.excelReq, 0);
+      const totalDbReq = list.reduce((s, x) => s + x.dbReq, 0);
+      const totalExcelPaid = list.reduce((s, x) => s + x.excelPaid, 0);
+      const totalDbPaid = list.reduce((s, x) => s + x.dbPaid, 0);
+      const diffCount = list.filter((x) => x.hasDiff).length;
+
+      return { list, diffCount, totalExcelReq, totalDbReq, totalExcelPaid, totalDbPaid };
+    };
+
+    const renderContractDiffPanel = () => {
+      const panel = modal.querySelector('#dn-contract-diff-panel');
+      if (!panel) return;
+      if (!showContractDiffPanel || parsedItems.length === 0) {
+        panel.style.display = 'none';
+        return;
+      }
+
+      const cmp = computeContractTotalsCompare();
+      const rowsToShow = diffOnlyContracts ? cmp.list.filter((x) => x.hasDiff) : cmp.list;
+      const fmtDiff = (val) => {
+        if (Math.abs(val) <= 2) return `<span style="color: #10b981; font-weight: 600;">Khớp</span>`;
+        const sign = val > 0 ? '+' : '';
+        const color = val > 0 ? '#0284c7' : '#dc2626';
+        return `<span style="color: ${color}; font-weight: 700;">${sign}${this.formatMoneyPlain(val)}</span>`;
+      };
+
+      panel.style.display = 'block';
+      panel.innerHTML = `
+        <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card-subtle); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 0.78rem; position: sticky; top: 0; z-index: 6;">
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center;">
+            <strong><i class="fa-solid fa-scale-balanced" style="color: var(--primary);"></i> Đối chiếu tổng theo Hợp đồng:</strong>
+            <span>Đề nghị TT: File <strong>${this.formatMoneyPlain(cmp.totalExcelReq)}</strong> vs DB <strong>${this.formatMoneyPlain(cmp.totalDbReq)}</strong> (${fmtDiff(cmp.totalExcelReq - cmp.totalDbReq)})</span>
+            <span>Đã TT: File <strong>${this.formatMoneyPlain(cmp.totalExcelPaid)}</strong> vs DB <strong>${this.formatMoneyPlain(cmp.totalDbPaid)}</strong> (${fmtDiff(cmp.totalExcelPaid - cmp.totalDbPaid)})</span>
+          </div>
+          <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600;">
+            <input type="checkbox" id="chk-dn-diff-only" ${diffOnlyContracts ? 'checked' : ''}>
+            <span>Chỉ hiện HĐ có chênh lệch (${cmp.diffCount})</span>
+          </label>
+        </div>
+        ${
+          rowsToShow.length === 0
+            ? `<div style="padding: 20px; text-align: center; color: #10b981; font-size: 0.82rem; font-weight: 600;">
+                <i class="fa-solid fa-circle-check"></i> Tổng Đề nghị TT & Đã thanh toán của tất cả hợp đồng trong file đều khớp với dữ liệu hiện tại!
+               </div>`
+            : `<table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0;">
+                <thead>
+                  <tr>
+                    <th style="text-align: left;">Hợp đồng / Phụ lục</th>
+                    <th style="text-align: right;">Đề nghị TT (File)</th>
+                    <th style="text-align: right;">Đề nghị TT (DB)</th>
+                    <th style="text-align: right;">Chênh lệch ĐNTT</th>
+                    <th style="text-align: right;">Đã thanh toán (File)</th>
+                    <th style="text-align: right;">Đã thanh toán (DB)</th>
+                    <th style="text-align: right;">Chênh lệch Đã TT</th>
+                    <th style="width: 72px; text-align: center;">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsToShow
+                    .map((g) => `
+                      <tr>
+                        <td>
+                          <div style="font-weight: 700; color: ${g.contractId ? 'var(--text-main)' : '#dc2626'};">
+                            ${g.group ? `<span class="badge ${g.group === 'A' ? 'badge-primary' : 'badge-warning'}" style="font-size: 0.65rem; padding: 1px 4px; margin-right: 4px;">${g.group}</span>` : ''}${g.contractNo}
+                          </div>
+                          <div style="font-size: 0.68rem; color: var(--text-muted);">${g.company ? `${g.company} • ` : ''}File: ${g.excelCount} ĐN | DB: ${g.dbCount} ĐN</div>
+                        </td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${this.formatMoneyPlain(g.excelReq)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbReq)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${fmtDiff(g.diffReq)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;">${this.formatMoneyPlain(g.excelPaid)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbPaid)}</td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${fmtDiff(g.diffPaid)}</td>
+                        <td style="text-align: center;">
+                          ${
+                            g.contractId
+                              ? `<button type="button" class="button button-outline button-sm btn-dn-filter-contract" data-contract-no="${String(g.contractNo).replace(/"/g, '&quot;')}" style="padding: 2px 7px; font-size: 0.7rem;" title="Lọc danh sách ĐN bên dưới theo hợp đồng này">Xem ĐN</button>`
+                              : '—'
+                          }
+                        </td>
+                      </tr>
+                    `)
+                    .join('')}
+                </tbody>
+              </table>`
+        }
+      `;
+
+      panel.querySelector('#chk-dn-diff-only')?.addEventListener('change', (e) => {
+        diffOnlyContracts = e.target.checked;
+        renderContractDiffPanel();
+      });
+      panel.querySelectorAll('.btn-dn-filter-contract').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cNo = btn.getAttribute('data-contract-no') || '';
+          searchQuery = cNo;
+          filterMode = 'all';
+          includeUnchanged = true;
+          const sInp = modal.querySelector('#dn-import-search');
+          const fSel = modal.querySelector('#dn-import-filter-mode');
+          const chkOld = modal.querySelector('#chk-dn-include-old');
+          if (sInp) sInp.value = cNo;
+          if (fSel) fSel.value = 'all';
+          if (chkOld) chkOld.checked = true;
+          renderTable();
+        });
+      });
+    };
+
     const renderTable = () => {
       const statsBar = modal.querySelector('#dn-import-stats-bar');
       const wrap = modal.querySelector('#dn-import-table-wrap');
@@ -15473,17 +15646,29 @@ export class ContractsManager {
       const countChanged = parsedItems.filter((i) => i.statusType === 'changed').length;
       const countSame = parsedItems.filter((i) => i.statusType === 'unchanged').length;
       const visible = getVisibleItems();
+      const cmp = computeContractTotalsCompare();
 
       if (statsBar) {
         statsBar.style.display = parsedItems.length > 0 ? 'flex' : 'none';
+        const diffBtnStyle = cmp.diffCount > 0
+          ? 'background: #fef3c7; color: #b45309; border-color: #f59e0b; font-weight: 700;'
+          : 'background: #dcfce7; color: #15803d; border-color: #86efac; font-weight: 700;';
         statsBar.innerHTML = `
           <span class="badge badge-primary">Sheet: ${currentSheetName} (${parsedItems.length} dòng ĐN)</span>
           <span class="badge badge-success">Mới: ${countNew}</span>
           <span class="badge badge-warning">ĐN cũ thay đổi: ${countChanged}</span>
           <span class="badge" style="background: var(--bg-card-subtle); color: var(--text-muted); border: 1px solid var(--border-color);">Khớp cũ: ${countSame}</span>
+          <button type="button" id="btn-toggle-dn-contract-diff" class="button button-outline button-sm" style="padding: 2px 10px; font-size: 0.76rem; ${diffBtnStyle}" title="Xem bảng so sánh tổng Đề nghị TT & Đã thanh toán theo từng Hợp đồng">
+            <i class="fa-solid fa-scale-balanced"></i> So sánh tổng HĐ (${cmp.diffCount > 0 ? `${cmp.diffCount} HĐ lệch` : 'Khớp 100%'})
+          </button>
           <span style="margin-left: auto; color: var(--text-muted);">Đang hiển thị: <strong>${visible.length}</strong> dòng</span>
         `;
+        statsBar.querySelector('#btn-toggle-dn-contract-diff')?.addEventListener('click', () => {
+          showContractDiffPanel = !showContractDiffPanel;
+          renderContractDiffPanel();
+        });
       }
+      renderContractDiffPanel();
       if (selAllBtn) selAllBtn.disabled = visible.length === 0;
       if (unselBtn) unselBtn.disabled = parsedItems.length === 0;
 
@@ -15561,6 +15746,7 @@ export class ContractsManager {
           const item = parsedItems.find((x) => x.uid === chk.dataset.uid);
           if (item) item.selected = chk.checked;
           updateApplyButtonCount();
+          if (showContractDiffPanel) renderContractDiffPanel();
         });
       });
 
@@ -15582,6 +15768,7 @@ export class ContractsManager {
             if (rowChk) rowChk.checked = true;
           }
           updateApplyButtonCount();
+          if (showContractDiffPanel) renderContractDiffPanel();
         });
       });
 
