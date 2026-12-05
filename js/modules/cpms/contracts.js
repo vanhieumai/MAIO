@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.2';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.3';
 
 export class ContractsManager {
   constructor() {
@@ -643,6 +643,35 @@ export class ContractsManager {
     this.payments = allPayments.filter(
       (p) => p.project_id === this.currentProjectId
     );
+
+    // Dọn sạch các dòng Header (HDR-*) bị trùng lặp cho cùng 1 hợp đồng trong IndexedDB
+    const seenHdrByContract = new Map();
+    const dupHdrIds = [];
+    for (const p of this.payments) {
+      const isHdr = Boolean(p.is_header || !p.id || String(p.id).startsWith('HDR-'));
+      if (!isHdr || !p.contract_id) continue;
+      if (!seenHdrByContract.has(p.contract_id)) {
+        seenHdrByContract.set(p.contract_id, p);
+      } else {
+        const existing = seenHdrByContract.get(p.contract_id);
+        const canonicalId = `HDR-${p.contract_id}`;
+        if (p.id === canonicalId && existing.id !== canonicalId) {
+          dupHdrIds.push(existing.id);
+          seenHdrByContract.set(p.contract_id, p);
+        } else {
+          dupHdrIds.push(p.id);
+        }
+      }
+    }
+    if (dupHdrIds.length > 0) {
+      const dupSet = new Set(dupHdrIds);
+      this.payments = this.payments.filter((p) => !dupSet.has(p.id));
+      for (const did of dupHdrIds) {
+        if (did) {
+          try { await db.delete('payments', did); } catch (_) {}
+        }
+      }
+    }
 
     // Chuẩn hóa dữ liệu đợt tạm ứng: Khối lượng hoàn thành và KL chấp nhận thanh toán của đợt tạm ứng luôn bằng 0
     // Đồng thời tự động chuẩn hóa và đồng bộ nội dung thanh toán (item_name & payment_ref)

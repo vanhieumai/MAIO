@@ -494,7 +494,10 @@ export class CPMSImporterExporter {
 
         const rawLedgerId = r[1];
         const isHeader = rawLedgerId === undefined || rawLedgerId === null || String(rawLedgerId).trim() === '';
-        const ledgerId = isHeader ? `HDR-${i}` : String(rawLedgerId).trim();
+        if (isHeader && payments.some((p) => p.is_header && p.contract_id === contractId)) {
+          continue;
+        }
+        const ledgerId = isHeader ? `HDR-${contractId}` : String(rawLedgerId).trim();
 
         const reqAmt = parseFloat(r[11] || 0) || 0;
         const paidAmt = parseFloat(r[12] || 0) || 0;
@@ -910,6 +913,7 @@ export class CPMSImporterExporter {
     });
 
     // Sắp xếp PAYMENT_LEDGER theo đúng cây thứ tự ngày ký: GROUP-A -> các HĐ A -> GROUP-B -> các HĐ B -> CPB
+    const contractById = new Map(allContracts.map((c) => [c.id, c]));
     const cleanPayments = [];
     const usedPayIds = new Set();
     const isHdrRow = (p) => Boolean(p.is_header || !p.id || String(p.id).startsWith('HDR-'));
@@ -921,7 +925,20 @@ export class CPMSImporterExporter {
         if (idxDiff !== 0) return idxDiff;
         return String(a.payment_date || a.created_at || '').localeCompare(String(b.payment_date || b.created_at || ''));
       });
-      hdrs.forEach((r) => { usedPayIds.add(r); cleanPayments.push(r); });
+      if (hdrs.length > 0) {
+        const cObj = contractById.get(contractId);
+        const primaryHdr = {
+          ...hdrs[0],
+          id: `HDR-${contractId}`,
+          is_header: true,
+          parent_id: cObj ? (cObj.parent_id || (cObj.group === 'A' ? 'GROUP-A' : 'GROUP-B')) : (hdrs[0].parent_id || 'GROUP-B'),
+          contract_no: cObj?.contract_no || hdrs[0].contract_no || contractId,
+          estimated_val: cObj ? (cObj.estimated_val || 0) : (hdrs[0].estimated_val || 0),
+          contract_val: cObj ? (cObj.contract_val || 0) : (hdrs[0].contract_val || 0),
+        };
+        hdrs.forEach((r) => usedPayIds.add(r));
+        cleanPayments.push(primaryHdr);
+      }
       details.forEach((r, idx) => {
         r.item_index = idx + 1;
         usedPayIds.add(r);
@@ -929,17 +946,41 @@ export class CPMSImporterExporter {
       });
     };
 
-    const groupAHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-A');
-    if (groupAHdr) { usedPayIds.add(groupAHdr); cleanPayments.push(groupAHdr); }
+    const groupAHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-A') || {
+      id: 'HDR-GROUP-A',
+      is_header: true,
+      project_id: projectId,
+      parent_id: '',
+      contract_id: 'GROUP-A',
+      contract_no: 'GROUP-A',
+      item_name: 'Hợp đồng Thu (Nhóm A)',
+      exchange_rate: 1.0,
+      estimated_val: 0,
+      contract_val: 0,
+    };
+    usedPayIds.add(groupAHdr);
+    cleanPayments.push({ ...groupAHdr, is_header: true, parent_id: '', contract_id: 'GROUP-A' });
     groupAContracts.forEach((c) => pushContractBlock(c.id));
 
-    const groupBHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-B');
-    if (groupBHdr) { usedPayIds.add(groupBHdr); cleanPayments.push(groupBHdr); }
+    const groupBHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-B') || {
+      id: 'HDR-GROUP-B',
+      is_header: true,
+      project_id: projectId,
+      parent_id: '',
+      contract_id: 'GROUP-B',
+      contract_no: 'GROUP-B',
+      item_name: 'Hợp đồng Chi (Nhóm B)',
+      exchange_rate: 1.0,
+      estimated_val: 0,
+      contract_val: 0,
+    };
+    usedPayIds.add(groupBHdr);
+    cleanPayments.push({ ...groupBHdr, is_header: true, parent_id: '', contract_id: 'GROUP-B' });
     groupBContracts.forEach((c) => pushContractBlock(c.id));
 
     cpbList.forEach((c) => pushContractBlock(c.id));
     filteredPayments.forEach((p) => {
-      if (!usedPayIds.has(p)) cleanPayments.push(p);
+      if (!usedPayIds.has(p) && !isHdrRow(p)) cleanPayments.push(p);
     });
 
     const payRows = [payHeaders];
@@ -1013,8 +1054,8 @@ export class CPMSImporterExporter {
         const cellZ = { t: 'n', f: `$G${rowNum}*M${rowNum}`, v: rate * paidAmt };
 
         payRows.push([
-          p.parent_id || p.contract_id,         // Col A: RowID (Mã cha hoặc mã hợp đồng)
-          p.id,                                 // Col B: LedgerID (Mã LG-...)
+          p.contract_id || p.parent_id || '',   // Col A: RowID (luôn là mã hợp đồng chứa giao dịch để SUMIFS cộng đúng)
+          p.id && !String(p.id).startsWith('HDR-') ? p.id : `LG-${rowNum}`, // Col B: LedgerID (Mã LG-...)
           p.contract_id,                        // Col C: ContractID
           p.contract_no || '',                  // Col D: ContractNo.
           p.item_index || 0,                    // Col E: ItemIndex
