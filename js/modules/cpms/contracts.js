@@ -15385,7 +15385,7 @@ export class ContractsManager {
           <div id="dn-import-stats-bar" style="display: none; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.8rem;"></div>
 
           <!-- Bảng so sánh tổng giá trị theo Hợp đồng (Đề nghị TT & Đã thanh toán) -->
-          <div id="dn-contract-diff-panel" style="display: none; max-height: 240px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);"></div>
+          <div id="dn-contract-diff-panel" style="display: none; max-height: 240px; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); flex-shrink: 0;"></div>
 
           <!-- Bảng danh sách ĐN xem trước & chỉnh sửa -->
           <div id="dn-import-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px;">
@@ -15516,26 +15516,24 @@ export class ContractsManager {
 
       const list = Array.from(groups.values()).map((g) => {
         const diffReq = g.excelReq - g.dbReq;
-        const diffPaid = g.excelPaid - g.dbPaid;
-        const hasDiff = Math.abs(diffReq) > 2 || Math.abs(diffPaid) > 2;
-        return { ...g, diffReq, diffPaid, hasDiff };
+        const hasDiff = Math.abs(diffReq) > 2;
+        return { ...g, diffReq, hasDiff };
       });
 
       list.sort((a, b) => {
         if (a.hasDiff !== b.hasDiff) return a.hasDiff ? -1 : 1;
-        const maxDiffA = Math.max(Math.abs(a.diffReq), Math.abs(a.diffPaid));
-        const maxDiffB = Math.max(Math.abs(b.diffReq), Math.abs(b.diffPaid));
-        if (maxDiffA !== maxDiffB) return maxDiffB - maxDiffA;
+        const diffAbsA = Math.abs(a.diffReq);
+        const diffAbsB = Math.abs(b.diffReq);
+        if (diffAbsA !== diffAbsB) return diffAbsB - diffAbsA;
         return String(a.contractNo).localeCompare(String(b.contractNo), 'vi', { numeric: true });
       });
 
       const totalExcelReq = list.reduce((s, x) => s + x.excelReq, 0);
       const totalDbReq = list.reduce((s, x) => s + x.dbReq, 0);
-      const totalExcelPaid = list.reduce((s, x) => s + x.excelPaid, 0);
       const totalDbPaid = list.reduce((s, x) => s + x.dbPaid, 0);
       const diffCount = list.filter((x) => x.hasDiff).length;
 
-      return { list, diffCount, totalExcelReq, totalDbReq, totalExcelPaid, totalDbPaid };
+      return { list, diffCount, totalExcelReq, totalDbReq, totalDbPaid };
     };
 
     const renderContractDiffPanel = () => {
@@ -15555,13 +15553,13 @@ export class ContractsManager {
         return `<span style="color: ${color}; font-weight: 700;">${sign}${this.formatMoneyPlain(val)}</span>`;
       };
 
-      panel.style.display = 'block';
+      panel.style.display = 'flex';
       panel.innerHTML = `
-        <div style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card-subtle); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 0.78rem; position: sticky; top: 0; z-index: 6;">
+        <div style="flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card-subtle); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 0.78rem;">
           <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center;">
-            <strong><i class="fa-solid fa-scale-balanced" style="color: var(--primary);"></i> Đối chiếu tổng theo Hợp đồng:</strong>
+            <strong><i class="fa-solid fa-scale-balanced" style="color: var(--primary);"></i> Đối chiếu tổng Đề nghị TT theo Hợp đồng:</strong>
             <span>Đề nghị TT: File <strong>${this.formatMoneyPlain(cmp.totalExcelReq)}</strong> vs DB <strong>${this.formatMoneyPlain(cmp.totalDbReq)}</strong> (${fmtDiff(cmp.totalExcelReq - cmp.totalDbReq)})</span>
-            <span>Đã TT: File <strong>${this.formatMoneyPlain(cmp.totalExcelPaid)}</strong> vs DB <strong>${this.formatMoneyPlain(cmp.totalDbPaid)}</strong> (${fmtDiff(cmp.totalExcelPaid - cmp.totalDbPaid)})</span>
+            <span style="color: var(--text-muted);">Đã TT (DB): <strong>${this.formatMoneyPlain(cmp.totalDbPaid)}</strong></span>
           </div>
           <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600;">
             <input type="checkbox" id="chk-dn-diff-only" ${diffOnlyContracts ? 'checked' : ''}>
@@ -15571,52 +15569,50 @@ export class ContractsManager {
         ${
           rowsToShow.length === 0
             ? `<div style="padding: 20px; text-align: center; color: #10b981; font-size: 0.82rem; font-weight: 600;">
-                <i class="fa-solid fa-circle-check"></i> Tổng Đề nghị TT & Đã thanh toán của tất cả hợp đồng trong file đều khớp với dữ liệu hiện tại!
+                <i class="fa-solid fa-circle-check"></i> Tổng Đề nghị TT của tất cả hợp đồng trong file đều khớp với dữ liệu hiện tại!
                </div>`
-            : `<table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0;">
-                <thead>
-                  <tr>
-                    <th style="text-align: left;">Hợp đồng / Phụ lục</th>
-                    <th style="text-align: right;">Đề nghị TT (File)</th>
-                    <th style="text-align: right;">Đề nghị TT (DB)</th>
-                    <th style="text-align: right;">Chênh lệch ĐNTT</th>
-                    <th style="text-align: right;">Đã thanh toán (File)</th>
-                    <th style="text-align: right;">Đã thanh toán (DB)</th>
-                    <th style="text-align: right;">Chênh lệch Đã TT</th>
-                    <th style="width: 72px; text-align: center;">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rowsToShow
-                    .map((g) => {
-                      const isSelRow = selectedDiffContractId && selectedDiffContractId === g.contractId;
-                      return `
-                      <tr class="dn-diff-contract-row" data-contract-id="${g.contractId || ''}" style="cursor: ${g.contractId ? 'pointer' : 'default'}; background: ${isSelRow ? 'rgba(37,99,235,0.12)' : ''};">
-                        <td>
-                          <div style="font-weight: 700; color: ${!g.contractId ? '#dc2626' : (isSelRow ? 'var(--primary)' : 'var(--text-main)')};">
-                            ${g.group ? `<span class="badge ${g.group === 'A' ? 'badge-primary' : 'badge-warning'}" style="font-size: 0.65rem; padding: 1px 4px; margin-right: 4px;">${g.group}</span>` : ''}${g.contractNo}
-                          </div>
-                          <div style="font-size: 0.68rem; color: var(--text-muted);">${g.company ? `${g.company} • ` : ''}File: ${g.excelCount} ĐN | DB: ${g.dbCount} ĐN</div>
-                        </td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${this.formatMoneyPlain(g.excelReq)}</td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbReq)}</td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${fmtDiff(g.diffReq)}</td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;">${this.formatMoneyPlain(g.excelPaid)}</td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbPaid)}</td>
-                        <td style="text-align: right; font-variant-numeric: tabular-nums;">${fmtDiff(g.diffPaid)}</td>
-                        <td style="text-align: center;">
-                          ${
-                            g.contractId
-                              ? `<button type="button" class="button ${isSelRow ? 'button-primary' : 'button-outline'} button-sm btn-dn-filter-contract" data-contract-id="${g.contractId}" style="padding: 2px 7px; font-size: 0.7rem;" title="Xem các ĐN sai khác và ĐN thiếu của hợp đồng này">${isSelRow ? 'Đang xem' : 'Xem ĐN'}</button>`
-                              : '—'
-                          }
-                        </td>
-                      </tr>
-                    `;
-                    })
-                    .join('')}
-                </tbody>
-              </table>`
+            : `<div style="flex: 1; min-height: 0; overflow: auto;">
+                <table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0;">
+                  <thead style="position: sticky; top: 0; z-index: 5; background: var(--bg-card-subtle);">
+                    <tr>
+                      <th style="text-align: left; background: var(--bg-card-subtle);">Hợp đồng / Phụ lục</th>
+                      <th style="text-align: right; background: var(--bg-card-subtle);">Đề nghị TT (File)</th>
+                      <th style="text-align: right; background: var(--bg-card-subtle);">Đề nghị TT (DB)</th>
+                      <th style="text-align: right; background: var(--bg-card-subtle);">Chênh lệch ĐNTT</th>
+                      <th style="text-align: right; background: var(--bg-card-subtle);">Đã thanh toán (DB)</th>
+                      <th style="width: 72px; text-align: center; background: var(--bg-card-subtle);">Chi tiết</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rowsToShow
+                      .map((g) => {
+                        const isSelRow = selectedDiffContractId && selectedDiffContractId === g.contractId;
+                        return `
+                        <tr class="dn-diff-contract-row" data-contract-id="${g.contractId || ''}" style="cursor: ${g.contractId ? 'pointer' : 'default'}; background: ${isSelRow ? 'rgba(37,99,235,0.12)' : ''};">
+                          <td>
+                            <div style="font-weight: 700; color: ${!g.contractId ? '#dc2626' : (isSelRow ? 'var(--primary)' : 'var(--text-main)')};">
+                              ${g.group ? `<span class="badge ${g.group === 'A' ? 'badge-primary' : 'badge-warning'}" style="font-size: 0.65rem; padding: 1px 4px; margin-right: 4px;">${g.group}</span>` : ''}${g.contractNo}
+                            </div>
+                            <div style="font-size: 0.68rem; color: var(--text-muted);">${g.company ? `${g.company} • ` : ''}File: ${g.excelCount} ĐN | DB: ${g.dbCount} ĐN</div>
+                          </td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums;">${this.formatMoneyPlain(g.excelReq)}</td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbReq)}</td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums;">${fmtDiff(g.diffReq)}</td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbPaid)}</td>
+                          <td style="text-align: center;">
+                            ${
+                              g.contractId
+                                ? `<button type="button" class="button ${isSelRow ? 'button-primary' : 'button-outline'} button-sm btn-dn-filter-contract" data-contract-id="${g.contractId}" style="padding: 2px 7px; font-size: 0.7rem;" title="Xem các ĐN sai khác và ĐN thiếu của hợp đồng này">${isSelRow ? 'Đang xem' : 'Xem ĐN'}</button>`
+                                : '—'
+                            }
+                          </td>
+                        </tr>
+                      `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
         }
       `;
 
