@@ -15807,7 +15807,7 @@ export class ContractsManager {
               <th style="width: 34px; text-align: center;">Chọn</th>
               <th style="width: 92px; text-align: center;">Trạng thái</th>
               <th style="width: 102px; min-width: 98px; text-align: center;">Số ĐN</th>
-              <th style="width: 126px; min-width: 122px; max-width: 130px; text-align: center;">Ngày ĐN</th>
+              <th style="width: 124px; min-width: 124px; max-width: 128px; text-align: center;">Ngày ĐN</th>
               <th style="width: 175px; min-width: 165px; max-width: 185px;">Hợp đồng gán</th>
               <th style="width: 160px; min-width: 145px; max-width: 175px;">Nội dung đợt thanh toán</th>
               <th style="width: 122px; min-width: 115px; text-align: right;">KL hoàn thành</th>
@@ -15843,10 +15843,10 @@ export class ContractsManager {
                         <button type="button" class="button button-outline btn-dn-view-excel-row" data-row-index="${it.rowIndex}" data-dn-no="${String(it.dn_no).replace(/"/g, '&quot;')}" title="Xem dòng ${it.rowIndex} trong file Excel" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; color: #10b981; border-color: #6ee7b7; display: inline-flex; align-items: center; justify-content: center;"><i class="fa-solid fa-file-excel"></i></button>
                       </div>
                     </td>
-                    <td style="width: 126px; max-width: 130px;">
-                      <div style="display: flex; align-items: center; gap: 2px;">
-                        <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 3px; font-size: 0.72rem; width: 96px; flex: none;">
-                        <button type="button" class="button button-outline btn-dn-swap-row-date" data-uid="${it.uid}" title="Đảo ngày ↔ tháng dòng này" style="height: 26px; width: 20px; padding: 0; font-size: 0.66rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">⇄</button>
+                    <td style="width: 124px; min-width: 124px; max-width: 128px; padding: 4px 5px !important; box-sizing: border-box;">
+                      <div style="display: flex; align-items: center; gap: 3px; width: 100%;">
+                        <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 2px; font-size: 0.71rem; flex: 1; min-width: 0;">
+                        <button type="button" class="button button-outline btn-dn-swap-row-date" data-uid="${it.uid}" title="Đảo ngày ↔ tháng dòng này" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">⇄</button>
                       </div>
                     </td>
                     <td style="width: 175px; max-width: 185px;">
