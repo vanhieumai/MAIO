@@ -15579,6 +15579,10 @@ export class ContractsManager {
         return `<span style="color: ${color}; font-weight: 700;">${sign}${this.formatMoneyPlain(val)}</span>`;
       };
 
+      const prevDiffScrollEl = panel.querySelector('#dn-diff-scroll-wrap');
+      const prevDiffScrollTop = prevDiffScrollEl ? prevDiffScrollEl.scrollTop : 0;
+      const prevDiffScrollLeft = prevDiffScrollEl ? prevDiffScrollEl.scrollLeft : 0;
+
       panel.style.display = 'flex';
       panel.innerHTML = `
         <div style="flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card-subtle); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 0.78rem;">
@@ -15597,7 +15601,7 @@ export class ContractsManager {
             ? `<div style="padding: 20px; text-align: center; color: #10b981; font-size: 0.82rem; font-weight: 600;">
                 <i class="fa-solid fa-circle-check"></i> Tổng Đề nghị TT & Đã thanh toán của tất cả hợp đồng trong file đều khớp với dữ liệu hiện tại!
                </div>`
-            : `<div style="flex: 1; min-height: 0; overflow: auto;">
+            : `<div id="dn-diff-scroll-wrap" style="flex: 1; min-height: 0; overflow: auto;">
                 <table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0;">
                   <thead style="position: sticky; top: 0; z-index: 5; background: var(--bg-card-subtle);">
                     <tr>
@@ -15643,6 +15647,12 @@ export class ContractsManager {
               </div>`
         }
       `;
+
+      const newDiffScrollEl = panel.querySelector('#dn-diff-scroll-wrap');
+      if (newDiffScrollEl && (prevDiffScrollTop > 0 || prevDiffScrollLeft > 0)) {
+        newDiffScrollEl.scrollTop = prevDiffScrollTop;
+        newDiffScrollEl.scrollLeft = prevDiffScrollLeft;
+      }
 
       panel.querySelector('#chk-dn-diff-only')?.addEventListener('change', (e) => {
         diffOnlyContracts = e.target.checked;
