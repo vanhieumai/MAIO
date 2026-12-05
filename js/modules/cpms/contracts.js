@@ -5336,23 +5336,15 @@ export class ContractsManager {
                               ${(!d.local_link && !d.drive_link && !d.file_link) ? '<span style="color: #94a3b8; font-size: 0.72rem;">—</span>' : ''}
                             </div>
                           </td>
-                          <td style="white-space: nowrap; text-align: center; padding: 4px 3px;">
-                            <div style="display: flex; gap: 2px; align-items: center; justify-content: center;">
+                          <td style="white-space: nowrap; text-align: center; padding: 4px 6px;">
+                            <div style="display: flex; gap: 6px; align-items: center; justify-content: center;">
                               <!-- Mở tệp tin -->
-                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Mở file tài liệu này">
+                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff; display: inline-flex; align-items: center; justify-content: center;" title="Mở file tài liệu này">
                                 <i class="fa-solid fa-file-arrow-up"></i>
                               </button>
                               <!-- Mở thư mục -->
-                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #d97706; border-color: #fde68a; background: #fffbeb;" title="Mở thư mục chứa file">
+                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #d97706; border-color: #fcd34d; background: #fffbeb; display: inline-flex; align-items: center; justify-content: center;" title="Mở thư mục chứa file">
                                 <i class="fa-solid fa-folder-open"></i>
-                              </button>
-                              <!-- Chỉnh sửa thông tin hồ sơ & lưu trữ -->
-                              <button class="button button-outline btn-edit-doc" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Chỉnh sửa thông tin lưu trữ & hồ sơ">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                              </button>
-                              <!-- Xóa hồ sơ -->
-                              <button class="button button-outline btn-delete-doc" data-doc-id="${d.id}" style="padding: 2px 5px; font-size: 0.7rem; color: var(--danger); border-color: #fecdd3; background: #fff1f2;" title="Xóa hồ sơ">
-                                <i class="fa-solid fa-trash"></i>
                               </button>
                             </div>
                           </td>
