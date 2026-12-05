@@ -1938,6 +1938,15 @@ export class ContractsManager {
       this.render();
     });
 
+    document.getElementById('btn-reset-contract-filters')?.addEventListener('click', () => {
+      this.searchQuery = '';
+      this.categoryFilter = 'ALL';
+      if (searchInput) searchInput.value = '';
+      if (clearContractSearchBtn) clearContractSearchBtn.classList.add('hidden');
+      if (catFilter) catFilter.value = 'ALL';
+      this.render();
+    });
+
     document.getElementById('btn-add-contract')?.addEventListener('click', () => {
       this.openContractFormModal();
     });
@@ -11715,6 +11724,10 @@ export class ContractsManager {
                 <option value="ALL">Tất cả loại</option>
                 ${categoriesOptionsHtml}
               </select>
+
+              <button type="button" id="btn-reset-reminder-filters" class="button button-outline button-sm btn-reset-filters reminder-reset-btn" title="Đặt lại bộ lọc Reminder về mặc định">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
             </div>
           </div>
 
@@ -12494,6 +12507,27 @@ export class ContractsManager {
       clearBtn.classList.add('hidden');
       this.refreshReminderListAndDetail();
     });
+
+    document.getElementById('btn-reset-reminder-filters')?.addEventListener('click', () => {
+      this.reminderSearchTerm = '';
+      this.reminderShowCompleted = false;
+      this.reminderOnlyUnassigned = false;
+      this.reminderDocType = 'ALL';
+      this.reminderCategory = 'ALL';
+
+      if (searchInput) searchInput.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      const chkCompleted = document.getElementById('reminder-filter-show-completed');
+      if (chkCompleted) chkCompleted.checked = false;
+      const chkUnassigned = document.getElementById('reminder-filter-unassigned');
+      if (chkUnassigned) chkUnassigned.checked = false;
+      const radioAll = document.querySelector('input[name="reminder-doc-type-radio"][value="ALL"]');
+      if (radioAll) radioAll.checked = true;
+      const catSel = document.getElementById('reminder-filter-category');
+      if (catSel) catSel.value = 'ALL';
+
+      this.refreshReminderListAndDetail();
+    });
   }
 
   /**
@@ -12990,6 +13024,18 @@ export class ContractsManager {
         this.renderOverviewCompanyReport(true);
       });
     }
+
+    document.getElementById('btn-reset-overview-filters')?.addEventListener('click', () => {
+      this.overviewCompanyQuery = '';
+      this.overviewFilterGroup = 'ALL';
+      this.overviewFilterCategory = 'ALL';
+      this.overviewSelectedCompanies.clear();
+      this.overviewSelectedContractIds.clear();
+      if (searchInput) searchInput.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      if (categorySelect) categorySelect.value = 'ALL';
+      this.renderOverviewCompanyReport(true);
+    });
 
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {

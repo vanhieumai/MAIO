@@ -1554,9 +1554,10 @@ textarea.form-control:focus {
 .search-input-wrap .search-icon {
   position: absolute;
   left: 11px;
-  color: var(--text-muted);
-  font-size: 0.82rem;
+  color: var(--primary);
+  font-size: 0.85rem;
   pointer-events: none;
+  z-index: 1;
 }
 
 .search-input-wrap .search-input {
@@ -1565,6 +1566,38 @@ textarea.form-control:focus {
   height: 34px;
   box-sizing: border-box;
   margin: 0;
+  border: 1.5px solid #60a5fa !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.1) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.search-input-wrap .search-input::placeholder {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.search-input-wrap .search-input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+  outline: none;
+}
+
+.search-input-wrap .search-input:not(:placeholder-shown) {
+  border-color: var(--primary) !important;
+  background: #eff6ff !important;
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .search-input-wrap .search-input {
+  border-color: #3b82f6 !important;
+  background: #0f172a !important;
+  box-shadow: 0 1px 4px rgba(59, 130, 246, 0.18) !important;
+}
+
+html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown) {
+  background: rgba(37, 99, 235, 0.16) !important;
+  border-color: #60a5fa !important;
 }
 
 .btn-clear-search {
@@ -2788,7 +2821,7 @@ textarea.form-control:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: nowrap;
   width: 100%;
   box-sizing: border-box;
@@ -2853,26 +2886,33 @@ textarea.form-control:focus {
 select.reminder-category-select {
   height: 30px !important;
   line-height: 28px !important;
-  padding: 0 20px 0 8px !important;
-  font-size: 0.78rem !important;
+  padding: 0 18px 0 6px !important;
+  font-size: 0.76rem !important;
   font-weight: 600 !important;
   text-align: center !important;
   text-align-last: center !important;
   border-radius: var(--radius-sm) !important;
   cursor: pointer;
-  width: 125px !important;
-  max-width: 130px !important;
-  min-width: 110px !important;
-  flex: 0 0 125px !important;
+  width: 104px !important;
+  max-width: 112px !important;
+  min-width: 92px !important;
+  flex: 0 0 104px !important;
   box-sizing: border-box !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
 
+.reminder-reset-btn {
+  height: 30px !important;
+  padding: 0 7px !important;
+  font-size: 0.74rem !important;
+  flex-shrink: 0;
+}
+
 .reminder-search-wrap {
-  flex: 1 1 150px !important;
-  max-width: 190px !important;
-  min-width: 120px !important;
+  flex: 1 1 125px !important;
+  max-width: 175px !important;
+  min-width: 105px !important;
   height: 30px !important;
   box-sizing: border-box !important;
   position: relative;

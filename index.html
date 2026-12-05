@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="css/main.css?v=5.7">
-  <link rel="stylesheet" href="css/modules/cpms.css?v=10.1">
+  <link rel="stylesheet" href="css/modules/cpms.css?v=10.2">
   <script>
     (function () {
       try {
@@ -286,6 +286,9 @@
                 <button type="button" id="btn-overview-unselect-all-companies" class="button button-outline button-sm" title="Bỏ chọn toàn bộ công ty">
                   <i class="fa-regular fa-square"></i> Bỏ chọn
                 </button>
+                <button type="button" id="btn-reset-overview-filters" class="button button-outline button-sm btn-reset-filters" title="Đưa tất cả bộ lọc tra cứu về mặc định">
+                  <i class="fa-solid fa-rotate-left"></i> Reset
+                </button>
               </div>
             </div>
 
@@ -339,6 +342,9 @@
                   <select id="contract-category-filter" class="form-control" style="width: auto; min-width: 200px; height: 34px; padding: 4px 10px; font-size: 0.82rem; border-radius: var(--radius-sm); font-weight: 500; cursor: pointer;">
                     <option value="ALL">📁 Tất cả loại hợp đồng</option>
                   </select>
+                  <button type="button" id="btn-reset-contract-filters" class="button button-outline button-sm btn-reset-filters" title="Đưa bộ lọc hợp đồng về mặc định">
+                    <i class="fa-solid fa-rotate-left"></i> Reset
+                  </button>
                 </div>
               </div>
             </div>
@@ -707,6 +713,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=24.7"></script>
+  <script type="module" src="js/app.js?v=24.8"></script>
 </body>
 </html>
