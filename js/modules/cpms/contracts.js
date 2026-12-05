@@ -14926,8 +14926,10 @@ export class ContractsManager {
       if (core.length === 0) continue;
       const hit = core.filter((w) => combined.includes(w)).length;
       const ratio = hit / core.length;
-      if (hit >= 1 && ratio >= 0.6 && ratio > bestScore) {
-        bestScore = ratio;
+      const hasStrongWord = core.some((w) => w.length >= 3 && combined.includes(w));
+      const score = ratio * 10 + hit * 0.5;
+      if (hit >= 1 && (hit >= 2 || hasStrongWord) && ratio >= 0.6 && score > bestScore) {
+        bestScore = score;
         bestContract = c;
       }
     }
@@ -15101,6 +15103,31 @@ export class ContractsManager {
             candidates.find((p) => eqMoney(p.request_amount, reqAmt) && eqMoney(p.paid_amount, paidAmt)) ||
             candidates.find((p) => this.removeAccents(this.getPaymentContent(p)) === itemNorm) ||
             candidates[0];
+        }
+
+        // Nếu khớp tạm theo tên công ty nhưng số tiền ĐNTT/Đã TT của existingPay lệch hoàn toàn,
+        // kiểm tra xem có hợp đồng khác trong DB khớp chính xác (Số ĐN + 4 giá trị tiền) hay không để tránh ghép nhầm HĐ
+        if (
+          existingPay &&
+          !eqMoney(existingPay.request_amount, reqAmt) &&
+          !eqMoney(existingPay.paid_amount, paidAmt) &&
+          (actualVol > 0 || acceptedVol > 0 || reqAmt > 0 || paidAmt > 0)
+        ) {
+          const crossExact = realPays.filter(
+            (p) =>
+              p.contract_id !== matchedContract.id &&
+              allContractMap.has(p.contract_id) &&
+              normalizeDn(p.payment_no) === dnNorm &&
+              eqMoney(p.actual_volume, actualVol) &&
+              eqMoney(p.accepted_vol, acceptedVol) &&
+              eqMoney(p.request_amount, reqAmt) &&
+              eqMoney(p.paid_amount, paidAmt)
+          );
+          const crossIds = new Set(crossExact.map((p) => p.contract_id));
+          if (crossIds.size === 1) {
+            existingPay = crossExact[0];
+            matchedContract = allContractMap.get(existingPay.contract_id) || matchedContract;
+          }
         }
       }
 
