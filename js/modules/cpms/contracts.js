@@ -15312,47 +15312,49 @@ export class ContractsManager {
     modal.id = 'disburse-import-dn-modal';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 1220px; width: 96vw; height: 90vh; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
-        <div class="modal-header" style="padding: 12px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
-          <h3 style="margin: 0; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
-            <i class="fa-solid fa-file-import" style="color: #0284c7;"></i>
-            Nhập & Đối chiếu Dữ liệu Giải ngân theo Số ĐN (Sheet NK thanh toan)
-          </h3>
+      <div class="modal-container" style="max-width: 1320px; width: 96vw; height: 92vh; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 10px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--bg-card-subtle);">
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+            <h3 style="margin: 0; font-size: 0.96rem; font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap;">
+              <i class="fa-solid fa-file-import" style="color: #0284c7;"></i>
+              Nhập & Đối chiếu Dữ liệu Giải ngân theo Số ĐN
+            </h3>
+            <span id="dn-import-file-label" style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Chưa chọn file (cột L = Số ĐN, cột M = Ngày ĐN)</span>
+          </div>
           <button type="button" class="btn-close-dn-import" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: var(--text-muted);">&times;</button>
         </div>
 
-        <div class="modal-body" style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 14px 18px; gap: 12px; overflow: hidden;">
-          <!-- Thanh chọn file + bộ lọc -->
-          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+        <div class="modal-body" style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 16px; gap: 8px; overflow: hidden;">
+          <!-- Thanh chọn file + bộ lọc gọn 1 hàng -->
+          <div style="display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); overflow-x: auto; flex-shrink: 0;">
             <input type="file" id="dn-import-file-input" accept=".xlsx,.xls,.xlsb,.xlsm,.csv" style="display: none;">
-            <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap;">
-              <i class="fa-solid fa-folder-open"></i> Chọn file Excel / CSV...
+            <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap; height: 28px; padding: 0 9px; font-size: 0.76rem;" title="Chọn file Excel / CSV...">
+              <i class="fa-solid fa-folder-open"></i> Chọn file...
             </button>
-            <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
-              <i class="fa-solid fa-download"></i> Tải mẫu chuẩn
+            <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
+              <i class="fa-solid fa-download"></i> Mẫu chuẩn
             </button>
-            <button type="button" id="btn-toggle-dn-col-mapping" class="button button-outline button-sm" style="white-space: nowrap;" title="Tùy chọn Sheet và ánh xạ các cột nếu file Excel không theo mẫu chuẩn">
+            <button type="button" id="btn-toggle-dn-col-mapping" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem;" title="Tùy chọn Sheet và ánh xạ các cột nếu file Excel không theo mẫu chuẩn">
               <i class="fa-solid fa-table-columns"></i> Chọn cột
             </button>
-            <span id="dn-import-file-label" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Chưa chọn file (cột L = Số ĐN, cột M = Ngày ĐN)</span>
 
-            <div style="margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 190px !important; height: 30px; font-size: 0.78rem; padding: 3px 8px;">
-              <input type="number" id="dn-import-from" class="form-control" placeholder="Từ ĐN" style="width: 76px !important; height: 30px; font-size: 0.78rem; padding: 3px 6px;" title="Lọc từ số ĐN">
-              <input type="number" id="dn-import-to" class="form-control" placeholder="Đến ĐN" style="width: 76px !important; height: 30px; font-size: 0.78rem; padding: 3px 6px;" title="Lọc đến số ĐN">
-              <select id="dn-import-filter-mode" class="form-control" style="width: 175px !important; height: 30px; font-size: 0.78rem; padding: 3px 8px;">
-                <option value="actionable">Cần xử lý (Mới + Thay đổi)</option>
+            <div style="margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
+              <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 155px !important; height: 28px; font-size: 0.76rem; padding: 2px 7px;">
+              <input type="number" id="dn-import-from" class="form-control" placeholder="Từ ĐN" style="width: 64px !important; height: 28px; font-size: 0.76rem; padding: 2px 5px;" title="Lọc từ số ĐN">
+              <input type="number" id="dn-import-to" class="form-control" placeholder="Đến ĐN" style="width: 64px !important; height: 28px; font-size: 0.76rem; padding: 2px 5px;" title="Lọc đến số ĐN">
+              <select id="dn-import-filter-mode" class="form-control" style="width: 150px !important; height: 28px; font-size: 0.76rem; padding: 2px 6px;">
+                <option value="actionable">Cần xử lý (Mới + Đổi)</option>
                 <option value="new">Chỉ ĐN mới chưa có</option>
-                <option value="changed">Chỉ ĐN cũ có thay đổi</option>
+                <option value="changed">Chỉ ĐN cũ thay đổi</option>
                 <option value="all">Tất cả ĐN trong file</option>
               </select>
-              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer; white-space: nowrap;">
+              <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; cursor: pointer; white-space: nowrap;" title="Kiểm tra cả ĐN cũ">
                 <input type="checkbox" id="chk-dn-include-old">
-                <span>Kiểm tra cả ĐN cũ</span>
+                <span>Cả ĐN cũ</span>
               </label>
-              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; cursor: pointer; white-space: nowrap; color: #0284c7; font-weight: 600;" title="Dùng khi file Excel được lập trên máy hệ US (MM/DD/YYYY) khiến các ngày <= 12 bị đảo ngược ngày và tháng">
+              <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; cursor: pointer; white-space: nowrap; color: #0284c7; font-weight: 600;" title="Dùng khi file Excel được lập trên máy hệ US (MM/DD/YYYY) khiến các ngày <= 12 bị đảo ngược ngày và tháng">
                 <input type="checkbox" id="chk-dn-swap-date">
-                <span>⇄ Đảo ngày↔tháng (US)</span>
+                <span>⇄ Đảo US</span>
               </label>
             </div>
           </div>
@@ -15385,7 +15387,7 @@ export class ContractsManager {
           <div id="dn-import-stats-bar" style="display: none; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 0.8rem;"></div>
 
           <!-- Bảng so sánh tổng giá trị theo Hợp đồng (Đề nghị TT & Đã thanh toán) -->
-          <div id="dn-contract-diff-panel" style="display: none; max-height: 240px; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); flex-shrink: 0;"></div>
+          <div id="dn-contract-diff-panel" style="display: none; max-height: 280px; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); flex-shrink: 0;"></div>
 
           <!-- Bảng danh sách ĐN xem trước & chỉnh sửa -->
           <div id="dn-import-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px;">
