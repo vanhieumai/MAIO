@@ -10837,6 +10837,7 @@ export class ContractsManager {
         const isCpb = isCpbFn(c);
         const isAppendix = Boolean(c.parent_id);
         const itemStt = sttMap.get(c.id) || '';
+        const sttDepth = itemStt ? Math.max(0, String(itemStt).split('.').length - 1) : (isAppendix ? 1 : 0);
         
         // Tính tổng hợp tài chính của mục này (bao gồm cả các gói con / phụ lục con trực thuộc, loại trừ gói con Cancel)
         // Lưu ý: chỉ dùng để hiển thị trên dòng này, KHÔNG cộng lặp vào bảng Tổng hợp Tài chính phía trên
@@ -10886,8 +10887,8 @@ export class ContractsManager {
                 ? `<span class="badge" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; font-size: 0.68rem; padding: 1.5px 4px;"><i class="fa-solid fa-receipt"></i> CPB</span>` 
                 : `<span style="${isAppendix ? 'color: #0369a1; font-weight: 600;' : ''}">${itemStt}</span>`}
             </td>
-            <td style="font-weight: 700; color: #1e293b; padding: 3px 6px; white-space: nowrap; font-size: 0.77rem; ${isAppendix ? 'padding-left: 18px !important;' : ''}">
-              ${isAppendix ? '<span style="color: #94a3b8; font-weight: normal; margin-right: 4px;">↳</span>' : ''}<span>${c.contract_no || c.id}</span>${statusMiniBadge}
+            <td style="font-weight: 700; color: #1e293b; padding: 3px 6px; white-space: nowrap; font-size: 0.77rem; ${sttDepth > 0 ? `padding-left: ${sttDepth * 18}px !important;` : ''}">
+              ${sttDepth > 0 ? '<span style="color: #94a3b8; font-weight: normal; margin-right: 4px;">↳</span>' : ''}<span>${c.contract_no || c.id}</span>${statusMiniBadge}
             </td>
             <td style="text-align: right; font-weight: 700; color: #1e293b; padding: 3px 6px; white-space: nowrap; font-size: 0.77rem;">
               ${this.formatMoneyPlain(cVal)}
