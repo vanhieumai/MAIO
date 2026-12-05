@@ -15234,6 +15234,8 @@ export class ContractsManager {
       sheetName: targetSheetName,
       sheetNames: wb.SheetNames,
       colHeaders,
+      rawRows: rows,
+      usedColMap: map,
       items: parsedItems,
       autoSwapped,
       usSwappedOldMatches,
@@ -15294,6 +15296,8 @@ export class ContractsManager {
     let currentSheetName = '';
     let availableSheets = [];
     let colHeaders = [];
+    let rawSheetRows = [];
+    let activeColMap = {};
     let customColMap = null;
     let customStartRow = null;
     let lastPickedFile = null;
@@ -15762,7 +15766,7 @@ export class ContractsManager {
             <tr>
               <th style="width: 34px; text-align: center;">Chọn</th>
               <th style="width: 92px; text-align: center;">Trạng thái</th>
-              <th style="width: 64px; text-align: center;">Số ĐN</th>
+              <th style="width: 82px; text-align: center;">Số ĐN</th>
               <th style="width: 112px; text-align: center;">Ngày ĐN</th>
               <th style="width: 175px; min-width: 165px; max-width: 185px;">Hợp đồng gán</th>
               <th style="width: 160px; min-width: 145px; max-width: 175px;">Nội dung đợt thanh toán</th>
@@ -15793,7 +15797,12 @@ export class ContractsManager {
                       ${badge}
                       ${it.diffs.length > 0 ? `<div style="font-size: 0.66rem; color: #d97706; margin-top: 2px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${it.diffs[0]}</div>` : ''}
                     </td>
-                    <td><input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 5px; font-size: 0.76rem; text-align: center; font-weight: 700;"></td>
+                    <td>
+                      <div style="display: flex; align-items: center; gap: 3px;">
+                        <input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 4px; font-size: 0.76rem; text-align: center; font-weight: 700; flex: 1; min-width: 0;">
+                        <button type="button" class="button button-outline btn-dn-view-excel-row" data-row-index="${it.rowIndex}" data-dn-no="${String(it.dn_no).replace(/"/g, '&quot;')}" title="Xem dòng ${it.rowIndex} trong file Excel" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; color: #10b981; border-color: #6ee7b7; display: inline-flex; align-items: center; justify-content: center;"><i class="fa-solid fa-file-excel"></i></button>
+                      </div>
+                    </td>
                     <td>
                       <div style="display: flex; align-items: center; gap: 3px;">
                         <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem; flex: 1; min-width: 0;">
@@ -15838,6 +15847,14 @@ export class ContractsManager {
           await this.syncToLocalFile();
           renderTable();
           this.showToast('Đã xóa đợt thanh toán dư khỏi Tab Giải ngân.', 'success');
+        });
+      });
+
+      wrap.querySelectorAll('.btn-dn-view-excel-row').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rowIdx = parseInt(btn.getAttribute('data-row-index') || '0', 10);
+          const dnNo = btn.getAttribute('data-dn-no') || '';
+          openExcelRowPreviewModal(rowIdx, dnNo);
         });
       });
 
@@ -15919,6 +15936,114 @@ export class ContractsManager {
       });
     };
 
+    const openExcelRowPreviewModal = (targetRowIndex, dnNo) => {
+      if (!rawSheetRows || rawSheetRows.length === 0) {
+        this.showToast('Chưa có dữ liệu sheet Excel để hiển thị.', 'warning');
+        return;
+      }
+      document.getElementById('dn-excel-row-preview-modal')?.remove();
+      const previewModal = document.createElement('div');
+      previewModal.id = 'dn-excel-row-preview-modal';
+      previewModal.className = 'modal-overlay';
+      previewModal.style.zIndex = '10030';
+
+      const maxCols = Math.max(14, ...rawSheetRows.slice(0, 100).map((r) => (r ? r.length : 0)));
+      const colLetter = (idx) => {
+        let s = '';
+        let n = idx;
+        while (n >= 0) {
+          s = String.fromCharCode((n % 26) + 65) + s;
+          n = Math.floor(n / 26) - 1;
+        }
+        return s;
+      };
+
+      let showAllRows = false;
+      const renderPreviewBody = () => {
+        const startR = showAllRows ? 0 : Math.max(0, targetRowIndex - 20);
+        const endR = showAllRows ? rawSheetRows.length : Math.min(rawSheetRows.length, targetRowIndex + 18);
+        const dnColIdx = Number.isInteger(activeColMap.dnNo) ? activeColMap.dnNo : 11;
+        const dateColIdx = Number.isInteger(activeColMap.dnDate) ? activeColMap.dnDate : 12;
+
+        let theadCols = '<th style="width: 48px; text-align: center; background: var(--bg-card-subtle); position: sticky; left: 0; z-index: 6;">Dòng</th>';
+        for (let c = 0; c < maxCols; c++) {
+          const isHighlightCol = c === dnColIdx || c === dateColIdx;
+          theadCols += `<th style="text-align: center; min-width: ${c === 1 ? '220px' : '85px'}; background: ${isHighlightCol ? '#dbeafe' : 'var(--bg-card-subtle)'}; color: ${isHighlightCol ? '#1d4ed8' : 'var(--text-main)'};">${colLetter(c)}</th>`;
+        }
+
+        const bodyRows = [];
+        for (let rIdx = startR; rIdx < endR; rIdx++) {
+          const rowNum = rIdx + 1;
+          const isTarget = rowNum === targetRowIndex;
+          const r = rawSheetRows[rIdx] || [];
+          let cells = `<td style="text-align: center; font-weight: 700; background: ${isTarget ? '#fef08a' : 'var(--bg-card-subtle)'}; color: ${isTarget ? '#b45309' : 'var(--text-muted)'}; position: sticky; left: 0; z-index: 4;">${rowNum}</td>`;
+          for (let c = 0; c < maxCols; c++) {
+            let val = r[c];
+            if (val === undefined || val === null) val = '';
+            let display = String(val);
+            let align = 'left';
+            if (c === dateColIdx && val !== '') {
+              const parsedD = this.parseNkDateCell(val, swapDateSerial);
+              if (parsedD) display = this.formatDate(parsedD);
+              align = 'center';
+            } else if (typeof val === 'number' && Number.isFinite(val)) {
+              if (c >= 4 && c <= 9) {
+                display = this.formatNumberWithDots(Math.round(val));
+                align = 'right';
+              } else if (c === dnColIdx) {
+                align = 'center';
+              }
+            } else if (c === dnColIdx) {
+              align = 'center';
+            }
+            const isTargetCell = isTarget && (c === dnColIdx || c === dateColIdx);
+            cells += `<td style="text-align: ${align}; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; ${isTargetCell ? 'font-weight: 800; color: #b45309; background: #fde047;' : ''}" title="${display.replace(/"/g, '&quot;')}">${display}</td>`;
+          }
+          bodyRows.push(`<tr id="${isTarget ? 'dn-excel-target-row' : ''}" style="background: ${isTarget ? '#fef9c3' : ''};">${cells}</tr>`);
+        }
+
+        previewModal.innerHTML = `
+          <div class="modal-container" style="max-width: 1180px; width: 94vw; height: 80vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-card); color: var(--text-main); border-radius: 10px;">
+            <div class="modal-header" style="padding: 10px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <i class="fa-solid fa-file-excel" style="color: #10b981; font-size: 1.1rem;"></i>
+                <strong style="font-size: 0.94rem;">Xem trong File Excel — Sheet "${currentSheetName}" • Dòng ${targetRowIndex} (ĐN: ${dnNo || '—'})</strong>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" id="btn-toggle-excel-all-rows" class="button button-outline button-sm" style="font-size: 0.76rem;">
+                  ${showAllRows ? `Thu gọn (±20 dòng quanh dòng ${targetRowIndex})` : `Xem toàn bộ sheet (${rawSheetRows.length} dòng)`}
+                </button>
+                <button type="button" class="button button-outline button-sm btn-close-excel-preview">&times;</button>
+              </div>
+            </div>
+            <div id="dn-excel-preview-scroll" style="flex: 1; min-height: 0; overflow: auto;">
+              <table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0; border-collapse: collapse;">
+                <thead style="position: sticky; top: 0; z-index: 5;">
+                  <tr>${theadCols}</tr>
+                </thead>
+                <tbody>${bodyRows.join('')}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        previewModal.querySelectorAll('.btn-close-excel-preview').forEach((b) => b.addEventListener('click', () => previewModal.remove()));
+        previewModal.querySelector('#btn-toggle-excel-all-rows')?.addEventListener('click', () => {
+          showAllRows = !showAllRows;
+          renderPreviewBody();
+        });
+        setTimeout(() => {
+          previewModal.querySelector('#dn-excel-target-row')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }, 30);
+      };
+
+      previewModal.addEventListener('click', (e) => {
+        if (e.target === previewModal) previewModal.remove();
+      });
+      document.body.appendChild(previewModal);
+      renderPreviewBody();
+    };
+
     const loadFileWithCurrentOptions = async (fileObj) => {
       if (!fileObj) return;
       lastPickedFile = fileObj;
@@ -15934,6 +16059,8 @@ export class ContractsManager {
       currentSheetName = res.sheetName;
       availableSheets = res.sheetNames || [currentSheetName];
       colHeaders = res.colHeaders || [];
+      rawSheetRows = res.rawRows || [];
+      activeColMap = res.usedColMap || {};
       populateMappingUI();
       if (parsedItems.length === 0) {
         const mapPanel = modal.querySelector('#dn-column-mapping-panel');
