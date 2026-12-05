@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.7';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=19.6';
+import { contractsManager } from './modules/cpms/contracts.js?v=19.7';
 
 class App {
   constructor() {
@@ -1541,9 +1541,7 @@ class App {
         setBgProgress(88, 'Đang cập nhật Link Drive vào Tab Hồ sơ & file CPMS...');
         await contractsManager.loadData();
         contractsManager.render();
-        if (contractsManager.activeFileHandle) {
-          await contractsManager.syncToLocalFile();
-        }
+        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
       }
 
       let cpmsSavedOnline = false;
@@ -1742,6 +1740,9 @@ class App {
         if (uploaded.md5Checksum) docData.drive_synced_md5 = uploaded.md5Checksum;
         docData.updated_at = new Date().toISOString();
         await db.put('documents', docData);
+        await contractsManager.loadData();
+        contractsManager.render();
+        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         contractsManager.showToast(`Đã tải lên & đồng bộ "${fileObj.name}" lên Google Drive!`, 'success');
         return { status: existingDriveFile ? 'updated' : 'uploaded', docData };
       }
@@ -2070,7 +2071,7 @@ class App {
             await db.put('documents', doc);
             await contractsManager.loadData();
             contractsManager.render();
-            if (contractsManager.activeFileHandle) await contractsManager.syncToLocalFile();
+            await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
             await db.syncToGoogleDrive({ projectId: curPrjId, targetProjectFolderId, cpmsFolderId });
             const cpmsBuffer = await contractsManager.buildProjectCPMSBuffer(curPrjId);
             await gdrive.uploadBinaryFile(contractsManager.activeFileHandle?.name || `MAIO_Data_${curPrjId}.cpms`, cpmsBuffer, 'application/octet-stream', cpmsFolderId);
@@ -2315,10 +2316,11 @@ class App {
         targetId = projectId || snapshotData.active_project || snapshotData.data?.projects?.[0]?.id;
       }
 
+      let restoredHandle = null;
       if (targetId) {
         const allPrjs = await db.getAll('projects');
         const prj = allPrjs.find((p) => p.id === targetId);
-        const existingHandle = typeof db.getProjectFileHandle === 'function'
+        restoredHandle = typeof db.getProjectFileHandle === 'function'
           ? await db.getProjectFileHandle(targetId)
           : null;
         if (prj) {
@@ -2329,16 +2331,19 @@ class App {
           prj.linked_online_file_id = fileId;
           const prevLinked = Array.isArray(prj.linked_online_file_ids) ? prj.linked_online_file_ids : [];
           prj.linked_online_file_ids = Array.from(new Set([...prevLinked, fileId, projectId].filter(Boolean)));
-          if (!existingHandle) {
+          if (!restoredHandle) {
             prj.source_filename = '';
           }
           await db.put('projects', prj);
         }
         contractsManager.currentProjectId = targetId;
       }
-      contractsManager.activeFileHandle = null;
+      contractsManager.activeFileHandle = restoredHandle || null;
       await contractsManager.loadData();
       contractsManager.render();
+      if (contractsManager.activeFileHandle) {
+        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
+      }
       await this.updateDashboardStats();
       this.updateProjectSourceBadge();
       contractsManager.showLocalSaveStatus('Đã mở dự án từ Google Drive Online!');
@@ -2415,9 +2420,7 @@ class App {
 
         await contractsManager.loadData();
         contractsManager.render();
-        if (contractsManager.activeFileHandle) {
-          await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
-        }
+        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         await this.updateDashboardStats();
         this.updateProjectSourceBadge();
         contractsManager.showLocalSaveStatus('Đã tự động cập nhật dữ liệu mới nhất từ Google Drive Online!');
@@ -3878,8 +3881,8 @@ class App {
         await this.openOnlineDriveProject(onlineItem.fileId, onlineItem.projectId);
         await linkMetadataToLocal();
         let savedLocalMsg = '';
-        if (contractsManager.activeFileHandle) {
-          await contractsManager.syncToLocalFile(true);
+        const localSaved = await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
+        if (localSaved && contractsManager.activeFileHandle) {
           savedLocalMsg = `Đã lưu cập nhật vào file Local: <code>${escHtml(contractsManager.activeFileHandle.name)}</code>`;
         }
         await contractsManager.loadData();
@@ -3921,9 +3924,7 @@ class App {
         }
         await contractsManager.loadData();
         contractsManager.render();
-        if (contractsManager.activeFileHandle) {
-          await contractsManager.syncToLocalFile(true);
-        }
+        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         if (mergedFromOnline > 0) {
           contractsManager.showToast(`Đã gộp ${mergedFromOnline} hồ sơ từ Drive về Local. Đang đồng bộ các file mới lên Drive...`, 'info');
         }

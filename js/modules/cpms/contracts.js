@@ -221,10 +221,20 @@ export class ContractsManager {
       if (typeof this.activeFileHandle.queryPermission === 'function') {
         let perm = await this.activeFileHandle.queryPermission({ mode: 'readwrite' });
         if (perm !== 'granted') {
-          perm = await this.activeFileHandle.requestPermission({ mode: 'readwrite' });
+          try {
+            perm = await this.activeFileHandle.requestPermission({ mode: 'readwrite' });
+          } catch (_) {}
         }
         if (perm !== 'granted') {
-          this.showLocalSaveStatus(`Chưa được cấp quyền ghi vào file "${this.activeFileHandle.name}".`, true);
+          this.showLocalSaveStatus(`Chờ cấp quyền ghi vào file "${this.activeFileHandle.name}"...`, true);
+          if (!this._pendingLocalFileWrite) {
+            this._pendingLocalFileWrite = true;
+            const retryWriteOnGesture = async () => {
+              this._pendingLocalFileWrite = false;
+              await this.syncToLocalFile(false, { skipDriveUpload: true });
+            };
+            window.addEventListener('pointerdown', retryWriteOnGesture, { once: true });
+          }
           return false;
         }
       }
