@@ -7931,7 +7931,13 @@ export class ContractsManager {
     const isGroupA = activeContract?.group === 'A' || String(activeContract?.id || '').startsWith('A-');
     const defaultDocStatus = isGroupA ? 'Processing' : 'Checking';
     const completedDocStatus = isGroupA ? 'Completed' : 'Approved';
-    const selectedDocStatus = editDoc?.status || defaultDocStatus;
+    const rawDocStatus = String(editDoc?.status || defaultDocStatus || '').trim();
+    const rawDocStatusLower = rawDocStatus.toLowerCase();
+    const selectedDocStatus = rawDocStatusLower.startsWith('cancel')
+      ? 'Canceled'
+      : (rawDocStatusLower === 'return' || rawDocStatusLower === 'returned')
+      ? 'Returned'
+      : rawDocStatus;
     const isEditContractOrApp = editDoc ? this.isContractOrAppDoc(editDoc) : false;
     const contractSignInputDate = this.formatDateForInput(activeContract?.signing_date);
     const initialProcessedDate = isEditContractOrApp && contractSignInputDate
@@ -8209,6 +8215,8 @@ export class ContractsManager {
                       <option value="Pending" ${selectedDocStatus === 'Pending' ? 'selected' : ''}>Chờ xử lý (Pending)</option>
                       <option value="UnderReview" ${selectedDocStatus === 'UnderReview' ? 'selected' : ''}>Đang xem xét (UnderReview)</option>
                       <option value="Draft" ${selectedDocStatus === 'Draft' ? 'selected' : ''}>Dự thảo (Draft)</option>
+                      <option value="Returned" ${selectedDocStatus === 'Returned' ? 'selected' : ''}>Đã trả lại (Returned)</option>
+                      <option value="Canceled" ${selectedDocStatus === 'Canceled' ? 'selected' : ''}>Đã hủy (Canceled)</option>
                     </select>
                   </div>
                 </div>
