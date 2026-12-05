@@ -15694,9 +15694,16 @@ export class ContractsManager {
 
       if (statsBar) {
         statsBar.style.display = parsedItems.length > 0 ? 'flex' : 'none';
-        const diffBtnStyle = cmp.diffCount > 0
-          ? 'background: #fef3c7; color: #b45309; border-color: #f59e0b; font-weight: 700;'
-          : 'background: #dcfce7; color: #15803d; border-color: #86efac; font-weight: 700;';
+        const getDiffBtnStyle = () => {
+          if (cmp.diffCount > 0) {
+            return showContractDiffPanel
+              ? 'background: #d97706; color: #ffffff; border-color: #b45309; font-weight: 700; box-shadow: 0 0 0 2px rgba(217,119,6,0.22);'
+              : 'background: #fef3c7; color: #b45309; border-color: #f59e0b; font-weight: 700;';
+          }
+          return showContractDiffPanel
+            ? 'background: #16a34a; color: #ffffff; border-color: #15803d; font-weight: 700; box-shadow: 0 0 0 2px rgba(22,163,74,0.22);'
+            : 'background: #dcfce7; color: #15803d; border-color: #86efac; font-weight: 700;';
+        };
         const selContractObj = selectedDiffContractId ? (this.contracts || []).find((c) => c.id === selectedDiffContractId) : null;
         const selectedContractChip = selContractObj
           ? `<button type="button" id="btn-clear-diff-contract-filter" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem; background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; font-weight: 600;" title="Bỏ lọc theo hợp đồng này">
@@ -15708,14 +15715,19 @@ export class ContractsManager {
           <span class="badge badge-success">Mới: ${countNew}</span>
           <span class="badge badge-warning">ĐN cũ thay đổi: ${countChanged}</span>
           <span class="badge" style="background: var(--bg-card-subtle); color: var(--text-muted); border: 1px solid var(--border-color);">Khớp cũ: ${countSame}</span>
-          <button type="button" id="btn-toggle-dn-contract-diff" class="button button-outline button-sm" style="padding: 2px 10px; font-size: 0.76rem; ${diffBtnStyle}" title="Xem bảng so sánh tổng Đề nghị TT & Đã thanh toán theo từng Hợp đồng">
-            <i class="fa-solid fa-scale-balanced"></i> So sánh tổng HĐ (${cmp.diffCount > 0 ? `${cmp.diffCount} HĐ lệch` : 'Khớp 100%'})
+          <button type="button" id="btn-toggle-dn-contract-diff" class="button button-outline button-sm" style="padding: 2px 10px; font-size: 0.76rem; ${getDiffBtnStyle()}" title="Bấm để mở / đóng bảng so sánh tổng theo Hợp đồng">
+            <i class="fa-solid fa-scale-balanced"></i> So sánh tổng HĐ (${cmp.diffCount > 0 ? `${cmp.diffCount} HĐ lệch` : 'Khớp 100%'}) ${showContractDiffPanel ? '▾' : '▸'}
           </button>
           ${selectedContractChip}
           <span style="margin-left: auto; color: var(--text-muted);">Đang hiển thị: <strong>${visible.length + missingInFilePays.length}</strong> dòng</span>
         `;
         statsBar.querySelector('#btn-toggle-dn-contract-diff')?.addEventListener('click', () => {
           showContractDiffPanel = !showContractDiffPanel;
+          const btn = statsBar.querySelector('#btn-toggle-dn-contract-diff');
+          if (btn) {
+            btn.setAttribute('style', `padding: 2px 10px; font-size: 0.76rem; ${getDiffBtnStyle()}`);
+            btn.innerHTML = `<i class="fa-solid fa-scale-balanced"></i> So sánh tổng HĐ (${cmp.diffCount > 0 ? `${cmp.diffCount} HĐ lệch` : 'Khớp 100%'}) ${showContractDiffPanel ? '▾' : '▸'}`;
+          }
           renderContractDiffPanel();
         });
         statsBar.querySelector('#btn-clear-diff-contract-filter')?.addEventListener('click', () => {
@@ -15766,8 +15778,8 @@ export class ContractsManager {
             <tr>
               <th style="width: 34px; text-align: center;">Chọn</th>
               <th style="width: 92px; text-align: center;">Trạng thái</th>
-              <th style="width: 82px; text-align: center;">Số ĐN</th>
-              <th style="width: 112px; text-align: center;">Ngày ĐN</th>
+              <th style="width: 102px; min-width: 98px; text-align: center;">Số ĐN</th>
+              <th style="width: 126px; min-width: 122px; max-width: 130px; text-align: center;">Ngày ĐN</th>
               <th style="width: 175px; min-width: 165px; max-width: 185px;">Hợp đồng gán</th>
               <th style="width: 160px; min-width: 145px; max-width: 175px;">Nội dung đợt thanh toán</th>
               <th style="width: 122px; min-width: 115px; text-align: right;">KL hoàn thành</th>
@@ -15797,16 +15809,16 @@ export class ContractsManager {
                       ${badge}
                       ${it.diffs.length > 0 ? `<div style="font-size: 0.66rem; color: #d97706; margin-top: 2px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${it.diffs[0]}</div>` : ''}
                     </td>
-                    <td>
+                    <td style="min-width: 98px;">
                       <div style="display: flex; align-items: center; gap: 3px;">
-                        <input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 4px; font-size: 0.76rem; text-align: center; font-weight: 700; flex: 1; min-width: 0;">
+                        <input type="text" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_no" value="${String(it.dn_no).replace(/"/g, '&quot;')}" style="height: 26px; padding: 2px 4px; font-size: 0.76rem; text-align: center; font-weight: 700; flex: 1; min-width: 48px;">
                         <button type="button" class="button button-outline btn-dn-view-excel-row" data-row-index="${it.rowIndex}" data-dn-no="${String(it.dn_no).replace(/"/g, '&quot;')}" title="Xem dòng ${it.rowIndex} trong file Excel" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; color: #10b981; border-color: #6ee7b7; display: inline-flex; align-items: center; justify-content: center;"><i class="fa-solid fa-file-excel"></i></button>
                       </div>
                     </td>
-                    <td>
-                      <div style="display: flex; align-items: center; gap: 3px;">
-                        <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 4px; font-size: 0.74rem; flex: 1; min-width: 0;">
-                        <button type="button" class="button button-outline btn-dn-swap-row-date" data-uid="${it.uid}" title="Đảo ngày ↔ tháng dòng này" style="height: 26px; width: 22px; padding: 0; font-size: 0.68rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">⇄</button>
+                    <td style="width: 126px; max-width: 130px;">
+                      <div style="display: flex; align-items: center; gap: 2px;">
+                        <input type="date" class="form-control dn-edit-field" data-uid="${it.uid}" data-field="dn_date" value="${it.dn_date || ''}" style="height: 26px; padding: 2px 3px; font-size: 0.72rem; width: 96px; flex: none;">
+                        <button type="button" class="button button-outline btn-dn-swap-row-date" data-uid="${it.uid}" title="Đảo ngày ↔ tháng dòng này" style="height: 26px; width: 20px; padding: 0; font-size: 0.66rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">⇄</button>
                       </div>
                     </td>
                     <td style="width: 175px; max-width: 185px;">
