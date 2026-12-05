@@ -3471,6 +3471,239 @@ export class ContractsManager {
     };
   }
 
+  openMoveContractModal(contractId) {
+    const sourceContract = this.contracts.find((c) => c.id === contractId);
+    if (!sourceContract) return;
+    if (sourceContract.is_cpb || sourceContract.contract_type === 'CPB') {
+      this.showToast('Không áp dụng di chuyển cho mục Chi phí Ban (CPB).', 'warning');
+      return;
+    }
+
+    const excludedIds = new Set(this.getAllDescendantIds(sourceContract.id));
+    const descendantCount = Math.max(0, excludedIds.size - 1);
+    const currentParent = sourceContract.parent_id
+      ? this.contracts.find((c) => c.id === sourceContract.parent_id)
+      : null;
+
+    // Xây dựng danh sách cây hợp đồng/phụ lục khả dụng làm đích
+    const validTargets = [];
+    const nonCpbContracts = (this.contracts || []).filter(
+      (c) => !c.is_cpb && c.contract_type !== 'CPB' && !excludedIds.has(c.id)
+    );
+    const walkTree = (parentId, depth) => {
+      const children = nonCpbContracts
+        .filter((c) => (c.parent_id || null) === parentId)
+        .sort((a, b) => {
+          const gCmp = String(a.group || '').localeCompare(String(b.group || ''));
+          if (gCmp !== 0) return gCmp;
+          return String(a.contract_no || a.id).localeCompare(String(b.contract_no || b.id), 'vi', { numeric: true });
+        });
+      children.forEach((c) => {
+        validTargets.push({ contract: c, depth });
+        walkTree(c.id, depth + 1);
+      });
+    };
+    walkTree(null, 0);
+    // Bổ sung các node mồ côi (nếu có) chưa đi qua
+    nonCpbContracts.forEach((c) => {
+      if (!validTargets.some((t) => t.contract.id === c.id)) {
+        validTargets.push({ contract: c, depth: Number(c.level) || 0 });
+      }
+    });
+
+    document.getElementById('contract-move-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'contract-move-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '10020';
+
+    const buildOptionsHtml = (q = '') => {
+      const qNorm = this.removeAccents(q.trim());
+      return validTargets
+        .filter(({ contract: c }) => {
+          if (!qNorm) return true;
+          const hay = this.removeAccents(
+            [c.contract_no, c.id, c.company_b, c.company_a, c.scope_of_work].filter(Boolean).join(' ')
+          );
+          return hay.includes(qNorm);
+        })
+        .map(({ contract: c, depth }) => {
+          const indent = depth > 0 ? `${'— '.repeat(depth)}↳ ` : '';
+          const comp = c.company_b || c.company_a || '';
+          const canceledTag = this.isContractOrAncestorCanceled(c) ? ' [Đã hủy]' : '';
+          const isCurParent = sourceContract.parent_id === c.id;
+          const label = `${indent}[Nhóm ${c.group || 'B'}] ${c.contract_no || c.id}${canceledTag}${comp ? ` — ${comp}` : ''}`;
+          return `<option value="${c.id}" ${isCurParent ? 'selected' : ''}>${label.slice(0, 105)}</option>`;
+        })
+        .join('');
+    };
+
+    const defaultMode = sourceContract.parent_id ? 'child' : 'child';
+    modal.innerHTML = `
+      <div class="modal-content" style="max-width: 660px; width: 95%; padding: 0; overflow: hidden;">
+        <div class="modal-header" style="padding: 14px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
+          <h3 style="margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i>
+            Di chuyển Hợp đồng / Phụ lục
+          </h3>
+          <button type="button" class="button button-outline btn-close-move-modal" style="padding: 4px 10px;">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
+          <div style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); font-size: 0.84rem;">
+            <div><strong>Đối tượng:</strong> <span style="color: var(--primary); font-weight: 700;">${sourceContract.contract_no || sourceContract.id}</span> <span class="badge ${sourceContract.group === 'A' ? 'badge-primary' : 'badge-warning'}">Nhóm ${sourceContract.group || 'B'}</span></div>
+            <div style="color: var(--text-muted); margin-top: 3px;">${sourceContract.company_b || sourceContract.company_a || '—'} • ${sourceContract.scope_of_work || '—'}</div>
+            <div style="margin-top: 4px; font-size: 0.78rem; color: var(--text-muted);">
+              Vị trí hiện tại: <strong>${currentParent ? `Phụ lục cấp ${sourceContract.level || 1} thuộc ${currentParent.contract_no || currentParent.id}` : 'Hợp đồng gốc (Cấp 0)'}</strong>
+              ${descendantCount > 0 ? ` • <span style="color: #d97706;">Có ${descendantCount} mục con đi kèm sẽ tự động cập nhật cấp bậc theo.</span>` : ''}
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem;">
+              <input type="radio" name="move-target-mode" value="root" ${!sourceContract.parent_id ? 'disabled' : ''}>
+              <span>Tách thành Hợp đồng gốc độc lập (Cấp 0)</span>
+            </label>
+            <div id="move-root-group-wrap" style="display: none; padding-left: 24px; align-items: center; gap: 10px; font-size: 0.82rem;">
+              <span>Thuộc nhóm:</span>
+              <select id="move-root-group-select" class="form-control" style="width: 160px; height: 32px; padding: 2px 8px;">
+                <option value="A" ${sourceContract.group === 'A' ? 'selected' : ''}>Nhóm A (Thu)</option>
+                <option value="B" ${sourceContract.group !== 'A' ? 'selected' : ''}>Nhóm B (Chi)</option>
+              </select>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; margin-top: 4px;">
+              <input type="radio" name="move-target-mode" value="child" checked>
+              <span>Chuyển thành Phụ lục / Gói con của Hợp đồng hoặc Phụ lục khác</span>
+            </label>
+          </div>
+
+          <div id="move-child-picker-wrap" style="display: flex; flex-direction: column; gap: 8px; padding-left: 24px;">
+            <input type="text" id="move-target-search" class="form-control" placeholder="Tìm nhanh số HĐ, phụ lục, tên đối tác đích..." style="height: 34px; font-size: 0.84rem;">
+            <select id="move-target-parent-select" class="form-control" size="8" style="width: 100%; font-size: 0.82rem; padding: 4px;">
+              ${buildOptionsHtml('')}
+            </select>
+            <small style="color: var(--text-muted); font-size: 0.75rem;">Lưu ý: Nếu chuyển sang Hợp đồng thuộc nhóm khác (A ↔ B), đối tượng và các mục con sẽ tự động chuyển nhóm theo Hợp đồng đích.</small>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px; background: var(--bg-card);">
+          <button type="button" class="button button-outline btn-close-move-modal">Hủy</button>
+          <button type="button" id="btn-confirm-move-contract" class="button button-primary" style="font-weight: 700;">
+            <i class="fa-solid fa-check"></i> Xác nhận di chuyển
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    const closeModal = () => modal.remove();
+    modal.querySelectorAll('.btn-close-move-modal').forEach((b) => b.addEventListener('click', closeModal));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    const modeRadios = modal.querySelectorAll('input[name="move-target-mode"]');
+    const rootGroupWrap = modal.querySelector('#move-root-group-wrap');
+    const childPickerWrap = modal.querySelector('#move-child-picker-wrap');
+    const targetSearchInp = modal.querySelector('#move-target-search');
+    const targetSelect = modal.querySelector('#move-target-parent-select');
+
+    const updateModeUI = () => {
+      const mode = modal.querySelector('input[name="move-target-mode"]:checked')?.value || defaultMode;
+      if (rootGroupWrap) rootGroupWrap.style.display = mode === 'root' ? 'flex' : 'none';
+      if (childPickerWrap) childPickerWrap.style.display = mode === 'child' ? 'flex' : 'none';
+    };
+    modeRadios.forEach((r) => r.addEventListener('change', updateModeUI));
+    updateModeUI();
+
+    targetSearchInp?.addEventListener('input', (e) => {
+      if (targetSelect) {
+        targetSelect.innerHTML = buildOptionsHtml(e.target.value || '');
+      }
+    });
+
+    modal.querySelector('#btn-confirm-move-contract')?.addEventListener('click', async () => {
+      const mode = modal.querySelector('input[name="move-target-mode"]:checked')?.value || 'child';
+      let newParentId = null;
+      let newGroup = sourceContract.group || 'B';
+      let newLevel = 0;
+
+      if (mode === 'root') {
+        if (!sourceContract.parent_id) {
+          this.showToast('Hợp đồng này đã là Hợp đồng gốc (Cấp 0).', 'info');
+          return;
+        }
+        newParentId = null;
+        newGroup = modal.querySelector('#move-root-group-select')?.value || sourceContract.group || 'B';
+        newLevel = 0;
+      } else {
+        const pickedTargetId = targetSelect?.value || '';
+        if (!pickedTargetId) {
+          this.showToast('Vui lòng chọn Hợp đồng / Phụ lục đích để di chuyển vào.', 'warning');
+          return;
+        }
+        if (pickedTargetId === sourceContract.parent_id) {
+          this.showToast('Đối tượng đã nằm trực thuộc mục này rồi.', 'info');
+          return;
+        }
+        const targetParent = this.contracts.find((c) => c.id === pickedTargetId);
+        if (!targetParent || excludedIds.has(pickedTargetId)) {
+          this.showToast('Hợp đồng đích không hợp lệ.', 'error');
+          return;
+        }
+        newParentId = targetParent.id;
+        newGroup = targetParent.group || sourceContract.group || 'B';
+        newLevel = (Number(targetParent.level) || 0) + 1;
+      }
+
+      const nowIso = new Date().toISOString();
+      sourceContract.parent_id = newParentId;
+      sourceContract.group = newGroup;
+      sourceContract.level = newLevel;
+      sourceContract.updated_at = nowIso;
+      await db.put('contracts', sourceContract);
+
+      // Cập nhật đệ quy level & group cho các con/cháu đi kèm
+      const updateChildrenRecursive = async (pid, pLevel) => {
+        const subs = (this.contracts || []).filter((c) => c.parent_id === pid);
+        for (const sub of subs) {
+          sub.level = pLevel + 1;
+          sub.group = newGroup;
+          sub.updated_at = nowIso;
+          await db.put('contracts', sub);
+          await updateChildrenRecursive(sub.id, sub.level);
+        }
+      };
+      await updateChildrenRecursive(sourceContract.id, newLevel);
+
+      // Cập nhật dòng Header trong payments (PAYMENT_LEDGER) cho khớp cấu trúc cha-con
+      const hdrPayments = (this.payments || []).filter(
+        (p) => p.contract_id === sourceContract.id && (p.is_header || !p.id || String(p.id).startsWith('HDR-'))
+      );
+      const ledgerParentId = newParentId || (newGroup === 'A' ? 'GROUP-A' : 'GROUP-B');
+      for (const hdr of hdrPayments) {
+        hdr.parent_id = ledgerParentId;
+        await db.put('payments', hdr);
+      }
+
+      closeModal();
+      await this.loadData();
+      this.currentGroup = newGroup;
+      this.render();
+      if (typeof window.__MAIO_APP__?.updateDashboardStats === 'function') {
+        await window.__MAIO_APP__.updateDashboardStats();
+      }
+      await this.syncToLocalFile();
+
+      // Nếu modal chi tiết đang mở -> làm mới lại modal chi tiết của chính đối tượng vừa di chuyển
+      if (document.getElementById('contract-detail-modal')) {
+        this.openContractDetail(sourceContract.id);
+      }
+      this.showToast(`Đã di chuyển "${sourceContract.contract_no || sourceContract.id}" thành công!`, 'success');
+    });
+  }
+
   openCloneContractModal(sourceContractId) {
     const sourceContract = this.contracts.find((c) => c.id === sourceContractId);
     if (!sourceContract) return;
@@ -4310,6 +4543,9 @@ export class ContractsManager {
                 </div>
 
                 <div class="contract-header-right">
+                  <button class="button button-outline btn-move-contract-action" data-move-cid="${c.id}" title="Di chuyển thành Phụ lục / Hợp đồng con">
+                    <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i>
+                  </button>
                   <button class="button button-outline btn-clone-contract-action" data-clone-cid="${c.id}" title="Sao chép Hợp đồng này">
                     <i class="fa-solid fa-copy" style="color: #6366f1;"></i>
                   </button>
@@ -4428,6 +4664,15 @@ export class ContractsManager {
       });
     });
 
+    // Bắt sự kiện Click vào nút Di chuyển Hợp đồng / Phụ lục
+    container.querySelectorAll('.btn-move-contract-action').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cid = btn.getAttribute('data-move-cid');
+        if (cid) this.openMoveContractModal(cid);
+      });
+    });
+
     // Bắt sự kiện Click vào nút Sao chép HĐ
     container.querySelectorAll('.btn-clone-contract-action').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -4516,6 +4761,7 @@ export class ContractsManager {
       el.addEventListener('click', (e) => {
         if (
           e.target.closest('[data-toggle-appendix]') ||
+          e.target.closest('.btn-move-contract-action') ||
           e.target.closest('.btn-clone-contract-action') ||
           e.target.closest('.btn-delete-contract-action') ||
           e.target.closest('.btn-jump-linked-contract') ||
@@ -4750,6 +4996,9 @@ export class ContractsManager {
             ${contract.scope_of_work ? `<p style="font-size: 0.83rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45; word-break: break-word;">${contract.scope_of_work}</p>` : ''}
           </div>
           <div style="flex: 0 0 auto; flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+            <button id="btn-move-current-contract" class="button button-outline" style="font-size: 0.85rem; padding: 6px 10px; display: inline-flex; align-items: center; gap: 5px;" title="Di chuyển thành Hợp đồng gốc hoặc Phụ lục / Gói con">
+              <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i> Di chuyển
+            </button>
             <button id="btn-clone-current-contract" class="button button-outline" style="font-size: 0.85rem; padding: 6px 10px;" title="Sao chép hợp đồng này">
               <i class="fa-solid fa-copy" style="color: #6366f1;"></i>
             </button>
@@ -5404,6 +5653,11 @@ export class ContractsManager {
         }
       });
     }
+
+    // Di chuyển Hợp đồng / Phụ lục
+    document.getElementById('btn-move-current-contract')?.addEventListener('click', () => {
+      this.openMoveContractModal(contract.id);
+    });
 
     // Sao chép Hợp đồng
     document.getElementById('btn-clone-current-contract')?.addEventListener('click', () => {
