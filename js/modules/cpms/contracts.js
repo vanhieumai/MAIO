@@ -21,6 +21,8 @@ export class ContractsManager {
     this.currentGroup = 'A';
     this.searchQuery = '';
     this.categoryFilter = 'ALL';
+    this.repAFilter = 'ALL';
+    this.disburseRepAFilter = 'ALL';
     this.contracts = [];
     this.payments = [];
     this.documents = [];
@@ -1977,12 +1979,20 @@ export class ContractsManager {
       this.render();
     });
 
+    const repAFilterEl = document.getElementById('contract-repa-filter');
+    repAFilterEl?.addEventListener('change', (e) => {
+      this.repAFilter = e.target.value || 'ALL';
+      this.render();
+    });
+
     document.getElementById('btn-reset-contract-filters')?.addEventListener('click', () => {
       this.searchQuery = '';
       this.categoryFilter = 'ALL';
+      this.repAFilter = 'ALL';
       if (searchInput) searchInput.value = '';
       if (clearContractSearchBtn) clearContractSearchBtn.classList.add('hidden');
       if (catFilter) catFilter.value = 'ALL';
+      if (repAFilterEl) repAFilterEl.value = 'ALL';
       this.render();
     });
 
@@ -4107,6 +4117,89 @@ export class ContractsManager {
       this.categoryFilter = 'ALL';
       select.value = 'ALL';
     }
+
+    const repASel = document.getElementById('contract-repa-filter');
+    const scopedContracts = this.categoryFilter && this.categoryFilter !== 'ALL'
+      ? groupContracts.filter((c) => this.matchesCategoryValue(c, this.categoryFilter))
+      : groupContracts;
+    this.repAFilter = this.updateRepAFilterDropdown(repASel, scopedContracts, this.repAFilter, '👤 Tất cả người ký A');
+  }
+
+  matchesCategoryValue(c, catFilter) {
+    if (!catFilter || catFilter === 'ALL') return true;
+    const effCat = this.getEffectiveCategory(c);
+    if (catFilter === 'OTHER') {
+      const standardCats = ['construction', 'procurement', 'consultancy', 'design', 'equipment', 'service', 'maintenance', 'rental', 'design & build'];
+      const low = effCat.toLowerCase().trim();
+      return !low || !standardCats.includes(low);
+    }
+    return effCat.toLowerCase().trim() === catFilter.toLowerCase().trim();
+  }
+
+  getEffectiveRepA(contract) {
+    if (!contract) return '';
+    const direct = String(contract.rep_a || '').trim();
+    if (direct) return direct;
+    let cur = contract;
+    let guard = 0;
+    while (cur && cur.parent_id && guard < 10) {
+      const parent = (this.contracts || []).find((item) => item.id === cur.parent_id);
+      if (!parent) break;
+      const pRep = String(parent.rep_a || '').trim();
+      if (pRep) return pRep;
+      cur = parent;
+      guard++;
+    }
+    return '';
+  }
+
+  updateRepAFilterDropdown(selectEl, contractsList, currentValue = 'ALL', allLabel = '👤 Người ký A') {
+    if (!selectEl) return 'ALL';
+    const repCounts = new Map();
+    let emptyCount = 0;
+    (contractsList || []).forEach((c) => {
+      const rep = this.getEffectiveRepA(c);
+      if (!rep) {
+        emptyCount += 1;
+        return;
+      }
+      const key = rep.toLowerCase();
+      if (!repCounts.has(key)) {
+        repCounts.set(key, { label: rep, count: 0 });
+      }
+      repCounts.get(key).count += 1;
+    });
+
+    // Chỉ hiển thị bộ lọc người ký Bên A nếu có sự khác nhau (>= 2 người ký hoặc có cả người ký & chưa có)
+    const distinctNamed = repCounts.size;
+    const hasDifference = distinctNamed >= 2 || (distinctNamed === 1 && emptyCount > 0);
+    if (!hasDifference) {
+      selectEl.classList.add('hidden');
+      selectEl.innerHTML = `<option value="ALL">${allLabel}</option>`;
+      return 'ALL';
+    }
+
+    selectEl.classList.remove('hidden');
+    const sorted = Array.from(repCounts.values()).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    let html = `<option value="ALL">${allLabel} (${(contractsList || []).length})</option>`;
+    sorted.forEach((item) => {
+      const esc = item.label.replace(/"/g, '&quot;');
+      html += `<option value="${esc}">👤 ${item.label} (${item.count})</option>`;
+    });
+    if (emptyCount > 0) {
+      html += `<option value="__EMPTY__">👤 Chưa ghi người ký A (${emptyCount})</option>`;
+    }
+    selectEl.innerHTML = html;
+
+    const cur = currentValue || 'ALL';
+    const exists = Array.from(selectEl.options).some((opt) => opt.value.toLowerCase() === cur.toLowerCase());
+    if (exists) {
+      const matchedOpt = Array.from(selectEl.options).find((opt) => opt.value.toLowerCase() === cur.toLowerCase());
+      selectEl.value = matchedOpt ? matchedOpt.value : 'ALL';
+      return selectEl.value;
+    }
+    selectEl.value = 'ALL';
+    return 'ALL';
   }
 
   getEffectiveCategory(contract) {
@@ -4199,6 +4292,12 @@ export class ContractsManager {
       this.disburseCategoryFilter = 'ALL';
       select.value = 'ALL';
     }
+
+    const repASel = document.getElementById('disburse-repa-filter');
+    const scopedContracts = this.disburseCategoryFilter && this.disburseCategoryFilter !== 'ALL'
+      ? groupContracts.filter((c) => this.matchesCategoryValue(c, this.disburseCategoryFilter))
+      : groupContracts;
+    this.disburseRepAFilter = this.updateRepAFilterDropdown(repASel, scopedContracts, this.disburseRepAFilter, '👤 Người ký A');
   }
 
   getMainContracts() {
@@ -4209,6 +4308,14 @@ export class ContractsManager {
 
       const matchSearch = this.isContractMatched(c, this.searchQuery);
       if (!matchSearch) return false;
+
+      if (this.repAFilter && this.repAFilter !== 'ALL') {
+        const rep = this.getEffectiveRepA(c);
+        const matchRep = this.repAFilter === '__EMPTY__'
+          ? !rep
+          : rep.toLowerCase() === this.repAFilter.toLowerCase();
+        if (!matchRep) return false;
+      }
 
       if (!this.categoryFilter || this.categoryFilter === 'ALL') {
         return true;
@@ -10518,6 +10625,7 @@ export class ContractsManager {
     }
 
     const catFilter = this.disburseCategoryFilter || 'ALL';
+    const repAFilter = this.disburseRepAFilter || 'ALL';
     const searchTerm = (this.disburseContractSearchTerm || '').trim().toLowerCase();
     const dnOnly = Boolean(this.disburseSearchDnOnly);
     const yearFilter = this.disburseFilterYear || '';
@@ -10529,7 +10637,8 @@ export class ContractsManager {
     const hasDnFilter = Boolean(dnOnly && searchTerm);
     const hasContractTextFilter = Boolean(!dnOnly && searchTerm);
     const hasCatFilter = catFilter !== 'ALL';
-    const hasAnyFilter = hasDateFilter || hasDnFilter || hasContractTextFilter || hasCatFilter;
+    const hasRepAFilter = repAFilter !== 'ALL';
+    const hasAnyFilter = hasDateFilter || hasDnFilter || hasContractTextFilter || hasCatFilter || hasRepAFilter;
 
     // Luôn hiển thị nút Reset; làm nổi bật màu đỏ nhẹ khi đang có bộ lọc hoạt động
     const resetFiltersBtn = document.getElementById('btn-reset-disburse-filters');
@@ -10551,6 +10660,14 @@ export class ContractsManager {
         if (catFilter === 'OTHER') {
           if (effCat) return false;
         } else if (effCat.toLowerCase() !== catFilter.toLowerCase()) {
+          return false;
+        }
+      }
+      if (hasRepAFilter) {
+        const effRep = this.getEffectiveRepA(c);
+        if (repAFilter === '__EMPTY__') {
+          if (effRep) return false;
+        } else if (effRep.toLowerCase() !== repAFilter.toLowerCase()) {
           return false;
         }
       }
@@ -11006,6 +11123,7 @@ export class ContractsManager {
           this.disburseGroup = btn.getAttribute('data-disburse-group');
           this.selectedDisburseContractId = null;
           this.disburseCategoryFilter = 'ALL';
+        this.disburseRepAFilter = 'ALL';
           this.renderDisbursementsTab();
         });
       });
@@ -11045,6 +11163,13 @@ export class ContractsManager {
       // Lọc theo Loại hợp đồng trong tab Giải ngân
       document.getElementById('disburse-category-filter')?.addEventListener('change', (e) => {
         this.disburseCategoryFilter = e.target.value;
+        this.selectedDisburseContractId = null;
+        this.renderDisbursementsTab();
+      });
+
+      // Lọc theo Tên người ký Bên A trong tab Giải ngân
+      document.getElementById('disburse-repa-filter')?.addEventListener('change', (e) => {
+        this.disburseRepAFilter = e.target.value || 'ALL';
         this.selectedDisburseContractId = null;
         this.renderDisbursementsTab();
       });
@@ -11096,6 +11221,7 @@ export class ContractsManager {
         this.disburseContractSearchTerm = '';
         this.disburseSearchDnOnly = false;
         this.disburseCategoryFilter = 'ALL';
+        this.disburseRepAFilter = 'ALL';
         this.disburseFilterYear = '';
         this.disburseFilterMonth = '';
         this.disburseFilterDateFrom = '';
@@ -11115,6 +11241,8 @@ export class ContractsManager {
         if (dateToEl) dateToEl.value = '';
         const catEl = document.getElementById('disburse-category-filter');
         if (catEl) catEl.value = 'ALL';
+        const repAEl = document.getElementById('disburse-repa-filter');
+        if (repAEl) repAEl.value = 'ALL';
 
         this.renderDisbursementsTab();
       });

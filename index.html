@@ -342,6 +342,9 @@
                   <select id="contract-category-filter" class="form-control" style="width: auto; min-width: 200px; height: 34px; padding: 4px 10px; font-size: 0.82rem; border-radius: var(--radius-sm); font-weight: 500; cursor: pointer;">
                     <option value="ALL">📁 Tất cả loại hợp đồng</option>
                   </select>
+                  <select id="contract-repa-filter" class="form-control hidden" style="width: auto; min-width: 170px; max-width: 230px; height: 34px; padding: 4px 10px; font-size: 0.82rem; border-radius: var(--radius-sm); font-weight: 500; cursor: pointer;" title="Lọc thêm theo tên người ký Bên A">
+                    <option value="ALL">👤 Tất cả người ký A</option>
+                  </select>
                   <button type="button" id="btn-reset-contract-filters" class="button button-outline button-sm btn-reset-filters" title="Đưa bộ lọc hợp đồng về mặc định">
                     <i class="fa-solid fa-rotate-left"></i> Reset
                   </button>
@@ -447,6 +450,9 @@
                 </div>
                 <select id="disburse-category-filter" class="form-control disburse-filter-select" title="Lọc theo loại hợp đồng">
                   <option value="ALL">📁 Tất cả loại HĐ</option>
+                </select>
+                <select id="disburse-repa-filter" class="form-control disburse-filter-select hidden" style="min-width: 140px !important; max-width: 185px !important;" title="Lọc thêm theo tên người ký Bên A">
+                  <option value="ALL">👤 Người ký A</option>
                 </select>
                 <button type="button" id="btn-reset-disburse-filters" class="button button-outline button-sm btn-reset-filters" title="Đưa tất cả bộ lọc về mặc định">
                   <i class="fa-solid fa-rotate-left"></i> Reset
@@ -713,6 +719,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=27.1"></script>
+  <script type="module" src="js/app.js?v=27.2"></script>
 </body>
 </html>
