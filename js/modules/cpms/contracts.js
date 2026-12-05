@@ -15345,21 +15345,10 @@ export class ContractsManager {
         </div>
 
         <div class="modal-body" style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 16px; gap: 8px; overflow: hidden;">
-          <!-- Thanh chọn file + bộ lọc gọn 1 hàng -->
+          <!-- Thanh bộ lọc bên trái + các nút chọn file bên phải (gọn 1 hàng) -->
           <div style="display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); overflow-x: auto; flex-shrink: 0;">
-            <input type="file" id="dn-import-file-input" accept=".xlsx,.xls,.xlsb,.xlsm,.csv" style="display: none;">
-            <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap; height: 28px; padding: 0 9px; font-size: 0.76rem;" title="Chọn file Excel / CSV...">
-              <i class="fa-solid fa-folder-open"></i> Chọn file...
-            </button>
-            <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
-              <i class="fa-solid fa-download"></i> Mẫu chuẩn
-            </button>
-            <button type="button" id="btn-toggle-dn-col-mapping" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem;" title="Tùy chọn Sheet và ánh xạ các cột nếu file Excel không theo mẫu chuẩn">
-              <i class="fa-solid fa-table-columns"></i> Chọn cột
-            </button>
-
-            <div style="margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
-              <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 155px !important; height: 28px; font-size: 0.76rem; padding: 2px 7px;">
+            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
+              <input type="text" id="dn-import-search" class="form-control" placeholder="Tìm ĐN, HĐ, nội dung..." style="width: 175px !important; height: 28px; font-size: 0.76rem; padding: 2px 7px;">
               <input type="number" id="dn-import-from" class="form-control" placeholder="Từ ĐN" style="width: 64px !important; height: 28px; font-size: 0.76rem; padding: 2px 5px;" title="Lọc từ số ĐN">
               <input type="number" id="dn-import-to" class="form-control" placeholder="Đến ĐN" style="width: 64px !important; height: 28px; font-size: 0.76rem; padding: 2px 5px;" title="Lọc đến số ĐN">
               <select id="dn-import-filter-mode" class="form-control" style="width: 150px !important; height: 28px; font-size: 0.76rem; padding: 2px 6px;">
@@ -15376,6 +15365,19 @@ export class ContractsManager {
                 <input type="checkbox" id="chk-dn-swap-date">
                 <span>⇄ Đảo US</span>
               </label>
+            </div>
+
+            <div style="margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
+              <input type="file" id="dn-import-file-input" accept=".xlsx,.xls,.xlsb,.xlsm,.csv" style="display: none;">
+              <button type="button" id="btn-toggle-dn-col-mapping" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem;" title="Tùy chọn Sheet và ánh xạ các cột nếu file Excel không theo mẫu chuẩn">
+                <i class="fa-solid fa-table-columns"></i> Chọn cột
+              </button>
+              <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
+                <i class="fa-solid fa-download"></i> Mẫu chuẩn
+              </button>
+              <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap; height: 28px; padding: 0 9px; font-size: 0.76rem;" title="Chọn file Excel / CSV...">
+                <i class="fa-solid fa-folder-open"></i> Chọn file...
+              </button>
             </div>
           </div>
 
