@@ -4139,8 +4139,9 @@ html[data-compact-header="true"] #disburse-summary-container {
   display: none !important;
 }
 html[data-compact-header="true"] .disburse-scroll-contract-list {
-  height: calc(100vh - 375px) !important;
-  max-height: calc(100vh - 375px) !important;
+  height: calc(100vh - 495px) !important;
+  max-height: calc(100vh - 495px) !important;
+  min-height: 180px !important;
 }
 html[data-compact-header="true"] .reminder-table-scroll {
   max-height: calc(100vh - 205px) !important;
