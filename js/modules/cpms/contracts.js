@@ -15306,6 +15306,7 @@ export class ContractsManager {
     let dnTo = '';
     let showContractDiffPanel = false;
     let diffOnlyContracts = true;
+    let selectedDiffContractId = '';
 
     const modal = document.createElement('div');
     modal.id = 'disburse-import-dn-modal';
@@ -15440,6 +15441,7 @@ export class ContractsManager {
       const toNum = dnTo !== '' ? Number(dnTo) : null;
 
       return parsedItems.filter((it) => {
+        if (selectedDiffContractId && it.contract_id !== selectedDiffContractId) return false;
         if (!includeUnchanged && filterMode !== 'all' && it.statusType === 'unchanged') return false;
         if (filterMode === 'new' && it.statusType !== 'new') return false;
         if (filterMode === 'changed' && it.statusType !== 'changed') return false;
@@ -15494,8 +15496,9 @@ export class ContractsManager {
       };
 
       parsedItems.forEach((it) => {
-        const rate = Number(it.exchange_rate) > 1 ? Number(it.exchange_rate) : 1;
         const g = ensureGroup(it.contract_id);
+        const cObj = it.contract_id ? allCMap.get(it.contract_id) : null;
+        const rate = cObj && Number(cObj.exchange_rate) > 1 ? Number(cObj.exchange_rate) : 1;
         g.excelReq += (Number(it.request_amount) || 0) * rate;
         g.excelPaid += (Number(it.paid_amount) || 0) * rate;
         g.excelCount += 1;
@@ -15585,10 +15588,12 @@ export class ContractsManager {
                 </thead>
                 <tbody>
                   ${rowsToShow
-                    .map((g) => `
-                      <tr>
+                    .map((g) => {
+                      const isSelRow = selectedDiffContractId && selectedDiffContractId === g.contractId;
+                      return `
+                      <tr class="dn-diff-contract-row" data-contract-id="${g.contractId || ''}" style="cursor: ${g.contractId ? 'pointer' : 'default'}; background: ${isSelRow ? 'rgba(37,99,235,0.12)' : ''};">
                         <td>
-                          <div style="font-weight: 700; color: ${g.contractId ? 'var(--text-main)' : '#dc2626'};">
+                          <div style="font-weight: 700; color: ${!g.contractId ? '#dc2626' : (isSelRow ? 'var(--primary)' : 'var(--text-main)')};">
                             ${g.group ? `<span class="badge ${g.group === 'A' ? 'badge-primary' : 'badge-warning'}" style="font-size: 0.65rem; padding: 1px 4px; margin-right: 4px;">${g.group}</span>` : ''}${g.contractNo}
                           </div>
                           <div style="font-size: 0.68rem; color: var(--text-muted);">${g.company ? `${g.company} • ` : ''}File: ${g.excelCount} ĐN | DB: ${g.dbCount} ĐN</div>
@@ -15602,12 +15607,13 @@ export class ContractsManager {
                         <td style="text-align: center;">
                           ${
                             g.contractId
-                              ? `<button type="button" class="button button-outline button-sm btn-dn-filter-contract" data-contract-no="${String(g.contractNo).replace(/"/g, '&quot;')}" style="padding: 2px 7px; font-size: 0.7rem;" title="Lọc danh sách ĐN bên dưới theo hợp đồng này">Xem ĐN</button>`
+                              ? `<button type="button" class="button ${isSelRow ? 'button-primary' : 'button-outline'} button-sm btn-dn-filter-contract" data-contract-id="${g.contractId}" style="padding: 2px 7px; font-size: 0.7rem;" title="Xem các ĐN sai khác và ĐN thiếu của hợp đồng này">${isSelRow ? 'Đang xem' : 'Xem ĐN'}</button>`
                               : '—'
                           }
                         </td>
                       </tr>
-                    `)
+                    `;
+                    })
                     .join('')}
                 </tbody>
               </table>`
@@ -15618,19 +15624,32 @@ export class ContractsManager {
         diffOnlyContracts = e.target.checked;
         renderContractDiffPanel();
       });
-      panel.querySelectorAll('.btn-dn-filter-contract').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const cNo = btn.getAttribute('data-contract-no') || '';
-          searchQuery = cNo;
-          filterMode = 'all';
-          includeUnchanged = true;
+      const selectContractFromDiff = (cid) => {
+        if (!cid) return;
+        selectedDiffContractId = selectedDiffContractId === cid ? '' : cid;
+        if (selectedDiffContractId) {
+          filterMode = 'actionable';
+          includeUnchanged = false;
+          searchQuery = '';
           const sInp = modal.querySelector('#dn-import-search');
           const fSel = modal.querySelector('#dn-import-filter-mode');
           const chkOld = modal.querySelector('#chk-dn-include-old');
-          if (sInp) sInp.value = cNo;
-          if (fSel) fSel.value = 'all';
-          if (chkOld) chkOld.checked = true;
-          renderTable();
+          if (sInp) sInp.value = '';
+          if (fSel) fSel.value = 'actionable';
+          if (chkOld) chkOld.checked = false;
+        }
+        renderTable();
+      };
+      panel.querySelectorAll('.dn-diff-contract-row').forEach((tr) => {
+        tr.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-dn-filter-contract')) return;
+          selectContractFromDiff(tr.getAttribute('data-contract-id') || '');
+        });
+      });
+      panel.querySelectorAll('.btn-dn-filter-contract').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectContractFromDiff(btn.getAttribute('data-contract-id') || '');
         });
       });
     };
@@ -15648,11 +15667,36 @@ export class ContractsManager {
       const visible = getVisibleItems();
       const cmp = computeContractTotalsCompare();
 
+      // Tìm các ĐN có trong DB nhưng bị thiếu trong File Excel cho hợp đồng đang chọn đối chiếu
+      let missingInFilePays = [];
+      if (selectedDiffContractId) {
+        const matchedPayIds = new Set(parsedItems.map((it) => it.existingPayId).filter(Boolean));
+        const matchedDnSet = new Set(
+          parsedItems
+            .filter((it) => it.contract_id === selectedDiffContractId)
+            .map((it) => String(it.dn_no || '').trim().replace(/^ĐN[-_\s]*/i, '').replace(/^DN[-_\s]*/i, '').replace(/^0+(?=\d)/, '').toLowerCase())
+            .filter(Boolean)
+        );
+        missingInFilePays = (this.payments || []).filter((p) => {
+          if (p.is_header || p.contract_id !== selectedDiffContractId) return false;
+          if (matchedPayIds.has(p.id)) return false;
+          const pDn = String(p.payment_no || '').trim().replace(/^ĐN[-_\s]*/i, '').replace(/^DN[-_\s]*/i, '').replace(/^0+(?=\d)/, '').toLowerCase();
+          if (pDn && matchedDnSet.has(pDn)) return false;
+          return true;
+        });
+      }
+
       if (statsBar) {
         statsBar.style.display = parsedItems.length > 0 ? 'flex' : 'none';
         const diffBtnStyle = cmp.diffCount > 0
           ? 'background: #fef3c7; color: #b45309; border-color: #f59e0b; font-weight: 700;'
           : 'background: #dcfce7; color: #15803d; border-color: #86efac; font-weight: 700;';
+        const selContractObj = selectedDiffContractId ? (this.contracts || []).find((c) => c.id === selectedDiffContractId) : null;
+        const selectedContractChip = selContractObj
+          ? `<button type="button" id="btn-clear-diff-contract-filter" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem; background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; font-weight: 600;" title="Bỏ lọc theo hợp đồng này">
+               HĐ: ${selContractObj.contract_no || selContractObj.id} &times;
+             </button>`
+          : '';
         statsBar.innerHTML = `
           <span class="badge badge-primary">Sheet: ${currentSheetName} (${parsedItems.length} dòng ĐN)</span>
           <span class="badge badge-success">Mới: ${countNew}</span>
@@ -15661,22 +15705,54 @@ export class ContractsManager {
           <button type="button" id="btn-toggle-dn-contract-diff" class="button button-outline button-sm" style="padding: 2px 10px; font-size: 0.76rem; ${diffBtnStyle}" title="Xem bảng so sánh tổng Đề nghị TT & Đã thanh toán theo từng Hợp đồng">
             <i class="fa-solid fa-scale-balanced"></i> So sánh tổng HĐ (${cmp.diffCount > 0 ? `${cmp.diffCount} HĐ lệch` : 'Khớp 100%'})
           </button>
-          <span style="margin-left: auto; color: var(--text-muted);">Đang hiển thị: <strong>${visible.length}</strong> dòng</span>
+          ${selectedContractChip}
+          <span style="margin-left: auto; color: var(--text-muted);">Đang hiển thị: <strong>${visible.length + missingInFilePays.length}</strong> dòng</span>
         `;
         statsBar.querySelector('#btn-toggle-dn-contract-diff')?.addEventListener('click', () => {
           showContractDiffPanel = !showContractDiffPanel;
           renderContractDiffPanel();
+        });
+        statsBar.querySelector('#btn-clear-diff-contract-filter')?.addEventListener('click', () => {
+          selectedDiffContractId = '';
+          renderTable();
         });
       }
       renderContractDiffPanel();
       if (selAllBtn) selAllBtn.disabled = visible.length === 0;
       if (unselBtn) unselBtn.disabled = parsedItems.length === 0;
 
-      if (visible.length === 0) {
+      if (visible.length === 0 && missingInFilePays.length === 0) {
         wrap.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-muted);">Không có dòng ĐN nào khớp bộ lọc hiện tại.</div>`;
         updateApplyButtonCount();
         return;
       }
+
+      const missingRowsHtml = missingInFilePays
+        .map((p) => {
+          const cObj = (this.contracts || []).find((c) => c.id === p.contract_id);
+          const pDate = this.formatDate(p.payment_date);
+          return `
+            <tr style="background: rgba(239, 68, 68, 0.06);">
+              <td style="text-align: center;">
+                <button type="button" class="button button-outline button-sm btn-delete-missing-db-pay" data-pay-id="${p.id}" title="Xóa ĐN này khỏi DB nếu không còn tồn tại trên file chuẩn" style="padding: 2px 6px; font-size: 0.68rem; color: #dc2626; border-color: #fca5a5;">Xóa DB</button>
+              </td>
+              <td style="text-align: center;">
+                <span class="badge" style="font-size: 0.66rem; background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca;">Thiếu trong File</span>
+                <div style="font-size: 0.64rem; color: #b91c1c; margin-top: 2px;">Chỉ có ở DB</div>
+              </td>
+              <td style="text-align: center; font-weight: 700; color: #b91c1c;">${p.payment_no || '—'}</td>
+              <td style="text-align: center; font-size: 0.75rem;">${pDate}</td>
+              <td style="font-size: 0.73rem; font-weight: 600;">${cObj ? (cObj.contract_no || cObj.id) : p.contract_id}</td>
+              <td style="font-size: 0.75rem;">${this.getPaymentContent(p)}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums;">${this.formatMoneyPlain(p.actual_volume || 0)}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums;">${this.formatMoneyPlain(p.accepted_vol || 0)}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 600;">${this.formatMoneyPlain(p.request_amount || 0)}</td>
+              <td style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: #b91c1c;">${this.formatMoneyPlain(p.paid_amount || 0)}</td>
+              <td style="font-size: 0.73rem; color: var(--text-muted);">${p.note || 'Đang có ở Tab Giải ngân nhưng không có trong file upload'}</td>
+            </tr>
+          `;
+        })
+        .join('');
 
       wrap.innerHTML = `
         <table class="data-table" style="width: 100%; font-size: 0.78rem; margin: 0;">
@@ -15696,6 +15772,7 @@ export class ContractsManager {
             </tr>
           </thead>
           <tbody>
+            ${missingRowsHtml}
             ${visible
               .map((it) => {
                 const badge =
@@ -15740,6 +15817,27 @@ export class ContractsManager {
           </tbody>
         </table>
       `;
+
+      wrap.querySelectorAll('.btn-delete-missing-db-pay').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.getAttribute('data-pay-id');
+          if (!pid) return;
+          const ok = await this.confirmAsync({
+            title: 'Xóa đợt thanh toán khỏi DB?',
+            message: 'Đợt thanh toán này đang có trong DB nhưng không có trong file upload. Bạn có chắc chắn muốn xóa khỏi Tab Giải ngân không?',
+            confirmText: 'Xóa khỏi DB',
+            cancelText: 'Giữ lại',
+            type: 'warning',
+          });
+          if (!ok) return;
+          await this.deletePaymentSafe(pid);
+          await this.loadData();
+          this.render();
+          await this.syncToLocalFile();
+          renderTable();
+          this.showToast('Đã xóa đợt thanh toán dư khỏi Tab Giải ngân.', 'success');
+        });
+      });
 
       wrap.querySelectorAll('.chk-dn-row').forEach((chk) => {
         chk.addEventListener('change', () => {
