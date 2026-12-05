@@ -15453,6 +15453,633 @@ export class ContractsManager {
   }
 
   /**
+   * Lấy danh sách lịch sử các lần upload/cập nhật ĐN theo dự án hiện tại
+   */
+  getDnImportHistory() {
+    try {
+      const pid = this.currentProjectId || 'default';
+      const raw = localStorage.getItem(`maio_dn_import_history_${pid}`);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * Lưu 1 mốc lịch sử sau khi cập nhật ĐN vào Tab Giải ngân (kèm snapshot DB tại thời điểm đó)
+   */
+  saveDnImportHistoryBatch({ fileName = '', sheetName = '', appliedCount = 0, addedCount = 0, updatedCount = 0 } = {}) {
+    try {
+      const pid = this.currentProjectId || 'default';
+      const key = `maio_dn_import_history_${pid}`;
+      const history = this.getDnImportHistory();
+      const dbSnapshot = (this.payments || [])
+        .filter((p) => !p.is_header && (!p.project_id || p.project_id === pid || !this.currentProjectId))
+        .map((p) => ({
+          id: p.id,
+          contract_id: p.contract_id || '',
+          payment_no: String(p.payment_no || '').trim(),
+          payment_date: p.payment_date || '',
+          item_name: String(p.item_name || p.payment_ref || '').trim(),
+          actual_volume: Number(p.actual_volume) || 0,
+          accepted_vol: Number(p.accepted_vol) || 0,
+          request_amount: Number(p.request_amount) || 0,
+          paid_amount: Number(p.paid_amount) || 0,
+        }));
+
+      const batch = {
+        id: `DN-BATCH-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        fileName: fileName || 'Không rõ tên file',
+        sheetName: sheetName || 'NK thanh toan',
+        appliedCount: Number(appliedCount) || 0,
+        addedCount: Number(addedCount) || 0,
+        updatedCount: Number(updatedCount) || 0,
+        totalDbPayments: dbSnapshot.length,
+        dbSnapshot,
+      };
+
+      const next = [batch, ...history].slice(0, 25);
+      while (next.length > 0) {
+        try {
+          localStorage.setItem(key, JSON.stringify(next));
+          return batch;
+        } catch (err) {
+          if (next.length <= 1) break;
+          next.pop();
+        }
+      }
+      return batch;
+    } catch (e) {
+      console.warn('saveDnImportHistoryBatch error:', e);
+      return null;
+    }
+  }
+
+  /**
+   * Tính toán toàn bộ thay đổi từ một snapshot ĐN tại mốc lịch sử đến dữ liệu DB mới nhất hiện tại
+   */
+  computeDnChangesSinceSnapshot(snapshotPayments = []) {
+    const pid = this.currentProjectId || 'default';
+    const currentPayments = (this.payments || []).filter(
+      (p) => !p.is_header && (!p.project_id || p.project_id === pid || !this.currentProjectId)
+    );
+
+    const oldMap = new Map();
+    (snapshotPayments || []).forEach((p) => {
+      if (p?.id) oldMap.set(p.id, p);
+    });
+
+    const curMap = new Map();
+    currentPayments.forEach((p) => {
+      if (p?.id) curMap.set(p.id, p);
+    });
+
+    const contractById = new Map((this.contracts || []).map((c) => [c.id, c]));
+    const changes = [];
+
+    const toSnapshotShape = (p) => ({
+      id: p.id,
+      contract_id: p.contract_id || '',
+      payment_no: String(p.payment_no || '').trim(),
+      payment_date: String(p.payment_date || '').trim(),
+      item_name: String(p.item_name || p.payment_ref || '').trim(),
+      actual_volume: Number(p.actual_volume) || 0,
+      accepted_vol: Number(p.accepted_vol) || 0,
+      request_amount: Number(p.request_amount) || 0,
+      paid_amount: Number(p.paid_amount) || 0,
+    });
+
+    const pushChange = (changeType, oldRec, curRec) => {
+      const ref = curRec || oldRec;
+      const c = contractById.get(ref.contract_id);
+      const oldActual = oldRec ? oldRec.actual_volume : 0;
+      const curActual = curRec ? curRec.actual_volume : 0;
+      const oldAccepted = oldRec ? oldRec.accepted_vol : 0;
+      const curAccepted = curRec ? curRec.accepted_vol : 0;
+      const oldReq = oldRec ? oldRec.request_amount : 0;
+      const curReq = curRec ? curRec.request_amount : 0;
+      const oldPaid = oldRec ? oldRec.paid_amount : 0;
+      const curPaid = curRec ? curRec.paid_amount : 0;
+
+      changes.push({
+        changeType, // 'added' | 'updated' | 'deleted'
+        id: ref.id,
+        contract_id: ref.contract_id,
+        contract_no: c?.contract_no || ref.contract_id || '—',
+        company_name: c?.group === 'A' ? c?.company_a || '' : c?.company_b || c?.company_a || '',
+        group: c?.group || 'B',
+        payment_no: curRec?.payment_no || oldRec?.payment_no || '',
+        payment_date: curRec?.payment_date || oldRec?.payment_date || '',
+        old_payment_date: oldRec?.payment_date || '',
+        item_name: curRec?.item_name || oldRec?.item_name || '',
+        old_actual: oldActual,
+        cur_actual: curActual,
+        delta_actual: curActual - oldActual,
+        old_accepted: oldAccepted,
+        cur_accepted: curAccepted,
+        delta_accepted: curAccepted - oldAccepted,
+        old_request: oldReq,
+        cur_request: curReq,
+        delta_request: curReq - oldReq,
+        old_paid: oldPaid,
+        cur_paid: curPaid,
+        delta_paid: curPaid - oldPaid,
+      });
+    };
+
+    currentPayments.forEach((p) => {
+      const cur = toSnapshotShape(p);
+      const old = oldMap.get(cur.id);
+      if (!old) {
+        pushChange('added', null, cur);
+      } else {
+        const diffActual = Math.abs(cur.actual_volume - (Number(old.actual_volume) || 0)) > 0.5;
+        const diffAccepted = Math.abs(cur.accepted_vol - (Number(old.accepted_vol) || 0)) > 0.5;
+        const diffReq = Math.abs(cur.request_amount - (Number(old.request_amount) || 0)) > 0.5;
+        const diffPaid = Math.abs(cur.paid_amount - (Number(old.paid_amount) || 0)) > 0.5;
+        const diffNo = cur.payment_no !== String(old.payment_no || '').trim();
+        const diffDate = cur.payment_date !== String(old.payment_date || '').trim();
+        const diffName = cur.item_name !== String(old.item_name || '').trim();
+        if (diffActual || diffAccepted || diffReq || diffPaid || diffNo || diffDate || diffName) {
+          pushChange('updated', old, cur);
+        }
+      }
+    });
+
+    (snapshotPayments || []).forEach((old) => {
+      if (old?.id && !curMap.has(old.id)) {
+        pushChange('deleted', old, null);
+      }
+    });
+
+    const summaryMap = new Map();
+    changes.forEach((ch) => {
+      const cid = ch.contract_id || '__unassigned__';
+      if (!summaryMap.has(cid)) {
+        summaryMap.set(cid, {
+          contract_id: cid,
+          contract_no: ch.contract_no,
+          company_name: ch.company_name,
+          group: ch.group,
+          addedCount: 0,
+          updatedCount: 0,
+          deletedCount: 0,
+          delta_actual: 0,
+          delta_accepted: 0,
+          delta_request: 0,
+          delta_paid: 0,
+        });
+      }
+      const s = summaryMap.get(cid);
+      if (ch.changeType === 'added') s.addedCount += 1;
+      else if (ch.changeType === 'updated') s.updatedCount += 1;
+      else if (ch.changeType === 'deleted') s.deletedCount += 1;
+      s.delta_actual += ch.delta_actual;
+      s.delta_accepted += ch.delta_accepted;
+      s.delta_request += ch.delta_request;
+      s.delta_paid += ch.delta_paid;
+    });
+
+    const contractSummaries = Array.from(summaryMap.values()).sort(
+      (a, b) => Math.abs(b.delta_request) + Math.abs(b.delta_paid) - (Math.abs(a.delta_request) + Math.abs(a.delta_paid))
+    );
+
+    return { changes, contractSummaries };
+  }
+
+  /**
+   * Xuất file Excel báo cáo những thay đổi ĐN từ một mốc lịch sử đến dữ liệu mới nhất hiện tại
+   */
+  async exportDnChangesToExcel({ batchLabel = '', fileName = '', changes = [], contractSummaries = [] } = {}) {
+    if (!window.ExcelJS) {
+      this.showAppAlert?.('Thư viện ExcelJS chưa sẵn sàng để xuất file.');
+      return;
+    }
+    if (!changes || changes.length === 0) {
+      this.showToast?.('Không có thay đổi nào từ mốc thời điểm đã chọn đến hiện tại.', 'info');
+      return;
+    }
+
+    const wb = new window.ExcelJS.Workbook();
+    const wsSum = wb.addWorksheet('Tong hop theo HD');
+    wsSum.columns = [
+      { width: 6 },
+      { width: 10 },
+      { width: 28 },
+      { width: 34 },
+      { width: 11 },
+      { width: 11 },
+      { width: 11 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+    ];
+    wsSum.addRow(['BÁO CÁO TỔNG HỢP THAY ĐỔI GIẢI NGÂN THEO HỢP ĐỒNG']);
+    wsSum.addRow([`Mốc so sánh: ${batchLabel} | Nguồn file: ${fileName || '—'} | Xuất lúc: ${new Date().toLocaleString('vi-VN')}`]);
+    wsSum.addRow([]);
+    const sumHeader = wsSum.addRow([
+      'STT',
+      'Nhóm',
+      'Số hiệu Hợp đồng',
+      'Đối tác',
+      'ĐN mới',
+      'ĐN sửa',
+      'ĐN xóa',
+      'Chênh lệch KL HT',
+      'Chênh lệch KL NT',
+      'Chênh lệch Đề nghị TT',
+      'Chênh lệch Đã TT',
+    ]);
+    sumHeader.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    let totAdded = 0;
+    let totUpdated = 0;
+    let totDeleted = 0;
+    let totDAct = 0;
+    let totDAcc = 0;
+    let totDReq = 0;
+    let totDPaid = 0;
+
+    contractSummaries.forEach((s, idx) => {
+      totAdded += s.addedCount;
+      totUpdated += s.updatedCount;
+      totDeleted += s.deletedCount;
+      totDAct += s.delta_actual;
+      totDAcc += s.delta_accepted;
+      totDReq += s.delta_request;
+      totDPaid += s.delta_paid;
+      const r = wsSum.addRow([
+        idx + 1,
+        `Nhóm ${s.group || 'B'}`,
+        s.contract_no,
+        s.company_name,
+        s.addedCount,
+        s.updatedCount,
+        s.deletedCount,
+        s.delta_actual,
+        s.delta_accepted,
+        s.delta_request,
+        s.delta_paid,
+      ]);
+      [8, 9, 10, 11].forEach((ci) => {
+        r.getCell(ci).numFmt = '#,##0;-#,##0;0';
+      });
+    });
+
+    const totRow = wsSum.addRow([
+      '',
+      '',
+      'TỔNG CỘNG',
+      `${contractSummaries.length} hợp đồng`,
+      totAdded,
+      totUpdated,
+      totDeleted,
+      totDAct,
+      totDAcc,
+      totDReq,
+      totDPaid,
+    ]);
+    totRow.font = { bold: true };
+    [8, 9, 10, 11].forEach((ci) => {
+      totRow.getCell(ci).numFmt = '#,##0;-#,##0;0';
+    });
+
+    const wsDet = wb.addWorksheet('Chi tiet thay doi DN');
+    wsDet.columns = [
+      { width: 6 },
+      { width: 14 },
+      { width: 10 },
+      { width: 26 },
+      { width: 30 },
+      { width: 12 },
+      { width: 14 },
+      { width: 34 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+    ];
+    wsDet.addRow(['CHI TIẾT CÁC ĐỀ NGHỊ THANH TOÁN THAY ĐỔI SO VỚI MỐC ĐÃ CHỌN']);
+    wsDet.addRow([`Mốc so sánh: ${batchLabel} | Xuất lúc: ${new Date().toLocaleString('vi-VN')}`]);
+    wsDet.addRow([]);
+    const detHeader = wsDet.addRow([
+      'STT',
+      'Trạng thái',
+      'Nhóm',
+      'Số hiệu Hợp đồng',
+      'Đối tác',
+      'Số ĐN',
+      'Ngày ĐN',
+      'Nội dung thanh toán',
+      'Đề nghị TT (Mốc cũ)',
+      'Đề nghị TT (Hiện tại)',
+      'Chênh lệch Đề nghị TT',
+      'Đã TT (Mốc cũ)',
+      'Đã TT (Hiện tại)',
+      'Chênh lệch Đã TT',
+    ]);
+    detHeader.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    const typeLabel = { added: 'ĐN mới thêm', updated: 'ĐN thay đổi', deleted: 'ĐN đã xóa' };
+    changes.forEach((ch, idx) => {
+      const r = wsDet.addRow([
+        idx + 1,
+        typeLabel[ch.changeType] || ch.changeType,
+        `Nhóm ${ch.group || 'B'}`,
+        ch.contract_no,
+        ch.company_name,
+        ch.payment_no,
+        this.formatDate ? this.formatDate(ch.payment_date) : ch.payment_date,
+        ch.item_name,
+        ch.old_request,
+        ch.cur_request,
+        ch.delta_request,
+        ch.old_paid,
+        ch.cur_paid,
+        ch.delta_paid,
+      ]);
+      [9, 10, 11, 12, 13, 14].forEach((ci) => {
+        r.getCell(ci).numFmt = '#,##0;-#,##0;0';
+      });
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    a.download = `Bao_cao_thay_doi_DN_${stamp}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast?.(`Đã xuất ${changes.length} dòng ĐN thay đổi ra file Excel!`, 'success');
+  }
+
+  /**
+   * Mở Modal Lịch sử các lần upload ĐN & Tính toán/Xuất thay đổi từ mốc đã chọn đến hiện tại
+   */
+  openDnHistoryExportModal() {
+    const existing = document.getElementById('dn-history-export-modal');
+    if (existing) existing.remove();
+
+    let history = this.getDnImportHistory();
+    let selectedBatchId = history[0]?.id || '';
+    let filterType = 'all'; // 'all' | 'added' | 'updated' | 'deleted'
+    let searchText = '';
+
+    const modal = document.createElement('div');
+    modal.id = 'dn-history-export-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1060';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 1180px; width: 94vw; height: 86vh; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 12px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-subtle);">
+          <h3 style="margin: 0; font-size: 0.96rem; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-clock-rotate-left" style="color: #0284c7;"></i>
+            Lịch sử Upload ĐN & Xuất thay đổi đến hiện tại
+          </h3>
+          <button type="button" class="btn-close-dn-hist" style="background: none; border: none; font-size: 1.25rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-body" style="flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 16px; overflow: hidden;">
+          <!-- Cột trái: Danh sách các mốc thời điểm upload -->
+          <div style="width: 310px; flex-shrink: 0; display: flex; flex-direction: column; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+            <div style="padding: 8px 10px; border-bottom: 1px solid var(--border-color); background: var(--bg-card-subtle); display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-size: 0.78rem; font-weight: 700;">Các lần cập nhật ĐN (<span id="dn-hist-count">${history.length}</span>)</span>
+              <button type="button" id="btn-dn-hist-clear" class="button button-outline button-sm" style="padding: 2px 7px; font-size: 0.7rem; color: #ef4444; border-color: #fecaca;">Xóa hết</button>
+            </div>
+            <div id="dn-hist-list" style="flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px;"></div>
+          </div>
+
+          <!-- Cột phải: Thống kê & chi tiết thay đổi từ mốc chọn -> hiện tại -->
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden;">
+            <div id="dn-hist-summary" style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle); font-size: 0.8rem;"></div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <input type="text" id="dn-hist-search" class="form-control" placeholder="Tìm theo HĐ, Số ĐN, nội dung..." style="width: 240px; height: 28px; font-size: 0.76rem; padding: 2px 8px;">
+              <select id="dn-hist-filter-type" class="form-control" style="width: 170px; height: 28px; font-size: 0.76rem; padding: 2px 6px;">
+                <option value="all">Tất cả thay đổi</option>
+                <option value="added">Chỉ ĐN mới thêm</option>
+                <option value="updated">Chỉ ĐN thay đổi</option>
+                <option value="deleted">Chỉ ĐN đã xóa</option>
+              </select>
+              <span id="dn-hist-showing-count" style="margin-left: auto; font-size: 0.75rem; color: var(--text-muted); font-weight: 600;"></span>
+            </div>
+            <div id="dn-hist-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);"></div>
+          </div>
+        </div>
+        <div class="modal-footer" style="padding: 10px 16px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card);">
+          <span style="font-size: 0.75rem; color: var(--text-muted);">
+            <i class="fa-solid fa-circle-info"></i> Chọn một mốc thời điểm bên trái để tính toán toàn bộ biến động đến dữ liệu mới nhất hiện tại.
+          </span>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" class="button button-outline btn-close-dn-hist">Đóng</button>
+            <button type="button" id="btn-dn-hist-export-excel" class="button button-primary" style="font-weight: 700; background: #059669; border-color: #059669;">
+              <i class="fa-solid fa-file-excel"></i> Xuất Excel thay đổi
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    const closeHist = () => modal.remove();
+    modal.querySelectorAll('.btn-close-dn-hist').forEach((b) => b.addEventListener('click', closeHist));
+
+    let lastComputed = { changes: [], contractSummaries: [], batch: null, batchLabel: '' };
+
+    const renderHistView = () => {
+      const countEl = modal.querySelector('#dn-hist-count');
+      if (countEl) countEl.textContent = String(history.length);
+
+      const listEl = modal.querySelector('#dn-hist-list');
+      const sumEl = modal.querySelector('#dn-hist-summary');
+      const tblWrap = modal.querySelector('#dn-hist-table-wrap');
+      const exportBtn = modal.querySelector('#btn-dn-hist-export-excel');
+      const showingEl = modal.querySelector('#dn-hist-showing-count');
+
+      if (history.length === 0) {
+        if (listEl) {
+          listEl.innerHTML = `<div style="padding: 24px 10px; text-align: center; color: var(--text-muted); font-size: 0.78rem;">Chưa có lịch sử cập nhật ĐN nào cho dự án này.<br>Mỗi lần bấm <strong>Cập nhật vào Tab Giải ngân</strong>, hệ thống sẽ tự động lưu mốc thời gian tại đây.</div>`;
+        }
+        if (sumEl) sumEl.innerHTML = `<span style="color: var(--text-muted);">Chưa có dữ liệu mốc thời điểm để so sánh.</span>`;
+        if (tblWrap) tblWrap.innerHTML = '';
+        if (exportBtn) exportBtn.disabled = true;
+        if (showingEl) showingEl.textContent = '';
+        return;
+      }
+
+      if (!history.some((h) => h.id === selectedBatchId)) {
+        selectedBatchId = history[0].id;
+      }
+
+      if (listEl) {
+        listEl.innerHTML = history
+          .map((h) => {
+            const active = h.id === selectedBatchId;
+            const dt = h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : '';
+            return `
+              <div class="dn-hist-batch-item" data-id="${h.id}" style="padding: 8px 10px; border-radius: 6px; cursor: pointer; border: 1px solid ${active ? '#0284c7' : 'var(--border-color)'}; background: ${active ? 'rgba(2, 132, 199, 0.08)' : 'var(--bg-card)'};">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                  <strong style="font-size: 0.77rem; color: ${active ? '#0284c7' : 'var(--text-main)'};">${this.escapeHtml(dt)}</strong>
+                  <span style="font-size: 0.68rem; padding: 1px 6px; border-radius: 10px; background: #e0f2fe; color: #0369a1; font-weight: 700;">+${h.addedCount || 0} / ~${h.updatedCount || 0}</span>
+                </div>
+                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${this.escapeHtml(h.fileName || '')}">
+                  <i class="fa-solid fa-file-excel" style="color: #10b981;"></i> ${this.escapeHtml(h.fileName || '')}
+                </div>
+                <div style="font-size: 0.69rem; color: var(--text-muted); margin-top: 2px;">
+                  Tổng ĐN tại mốc: <strong>${h.totalDbPayments ?? h.dbSnapshot?.length ?? 0}</strong>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        listEl.querySelectorAll('.dn-hist-batch-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            selectedBatchId = el.getAttribute('data-id') || '';
+            renderHistView();
+          });
+        });
+      }
+
+      const batch = history.find((h) => h.id === selectedBatchId);
+      const batchLabel = batch?.timestamp ? new Date(batch.timestamp).toLocaleString('vi-VN') : '';
+      const { changes, contractSummaries } = this.computeDnChangesSinceSnapshot(batch?.dbSnapshot || []);
+      lastComputed = { changes, contractSummaries, batch, batchLabel };
+
+      const addedN = changes.filter((c) => c.changeType === 'added').length;
+      const updatedN = changes.filter((c) => c.changeType === 'updated').length;
+      const deletedN = changes.filter((c) => c.changeType === 'deleted').length;
+      const totDReq = changes.reduce((s, c) => s + c.delta_request, 0);
+      const totDPaid = changes.reduce((s, c) => s + c.delta_paid, 0);
+
+      const fmtDelta = (v) => {
+        const sign = v > 0 ? '+' : '';
+        const color = v > 0 ? '#059669' : v < 0 ? '#dc2626' : 'var(--text-muted)';
+        return `<strong style="color: ${color};">${sign}${this.formatNumberWithDots(Math.round(v))}</strong>`;
+      };
+
+      if (sumEl) {
+        sumEl.innerHTML = `
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-weight: 700; color: var(--text-main);">So sánh từ mốc: <span style="color: #0284c7;">${this.escapeHtml(batchLabel)}</span> &rarr; Hiện tại</div>
+              <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;">File mốc: ${this.escapeHtml(batch?.fileName || '—')} • Ảnh hưởng <strong>${contractSummaries.length}</strong> hợp đồng</div>
+            </div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+              <span>ĐN mới: <strong style="color: #059669;">${addedN}</strong></span>
+              <span>ĐN sửa: <strong style="color: #d97706;">${updatedN}</strong></span>
+              <span>ĐN xóa: <strong style="color: #dc2626;">${deletedN}</strong></span>
+              <span>&Delta; Đề nghị TT: ${fmtDelta(totDReq)}</span>
+              <span>&Delta; Đã TT: ${fmtDelta(totDPaid)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      if (exportBtn) exportBtn.disabled = changes.length === 0;
+
+      const qNorm = this.removeAccents(searchText.trim());
+      const filtered = changes.filter((ch) => {
+        if (filterType !== 'all' && ch.changeType !== filterType) return false;
+        if (qNorm) {
+          const hay = this.removeAccents(`${ch.contract_no} ${ch.company_name} ${ch.payment_no} ${ch.item_name}`);
+          if (!hay.includes(qNorm)) return false;
+        }
+        return true;
+      });
+      if (showingEl) showingEl.textContent = `Đang hiện: ${filtered.length} / ${changes.length} thay đổi`;
+
+      if (tblWrap) {
+        if (filtered.length === 0) {
+          tblWrap.innerHTML = `<div style="padding: 40px 16px; text-align: center; color: var(--text-muted); font-size: 0.82rem;">Không có ĐN nào thay đổi từ mốc thời điểm này đến hiện tại${filterType !== 'all' || qNorm ? ' (theo bộ lọc đang chọn)' : ''}.</div>`;
+        } else {
+          const badge = (t) => {
+            if (t === 'added') return `<span style="padding: 2px 7px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #dcfce7; color: #166534;">ĐN mới</span>`;
+            if (t === 'updated') return `<span style="padding: 2px 7px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #fef3c7; color: #92400e;">Thay đổi</span>`;
+            return `<span style="padding: 2px 7px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #fee2e2; color: #991b1b;">Đã xóa</span>`;
+          };
+          tblWrap.innerHTML = `
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.75rem;">
+              <thead style="position: sticky; top: 0; background: var(--bg-card-subtle); z-index: 2;">
+                <tr>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: left;">Trạng thái</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: left;">Hợp đồng</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: center;">Số ĐN</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: center;">Ngày ĐN</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: left;">Nội dung</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: right;">&Delta; Đề nghị TT</th>
+                  <th style="padding: 7px 8px; border-bottom: 1px solid var(--border-color); text-align: right;">&Delta; Đã TT</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered
+                  .map(
+                    (ch) => `
+                  <tr style="border-bottom: 1px solid var(--border-color);">
+                    <td style="padding: 6px 8px; white-space: nowrap;">${badge(ch.changeType)}</td>
+                    <td style="padding: 6px 8px;">
+                      <div style="font-weight: 700;">${this.escapeHtml(ch.contract_no)}</div>
+                      <div style="font-size: 0.69rem; color: var(--text-muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(ch.company_name)}</div>
+                    </td>
+                    <td style="padding: 6px 8px; text-align: center; font-weight: 700;">${this.escapeHtml(ch.payment_no || '—')}</td>
+                    <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">${this.escapeHtml(this.formatDate ? this.formatDate(ch.payment_date) : ch.payment_date)}</td>
+                    <td style="padding: 6px 8px; max-width: 260px;">${this.escapeHtml(ch.item_name || '—')}</td>
+                    <td style="padding: 6px 8px; text-align: right; white-space: nowrap;">${fmtDelta(ch.delta_request)}</td>
+                    <td style="padding: 6px 8px; text-align: right; white-space: nowrap;">${fmtDelta(ch.delta_paid)}</td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+    };
+
+    modal.querySelector('#dn-hist-search')?.addEventListener('input', (e) => {
+      searchText = e.target.value || '';
+      renderHistView();
+    });
+    modal.querySelector('#dn-hist-filter-type')?.addEventListener('change', (e) => {
+      filterType = e.target.value || 'all';
+      renderHistView();
+    });
+    modal.querySelector('#btn-dn-hist-clear')?.addEventListener('click', () => {
+      if (history.length === 0) return;
+      if (!confirm('Xóa toàn bộ lịch sử các mốc upload ĐN của dự án này?')) return;
+      const pid = this.currentProjectId || 'default';
+      localStorage.removeItem(`maio_dn_import_history_${pid}`);
+      history = [];
+      selectedBatchId = '';
+      renderHistView();
+    });
+    modal.querySelector('#btn-dn-hist-export-excel')?.addEventListener('click', () => {
+      this.exportDnChangesToExcel({
+        batchLabel: lastComputed.batchLabel,
+        fileName: lastComputed.batch?.fileName || '',
+        changes: lastComputed.changes,
+        contractSummaries: lastComputed.contractSummaries,
+      });
+    });
+
+    renderHistView();
+  }
+
+  /**
    * Mở Modal đọc file NK thanh toan, lọc danh sách ĐN, cho phép sửa trực tiếp và cập nhật vào Tab Giải ngân
    */
   openImportDnLedgerModal() {
@@ -15575,6 +16202,9 @@ export class ContractsManager {
           <div style="display: flex; gap: 8px; align-items: center;">
             <button type="button" id="btn-dn-select-all-visible" class="button button-outline button-sm" disabled>Chọn tất cả đang hiện</button>
             <button type="button" id="btn-dn-unselect-all" class="button button-outline button-sm" disabled>Bỏ chọn</button>
+            <button type="button" id="btn-dn-history-export" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;">
+              <i class="fa-solid fa-clock-rotate-left"></i> Lịch sử & Xuất thay đổi (${this.getDnImportHistory().length})
+            </button>
           </div>
           <div style="display: flex; gap: 10px; align-items: center;">
             <button type="button" class="button button-outline btn-close-dn-import">Đóng</button>
@@ -15589,6 +16219,9 @@ export class ContractsManager {
     document.body.appendChild(modal);
     const closeModal = () => modal.remove();
     modal.querySelectorAll('.btn-close-dn-import').forEach((b) => b.addEventListener('click', closeModal));
+    modal.querySelector('#btn-dn-history-export')?.addEventListener('click', () => {
+      this.openDnHistoryExportModal();
+    });
 
     const validContracts = (this.contracts || []).filter((c) => !this.isContractOrAncestorCanceled(c));
     const contractOptionsHtml = (selectedCid) => {
@@ -16409,6 +17042,13 @@ export class ContractsManager {
       }
 
       await this.loadData();
+      this.saveDnImportHistoryBatch({
+        fileName: lastPickedFile?.name || 'File Excel',
+        sheetName: currentSheetName,
+        appliedCount: addedCount + updatedCount,
+        addedCount,
+        updatedCount,
+      });
       closeModal();
       this.render();
       this.renderDisbursementsTab();
