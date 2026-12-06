@@ -925,6 +925,10 @@ export class CPMSImporterExporter {
         if (idxDiff !== 0) return idxDiff;
         return String(a.payment_date || a.created_at || '').localeCompare(String(b.payment_date || b.created_at || ''));
       });
+      const sumActVnd = details.reduce((s, r) => s + (Number(r.actual_volume) || 0) * (Number(r.exchange_rate) || 1), 0);
+      const sumAccVnd = details.reduce((s, r) => s + (Number(r.accepted_vol) || 0) * (Number(r.exchange_rate) || 1), 0);
+      const sumReqVnd = details.reduce((s, r) => s + (Number(r.request_amount) || 0) * (Number(r.exchange_rate) || 1), 0);
+      const sumPaidVnd = details.reduce((s, r) => s + (Number(r.paid_amount) || 0) * (Number(r.exchange_rate) || 1), 0);
       if (hdrs.length > 0) {
         const cObj = contractById.get(contractId);
         const primaryHdr = {
@@ -933,8 +937,13 @@ export class CPMSImporterExporter {
           is_header: true,
           parent_id: cObj ? (cObj.parent_id || (cObj.group === 'A' ? 'GROUP-A' : 'GROUP-B')) : (hdrs[0].parent_id || 'GROUP-B'),
           contract_no: cObj?.contract_no || hdrs[0].contract_no || contractId,
-          estimated_val: cObj ? (cObj.estimated_val || 0) : (hdrs[0].estimated_val || 0),
-          contract_val: cObj ? (cObj.contract_val || 0) : (hdrs[0].contract_val || 0),
+          estimated_val: cObj ? (Number(cObj.estimated_val) || 0) : (Number(hdrs[0].estimated_val) || 0),
+          contract_val: cObj ? (Number(cObj.contract_val) || 0) : (Number(hdrs[0].contract_val) || 0),
+          actual_volume: sumActVnd,
+          accepted_vol: sumAccVnd,
+          request_amount: sumReqVnd,
+          paid_amount: sumPaidVnd,
+          remaining: sumReqVnd - sumPaidVnd,
         };
         hdrs.forEach((r) => usedPayIds.add(r));
         cleanPayments.push(primaryHdr);
@@ -946,42 +955,56 @@ export class CPMSImporterExporter {
       });
     };
 
-    const groupAHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-A') || {
-      id: 'HDR-GROUP-A',
+    const groupAHdrRow = {
+      ...(filteredPayments.find((p) => p.contract_id === 'GROUP-A') || {
+        id: 'HDR-GROUP-A',
+        project_id: projectId,
+        contract_no: 'GROUP-A',
+        item_name: 'Hợp đồng Thu (Nhóm A)',
+        exchange_rate: 1.0,
+      }),
       is_header: true,
-      project_id: projectId,
       parent_id: '',
       contract_id: 'GROUP-A',
-      contract_no: 'GROUP-A',
-      item_name: 'Hợp đồng Thu (Nhóm A)',
-      exchange_rate: 1.0,
-      estimated_val: 0,
-      contract_val: 0,
     };
-    usedPayIds.add(groupAHdr);
-    cleanPayments.push({ ...groupAHdr, is_header: true, parent_id: '', contract_id: 'GROUP-A' });
+    usedPayIds.add(filteredPayments.find((p) => p.contract_id === 'GROUP-A'));
+    cleanPayments.push(groupAHdrRow);
     groupAContracts.forEach((c) => pushContractBlock(c.id));
 
-    const groupBHdr = filteredPayments.find((p) => p.contract_id === 'GROUP-B') || {
-      id: 'HDR-GROUP-B',
+    const groupBHdrRow = {
+      ...(filteredPayments.find((p) => p.contract_id === 'GROUP-B') || {
+        id: 'HDR-GROUP-B',
+        project_id: projectId,
+        contract_no: 'GROUP-B',
+        item_name: 'Hợp đồng Chi (Nhóm B)',
+        exchange_rate: 1.0,
+      }),
       is_header: true,
-      project_id: projectId,
       parent_id: '',
       contract_id: 'GROUP-B',
-      contract_no: 'GROUP-B',
-      item_name: 'Hợp đồng Chi (Nhóm B)',
-      exchange_rate: 1.0,
-      estimated_val: 0,
-      contract_val: 0,
     };
-    usedPayIds.add(groupBHdr);
-    cleanPayments.push({ ...groupBHdr, is_header: true, parent_id: '', contract_id: 'GROUP-B' });
+    usedPayIds.add(filteredPayments.find((p) => p.contract_id === 'GROUP-B'));
+    cleanPayments.push(groupBHdrRow);
     groupBContracts.forEach((c) => pushContractBlock(c.id));
 
     cpbList.forEach((c) => pushContractBlock(c.id));
     filteredPayments.forEach((p) => {
       if (!usedPayIds.has(p) && !isHdrRow(p)) cleanPayments.push(p);
     });
+
+    // Đồng bộ cached value tổng cho GROUP-A và GROUP-B từ các dòng con cấp 1 (parent_id = GROUP-A / GROUP-B)
+    const syncGroupTotals = (grpRow, grpId) => {
+      const children = cleanPayments.filter((r) => r.parent_id === grpId);
+      grpRow.estimated_val = children.reduce((s, r) => s + (Number(r.estimated_val) || 0), 0);
+      grpRow.contract_val = children.reduce((s, r) => s + (Number(r.contract_val) || 0), 0);
+      grpRow.actual_volume = children.reduce((s, r) => s + (Number(r.actual_volume) || 0), 0);
+      grpRow.accepted_vol = children.reduce((s, r) => s + (Number(r.accepted_vol) || 0), 0);
+      grpRow.request_amount = children.reduce((s, r) => s + (Number(r.request_amount) || 0), 0);
+      grpRow.paid_amount = children.reduce((s, r) => s + (Number(r.paid_amount) || 0), 0);
+      grpRow.remaining = grpRow.request_amount - grpRow.paid_amount;
+    };
+    syncGroupTotals(groupAHdrRow, 'GROUP-A');
+    syncGroupTotals(groupBHdrRow, 'GROUP-B');
 
     const payRows = [payHeaders];
 
@@ -1144,6 +1167,11 @@ export class CPMSImporterExporter {
       ['ExportedAt', new Date().toISOString()],
     ];
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(sysInfoData), 'SYS_INFO');
+
+    wb.Workbook = {
+      ...(wb.Workbook || {}),
+      CalcPr: { fullCalcOnLoad: true },
+    };
 
     return { wb, prjCode };
   }
