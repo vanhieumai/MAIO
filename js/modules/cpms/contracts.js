@@ -3057,16 +3057,13 @@ export class ContractsManager {
   }
 
   /**
-   * Nhận diện chính xác đợt Tạm ứng (chỉ tính các đợt không có KL nghiệm thu và không phải thanh toán trừ/thu hồi tạm ứng)
+   * Nhận diện đợt Tạm ứng / Chưa nghiệm thu KL chuẩn CPMS Plus:
+   * Mọi đợt đã chi/thu (paid_amount != 0) nhưng chưa có khối lượng nghiệm thu (accepted_vol == 0)
    */
   isAdvancePayment(p) {
     if (!p) return false;
     const accVol = Math.abs(Number(p.accepted_vol) || 0);
-    if (accVol > 0) return false;
-    const text = `${p.item_name || ''} ${p.payment_ref || ''}`.trim();
-    if (!/tạm\s*ứng|tam\s*ung|advance/i.test(text)) return false;
-    if (/(?:trừ|thu\s*hồi|hoàn|khấu\s*trừ)\s*(?:tiền\s*)?tạm\s*ứng/i.test(text)) return false;
-    return true;
+    return accVol === 0;
   }
 
   /**
