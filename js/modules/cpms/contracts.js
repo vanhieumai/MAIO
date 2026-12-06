@@ -3079,14 +3079,19 @@ export class ContractsManager {
       totalPaid += st.totalPaid;
       ipcCount += st.ipcCount;
 
-      const realPayments = this.getRealPayments(c.id);
-      realPayments.forEach((p) => {
-        const isAdv = (p.item_name && /tạm\s*ứng/i.test(p.item_name)) ||
-                      (p.payment_ref && /tạm\s*ứng/i.test(p.payment_ref)) ||
-                      (p.note && /tạm\s*ứng/i.test(p.note));
-        if (isAdv) {
-          totalAdvance += this.getPaymentVnd(p, 'paid_amount');
-        }
+      const familyIds = this.getAllDescendantIds(c.id).filter((fid) => {
+        const fc = this.contracts.find((x) => x.id === fid);
+        return !fc || !this.isContractOrAncestorCanceled(fc);
+      });
+      familyIds.forEach((fid) => {
+        this.getRealPayments(fid).forEach((p) => {
+          const isAdv =
+            (p.item_name && /tạm\s*ứng|tam\s*ung|advance/i.test(p.item_name)) ||
+            (p.payment_ref && /tạm\s*ứng|tam\s*ung|advance/i.test(p.payment_ref));
+          if (isAdv) {
+            totalAdvance += this.getPaymentVnd(p, 'paid_amount');
+          }
+        });
       });
     });
 
@@ -5082,14 +5087,23 @@ export class ContractsManager {
       dnTotalAccepted += this.getPaymentVnd(p, 'accepted_vol');
       dnTotalRequested += this.getPaymentVnd(p, 'request_amount');
       dnTotalPaid += this.getPaymentVnd(p, 'paid_amount');
+    });
 
-      const isAdv = (p.item_name && /tạm\s*ứng/i.test(p.item_name)) ||
-                    (p.payment_ref && /tạm\s*ứng/i.test(p.payment_ref)) ||
-                    (p.note && /tạm\s*ứng/i.test(p.note));
-      if (isAdv) {
-        totalAdvance += this.getPaymentVnd(p, 'paid_amount');
-        advanceCount++;
-      }
+    // Tính tổng Tạm ứng trên toàn bộ cây hợp đồng + phụ lục con (khớp với stats.totalPaid)
+    const activeFamilyIds = this.getAllDescendantIds(contract.id).filter((fid) => {
+      const fc = this.contracts.find((x) => x.id === fid);
+      return !fc || !this.isContractOrAncestorCanceled(fc);
+    });
+    activeFamilyIds.forEach((fid) => {
+      this.getRealPayments(fid).forEach((p) => {
+        const isAdv =
+          (p.item_name && /tạm\s*ứng|tam\s*ung|advance/i.test(p.item_name)) ||
+          (p.payment_ref && /tạm\s*ứng|tam\s*ung|advance/i.test(p.payment_ref));
+        if (isAdv) {
+          totalAdvance += this.getPaymentVnd(p, 'paid_amount');
+          advanceCount++;
+        }
+      });
     });
     const dnTotalRemaining = dnTotalRequested - dnTotalPaid;
 
