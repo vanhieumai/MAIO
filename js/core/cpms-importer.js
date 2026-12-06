@@ -992,33 +992,40 @@ export class CPMSImporterExporter {
 
       if (isHeader) {
         // DÒNG HEADER: ÁP DỤNG CÔNG THỨC TỔNG HỢP VÀ SUMIFS
+        const estVal = Number(p.estimated_val) || 0;
+        const conVal = Number(p.contract_val) || 0;
+        const actVol = Number(p.actual_volume) || 0;
+        const accVol = Number(p.accepted_vol) || 0;
+        const reqAmt = Number(p.request_amount) || 0;
+        const paidAmt = Number(p.paid_amount) || 0;
+
         const cellH = isGroupHeader
-          ? { t: 'n', f: `SUMIFS(H:H,A:A,C${rowNum})`, v: p.estimated_val || 0 }
-          : (p.estimated_val || 0);
+          ? { t: 'n', f: `SUMIFS(H:H,A:A,C${rowNum})`, v: estVal }
+          : estVal;
 
         const cellI = isGroupHeader
-          ? { t: 'n', f: `SUMIFS(I:I,A:A,C${rowNum})`, v: p.contract_val || 0 }
-          : (p.contract_val || 0);
+          ? { t: 'n', f: `SUMIFS(I:I,A:A,C${rowNum})`, v: conVal }
+          : conVal;
 
-        const cellJ = { t: 'n', f: `W${rowNum}`, v: p.actual_volume || 0 };
-        const cellK = { t: 'n', f: `X${rowNum}`, v: p.accepted_vol || 0 };
-        const cellL = { t: 'n', f: `Y${rowNum}`, v: p.request_amount || 0 };
-        const cellM = { t: 'n', f: `Z${rowNum}`, v: p.paid_amount || 0 };
-        const cellN = { t: 'n', f: `L${rowNum}-M${rowNum}`, v: (p.request_amount || 0) - (p.paid_amount || 0) };
+        const cellJ = { t: 'n', f: `W${rowNum}`, v: actVol };
+        const cellK = { t: 'n', f: `X${rowNum}`, v: accVol };
+        const cellL = { t: 'n', f: `Y${rowNum}`, v: reqAmt };
+        const cellM = { t: 'n', f: `Z${rowNum}`, v: paidAmt };
+        const cellN = { t: 'n', f: `L${rowNum}-M${rowNum}`, v: reqAmt - paidAmt };
 
-        const cellW = { t: 'n', f: `SUMIFS($W:$W,$A:$A,C${rowNum})`, v: p.actual_volume || 0 };
-        const cellX = { t: 'n', f: `SUMIFS($X:$X,$A:$A,C${rowNum})`, v: p.accepted_vol || 0 };
-        const cellY = { t: 'n', f: `SUMIFS($Y:$Y,$A:$A,C${rowNum})`, v: p.request_amount || 0 };
-        const cellZ = { t: 'n', f: `SUMIFS($Z:$Z,$A:$A,C${rowNum})`, v: p.paid_amount || 0 };
+        const cellW = { t: 'n', f: `SUMIFS($W:$W,$A:$A,C${rowNum})`, v: actVol };
+        const cellX = { t: 'n', f: `SUMIFS($X:$X,$A:$A,C${rowNum})`, v: accVol };
+        const cellY = { t: 'n', f: `SUMIFS($Y:$Y,$A:$A,C${rowNum})`, v: reqAmt };
+        const cellZ = { t: 'n', f: `SUMIFS($Z:$Z,$A:$A,C${rowNum})`, v: paidAmt };
 
         payRows.push([
           p.parent_id || '',                    // Col A: RowID
           '',                                   // Col B: LedgerID (Rỗng để nhận diện là dòng Header)
           p.contract_id,                        // Col C: ContractID
           p.contract_no || '',                  // Col D: ContractNo.
-          p.item_index || '',                   // Col E: ItemIndex
+          p.item_index ? (Number(p.item_index) || '') : '', // Col E: ItemIndex
           p.item_name || '',                    // Col F: ItemName
-          p.exchange_rate || 1.0,               // Col G: ExchangeRate
+          Number(p.exchange_rate) || 1.0,       // Col G: ExchangeRate
           cellH,                                // Col H: EstimatedValue (SUMIFS nếu là Group)
           cellI,                                // Col I: ContractValue (SUMIFS nếu là Group)
           cellJ,                                // Col J: ActualVolume =W
@@ -1028,12 +1035,12 @@ export class CPMSImporterExporter {
           cellN,                                // Col N: Remaining =L-M
           p.payment_ref || '',                  // Col O: PaymentRef
           p.payment_no || '',                   // Col P: PaymentNo.
-          p.payment_date || '',                 // Col Q: PaymentDate
-          p.invoice_value || 0,                 // Col R: InvoiceValue
+          this.dateToExcelCell(p.payment_date), // Col Q: PaymentDate (Date serial chuẩn Excel)
+          Number(p.invoice_value) || 0,         // Col R: InvoiceValue
           p.invoice_ref || '',                  // Col S: InvoiceRef
-          p.invoice_date || '',                 // Col T: InvoiceDate
+          this.dateToExcelCell(p.invoice_date), // Col T: InvoiceDate
           p.note || '',                         // Col U: Note
-          p.created_at || '',                   // Col V: CreatedDate
+          this.dateToExcelCell(p.created_at),   // Col V: CreatedDate
           cellW,                                // Col W: ActualVND =SUMIFS
           cellX,                                // Col X: AcceptedVND =SUMIFS
           cellY,                                // Col Y: RequestVND =SUMIFS
@@ -1041,11 +1048,11 @@ export class CPMSImporterExporter {
         ]);
       } else {
         // DÒNG GIAO DỊCH THỰC TẾ (DETAIL PAYMENT ROW): ÁP DỤNG CÔNG THỨC TRỪ VÀ NHÂN TỶ GIÁ
-        const rate = p.exchange_rate || 1.0;
-        const actVol = p.actual_volume || 0;
-        const accVol = p.accepted_vol || 0;
-        const reqAmt = p.request_amount || 0;
-        const paidAmt = p.paid_amount || 0;
+        const rate = Number(p.exchange_rate) || 1.0;
+        const actVol = Number(p.actual_volume) || 0;
+        const accVol = Number(p.accepted_vol) || 0;
+        const reqAmt = Number(p.request_amount) || 0;
+        const paidAmt = Number(p.paid_amount) || 0;
 
         const cellN = { t: 'n', f: `L${rowNum}-M${rowNum}`, v: reqAmt - paidAmt };
         const cellW = { t: 'n', f: `$G${rowNum}*J${rowNum}`, v: rate * actVol };
@@ -1058,24 +1065,24 @@ export class CPMSImporterExporter {
           p.id && !String(p.id).startsWith('HDR-') ? p.id : `LG-${rowNum}`, // Col B: LedgerID (Mã LG-...)
           p.contract_id,                        // Col C: ContractID
           p.contract_no || '',                  // Col D: ContractNo.
-          p.item_index || 0,                    // Col E: ItemIndex
+          Number(p.item_index) || 0,            // Col E: ItemIndex
           p.item_name || '',                    // Col F: ItemName
           rate,                                 // Col G: ExchangeRate
           0,                                    // Col H: EstimatedValue
-          p.contract_val || 0,                  // Col I: ContractValue
+          Number(p.contract_val) || 0,          // Col I: ContractValue
           actVol,                               // Col J: ActualVolume
           accVol,                               // Col K: AcceptedVolume
           reqAmt,                               // Col L: RequestAmount
           paidAmt,                              // Col M: PaidAmount
           cellN,                                // Col N: Remaining =L-M
           p.payment_ref || '',                  // Col O: PaymentRef
-          p.payment_no || '',                   // Col P: PaymentNo.
-          p.payment_date || '',                 // Col Q: PaymentDate
-          p.invoice_value || 0,                 // Col R: InvoiceValue
+          String(p.payment_no ?? ''),           // Col P: PaymentNo.
+          this.dateToExcelCell(p.payment_date), // Col Q: PaymentDate (Date serial chuẩn Excel)
+          Number(p.invoice_value) || 0,         // Col R: InvoiceValue
           p.invoice_ref || '',                  // Col S: InvoiceRef
-          p.invoice_date || '',                 // Col T: InvoiceDate
+          this.dateToExcelCell(p.invoice_date), // Col T: InvoiceDate
           p.note || '',                         // Col U: Note
-          p.created_at || '',                   // Col V: CreatedDate
+          this.dateToExcelCell(p.created_at),   // Col V: CreatedDate
           cellW,                                // Col W: ActualVND =$G*J
           cellX,                                // Col X: AcceptedVND =$G*K
           cellY,                                // Col Y: RequestVND =$G*L
