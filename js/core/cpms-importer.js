@@ -992,7 +992,50 @@ export class CPMSImporterExporter {
       if (!usedPayIds.has(p) && !isHdrRow(p)) cleanPayments.push(p);
     });
 
-    // Đồng bộ cached value tổng cho GROUP-A và GROUP-B từ các dòng con cấp 1 (parent_id = GROUP-A / GROUP-B)
+    // Đồng bộ cached value tổng cho mọi Hợp đồng cha (cộng ĐN trực tiếp + tổng các phụ lục con) và GROUP-A / GROUP-B
+    const hdrByContractId = new Map();
+    cleanPayments.forEach((r) => {
+      if (isHdrRow(r) && r.contract_id && r.contract_id !== 'GROUP-A' && r.contract_id !== 'GROUP-B') {
+        hdrByContractId.set(r.contract_id, r);
+      }
+    });
+
+    const rolledUpSet = new Set();
+    const rollupContractHeader = (cid) => {
+      const hdr = hdrByContractId.get(cid);
+      if (!hdr || rolledUpSet.has(cid)) return hdr || null;
+      rolledUpSet.add(cid);
+
+      // Các dòng con trực tiếp gồm: dòng detail của chính cid + dòng Header của các phụ lục có parent_id === cid
+      const directDetails = cleanPayments.filter((r) => !isHdrRow(r) && r.contract_id === cid);
+      const childHdrs = cleanPayments.filter(
+        (r) => isHdrRow(r) && r.contract_id !== cid && r.contract_id !== 'GROUP-A' && r.contract_id !== 'GROUP-B' && r.parent_id === cid
+      );
+      childHdrs.forEach((ch) => rollupContractHeader(ch.contract_id));
+
+      const sumAct =
+        directDetails.reduce((s, r) => s + (Number(r.actual_volume) || 0) * (Number(r.exchange_rate) || 1), 0) +
+        childHdrs.reduce((s, ch) => s + (Number(ch.actual_volume) || 0), 0);
+      const sumAcc =
+        directDetails.reduce((s, r) => s + (Number(r.accepted_vol) || 0) * (Number(r.exchange_rate) || 1), 0) +
+        childHdrs.reduce((s, ch) => s + (Number(ch.accepted_vol) || 0), 0);
+      const sumReq =
+        directDetails.reduce((s, r) => s + (Number(r.request_amount) || 0) * (Number(r.exchange_rate) || 1), 0) +
+        childHdrs.reduce((s, ch) => s + (Number(ch.request_amount) || 0), 0);
+      const sumPaid =
+        directDetails.reduce((s, r) => s + (Number(r.paid_amount) || 0) * (Number(r.exchange_rate) || 1), 0) +
+        childHdrs.reduce((s, ch) => s + (Number(ch.paid_amount) || 0), 0);
+
+      hdr.actual_volume = sumAct;
+      hdr.accepted_vol = sumAcc;
+      hdr.request_amount = sumReq;
+      hdr.paid_amount = sumPaid;
+      hdr.remaining = sumReq - sumPaid;
+      return hdr;
+    };
+
+    Array.from(hdrByContractId.keys()).forEach((cid) => rollupContractHeader(cid));
+
     const syncGroupTotals = (grpRow, grpId) => {
       const children = cleanPayments.filter((r) => r.parent_id === grpId);
       grpRow.estimated_val = children.reduce((s, r) => s + (Number(r.estimated_val) || 0), 0);
