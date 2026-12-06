@@ -3057,6 +3057,19 @@ export class ContractsManager {
   }
 
   /**
+   * Nhận diện chính xác đợt Tạm ứng (chỉ tính các đợt không có KL nghiệm thu và không phải thanh toán trừ/thu hồi tạm ứng)
+   */
+  isAdvancePayment(p) {
+    if (!p) return false;
+    const accVol = Math.abs(Number(p.accepted_vol) || 0);
+    if (accVol > 0) return false;
+    const text = `${p.item_name || ''} ${p.payment_ref || ''}`.trim();
+    if (!/tạm\s*ứng|tam\s*ung|advance/i.test(text)) return false;
+    if (/(?:trừ|thu\s*hồi|hoàn|khấu\s*trừ)\s*(?:tiền\s*)?tạm\s*ứng/i.test(text)) return false;
+    return true;
+  }
+
+  /**
    * Tính toán các chỉ số Dashboard thanh toán cho một tập hợp đồng (tự tránh cộng trùng cha-con)
    */
   computePaymentDashboardMetrics(contractsList = []) {
@@ -3085,10 +3098,7 @@ export class ContractsManager {
       });
       familyIds.forEach((fid) => {
         this.getRealPayments(fid).forEach((p) => {
-          const isAdv =
-            (p.item_name && /tạm\s*ứng|tam\s*ung|advance/i.test(p.item_name)) ||
-            (p.payment_ref && /tạm\s*ứng|tam\s*ung|advance/i.test(p.payment_ref));
-          if (isAdv) {
+          if (this.isAdvancePayment(p)) {
             totalAdvance += this.getPaymentVnd(p, 'paid_amount');
           }
         });
@@ -5096,10 +5106,7 @@ export class ContractsManager {
     });
     activeFamilyIds.forEach((fid) => {
       this.getRealPayments(fid).forEach((p) => {
-        const isAdv =
-          (p.item_name && /tạm\s*ứng|tam\s*ung|advance/i.test(p.item_name)) ||
-          (p.payment_ref && /tạm\s*ứng|tam\s*ung|advance/i.test(p.payment_ref));
-        if (isAdv) {
+        if (this.isAdvancePayment(p)) {
           totalAdvance += this.getPaymentVnd(p, 'paid_amount');
           advanceCount++;
         }
