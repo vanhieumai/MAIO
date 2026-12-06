@@ -15274,7 +15274,20 @@ export class ContractsManager {
 
     const parseNum = (v) => {
       if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-      const s = String(v || '').trim().replace(/,/g, '');
+      let s = String(v || '').trim();
+      if (!s || s === '-' || s === '—') return 0;
+      s = s.replace(/\s+/g, '');
+      // Định dạng VN: 1.000.000 hoặc 1.000.000,50
+      if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+        s = s.replace(/\./g, '').replace(',', '.');
+      } else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) {
+        // Định dạng US: 1,000,000 hoặc 1,000,000.50
+        s = s.replace(/,/g, '');
+      } else if (/^-?\d+,\d{1,2}$/.test(s)) {
+        s = s.replace(',', '.');
+      } else {
+        s = s.replace(/,/g, '');
+      }
       const n = parseFloat(s);
       return Number.isFinite(n) ? n : 0;
     };
@@ -16294,6 +16307,69 @@ export class ContractsManager {
   }
 
   /**
+   * Chuyển đổi văn bản TSV copy từ Excel (Clipboard) thành virtual Excel file để parseNkThanhToanFile đọc chuẩn
+   */
+  buildExcelFileFromClipboardText(tsvText) {
+    if (!window.XLSX) {
+      throw new Error('Thư viện SheetJS chưa sẵn sàng.');
+    }
+    const text = String(tsvText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            cell += '"';
+            i += 1;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell += ch;
+        }
+      } else {
+        if (ch === '"' && cell.length === 0) {
+          inQuotes = true;
+        } else if (ch === '\t') {
+          row.push(cell);
+          cell = '';
+        } else if (ch === '\n') {
+          row.push(cell);
+          rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+    }
+    if (cell.length > 0 || row.length > 0) {
+      row.push(cell);
+      rows.push(row);
+    }
+
+    const nonEmptyRows = rows.filter((r) => r.some((c) => String(c || '').trim() !== ''));
+    if (nonEmptyRows.length < 2 || !nonEmptyRows.some((r) => r.length >= 2)) {
+      return null;
+    }
+
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.aoa_to_sheet(nonEmptyRows);
+    window.XLSX.utils.book_append_sheet(wb, ws, 'NK thanh toan');
+    const outArr = window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    const timeLabel = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    return {
+      name: `Clipboard_Excel_${timeLabel}.xlsx`,
+      arrayBuffer: async () => (outArr instanceof ArrayBuffer ? outArr : outArr.buffer.slice(outArr.byteOffset, outArr.byteOffset + outArr.byteLength)),
+    };
+  }
+
+  /**
    * Mở Modal đọc file NK thanh toan, lọc danh sách ĐN, cho phép sửa trực tiếp và cập nhật vào Tab Giải ngân
    */
   openImportDnLedgerModal() {
@@ -16367,6 +16443,9 @@ export class ContractsManager {
               <button type="button" id="btn-download-dn-template" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem; color: #10b981; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn (Sheet NK thanh toan)">
                 <i class="fa-solid fa-download"></i> Mẫu chuẩn
               </button>
+              <button type="button" id="btn-dn-paste-clipboard" class="button button-outline button-sm" style="white-space: nowrap; height: 28px; padding: 0 8px; font-size: 0.76rem; color: #0284c7; border-color: #7dd3fc;" title="Dán dữ liệu đã copy từ Excel (Ctrl+C) — dùng được cả khi file Excel đang mở!">
+                <i class="fa-solid fa-paste"></i> Dán Excel
+              </button>
               <button type="button" id="btn-pick-dn-file" class="button button-primary button-sm" style="white-space: nowrap; height: 28px; padding: 0 9px; font-size: 0.76rem;" title="Chọn file Excel / CSV...">
                 <i class="fa-solid fa-folder-open"></i> Chọn file...
               </button>
@@ -16405,9 +16484,12 @@ export class ContractsManager {
 
           <!-- Bảng danh sách ĐN xem trước & chỉnh sửa -->
           <div id="dn-import-table-wrap" style="flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px;">
-            <div style="padding: 50px 20px; text-align: center; color: var(--text-muted);">
+            <div style="padding: 46px 20px; text-align: center; color: var(--text-muted); line-height: 1.7;">
               <i class="fa-solid fa-file-excel" style="font-size: 2.4rem; color: #10b981; margin-bottom: 10px; display: block;"></i>
-              Hãy chọn file Excel / CSV chứa sheet <strong>NK thanh toan</strong> để hệ thống tự động lọc các ĐN mới và đối chiếu ĐN cũ.
+              <div>Hãy chọn file Excel / CSV chứa sheet <strong>NK thanh toan</strong> hoặc <strong>Kéo & thả file vào đây</strong>.</div>
+              <div style="font-size: 0.82rem; margin-top: 6px; color: #0284c7;">
+                <i class="fa-solid fa-lightbulb"></i> <strong>Mẹo khi file Excel đang mở:</strong> Trong Excel bấm <code>Ctrl + A</code> → <code>Ctrl + C</code>, rồi quay lại đây bấm <code>Ctrl + V</code> (hoặc nút <strong>Dán Excel</strong>) — không cần tắt file!
+              </div>
             </div>
           </div>
         </div>
@@ -17156,8 +17238,8 @@ export class ContractsManager {
 
     const fileInput = modal.querySelector('#dn-import-file-input');
     modal.querySelector('#btn-pick-dn-file')?.addEventListener('click', () => fileInput?.click());
-    fileInput?.addEventListener('change', async (e) => {
-      const f = e.target.files?.[0];
+
+    const processPickedOrPastedFile = async (f) => {
       if (!f) return;
       userToggledSwap = false;
       swapDateSerial = false;
@@ -17166,9 +17248,76 @@ export class ContractsManager {
       try {
         await loadFileWithCurrentOptions(f);
       } catch (err) {
-        this.showAppAlert?.(`Lỗi đọc file dữ liệu giải ngân: ${err.message}`);
+        this.showAppAlert?.(`Lỗi đọc dữ liệu giải ngân: ${err.message}`);
+      }
+    };
+
+    fileInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      await processPickedOrPastedFile(f);
+    });
+
+    const loadClipboardText = async (tsvText) => {
+      const virtualFile = this.buildExcelFileFromClipboardText(tsvText);
+      if (!virtualFile) {
+        this.showAppAlert?.('Clipboard chưa có dữ liệu bảng Excel hợp lệ. Trong Excel, hãy bôi đen bảng (hoặc bấm Ctrl+A) rồi bấm Ctrl+C trước khi dán.');
+        return;
+      }
+      await processPickedOrPastedFile(virtualFile);
+      this.showToast?.('Đã đọc dữ liệu trực tiếp từ Clipboard Excel!', 'success');
+    };
+
+    modal.querySelector('#btn-dn-paste-clipboard')?.addEventListener('click', async () => {
+      try {
+        if (!navigator.clipboard?.readText) {
+          this.showAppAlert?.('Trình duyệt không hỗ trợ đọc Clipboard qua nút bấm. Bạn hãy bấm trực tiếp Ctrl + V trên bàn phím để dán dữ liệu từ Excel!');
+          return;
+        }
+        const text = await navigator.clipboard.readText();
+        await loadClipboardText(text);
+      } catch (err) {
+        this.showAppAlert?.('Trình duyệt chưa cấp quyền đọc Clipboard. Bạn hãy bấm trực tiếp tổ hợp phím Ctrl + V trên bàn phím khi đang mở cửa sổ này!');
       }
     });
+
+    const handleModalPaste = async (e) => {
+      if (!document.body.contains(modal)) {
+        document.removeEventListener('paste', handleModalPaste);
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain') || '';
+      const activeTag = document.activeElement?.tagName || '';
+      const isTypingInInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+      // Nếu đang gõ vào ô tìm kiếm nhưng dán text không có tab (chỉ dán chữ tìm kiếm) thì giữ nguyên hành vi mặc định
+      if (isTypingInInput && !text.includes('\t')) return;
+      if (!text.includes('\t') && !text.includes('\n')) return;
+      e.preventDefault();
+      await loadClipboardText(text);
+    };
+    document.addEventListener('paste', handleModalPaste);
+    modal.querySelectorAll('.btn-close-dn-import').forEach((b) =>
+      b.addEventListener('click', () => document.removeEventListener('paste', handleModalPaste))
+    );
+
+    const dropZone = modal.querySelector('#dn-import-table-wrap');
+    if (dropZone) {
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.style.outline = '2px dashed #0284c7';
+        dropZone.style.background = 'rgba(2, 132, 199, 0.04)';
+      });
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.style.outline = '';
+        dropZone.style.background = '';
+      });
+      dropZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropZone.style.outline = '';
+        dropZone.style.background = '';
+        const f = e.dataTransfer?.files?.[0];
+        if (f) await processPickedOrPastedFile(f);
+      });
+    }
 
     modal.querySelector('#chk-dn-swap-date')?.addEventListener('change', async (e) => {
       userToggledSwap = true;
