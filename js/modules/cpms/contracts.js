@@ -9802,6 +9802,17 @@ export class ContractsManager {
     const isCpb = targetContract.is_cpb || targetContract.contract_type === 'CPB' || (targetContract.id && targetContract.id.startsWith('B-CPB-'));
     const currentPayRate = this.getPaymentRate(payment);
     const initialPaidVnd = Math.round((Number(payment.paid_amount) || 0) * currentPayRate);
+    const activeContracts = (this.contracts || []).filter((c) => !this.isContractOrAncestorCanceled(c));
+    const groupAContracts = activeContracts.filter((c) => c.group === 'A' && !(c.is_cpb || c.contract_type === 'CPB' || String(c.id || '').startsWith('B-CPB-')));
+    const groupBContracts = activeContracts.filter((c) => c.group !== 'A' && !(c.is_cpb || c.contract_type === 'CPB' || String(c.id || '').startsWith('B-CPB-')));
+    const cpbContracts = activeContracts.filter((c) => c.is_cpb || c.contract_type === 'CPB' || String(c.id || '').startsWith('B-CPB-'));
+    const formatOpt = (c) => {
+      const partner = c.group === 'A' ? (c.company_a || c.company_b || '') : (c.company_b || c.company_a || '');
+      const label = `${c.contract_no || c.id}${partner ? ` — ${partner}` : ''}`;
+      return `<option value="${c.id}" ${c.id === targetContract.id ? 'selected' : ''}>${this.escapeHtml(label.slice(0, 88))}</option>`;
+    };
+    const hasTargetInActive = activeContracts.some((c) => c.id === targetContract.id);
+
     const modal = document.createElement('div');
     modal.className = 'modal-overlay';
     modal.innerHTML = `
@@ -9815,6 +9826,22 @@ export class ContractsManager {
         </div>
         <div class="modal-body">
           <form id="form-edit-payment">
+            <div class="form-group" style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 12px;">
+              <label class="form-label" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px;">
+                <span><i class="fa-solid fa-right-left" style="color: var(--primary);"></i> Thuộc Hợp đồng / Phụ lục</span>
+                <span style="font-size: 0.72rem; font-weight: 500; color: var(--text-muted);">Chọn HĐ khác để chuyển ĐN sang</span>
+              </label>
+              <select class="form-control" name="contract_id" id="edit-pay-contract-id" style="font-weight: 600;">
+                ${!hasTargetInActive ? `<option value="${targetContract.id}" selected>[Hiện tại] ${this.escapeHtml(targetContract.contract_no || targetContract.id)}</option>` : ''}
+                ${groupAContracts.length ? `<optgroup label="Hợp đồng Thu (Nhóm A)">${groupAContracts.map(formatOpt).join('')}</optgroup>` : ''}
+                ${groupBContracts.length ? `<optgroup label="Hợp đồng Chi (Nhóm B)">${groupBContracts.map(formatOpt).join('')}</optgroup>` : ''}
+                ${cpbContracts.length ? `<optgroup label="Chi phí ban (CPB)">${cpbContracts.map(formatOpt).join('')}</optgroup>` : ''}
+              </select>
+              <div id="edit-pay-move-notice" style="display: none; margin-top: 6px; font-size: 0.75rem; color: #b45309; font-weight: 600;">
+                <i class="fa-solid fa-triangle-exclamation"></i> ĐN này sẽ được chuyển khỏi <strong>${this.escapeHtml(targetContract.contract_no || targetContract.id)}</strong> và tự động cập nhật lại Payment Ledger CPMS Plus.
+              </div>
+            </div>
+
             <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label">${isCpb ? 'Số Phiếu chi / Đợt chi' : 'Số ĐN thanh toán'} <span style="color: var(--danger);">*</span></label>
@@ -9942,14 +9969,32 @@ export class ContractsManager {
     editRateInput?.addEventListener('input', updateEditVndPreview);
     editPaidInput?.addEventListener('input', updateEditVndPreview);
 
+    const editContractSelect = modal.querySelector('#edit-pay-contract-id');
+    const editMoveNotice = modal.querySelector('#edit-pay-move-notice');
+    editContractSelect?.addEventListener('change', () => {
+      if (editMoveNotice) {
+        editMoveNotice.style.display = editContractSelect.value !== targetContract.id ? 'block' : 'none';
+      }
+    });
+
     modal.querySelector('#form-edit-payment').addEventListener('submit', async (e) => {
       e.preventDefault();
       const formData = new FormData(e.target);
+      const chosenContractId = formData.get('contract_id') || targetContract.id;
+      const destContract = (this.contracts || []).find((c) => c.id === chosenContractId) || targetContract;
+      const isMovedContract = destContract.id !== targetContract.id;
+
       const exRate = parseFloat(formData.get('exchange_rate'));
       const validRate = !isNaN(exRate) && exRate > 0 ? exRate : 1.0;
       const reqAmt = this.parseNumberFromDots(formData.get('request_amount'));
       const paidAmt = this.parseNumberFromDots(formData.get('paid_amount'));
 
+      payment.is_header = false;
+      payment.project_id = destContract.project_id || payment.project_id || this.currentProjectId;
+      payment.contract_id = destContract.id;
+      payment.parent_id = destContract.parent_id || destContract.id;
+      payment.contract_no = destContract.contract_no || destContract.id;
+      payment.contract_val = destContract.contract_val || 0;
       payment.payment_no = formData.get('payment_no');
       payment.payment_date = formData.get('payment_date');
       payment.item_name = formData.get('item_name');
@@ -9963,18 +10008,77 @@ export class ContractsManager {
       payment.invoice_ref = formData.get('invoice_ref');
       payment.note = formData.get('note');
 
+      if (isMovedContract) {
+        // Đảm bảo hợp đồng đích có dòng Header chuẩn trong PAYMENT_LEDGER trước khi ghi
+        const destHasHeader = (this.payments || []).some(
+          (p) => p.contract_id === destContract.id && (p.is_header || !p.id || String(p.id).startsWith('HDR-'))
+        );
+        if (!destHasHeader) {
+          await db.put('payments', {
+            id: `HDR-${destContract.id}`,
+            is_header: true,
+            project_id: destContract.project_id || this.currentProjectId,
+            parent_id: destContract.parent_id || (destContract.group === 'A' ? 'GROUP-A' : 'GROUP-B'),
+            contract_id: destContract.id,
+            contract_no: destContract.contract_no || destContract.id,
+            item_name: destContract.scope_of_work || destContract.contract_no || destContract.id,
+            exchange_rate: destContract.exchange_rate || 1.0,
+            estimated_val: destContract.estimated_val || 0,
+            contract_val: destContract.contract_val || 0,
+            actual_volume: 0,
+            accepted_vol: 0,
+            request_amount: 0,
+            paid_amount: 0,
+            remaining: 0,
+          });
+        }
+
+        // Gán item_index cuối cùng tạm thời cho dòng vừa chuyển
+        const destExistingPays = this.getRealPayments(destContract.id).filter((p) => p.id !== payment.id);
+        payment.item_index = destExistingPays.length + 1;
+      }
+
       await db.put('payments', payment);
+
+      if (isMovedContract) {
+        // Đánh lại item_index tuần tự 1..N cho cả HĐ cũ & HĐ mới để Data_Ledger CPMS Plus luôn khớp
+        const allProjPays = (await db.getAll('payments')).filter(
+          (p) => !p.is_header && p.id && !String(p.id).startsWith('HDR-') && (!p.project_id || p.project_id === payment.project_id)
+        );
+        for (const cid of [targetContract.id, destContract.id]) {
+          const rows = allProjPays
+            .filter((p) => p.contract_id === cid)
+            .sort((a, b) => {
+              const idxDiff = (Number(a.item_index) || 0) - (Number(b.item_index) || 0);
+              if (idxDiff !== 0) return idxDiff;
+              return String(a.payment_date || '').localeCompare(String(b.payment_date || ''));
+            });
+          for (let i = 0; i < rows.length; i++) {
+            if (rows[i].item_index !== i + 1) {
+              rows[i].item_index = i + 1;
+              await db.put('payments', rows[i]);
+            }
+          }
+        }
+        this.selectedDisburseContractId = destContract.id;
+      }
+
       await this.loadData();
       closeSubModal();
       this.render();
       this.renderDisbursementsTab();
       await this.syncToLocalFile();
       if (document.getElementById('contract-detail-modal') && !document.getElementById('contract-detail-modal').classList.contains('hidden')) {
-        this.openContractDetail(targetContract.id);
+        this.openContractDetail(destContract.id);
         const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
         tabIpcBtn?.click();
       }
-      this.showToast(`Đã cập nhật thành công đợt Giải ngân ${this.formatDnNo(payment.payment_no)}!`, 'success');
+      this.showToast(
+        isMovedContract
+          ? `Đã chuyển ${this.formatDnNo(payment.payment_no)} sang HĐ ${destContract.contract_no || destContract.id} và đồng bộ Data Ledger!`
+          : `Đã cập nhật thành công đợt Giải ngân ${this.formatDnNo(payment.payment_no)}!`,
+        'success'
+      );
     });
   }
 
