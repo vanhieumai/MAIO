@@ -15358,8 +15358,18 @@ export class ContractsManager {
           inSubSection = true;
         }
         if (colB && !colL) {
-          const isMainHeader = /^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2';
-          const isSubHeader = !isMainHeader && (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB));
+          const isMainHeader = /^\d+$/.test(colA) || /^[IVX]+$/i.test(colA);
+          const isSubSection3Plus = /^\d+\.\d+\.\d+/.test(colA); // VD: 2.1.1 (Tạm ứng), 2.1.2 (TT khối lượng hoàn thành)
+          const isSubHeader =
+            !isMainHeader &&
+            !isSubSection3Plus &&
+            (/^\d+\.\d+$/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB));
+
+          // Các dòng nhóm con cấp 3 (2.1.1, 2.1.2...) chỉ là tiêu đề phân nhóm bên trong Gói thầu -> bỏ qua, KHÔNG ghi đè currentSubLabel và KHÔNG cộng vào summary
+          if (isSubSection3Plus) {
+            continue;
+          }
+
           if (isMainHeader || isSubHeader) {
             if (isMainHeader) {
               currentMainLabel = colB;
@@ -15367,7 +15377,7 @@ export class ContractsManager {
             } else {
               currentSubLabel = colB;
             }
-            // Đọc luôn giá trị tổng hợp trên dòng tiêu đề Hợp đồng / Phụ lục trong Excel (nếu có)
+            // Đọc luôn giá trị tổng hợp trên dòng tiêu đề Hợp đồng / Phụ lục / Gói thầu trong Excel (nếu có)
             const sumActual = map.actual >= 0 ? parseNum(r[map.actual]) : 0;
             const sumAccepted = map.accepted >= 0 ? parseNum(r[map.accepted]) : 0;
             const sumReq = map.request >= 0 ? parseNum(r[map.request]) : 0;
@@ -16704,12 +16714,13 @@ export class ContractsManager {
       (parsedContractSummaries || []).forEach((sumObj) => {
         if (!sumObj?.contract_id) return;
         const g = ensureGroup(sumObj.contract_id);
+        if (g.hasSummary) return; // Mỗi hợp đồng/gói thầu chỉ lấy 1 dòng tổng hợp tiêu đề đầu tiên
         const cObj = allCMap.get(sumObj.contract_id);
         const rate = cObj && Number(cObj.exchange_rate) > 1 ? Number(cObj.exchange_rate) : 1;
         g.hasSummary = true;
         g.summaryRowIndex = sumObj.rowIndex || g.summaryRowIndex;
-        g.summaryReq += (Number(sumObj.request_amount) || 0) * rate;
-        g.summaryPaid += (Number(sumObj.paid_amount) || 0) * rate;
+        g.summaryReq = (Number(sumObj.request_amount) || 0) * rate;
+        g.summaryPaid = (Number(sumObj.paid_amount) || 0) * rate;
       });
 
       groups.forEach((g) => {
