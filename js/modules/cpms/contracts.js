@@ -16358,8 +16358,71 @@ export class ContractsManager {
       return null;
     }
 
+    // Tự động nhận diện vị trí các cột từ dòng tiêu đề (tránh lệch cột khi Excel ẩn cột C hoặc copy thiếu cột đầu)
+    let hdrIdx = nonEmptyRows.findIndex((r) => {
+      const joined = this.removeAccents(r.join(' '));
+      return joined.includes('noi dung') && (joined.includes('dntt so') || joined.includes('so dn') || joined.includes('de nghi') || joined.includes('thanh toan'));
+    });
+
+    let normalizedRows = nonEmptyRows;
+    if (hdrIdx >= 0) {
+      const hdrRow = nonEmptyRows[hdrIdx];
+      const findCol = (pred) => hdrRow.findIndex((cell) => pred(this.removeAccents(String(cell || '').trim())));
+      const cStt = findCol((h) => h === 'stt');
+      const cContent = findCol((h) => h.includes('noi dung'));
+      const cActual = findCol((h) => h.includes('hoan thanh') && !h.includes('nghiem thu'));
+      const cAccepted = findCol((h) => h.includes('nghiem thu'));
+      const cRequest = findCol((h) => h.includes('de nghi') || (h.includes('duoc thanh toan') && !h.includes('da thanh toan')));
+      const cPaid = findCol((h) => h.includes('da thanh toan') || (h.includes('gia tri thanh toan') && !h.includes('con lai')));
+      const cNote = findCol((h) => h.includes('ghi chu'));
+      const cDnNo = findCol((h) => h.includes('dntt so') || h.includes('so dn'));
+      let cDnDate = findCol((h) => h.includes('ngay dn') || h === 'ngay');
+      if (cDnDate < 0 && cDnNo >= 0) {
+        // Thường cột Ngày ĐN nằm ngay bên phải cột ĐNTT số
+        cDnDate = cDnNo + 1;
+      }
+      const cExRate = findCol((h) => h.includes('ty gia'));
+
+      // Nếu phát hiện bất kỳ cột chuẩn nào bị dịch so với layout A..N mặc định (0,1,5,6,7,8,10,11,12)
+      const needsRemap =
+        (cDnNo >= 0 && cDnNo !== 11) ||
+        (cDnDate >= 0 && cDnDate !== 12) ||
+        (cContent >= 0 && cContent !== 1) ||
+        (cActual >= 0 && cActual !== 5);
+
+      if (needsRemap) {
+        normalizedRows = nonEmptyRows.map((r, rIdx) => {
+          if (rIdx < hdrIdx) return r;
+          const out = new Array(14).fill('');
+          if (cStt >= 0) out[0] = r[cStt] ?? '';
+          if (cContent >= 0) out[1] = r[cContent] ?? '';
+          if (cActual >= 0) out[5] = r[cActual] ?? '';
+          if (cAccepted >= 0) out[6] = r[cAccepted] ?? '';
+          if (cRequest >= 0) out[7] = r[cRequest] ?? '';
+          if (cPaid >= 0) out[8] = r[cPaid] ?? '';
+          if (cNote >= 0) out[10] = r[cNote] ?? '';
+          if (cDnNo >= 0) out[11] = r[cDnNo] ?? '';
+          if (cDnDate >= 0) out[12] = r[cDnDate] ?? '';
+          if (cExRate >= 0) out[13] = r[cExRate] ?? '';
+          return out;
+        });
+      }
+    } else {
+      // Fallback khi người dùng copy chỉ phần dữ liệu (không có dòng tiêu đề):
+      // Kiểm tra nếu cột 11 chứa ngày (dd/mm/yyyy) và cột 10 chứa số ĐN ngắn -> dịch từ cột 2.. trở đi sang phải 1 cột
+      const looksShiftedLeft1 = nonEmptyRows.filter((r) => {
+        const c10 = String(r[10] ?? '').trim();
+        const c11 = String(r[11] ?? '').trim();
+        const c12 = String(r[12] ?? '').trim();
+        return /^[A-Za-z0-9.\-_\/]{1,12}$/.test(c10) && /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(c11) && !c12;
+      }).length;
+      if (looksShiftedLeft1 >= 2) {
+        normalizedRows = nonEmptyRows.map((r) => [r[0] ?? '', r[1] ?? '', '', ...r.slice(2)]);
+      }
+    }
+
     const wb = window.XLSX.utils.book_new();
-    const ws = window.XLSX.utils.aoa_to_sheet(nonEmptyRows);
+    const ws = window.XLSX.utils.aoa_to_sheet(normalizedRows);
     window.XLSX.utils.book_append_sheet(wb, ws, 'NK thanh toan');
     const outArr = window.XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
     const timeLabel = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
