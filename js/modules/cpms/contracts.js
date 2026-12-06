@@ -15157,6 +15157,51 @@ export class ContractsManager {
       if (pkg3) return pkg3;
     }
 
+    // 3b. Khớp Phụ lục Hợp đồng Nhóm A: PLHĐ 21 / Phụ lục 21 / PL 21 -> APP-21 (hoặc APP-05)
+    const groupAContracts = validContracts.filter((c) => c.group === 'A');
+    const extractPlNum = (txt) => {
+      const m = String(txt || '').match(/(?:plhd|phu\s*luc|app|pl)\s*(?:so|no)?[\s\-.:]*0*(\d+)\b/i);
+      return m ? parseInt(m[1], 10) : null;
+    };
+    const plNum = extractPlNum(subNorm) ?? extractPlNum(mainNorm);
+    if (plNum !== null && !isNaN(plNum)) {
+      const appMatch = groupAContracts.find((c) => {
+        const cNoNorm = this.removeAccents(String(c.contract_no || ''));
+        const mApp = cNoNorm.match(/^app[-\s]*0*(\d+)$/i) || cNoNorm.match(/(?:pl|app)[-\s]*0*(\d+)\b/i);
+        return mApp && parseInt(mApp[1], 10) === plNum;
+      });
+      if (appMatch) return appMatch;
+    }
+
+    // 3c. Khớp Hợp đồng Tổng thầu / Hợp đồng chính Nhóm A
+    if (
+      combined.includes('tong thau') ||
+      combined.includes('hop dong chinh') ||
+      combined.includes('68/2022')
+    ) {
+      const mainA = groupAContracts.find((c) => !c.parent_id) || groupAContracts[0];
+      if (mainA) return mainA;
+    }
+
+    // 3d. Khớp theo scope_of_work cho các phụ lục Nhóm A (khi file chỉ ghi tên hạng mục)
+    if (groupAContracts.length > 0) {
+      let bestScopeA = null;
+      let bestScopeScore = 0;
+      for (const c of groupAContracts) {
+        const scopeNorm = this.removeAccents(String(c.scope_of_work || ''));
+        if (scopeNorm.length < 8) continue;
+        const words = scopeNorm.split(/\s+/).filter((w) => w.length >= 3);
+        if (words.length < 3) continue;
+        const hits = words.filter((w) => combined.includes(w)).length;
+        const ratio = hits / words.length;
+        if (hits >= 4 && ratio >= 0.7 && ratio > bestScopeScore) {
+          bestScopeScore = ratio;
+          bestScopeA = c;
+        }
+      }
+      if (bestScopeA) return bestScopeA;
+    }
+
     // 4. Khớp theo tên công ty (company_b hoặc company_a)
     let bestContract = null;
     let bestScore = 0;
@@ -15265,6 +15310,7 @@ export class ContractsManager {
     let currentSubLabel = '';
     let inSubSection = false;
     const parsedItems = [];
+    const usedDbPayIds = new Set();
     let usSwappedOldMatches = 0;
     let directOldMatches = 0;
     const realPays = (this.payments || []).filter((p) => !p.is_header);
@@ -15287,10 +15333,14 @@ export class ContractsManager {
       if (/^stt$/i.test(colA) || /^đntt số$/i.test(colL) || /^số đn$/i.test(colL) || /^ref\.?$/i.test(colL)) continue;
       if (isStandardLayout) {
         const colANorm = this.removeAccents(colA);
+        const colBNorm = this.removeAccents(colB);
         if (colANorm.includes('ho so phap ly') || colANorm.includes('bao cao gia tri') || colANorm.includes('bang tong hop')) {
           break;
         }
-        if (colA === 'B' || this.removeAccents(colB).startsWith('hop dong vncn e&c - thau phu')) {
+        if (colA === 'A' || colBNorm.startsWith('hop dong voi chu dau tu')) {
+          inSubSection = false;
+        }
+        if (colA === 'B' || colBNorm.startsWith('hop dong vncn e&c - thau phu')) {
           inSubSection = true;
         }
         if (colB && !colL) {
@@ -15306,39 +15356,83 @@ export class ContractsManager {
         }
       }
 
-      // Dòng có số ĐN ở cột đã cấu hình
-      if (!colL || /^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
-      if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
+      const actualVol = map.actual >= 0 ? parseNum(r[map.actual]) : 0;
+      const acceptedVol = map.accepted >= 0 ? parseNum(r[map.accepted]) : 0;
+      const reqAmt = map.request >= 0 ? parseNum(r[map.request]) : 0;
+      const paidAmt = map.paid >= 0 ? parseNum(r[map.paid]) : 0;
+      const hasAnyAmount = actualVol !== 0 || acceptedVol !== 0 || reqAmt !== 0 || paidAmt !== 0;
+
+      // Dòng có số ĐN ở cột đã cấu hình, HOẶC dòng đợt thanh toán Nhóm A (Chủ đầu tư / PLHĐ) chưa có số ĐN nhưng có nội dung & số tiền
+      let isNoDnGroupA = false;
+      let effectiveDnNo = colL;
+      if (!colL) {
+        const colBNorm = this.removeAccents(colB);
+        const isGroupSummaryOrNoise =
+          !colB ||
+          /^(tong|cong|don vi|stt|noi dung|hop dong voi chu dau tu|hop dong vncn|bang theo doi|gia tri hop dong)/.test(colBNorm);
+        if (!inSubSection && !isGroupSummaryOrNoise && (hasAnyAmount || Boolean(String(colM ?? '').trim()))) {
+          isNoDnGroupA = true;
+          effectiveDnNo = '00';
+        } else {
+          continue;
+        }
+      } else {
+        if (/^tỷ giá$/i.test(colL) || /^ref/i.test(colL)) continue;
+        if (!/^[A-Za-z0-9.\-_\/]+$/.test(colL)) continue;
+      }
 
       let dnDate = this.parseNkDateCell(colM, swapDateSerial);
       const rawDateNoSwap = swapDateSerial ? this.parseNkDateCell(colM, false) : dnDate;
       const isExcelDateSerialOrIso =
         (typeof colM === 'number' && Number.isFinite(colM) && colM > 20000 && colM < 80000) ||
         /^\d{4}-\d{1,2}-\d{1,2}$/.test(String(colM || '').trim());
-      const actualVol = map.actual >= 0 ? parseNum(r[map.actual]) : 0;
-      const acceptedVol = map.accepted >= 0 ? parseNum(r[map.accepted]) : 0;
-      const reqAmt = map.request >= 0 ? parseNum(r[map.request]) : 0;
-      const paidAmt = map.paid >= 0 ? parseNum(r[map.paid]) : 0;
       const note = map.note >= 0 ? String(r[map.note] ?? '').trim() : '';
       const exRateRaw = map.exRate >= 0 ? parseNum(r[map.exRate]) : 1;
       const exRate = exRateRaw > 1 ? exRateRaw : 1.0;
 
       // Bỏ qua các dòng rác không có cả nội dung lẫn số tiền
-      if (!colB && actualVol === 0 && acceptedVol === 0 && reqAmt === 0 && paidAmt === 0) continue;
+      if (!colB && !hasAnyAmount) continue;
 
       const explicitContractText = map.contractCol >= 0 ? String(r[map.contractCol] ?? '').trim() : '';
       let matchedContract = explicitContractText
         ? this.matchContractFromNkContext(explicitContractText, explicitContractText)
         : this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
-      const dnNorm = normalizeDn(colL);
+      const dnNorm = normalizeDn(effectiveDnNo);
 
       // Đối chiếu với dữ liệu hiện có trong this.payments:
-      // 1) Nếu đã xác định được hợp đồng -> lọc theo contract_id + Số ĐN
-      // 2) Nếu chưa có existingPay (chưa khớp HĐ hoặc HĐ đoán theo tên không có ĐN này) -> đối chiếu toàn bộ DB theo Số ĐN + khớp chính xác 4 giá trị tiền
       let existingPay = null;
-      if (matchedContract) {
+      if (matchedContract && (isNoDnGroupA || dnNorm === '0' || dnNorm === '00' || dnNorm === '000')) {
+        // Nhóm A thường không có số ĐN (hoặc cùng mang số 00 / 000): đối chiếu theo nội dung + số tiền trong hợp đồng đã khớp
+        const candidatesA = realPays.filter(
+          (p) => p.contract_id === matchedContract.id && !usedDbPayIds.has(p.id)
+        );
+        const itemNorm = this.removeAccents(colB);
+        const nameMatches = (p) => {
+          const pNorm = this.removeAccents(this.getPaymentContent(p));
+          if (!pNorm || !itemNorm) return false;
+          if (pNorm === itemNorm || pNorm.includes(itemNorm) || itemNorm.includes(pNorm)) return true;
+          const words = itemNorm.split(/\s+/).filter((w) => w.length >= 2);
+          if (words.length === 0) return false;
+          const hits = words.filter((w) => pNorm.includes(w)).length;
+          return hits / words.length >= 0.6;
+        };
+
+        existingPay =
+          candidatesA.find((p) => nameMatches(p) && eqMoney(p.request_amount, reqAmt) && eqMoney(p.paid_amount, paidAmt)) ||
+          candidatesA.find(
+            (p) =>
+              eqMoney(p.actual_volume, actualVol) &&
+              eqMoney(p.accepted_vol, acceptedVol) &&
+              eqMoney(p.request_amount, reqAmt) &&
+              eqMoney(p.paid_amount, paidAmt)
+          ) ||
+          candidatesA.find((p) => (reqAmt > 0 || paidAmt > 0) && eqMoney(p.request_amount, reqAmt) && eqMoney(p.paid_amount, paidAmt)) ||
+          candidatesA.find((p) => nameMatches(p) && normalizeDn(p.payment_no) === dnNorm) ||
+          candidatesA.find((p) => nameMatches(p)) ||
+          null;
+      } else if (matchedContract) {
         const candidates = realPays.filter(
-          (p) => p.contract_id === matchedContract.id && normalizeDn(p.payment_no) === dnNorm
+          (p) => p.contract_id === matchedContract.id && normalizeDn(p.payment_no) === dnNorm && !usedDbPayIds.has(p.id)
         );
 
         if (candidates.length === 1) {
@@ -15361,6 +15455,7 @@ export class ContractsManager {
         ) {
           const crossExact = realPays.filter(
             (p) =>
+              !usedDbPayIds.has(p.id) &&
               p.contract_id !== matchedContract.id &&
               allContractMap.has(p.contract_id) &&
               normalizeDn(p.payment_no) === dnNorm &&
@@ -15377,7 +15472,7 @@ export class ContractsManager {
         }
       }
 
-      if (!existingPay && dnNorm) {
+      if (!existingPay && dnNorm && !isNoDnGroupA) {
         const hasPositiveMoney = actualVol > 0 || acceptedVol > 0 || reqAmt > 0 || paidAmt > 0;
         const itemNorm = this.removeAccents(colB);
         const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
@@ -15457,6 +15552,7 @@ export class ContractsManager {
       let statusType = 'new';
       const diffs = [];
       if (existingPay) {
+        usedDbPayIds.add(existingPay.id);
         const oldDate = this.formatDateForInput(existingPay.payment_date) || '';
         const swappedRaw = isExcelDateSerialOrIso ? swapIsoDayMonth(rawDateNoSwap) : '';
         if (oldDate && rawDateNoSwap && rawDateNoSwap === oldDate) {
@@ -15481,15 +15577,15 @@ export class ContractsManager {
       }
 
       parsedItems.push({
-        uid: `nk_${i}_${colL}`,
+        uid: `nk_${i}_${effectiveDnNo}`,
         rowIndex: i + 1,
         sectionContext: [currentMainLabel, currentSubLabel].filter(Boolean).join(' › ') || (inSubSection ? 'Nhóm B' : 'Nhóm A'),
         contract_id: existingPay?.contract_id || matchedContract?.id || '',
-        dn_no: colL,
+        dn_no: effectiveDnNo,
         dn_date: dnDate || (existingPay ? this.formatDateForInput(existingPay.payment_date) : ''),
         raw_col_m: colM,
         is_serial_or_iso_date: isExcelDateSerialOrIso,
-        item_name: colB || `Đợt thanh toán ĐN ${colL}`,
+        item_name: colB || `Đợt thanh toán ĐN ${effectiveDnNo}`,
         actual_volume: actualVol,
         accepted_vol: acceptedVol,
         request_amount: reqAmt,
