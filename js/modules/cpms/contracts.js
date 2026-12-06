@@ -15126,7 +15126,7 @@ export class ContractsManager {
   /**
    * Khớp ngữ cảnh hợp đồng từ sheet NK thanh toan với danh sách hợp đồng trong dự án
    */
-  matchContractFromNkContext(mainLabel, subLabel) {
+  matchContractFromNkContext(mainLabel, subLabel, groupHint = '') {
     const subNorm = this.removeAccents(String(subLabel || ''));
     const mainNorm = this.removeAccents(String(mainLabel || ''));
     const combined = `${subNorm} ${mainNorm}`.trim();
@@ -15139,7 +15139,15 @@ export class ContractsManager {
     }
 
     // 2. Ưu tiên khớp theo số hợp đồng (vd 67/2025-HĐKT/EC-HHG, 2310/2024-HĐXD/EC-KD, 01042026/...)
-    const validContracts = (this.contracts || []).filter((c) => !c.is_cpb);
+    const allValid = (this.contracts || []).filter((c) => !c.is_cpb);
+    const preferredPool = groupHint
+      ? [
+          ...allValid.filter((c) => (c.group || 'B') === groupHint),
+          ...allValid.filter((c) => (c.group || 'B') !== groupHint),
+        ]
+      : allValid;
+    const validContracts = preferredPool;
+
     for (const c of validContracts) {
       const cNo = this.removeAccents(String(c.contract_no || ''));
       if (cNo.length >= 6 && combined.includes(cNo)) {
@@ -15147,13 +15155,19 @@ export class ContractsManager {
       }
     }
 
-    // 3. Khớp đặc biệt cho gói con / phụ lục Coteccons (Gói 2, Gói 3, Phụ lục 01)
-    if (subNorm.includes('goi 2') || subNorm.includes('goi thau 2') || subNorm.includes('coc dai tra')) {
-      const pkg2 = validContracts.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-02');
+    // 3. Khớp đặc biệt cho gói con PKG-02 / PKG-03 (hỗ trợ cả "gói 2", "gói thầu 02", "gói 03", "gói thầu 03")
+    const pkgPool = groupHint ? allValid.filter((c) => (c.group || 'B') === groupHint) : allValid;
+    const searchPkgPool = pkgPool.length > 0 ? pkgPool : allValid;
+    if (/\bgoi(?:\s*thau)?\s*0*2\b/.test(subNorm) || subNorm.includes('coc dai tra')) {
+      const pkg2 =
+        searchPkgPool.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-02') ||
+        allValid.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-02');
       if (pkg2) return pkg2;
     }
-    if (subNorm.includes('goi 3') || subNorm.includes('goi thau 3') || subNorm.includes('phan than')) {
-      const pkg3 = validContracts.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-03');
+    if (/\bgoi(?:\s*thau)?\s*0*3\b/.test(subNorm) || subNorm.includes('phan than')) {
+      const pkg3 =
+        searchPkgPool.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-03') ||
+        allValid.find((c) => this.removeAccents(c.contract_no || '') === 'pkg-03');
       if (pkg3) return pkg3;
     }
 
@@ -15383,7 +15397,7 @@ export class ContractsManager {
             const sumReq = map.request >= 0 ? parseNum(r[map.request]) : 0;
             const sumPaid = map.paid >= 0 ? parseNum(r[map.paid]) : 0;
             if (sumActual !== 0 || sumAccepted !== 0 || sumReq !== 0 || sumPaid !== 0) {
-              const matchedSumC = this.matchContractFromNkContext(currentMainLabel, currentSubLabel);
+              const matchedSumC = this.matchContractFromNkContext(currentMainLabel, currentSubLabel, inSubSection ? 'B' : 'A');
               if (matchedSumC) {
                 contractSummaries.push({
                   rowIndex: i + 1,
@@ -15440,8 +15454,8 @@ export class ContractsManager {
 
       const explicitContractText = map.contractCol >= 0 ? String(r[map.contractCol] ?? '').trim() : '';
       let matchedContract = explicitContractText
-        ? this.matchContractFromNkContext(explicitContractText, explicitContractText)
-        : this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB);
+        ? this.matchContractFromNkContext(explicitContractText, explicitContractText, inSubSection ? 'B' : 'A')
+        : this.matchContractFromNkContext(currentMainLabel, currentSubLabel || colB, inSubSection ? 'B' : 'A');
       const dnNorm = normalizeDn(effectiveDnNo);
 
       // Đối chiếu với dữ liệu hiện có trong this.payments:
