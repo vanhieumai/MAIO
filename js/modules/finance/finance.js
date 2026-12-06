@@ -16,7 +16,37 @@ const PERSONAL_CATEGORIES = {
 
 const WALLETS = ['Tiền mặt', 'Ngân hàng', 'Ví điện tử'];
 
-const FUND_EXPENSE_CATEGORIES = ['Liên hoan / Tiếp khách', 'Sinh nhật / Hiếu hỉ', 'Teambuilding', 'Văn phòng phẩm', 'Trà nước / Tiện ích', 'Chi khác'];
+const FUND_ACCOUNT_TYPES = ['Quỹ nội bộ', 'Tiền mặt', 'TK Thanh toán', 'Tiền gửi tiết kiệm'];
+
+const FUND_INCOME_CATEGORIES = [
+  'Tiền PCCC + CPC',
+  'Tiền PCCC',
+  'Tiền Phun thuốc muỗi',
+  'Thu quỹ định kỳ / Đóng góp',
+  'Lương, Thưởng & Phụ cấp',
+  'Lãi tiền gửi & Thu khác',
+];
+
+const FUND_EXPENSE_CATEGORIES = [
+  'Trả cho anh Thảo',
+  'Mua ghế nhựa',
+  'Chi phí PCCC & An toàn',
+  'Văn phòng phẩm & In ấn',
+  'Tiếp khách, Liên hoan & Nước uống',
+  'Chi tiêu sinh hoạt & Gia đình',
+  'Chi khác / Tạm ứng',
+  'Tiền PCCC + CPC',
+  'Tiền Phun thuốc muỗi',
+];
+
+const FUND_TRANSFER_CATEGORIES = ['Chuyển tiền nội bộ giữa các TK'];
+
+const FUND_VOUCHER_STATUSES = [
+  'Đã ký xác nhận',
+  'Đủ số liệu - Chưa ký',
+  'Đã ký - Cần sửa phiếu',
+  'Thiếu số liệu & chưa ký',
+];
 
 function todayIso() {
   const d = new Date();
@@ -117,7 +147,10 @@ class FinanceManager {
 
     // Dữ liệu 02_QuyChung
     this.fundData = {
-      openingBalance: 15000000,
+      openingBalance: 0,
+      fund_accounts: [],
+      fund_budgets: {},
+      fund_ledger: [],
       fund_campaigns: [],
       fund_receipts: [],
       fund_expenses: [],
@@ -137,8 +170,11 @@ class FinanceManager {
     // Trạng thái form khu vực B (Tài sản)
     this.assetFormType = 'savings'; // 'savings' | 'stock' | 'crypto'
 
-    // Trạng thái Tab 02: Đợt thu đang chọn
+    // Trạng thái Tab 02: Khu vực con, đợt thu & bộ lọc nhật ký
+    this.activeFundArea = 'overview'; // 'overview' | 'campaigns' | 'ledger'
     this.selectedCampaignId = '';
+    this.fundLedgerFormType = 'Chi'; // 'Thu' | 'Chi' | 'Chuyển quỹ'
+    this.fundLedgerFilter = { type: 'all', accountId: 'all', category: 'all', search: '' };
     this.fundExpenseSearch = '';
   }
 
@@ -318,101 +354,140 @@ class FinanceManager {
     const today = todayIso();
     const ym = today.slice(0, 7);
     return {
-      openingBalance: 15000000,
+      openingBalance: 0,
+      fund_accounts: [
+        {
+          id: 'TK-QUY-01',
+          code: 'TK-QUY-01',
+          name: 'MB - Quỹ',
+          type: 'Quỹ nội bộ',
+          accountNo: 'MBBank - Quỹ BCH',
+          openingBalance: 0,
+          interestRate: 0,
+          startDate: '',
+          maturityDate: '',
+          note: 'Quỹ BCH CHC1',
+        },
+        {
+          id: 'TK-TM-01',
+          code: 'TK-TM-01',
+          name: 'Quỹ Tiền mặt',
+          type: 'Tiền mặt',
+          accountNo: 'Thủ quỹ giữ',
+          openingBalance: 0,
+          interestRate: 0,
+          startDate: '',
+          maturityDate: '',
+          note: 'Tiền mặt chi tiêu trực tiếp tại BCH',
+        },
+      ],
+      fund_budgets: {
+        'Trả cho anh Thảo': 0,
+        'Mua ghế nhựa': 0,
+        'Chi phí PCCC & An toàn': 0,
+        'Văn phòng phẩm & In ấn': 0,
+        'Tiếp khách, Liên hoan & Nước uống': 0,
+        'Chi tiêu sinh hoạt & Gia đình': 0,
+        'Chi khác / Tạm ứng': 0,
+      },
+      fund_ledger: [
+        { id: 'FL-01', voucherNo: 'PT-001', date: '2026-11-01', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền Phun thuốc muỗi', amount: 6100000, content: 'Nhận từ 9 nhà thầu', party: 'Quỹ', note: '' },
+        { id: 'FL-02', voucherNo: 'PC-001', date: '2026-11-02', type: 'Chi', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền Phun thuốc muỗi', amount: 6100000, content: 'Tiền mặt', party: 'anh Thảo', note: '' },
+        { id: 'FL-03', voucherNo: 'PT-002', date: '2026-11-03', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'TRP', party: 'Quỹ', note: '' },
+        { id: 'FL-04', voucherNo: 'PT-003', date: '2026-11-05', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'PLI', party: 'Quỹ', note: '' },
+        { id: 'FL-05', voucherNo: 'PT-004', date: '2026-11-07', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'PADO', party: 'Quỹ', note: '' },
+        { id: 'FL-06', voucherNo: 'PT-005', date: '2026-11-09', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'AUS', party: 'Quỹ', note: '' },
+        { id: 'FL-07', voucherNo: 'PT-006', date: '2026-11-10', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'TID', party: 'Quỹ', note: '' },
+        { id: 'FL-08', voucherNo: 'PC-002', date: '2026-11-16', type: 'Chi', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 1400000, content: '25 cái ghế giá 52k', party: 'Mua hàng', note: '' },
+        { id: 'FL-09', voucherNo: 'PT-007', date: '2026-11-17', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'NSH', party: 'Quỹ', note: '' },
+        { id: 'FL-10', voucherNo: 'PC-003', date: '2026-11-17', type: 'Chi', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 950000, content: '10 thùng nước TH', party: 'Mua hàng', note: '' },
+        { id: 'FL-11', voucherNo: 'PT-008', date: '2026-11-17', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 2500000, content: 'KD', party: 'Quỹ', note: '' },
+        { id: 'FL-12', voucherNo: 'PT-009', date: '2026-11-18', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3000000, content: 'HIS', party: 'Quỹ', note: '' },
+        { id: 'FL-13', voucherNo: 'PT-010', date: '2026-11-20', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 3500000, content: 'CTC', party: 'Quỹ', note: '' },
+        { id: 'FL-14', voucherNo: 'PT-011', date: '2026-11-27', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC', amount: 1720000, content: 'TRP', party: 'Quỹ', note: '' },
+        { id: 'FL-15', voucherNo: 'PT-012', date: '2026-11-30', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 2500000, content: 'SH VN', party: 'Quỹ', note: '' },
+        { id: 'FL-16', voucherNo: 'PT-013', date: '2026-12-05', type: 'Thu', accountId: 'TK-QUY-01', toAccountId: '', category: 'Tiền PCCC + CPC', amount: 2500000, content: 'TTT', party: 'Quỹ', note: '' },
+      ],
       fund_campaigns: [
+        {
+          id: 'CMP-PARKING-2026',
+          name: 'Thu chi phí mặt bằng gửi xe công nhân',
+          projectName: 'Westlake Residential',
+          amountPerPerson: 0,
+          dueDate: '2026-12-10',
+          description: 'Đơn vị quản lý: Công ty CP ĐT XD và KT VNCN E&C | Hạn hoàn thành: Trước 10/12/2026',
+          items: [
+            { unitName: 'TID', monthlyFee: 300000, months: 7, expectedAmount: 2100000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Trần Văn Thắng', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'Trường Phát', monthlyFee: 500000, months: 7, expectedAmount: 3500000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Mai Xuân Đạt', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'TTT', monthlyFee: 500000, months: 7, expectedAmount: 3500000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Nguyễn Anh Tuấn', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'KD', monthlyFee: 500000, months: 7, expectedAmount: 3500000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Trần Văn Nam', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'Phương Linh', monthlyFee: 500000, months: 7, expectedAmount: 3500000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Chu Văn Biểu', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'PADO', monthlyFee: 500000, months: 7, expectedAmount: 3500000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: 'Phan T. Tùng', voucherStatus: 'Đã ký xác nhận', note: 'Đủ thông tin, đã ký' },
+            { unitName: 'CTD', monthlyFee: 500000, months: 4, expectedAmount: 2000000, fromDate: '2026-12-01', toDate: '2027-03-31', signer: 'Ký nháy (chưa ghi tên)', voucherStatus: 'Đã ký xác nhận', note: 'Đã ký nháy, chưa ghi rõ họ tên đại diện' },
+            { unitName: 'Xuân Hải', monthlyFee: 0, months: 7, expectedAmount: 0, fromDate: '2026-12-01', toDate: '2027-06-30', signer: '', voucherStatus: 'Thiếu số liệu & chưa ký', note: 'Chưa điền đơn giá, thành tiền' },
+            { unitName: 'Thuận Phát', monthlyFee: 0, months: 4, expectedAmount: 0, fromDate: '2027-01-01', toDate: '2027-03-31', signer: '', voucherStatus: 'Thiếu số liệu & chưa ký', note: 'Chưa điền đơn giá; từ 01/01-31/03/2027 là 3 tháng (phiếu ghi 4)' },
+            { unitName: 'Vách kính tắm', monthlyFee: 0, months: 0, expectedAmount: 0, fromDate: '', toDate: '', signer: '', voucherStatus: 'Thiếu số liệu & chưa ký', note: 'Phiếu trống toàn bộ số liệu và thời gian' },
+            { unitName: 'Grating', monthlyFee: 0, months: 0, expectedAmount: 0, fromDate: '', toDate: '', signer: '', voucherStatus: 'Thiếu số liệu & chưa ký', note: 'Phiếu trống toàn bộ số liệu và thời gian' },
+            { unitName: 'NSH', monthlyFee: 300000, months: 4, expectedAmount: 1200000, fromDate: '2026-12-01', toDate: '2027-03-31', signer: '', voucherStatus: 'Đủ số liệu - Chưa ký', note: 'Đủ số liệu, chờ đơn vị ký xác nhận' },
+            { unitName: 'Hisung', monthlyFee: 300000, months: 7, expectedAmount: 2100000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: '', voucherStatus: 'Đủ số liệu - Chưa ký', note: 'Đủ số liệu, chờ đơn vị ký xác nhận' },
+            { unitName: 'Austdoor', monthlyFee: 300000, months: 7, expectedAmount: 2100000, fromDate: '2026-12-01', toDate: '2027-06-30', signer: '', voucherStatus: 'Đủ số liệu - Chưa ký', note: 'Đủ số liệu, chờ đơn vị ký xác nhận' },
+          ],
+        },
         {
           id: 'CMP-01',
           name: 'Quỹ Công đoàn & Sinh nhật Quý 4/2026',
+          projectName: 'BCH Công trình',
           amountPerPerson: 500000,
           dueDate: `${ym}-25`,
-          members: [
-            'Nguyễn Văn An',
-            'Trần Thị Bình',
-            'Lê Hoàng Cường',
-            'Phạm Minh Đức',
-            'Vũ Thu Hà',
-            'Hoàng Quốc Khánh',
-          ],
+          members: ['Nguyễn Văn An', 'Trần Thị Bình', 'Lê Hoàng Cường', 'Phạm Minh Đức', 'Vũ Thu Hà', 'Hoàng Quốc Khánh'],
           description: 'Đóng góp quỹ sinh hoạt chung phòng Ban QLDA',
-        },
-        {
-          id: 'CMP-02',
-          name: 'Quỹ Teambuilding Dự án CHC1',
-          amountPerPerson: 1000000,
-          dueDate: addMonthsIso(today, 1),
-          members: [
-            'Nguyễn Văn An',
-            'Trần Thị Bình',
-            'Lê Hoàng Cường',
-            'Phạm Minh Đức',
-          ],
-          description: 'Kinh phí dã ngoại cuối năm của tổ dự án',
         },
       ],
       fund_receipts: [
-        {
-          id: 'REC-001',
-          receiptNo: 'PT-2026-001',
-          campaignId: 'CMP-01',
-          memberName: 'Nguyễn Văn An',
-          amount: 500000,
-          paidDate: `${ym}-03`,
-          method: 'CK',
-          note: 'Chuyển khoản VCB',
-        },
-        {
-          id: 'REC-002',
-          receiptNo: 'PT-2026-002',
-          campaignId: 'CMP-01',
-          memberName: 'Trần Thị Bình',
-          amount: 500000,
-          paidDate: `${ym}-04`,
-          method: 'Tiền mặt',
-          note: 'Nộp trực tiếp cho thủ quỹ',
-        },
-        {
-          id: 'REC-003',
-          receiptNo: 'PT-2026-003',
-          campaignId: 'CMP-01',
-          memberName: 'Lê Hoàng Cường',
-          amount: 300000,
-          paidDate: `${ym}-05`,
-          method: 'CK',
-          note: 'Nộp trước 300k, còn thiếu 200k',
-        },
-        {
-          id: 'REC-004',
-          receiptNo: 'PT-2026-004',
-          campaignId: 'CMP-02',
-          memberName: 'Nguyễn Văn An',
-          amount: 1000000,
-          paidDate: `${ym}-08`,
-          method: 'CK',
-          note: 'Đã đóng đủ',
-        },
+        { id: 'REC-001', receiptNo: 'PT-2026-001', campaignId: 'CMP-01', memberName: 'Nguyễn Văn An', amount: 500000, paidDate: `${ym}-03`, method: 'CK', note: 'Chuyển khoản VCB' },
+        { id: 'REC-002', receiptNo: 'PT-2026-002', campaignId: 'CMP-01', memberName: 'Trần Thị Bình', amount: 500000, paidDate: `${ym}-04`, method: 'Tiền mặt', note: 'Nộp trực tiếp cho thủ quỹ' },
+        { id: 'REC-003', receiptNo: 'PT-2026-003', campaignId: 'CMP-01', memberName: 'Lê Hoàng Cường', amount: 300000, paidDate: `${ym}-05`, method: 'CK', note: 'Nộp trước 300k, còn thiếu 200k' },
       ],
-      fund_expenses: [
-        {
-          id: 'EXP-001',
-          voucherNo: 'PC-2026-001',
-          content: 'Mua bánh kem & hoa quả sinh nhật tháng',
-          amount: 1250000,
-          receiver: 'Vũ Thu Hà (Hành chính)',
-          date: `${ym}-06`,
-          category: 'Sinh nhật / Hiếu hỉ',
-          note: 'Có hóa đơn bán lẻ đính kèm',
-        },
-        {
-          id: 'EXP-002',
-          voucherNo: 'PC-2026-002',
-          content: 'Chi nước uống, trà cà phê tiếp khách BQL',
-          amount: 480000,
-          receiver: 'Nguyễn Văn An',
-          date: `${ym}-10`,
-          category: 'Liên hoan / Tiếp khách',
-          note: 'Thanh toán siêu thị Winmart',
-        },
-      ],
+      fund_expenses: [],
+    };
+  }
+
+  normalizeFundDataShape(parsed) {
+    const def = this.createMockFundData();
+    const accounts = Array.isArray(parsed?.fund_accounts) && parsed.fund_accounts.length > 0
+      ? parsed.fund_accounts
+      : def.fund_accounts;
+    let ledger = Array.isArray(parsed?.fund_ledger) ? parsed.fund_ledger : null;
+    if (!ledger) {
+      // Tự chuyển đổi từ dữ liệu cũ (fund_expenses) sang fund_ledger nếu localStorage cũ chưa có
+      ledger = [];
+      (Array.isArray(parsed?.fund_expenses) ? parsed.fund_expenses : []).forEach((ex) => {
+        ledger.push({
+          id: ex.id || `FL-${Date.now()}-${Math.random()}`,
+          voucherNo: ex.voucherNo || 'PC',
+          date: ex.date || todayIso(),
+          type: 'Chi',
+          accountId: accounts[0]?.id || 'TK-QUY-01',
+          toAccountId: '',
+          category: ex.category || 'Chi khác / Tạm ứng',
+          amount: Number(ex.amount) || 0,
+          content: ex.content || '',
+          party: ex.receiver || '',
+          note: ex.note || '',
+        });
+      });
+      if (ledger.length === 0 && (!parsed?.fund_campaigns || parsed.fund_campaigns.length <= 2)) {
+        ledger = def.fund_ledger;
+      }
+    }
+    return {
+      openingBalance: Number(parsed?.openingBalance) || 0,
+      fund_accounts: accounts,
+      fund_budgets: parsed?.fund_budgets && typeof parsed.fund_budgets === 'object' ? parsed.fund_budgets : def.fund_budgets,
+      fund_ledger: ledger,
+      fund_campaigns: Array.isArray(parsed?.fund_campaigns) ? parsed.fund_campaigns : def.fund_campaigns,
+      fund_receipts: Array.isArray(parsed?.fund_receipts) ? parsed.fund_receipts : [],
+      fund_expenses: Array.isArray(parsed?.fund_expenses) ? parsed.fund_expenses : [],
     };
   }
 
@@ -437,13 +512,7 @@ class FinanceManager {
     try {
       const rawF = localStorage.getItem(keys.fund);
       if (rawF) {
-        const parsed = JSON.parse(rawF);
-        this.fundData = {
-          openingBalance: Number(parsed.openingBalance) || 0,
-          fund_campaigns: Array.isArray(parsed.fund_campaigns) ? parsed.fund_campaigns : [],
-          fund_receipts: Array.isArray(parsed.fund_receipts) ? parsed.fund_receipts : [],
-          fund_expenses: Array.isArray(parsed.fund_expenses) ? parsed.fund_expenses : [],
-        };
+        this.fundData = this.normalizeFundDataShape(JSON.parse(rawF));
       } else {
         this.fundData = this.createMockFundData();
         this.saveFundLocal();
@@ -594,12 +663,7 @@ class FinanceManager {
       if (fFile) {
         const fJson = await gdrive.readJsonFile(fFile.id);
         if (fJson) {
-          this.fundData = {
-            openingBalance: Number(fJson.openingBalance) || 0,
-            fund_campaigns: Array.isArray(fJson.fund_campaigns) ? fJson.fund_campaigns : [],
-            fund_receipts: Array.isArray(fJson.fund_receipts) ? fJson.fund_receipts : [],
-            fund_expenses: Array.isArray(fJson.fund_expenses) ? fJson.fund_expenses : [],
-          };
+          this.fundData = this.normalizeFundDataShape(fJson);
           this.saveFundLocal();
         }
       }
@@ -693,12 +757,68 @@ class FinanceManager {
     return { totalCost, totalCurrentValue, totalProfit, roiPct };
   }
 
+  removeAccents(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
+  }
+
+  computeFundAccountBalances() {
+    const accounts = (this.fundData.fund_accounts || []).map((acc) => ({
+      ...acc,
+      inflow: 0,
+      outflow: 0,
+      currentBalance: Number(acc.openingBalance) || 0,
+    }));
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const fallbackAcc = accounts[0] || null;
+
+    (this.fundData.fund_ledger || []).forEach((tx) => {
+      const amt = Number(tx.amount) || 0;
+      const src = byId.get(tx.accountId) || fallbackAcc;
+      if (tx.type === 'Thu') {
+        if (src) {
+          src.inflow += amt;
+          src.currentBalance += amt;
+        }
+      } else if (tx.type === 'Chi') {
+        if (src) {
+          src.outflow += amt;
+          src.currentBalance -= amt;
+        }
+      } else if (tx.type === 'Chuyển quỹ') {
+        if (src) {
+          src.outflow += amt;
+          src.currentBalance -= amt;
+        }
+        const dst = byId.get(tx.toAccountId);
+        if (dst) {
+          dst.inflow += amt;
+          dst.currentBalance += amt;
+        }
+      }
+    });
+
+    return accounts;
+  }
+
   computeFundLedgerStats() {
-    const opening = Number(this.fundData.openingBalance) || 0;
-    const totalReceipts = (this.fundData.fund_receipts || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
-    const totalExpenses = (this.fundData.fund_expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    const currentBalance = opening + totalReceipts - totalExpenses;
-    return { opening, totalReceipts, totalExpenses, currentBalance };
+    const accounts = this.computeFundAccountBalances();
+    const opening = accounts.reduce((s, a) => s + (Number(a.openingBalance) || 0), 0);
+    let totalReceipts = 0;
+    let totalExpenses = 0;
+
+    (this.fundData.fund_ledger || []).forEach((tx) => {
+      const amt = Number(tx.amount) || 0;
+      if (tx.type === 'Thu') totalReceipts += amt;
+      else if (tx.type === 'Chi') totalExpenses += amt;
+    });
+
+    const currentBalance = accounts.reduce((s, a) => s + a.currentBalance, 0);
+    return { opening, totalReceipts, totalExpenses, currentBalance, accounts };
   }
 
   // ==================== RENDER CHÍNH ====================
@@ -1442,70 +1562,304 @@ class FinanceManager {
   }
 
   // ==================== TAB 02: QUỸ CHUNG CÔNG TY / DỰ ÁN ====================
+  getCampaignItemsNormalized(cmp) {
+    if (!cmp) return [];
+    if (Array.isArray(cmp.items) && cmp.items.length > 0) {
+      return cmp.items.map((it) => ({
+        unitName: it.unitName || '',
+        monthlyFee: Number(it.monthlyFee) || 0,
+        months: Number(it.months) || 0,
+        expectedAmount: Number(it.expectedAmount) || (Number(it.monthlyFee) || 0) * (Number(it.months) || 0),
+        fromDate: it.fromDate || '',
+        toDate: it.toDate || '',
+        signer: it.signer || '',
+        voucherStatus: it.voucherStatus || 'Đủ số liệu - Chưa ký',
+        note: it.note || '',
+      }));
+    }
+    const quota = Number(cmp.amountPerPerson) || 0;
+    return (cmp.members || []).map((mName) => ({
+      unitName: mName,
+      monthlyFee: quota,
+      months: 1,
+      expectedAmount: quota,
+      fromDate: '',
+      toDate: cmp.dueDate || '',
+      signer: '',
+      voucherStatus: 'Đã ký xác nhận',
+      note: '',
+    }));
+  }
+
   renderFundTab(container) {
-    const ledger = this.computeFundLedgerStats();
+    const area = this.activeFundArea || 'overview';
+    const ledgerStats = this.computeFundLedgerStats();
     const campaigns = this.fundData.fund_campaigns || [];
     if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
       this.selectedCampaignId = campaigns[0]?.id || '';
     }
-    const activeCampaign = campaigns.find((c) => c.id === this.selectedCampaignId) || null;
-    const expenses = (this.fundData.fund_expenses || [])
-      .filter((ex) => {
-        if (!this.fundExpenseSearch) return true;
-        const q = this.fundExpenseSearch.toLowerCase();
-        return `${ex.voucherNo} ${ex.content} ${ex.receiver} ${ex.category || ''}`.toLowerCase().includes(q);
-      })
-      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
     container.innerHTML = `
-      <!-- Chức năng 3 (Tổng hợp Sổ Quỹ): Tồn đầu kỳ + Thu - Chi = Tồn hiện tại -->
-      <div class="finance-kpi-grid">
-        <div class="finance-kpi-card">
-          <div class="finance-kpi-label">
-            <span>Tồn quỹ đầu kỳ</span>
-            <button type="button" id="btn-edit-opening-bal" class="button button-outline button-sm" style="padding: 1px 7px; font-size: 0.68rem;">Sửa</button>
-          </div>
-          <div class="finance-kpi-value">${this.formatMoney(ledger.opening)}</div>
-          <div class="finance-kpi-sub">Số dư chuyển từ kỳ trước</div>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="button ${area === 'overview' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="overview">
+            <i class="fa-solid fa-chart-pie"></i> 1. Tổng quan & Tài khoản Quỹ
+          </button>
+          <button type="button" class="button ${area === 'campaigns' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="campaigns">
+            <i class="fa-solid fa-clipboard-list"></i> 2. Đợt Thu Phí / Quỹ (${campaigns.length})
+          </button>
+          <button type="button" class="button ${area === 'ledger' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="ledger">
+            <i class="fa-solid fa-book"></i> 3. Sổ Nhật ký Thu - Chi (${(this.fundData.fund_ledger || []).length})
+          </button>
         </div>
-        <div class="finance-kpi-card kpi-green">
-          <div class="finance-kpi-label"><span>(+) Tổng thu quỹ</span><i class="fa-solid fa-circle-plus" style="color: var(--success);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--success);">+${this.formatMoney(ledger.totalReceipts)}</div>
-          <div class="finance-kpi-sub">${(this.fundData.fund_receipts || []).length} phiếu thu đã ghi nhận</div>
-        </div>
-        <div class="finance-kpi-card kpi-red">
-          <div class="finance-kpi-label"><span>(-) Tổng chi quỹ</span><i class="fa-solid fa-circle-minus" style="color: var(--danger);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--danger);">-${this.formatMoney(ledger.totalExpenses)}</div>
-          <div class="finance-kpi-sub">${(this.fundData.fund_expenses || []).length} phiếu chi quỹ</div>
-        </div>
-        <div class="finance-kpi-card kpi-green" style="background: linear-gradient(135deg, var(--bg-card) 0%, var(--success-subtle) 100%);">
-          <div class="finance-kpi-label"><span>TỒN QUỸ THỰC TẾ HIỆN TẠI</span><i class="fa-solid fa-vault" style="color: var(--success);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--success); font-size: 1.42rem;">${this.formatMoney(ledger.currentBalance)}</div>
-          <div class="finance-kpi-sub">Đầu kỳ + Tổng thu - Tổng chi</div>
+
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+          <button type="button" id="btn-dl-campaign-tpl" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn để gửi điền hoặc nhập đợt thu phí mới">
+            <i class="fa-solid fa-file-arrow-down"></i> Tải mẫu Đợt thu (.xlsx)
+          </button>
+          <button type="button" id="btn-export-fund-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất toàn bộ Sổ Quỹ & Nhật ký Thu-Chi ra Excel">
+            <i class="fa-solid fa-file-excel"></i> Xuất Sổ Quỹ (.xlsx)
+          </button>
         </div>
       </div>
 
-      <!-- Chức năng 1 & 2: Đợt thu quỹ & Chi tiết thành viên / Xuất Phiếu thu -->
-      <div class="finance-split-grid" style="margin-bottom: 16px;">
-        <!-- Cột trái: Danh sách Đợt thu & Nút tạo đợt thu -->
+      <div id="fund-area-body"></div>
+    `;
+
+    container.querySelectorAll('[data-fund-area]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeFundArea = btn.getAttribute('data-fund-area') || 'overview';
+        this.renderFundTab(container);
+      });
+    });
+
+    container.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
+    container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.exportFundLedgerExcel());
+
+    const bodyEl = container.querySelector('#fund-area-body');
+    if (area === 'overview') {
+      this.renderFundOverviewArea(bodyEl, ledgerStats, container);
+    } else if (area === 'campaigns') {
+      this.renderFundCampaignsArea(bodyEl, container);
+    } else {
+      this.renderFundLedgerArea(bodyEl, ledgerStats, container);
+    }
+  }
+
+  renderFundOverviewArea(bodyEl, ledgerStats, tabContainer) {
+    const accounts = ledgerStats.accounts || [];
+    const ledger = this.fundData.fund_ledger || [];
+    const totalIncome = ledgerStats.totalReceipts;
+    const totalExpense = ledgerStats.totalExpenses;
+
+    // Tổng hợp nguồn thu theo danh mục
+    const incomeCatMap = new Map();
+    FUND_INCOME_CATEGORIES.forEach((cat) => incomeCatMap.set(cat, { count: 0, amount: 0 }));
+    ledger.filter((t) => t.type === 'Thu').forEach((t) => {
+      const k = t.category || 'Lãi tiền gửi & Thu khác';
+      if (!incomeCatMap.has(k)) incomeCatMap.set(k, { count: 0, amount: 0 });
+      const row = incomeCatMap.get(k);
+      row.count += 1;
+      row.amount += Number(t.amount) || 0;
+    });
+
+    // Tổng hợp chi tiêu theo danh mục + hạn mức ngân sách
+    const budgets = this.fundData.fund_budgets || {};
+    const expCatMap = new Map();
+    FUND_EXPENSE_CATEGORIES.forEach((cat) => {
+      expCatMap.set(cat, { budget: Number(budgets[cat]) || 0, spent: 0, count: 0 });
+    });
+    ledger.filter((t) => t.type === 'Chi').forEach((t) => {
+      const k = t.category || 'Chi khác / Tạm ứng';
+      if (!expCatMap.has(k)) expCatMap.set(k, { budget: Number(budgets[k]) || 0, spent: 0, count: 0 });
+      const row = expCatMap.get(k);
+      row.count += 1;
+      row.spent += Number(t.amount) || 0;
+    });
+
+    bodyEl.innerHTML = `
+      <div class="finance-kpi-grid">
+        <div class="finance-kpi-card kpi-green" style="background: linear-gradient(135deg, var(--bg-card) 0%, var(--success-subtle) 100%);">
+          <div class="finance-kpi-label"><span>TỔNG SỐ DƯ QUỸ & NGÂN HÀNG</span><i class="fa-solid fa-vault" style="color: var(--success);"></i></div>
+          <div class="finance-kpi-value" style="color: var(--success); font-size: 1.4rem;">${this.formatMoney(ledgerStats.currentBalance)}</div>
+          <div class="finance-kpi-sub">${accounts.length} tài khoản quỹ đang quản lý</div>
+        </div>
+        <div class="finance-kpi-card kpi-green">
+          <div class="finance-kpi-label"><span>TỔNG THU TRONG KỲ</span><i class="fa-solid fa-circle-plus" style="color: var(--success);"></i></div>
+          <div class="finance-kpi-value" style="color: var(--success);">+${this.formatMoney(totalIncome)}</div>
+          <div class="finance-kpi-sub">${ledger.filter((t) => t.type === 'Thu').length} giao dịch thu</div>
+        </div>
+        <div class="finance-kpi-card kpi-red">
+          <div class="finance-kpi-label"><span>TỔNG CHI TRONG KỲ</span><i class="fa-solid fa-circle-minus" style="color: var(--danger);"></i></div>
+          <div class="finance-kpi-value" style="color: var(--danger);">-${this.formatMoney(totalExpense)}</div>
+          <div class="finance-kpi-sub">${ledger.filter((t) => t.type === 'Chi').length} giao dịch chi</div>
+        </div>
+        <div class="finance-kpi-card">
+          <div class="finance-kpi-label"><span>TỒN QUỸ RÒNG (THU - CHI)</span><i class="fa-solid fa-scale-balanced" style="color: var(--primary);"></i></div>
+          <div class="finance-kpi-value" style="color: var(--primary);">${this.formatMoney(totalIncome - totalExpense)}</div>
+          <div class="finance-kpi-sub">Đầu kỳ: ${this.formatMoney(ledgerStats.opening)}</div>
+        </div>
+      </div>
+
+      <!-- Bảng Quản lý Tài khoản / Quỹ -->
+      <div class="finance-card" style="margin-bottom: 16px;">
+        <div class="finance-card-header">
+          <h3 class="finance-card-title"><i class="fa-solid fa-building-columns" style="color: var(--primary);"></i> Quản lý Tài khoản Ngân hàng, Quỹ Tiền mặt & Sổ Tiết kiệm</h3>
+          <button type="button" id="btn-add-fund-account" class="button button-primary button-sm">
+            <i class="fa-solid fa-plus"></i> Thêm Tài khoản / Quỹ
+          </button>
+        </div>
+        <div class="finance-table-wrap">
+          <table class="finance-table">
+            <thead>
+              <tr>
+                <th>Mã TK</th>
+                <th>Tên Quỹ / Ngân hàng</th>
+                <th>Loại hình</th>
+                <th>Số TK / Số sổ</th>
+                <th style="text-align: right;">Đầu kỳ</th>
+                <th style="text-align: right;">Tổng Thu / Nhận</th>
+                <th style="text-align: right;">Tổng Chi / Chuyển</th>
+                <th style="text-align: right;">Số dư hiện tại</th>
+                <th>Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${accounts.map((a) => `
+                <tr>
+                  <td><span class="fin-badge fin-badge-info">${this.escapeHtml(a.code || a.id)}</span></td>
+                  <td><strong>${this.escapeHtml(a.name)}</strong></td>
+                  <td>${this.escapeHtml(a.type)}</td>
+                  <td style="color: var(--text-muted);">${this.escapeHtml(a.accountNo || '—')}</td>
+                  <td style="text-align: right;">${this.formatMoney(a.openingBalance)}</td>
+                  <td style="text-align: right; color: var(--success); font-weight: 600;">+${this.formatMoney(a.inflow)}</td>
+                  <td style="text-align: right; color: var(--danger); font-weight: 600;">-${this.formatMoney(a.outflow)}</td>
+                  <td style="text-align: right; font-weight: 800; color: var(--primary);">${this.formatMoney(a.currentBalance)}</td>
+                  <td style="color: var(--text-muted); font-size: 0.75rem;">${this.escapeHtml(a.note || '—')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2 Bảng Tổng hợp theo Danh mục Thu & Chi -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px;">
         <div class="finance-card">
           <div class="finance-card-header">
-            <h3 class="finance-card-title"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Các Đợt Thu Quỹ (${campaigns.length})</h3>
-            <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm">
-              <i class="fa-solid fa-plus"></i> Tạo đợt thu
-            </button>
+            <h3 class="finance-card-title"><i class="fa-solid fa-arrow-down-to-bracket" style="color: var(--success);"></i> Tổng hợp Nguồn Thu theo Danh mục</h3>
           </div>
+          <div class="finance-table-wrap">
+            <table class="finance-table">
+              <thead>
+                <tr>
+                  <th>Danh mục khoản thu</th>
+                  <th style="text-align: center;">Số GD</th>
+                  <th style="text-align: right;">Tổng thu (VNĐ)</th>
+                  <th style="text-align: right;">Tỷ trọng</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${Array.from(incomeCatMap.entries()).map(([cat, st]) => {
+                  const pct = totalIncome > 0 ? ((st.amount / totalIncome) * 100).toFixed(1) : '0.0';
+                  return `
+                    <tr>
+                      <td><strong>${this.escapeHtml(cat)}</strong></td>
+                      <td style="text-align: center;">${st.count}</td>
+                      <td style="text-align: right; font-weight: 700; color: var(--success);">${this.formatMoney(st.amount)}</td>
+                      <td style="text-align: right; color: var(--text-muted);">${pct}%</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="finance-card">
+          <div class="finance-card-header">
+            <h3 class="finance-card-title"><i class="fa-solid fa-chart-bar" style="color: var(--danger);"></i> Phân tích Chi tiêu & Hạn mức Ngân sách</h3>
+          </div>
+          <div class="finance-table-wrap">
+            <table class="finance-table">
+              <thead>
+                <tr>
+                  <th>Danh mục chi tiêu</th>
+                  <th style="text-align: right;">Ngân sách</th>
+                  <th style="text-align: right;">Thực chi</th>
+                  <th style="text-align: right;">Còn lại</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${Array.from(expCatMap.entries()).filter(([, st]) => st.spent > 0 || st.budget > 0 || !['Tiền PCCC + CPC', 'Tiền Phun thuốc muỗi'].includes('')).map(([cat, st]) => {
+                  const rem = st.budget > 0 ? st.budget - st.spent : 0;
+                  const over = st.budget > 0 && rem < 0;
+                  return `
+                    <tr>
+                      <td><strong>${this.escapeHtml(cat)}</strong></td>
+                      <td style="text-align: right;">
+                        <button type="button" class="button button-outline button-sm btn-edit-budget" data-cat="${this.escapeHtml(cat)}" style="padding: 1px 6px; font-size: 0.72rem;" title="Sửa hạn mức ngân sách">${this.formatMoney(st.budget)}</button>
+                      </td>
+                      <td style="text-align: right; font-weight: 700; color: var(--danger);">${this.formatMoney(st.spent)}</td>
+                      <td style="text-align: right; font-weight: 700; color: ${over ? 'var(--danger)' : 'var(--text-muted)'};">${st.budget > 0 ? this.formatMoney(rem) : '—'}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    bodyEl.querySelector('#btn-add-fund-account')?.addEventListener('click', () => this.openAddFundAccountModal(tabContainer));
+    bodyEl.querySelectorAll('.btn-edit-budget').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = btn.getAttribute('data-cat') || '';
+        const cur = Number(this.fundData.fund_budgets?.[cat]) || 0;
+        const val = prompt(`Nhập hạn mức ngân sách (VNĐ) cho danh mục "${cat}":`, String(cur));
+        if (val === null) return;
+        if (!this.fundData.fund_budgets) this.fundData.fund_budgets = {};
+        this.fundData.fund_budgets[cat] = this.parseFormattedNumber(val);
+        this.saveFundLocal();
+        this.renderFundTab(tabContainer);
+      });
+    });
+  }
+
+  renderFundCampaignsArea(bodyEl, tabContainer) {
+    const campaigns = this.fundData.fund_campaigns || [];
+    const activeCampaign = campaigns.find((c) => c.id === this.selectedCampaignId) || null;
+
+    bodyEl.innerHTML = `
+      <div class="finance-split-grid">
+        <!-- Cột trái: Danh sách Đợt thu & Nhập/Tạo đợt thu -->
+        <div class="finance-card">
+          <div class="finance-card-header" style="flex-wrap: wrap;">
+            <h3 class="finance-card-title"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Các Đợt Thu Phí / Quỹ (${campaigns.length})</h3>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
+              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Nhập đợt thu phí mới từ file Excel theo mẫu hoặc file tổng hợp gửi xe">
+                <i class="fa-solid fa-file-import"></i> Nhập Excel
+              </button>
+              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm">
+                <i class="fa-solid fa-plus"></i> Tạo đợt thu
+              </button>
+            </div>
+          </div>
+
           <div style="display: flex; flex-direction: column; gap: 10px;">
             ${campaigns.length === 0 ? `
-              <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem;">Chưa có đợt thu nào. Hãy bấm <strong>Tạo đợt thu</strong>.</div>
+              <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem;">Chưa có đợt thu nào. Hãy bấm <strong>Tạo đợt thu</strong> hoặc <strong>Nhập Excel</strong>.</div>
             ` : campaigns.map((cmp) => {
-              const members = cmp.members || [];
-              const expectedTotal = members.length * (Number(cmp.amountPerPerson) || 0);
+              const items = this.getCampaignItemsNormalized(cmp);
+              const expectedTotal = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
               const cmpReceipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === cmp.id);
               const collectedTotal = cmpReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-              const paidMembersCount = members.filter((mName) => {
-                const paid = cmpReceipts.filter((r) => r.memberName === mName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
-                return paid >= (Number(cmp.amountPerPerson) || 0);
+              const paidCount = items.filter((it) => {
+                if (it.expectedAmount <= 0) return false;
+                const paid = cmpReceipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+                return paid >= it.expectedAmount;
               }).length;
               const pct = expectedTotal > 0 ? Math.min(100, Math.round((collectedTotal / expectedTotal) * 100)) : 0;
               const isAct = cmp.id === this.selectedCampaignId;
@@ -1513,17 +1867,17 @@ class FinanceManager {
               return `
                 <div class="fund-campaign-card ${isAct ? 'active' : ''}" data-cmp-id="${cmp.id}">
                   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-                    <strong style="font-size: 0.86rem; color: var(--text-main);">${this.escapeHtml(cmp.name)}</strong>
+                    <strong style="font-size: 0.85rem; color: var(--text-main);">${this.escapeHtml(cmp.name)}</strong>
                     <span class="fin-badge fin-badge-info">${pct}%</span>
                   </div>
-                  <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px;">
-                    Định mức: <strong>${this.formatMoney(cmp.amountPerPerson)}</strong>/người • Hạn: ${this.formatDateVN(cmp.dueDate)}
+                  <div style="font-size: 0.73rem; color: var(--text-muted); margin-top: 3px;">
+                    ${cmp.projectName ? `Dự án: <strong>${this.escapeHtml(cmp.projectName)}</strong> • ` : ''}Hạn: ${this.formatDateVN(cmp.dueDate)}
                   </div>
                   <div class="fund-progress-track">
                     <div class="fund-progress-fill" style="width: ${pct}%;"></div>
                   </div>
                   <div style="display: flex; justify-content: space-between; font-size: 0.74rem;">
-                    <span>Đã nộp đủ: <strong>${paidMembersCount}/${members.length}</strong> người</span>
+                    <span>Đã nộp đủ: <strong>${paidCount}/${items.length}</strong> đơn vị</span>
                     <strong style="color: var(--success);">${this.formatMoney(collectedTotal)} / ${this.formatMoney(expectedTotal)}</strong>
                   </div>
                 </div>
@@ -1532,200 +1886,98 @@ class FinanceManager {
           </div>
         </div>
 
-        <!-- Cột phải: Danh sách thành viên của Đợt thu đang chọn -->
+        <!-- Cột phải: Chi tiết Đợt thu đang chọn -->
         <div class="finance-card">
           ${activeCampaign ? this.renderCampaignMembersPanel(activeCampaign) : `
-            <div style="padding: 40px; text-align: center; color: var(--text-muted);">Hãy chọn một đợt thu quỹ bên trái để theo dõi danh sách đóng góp và xuất Phiếu Thu.</div>
+            <div style="padding: 40px; text-align: center; color: var(--text-muted);">Hãy chọn một đợt thu quỹ bên trái để theo dõi danh sách đóng góp, trạng thái ký phiếu và xuất Phiếu Thu.</div>
           `}
-        </div>
-      </div>
-
-      <!-- Chức năng 3: Quản lý Chi Quỹ & Lập Phiếu Chi -->
-      <div class="finance-split-grid">
-        <div class="finance-card">
-          <div class="finance-card-header">
-            <h3 class="finance-card-title"><i class="fa-solid fa-file-invoice-dollar" style="color: var(--danger);"></i> Lập Phiếu Chi Quỹ Chung</h3>
-          </div>
-          <form id="form-fund-expense">
-            <div class="finance-form-grid">
-              <div class="finance-form-group full">
-                <label>Nội dung chi *</label>
-                <input type="text" id="fexp-content" class="form-control" placeholder="VD: Mua nước uống, liên hoan dự án..." required>
-              </div>
-              <div class="finance-form-group">
-                <label>Số tiền chi (VNĐ) *</label>
-                <input type="text" id="fexp-amount" class="form-control" placeholder="500.000" required style="font-weight: 700;">
-              </div>
-              <div class="finance-form-group">
-                <label>Ngày chi *</label>
-                <input type="date" id="fexp-date" class="form-control" value="${todayIso()}" required>
-              </div>
-              <div class="finance-form-group">
-                <label>Người nhận tiền *</label>
-                <input type="text" id="fexp-receiver" class="form-control" placeholder="Họ tên người nhận" required>
-              </div>
-              <div class="finance-form-group">
-                <label>Hạng mục chi</label>
-                <select id="fexp-cat" class="form-control">
-                  ${FUND_EXPENSE_CATEGORIES.map((c) => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(c)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="finance-form-group full">
-                <label>Ghi chú / Chứng từ đính kèm</label>
-                <input type="text" id="fexp-note" class="form-control" placeholder="Số hóa đơn, ghi chú...">
-              </div>
-              <div class="finance-form-group full" style="margin-top: 4px;">
-                <button type="submit" class="button button-primary" style="width: 100%; justify-content: center; background: #dc2626; border-color: #dc2626; font-weight: 700;">
-                  <i class="fa-solid fa-minus-circle"></i> Lập Phiếu Chi
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-
-        <div class="finance-card">
-          <div class="finance-card-header">
-            <h3 class="finance-card-title"><i class="fa-solid fa-list-check" style="color: var(--primary);"></i> Sổ Nhật Ký Chi Quỹ (${expenses.length})</h3>
-            <input type="text" id="fexp-search" class="form-control" placeholder="Tìm phiếu chi, người nhận..." value="${this.escapeHtml(this.fundExpenseSearch)}" style="width: 220px; height: 30px; font-size: 0.78rem;">
-          </div>
-          <div class="finance-table-wrap">
-            <table class="finance-table">
-              <thead>
-                <tr>
-                  <th>Số phiếu</th>
-                  <th>Ngày chi</th>
-                  <th>Nội dung chi</th>
-                  <th>Người nhận</th>
-                  <th style="text-align: right;">Số tiền</th>
-                  <th style="text-align: center; width: 54px;">Xóa</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${expenses.length === 0 ? `
-                  <tr><td colspan="6" style="text-align: center; padding: 24px; color: var(--text-muted);">Chưa có phiếu chi nào.</td></tr>
-                ` : expenses.map((ex) => `
-                  <tr>
-                    <td><span class="fin-badge fin-badge-muted">${this.escapeHtml(ex.voucherNo)}</span></td>
-                    <td style="white-space: nowrap;">${this.formatDateVN(ex.date)}</td>
-                    <td>
-                      <strong>${this.escapeHtml(ex.content)}</strong>
-                      ${ex.note ? `<div style="font-size: 0.72rem; color: var(--text-muted);">${this.escapeHtml(ex.note)}</div>` : ''}
-                    </td>
-                    <td>${this.escapeHtml(ex.receiver)}</td>
-                    <td style="text-align: right; font-weight: 700; color: var(--danger); white-space: nowrap;">-${this.formatMoney(ex.amount)}</td>
-                    <td style="text-align: center;">
-                      <button type="button" class="button button-outline button-sm btn-del-fexp" data-id="${ex.id}" style="padding: 2px 7px; color: var(--danger); border-color: transparent;">
-                        <i class="fa-solid fa-trash"></i>
-                      </button>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
     `;
 
-    // Bind events Tab 02
-    container.querySelector('#btn-edit-opening-bal')?.addEventListener('click', () => {
-      const val = prompt('Nhập số dư Tồn quỹ đầu kỳ (VNĐ):', String(this.fundData.openingBalance || 0));
-      if (val === null) return;
-      this.fundData.openingBalance = this.parseFormattedNumber(val);
-      this.saveFundLocal();
-      this.renderFundTab(container);
-      this.showToast('Đã cập nhật Tồn quỹ đầu kỳ!', 'success');
-    });
-
-    container.querySelectorAll('.fund-campaign-card').forEach((card) => {
+    bodyEl.querySelectorAll('.fund-campaign-card').forEach((card) => {
       card.addEventListener('click', () => {
         this.selectedCampaignId = card.getAttribute('data-cmp-id') || '';
-        this.renderFundTab(container);
+        this.renderFundTab(tabContainer);
       });
     });
 
-    container.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(container));
+    bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
+    const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
+    bodyEl.querySelector('#btn-import-cmp-excel')?.addEventListener('click', () => cmpFileInput?.click());
+    cmpFileInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (f) await this.importCampaignFromExcel(f, tabContainer);
+    });
 
-    // Bind events cho bảng thành viên đợt thu
-    container.querySelectorAll('.btn-record-receipt').forEach((btn) => {
+    bodyEl.querySelectorAll('.btn-record-receipt').forEach((btn) => {
       btn.addEventListener('click', () => {
         const memberName = btn.getAttribute('data-member') || '';
         const remaining = Number(btn.getAttribute('data-remaining') || 0);
         if (activeCampaign) {
-          this.openRecordReceiptModal(activeCampaign, memberName, remaining, container);
+          this.openRecordReceiptModal(activeCampaign, memberName, remaining, tabContainer);
         }
       });
     });
 
-    container.querySelectorAll('.btn-print-receipt').forEach((btn) => {
+    bodyEl.querySelectorAll('.btn-edit-cmp-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const unitName = btn.getAttribute('data-member') || '';
+        if (activeCampaign) {
+          this.openEditCampaignItemModal(activeCampaign, unitName, tabContainer);
+        }
+      });
+    });
+
+    bodyEl.querySelectorAll('.btn-print-receipt').forEach((btn) => {
       btn.addEventListener('click', () => {
         const receiptId = btn.getAttribute('data-receipt-id') || '';
         const rec = (this.fundData.fund_receipts || []).find((r) => r.id === receiptId);
         if (rec) this.openReceiptPreviewModal(rec, activeCampaign);
       });
     });
-
-    // Bind form Phiếu Chi
-    this.bindMoneyInput(container.querySelector('#fexp-amount'));
-    container.querySelector('#form-fund-expense')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const content = container.querySelector('#fexp-content')?.value?.trim() || '';
-      const amount = this.parseFormattedNumber(container.querySelector('#fexp-amount')?.value);
-      const date = container.querySelector('#fexp-date')?.value || todayIso();
-      const receiver = container.querySelector('#fexp-receiver')?.value?.trim() || '';
-      const category = container.querySelector('#fexp-cat')?.value || 'Chi khác';
-      const note = container.querySelector('#fexp-note')?.value?.trim() || '';
-
-      if (!content || amount <= 0 || !receiver) {
-        this.showToast('Vui lòng nhập đầy đủ Nội dung, Số tiền và Người nhận.', 'error');
-        return;
-      }
-
-      const nextNum = (this.fundData.fund_expenses || []).length + 1;
-      const voucherNo = `PC-${new Date().getFullYear()}-${String(nextNum).padStart(3, '0')}`;
-      this.fundData.fund_expenses.unshift({
-        id: `EXP-${Date.now()}`,
-        voucherNo,
-        content,
-        amount,
-        receiver,
-        date,
-        category,
-        note,
-      });
-      this.saveFundLocal();
-      this.renderFundTab(container);
-      this.showToast(`Đã lập ${voucherNo} thành công!`, 'success');
-    });
-
-    container.querySelector('#fexp-search')?.addEventListener('input', (e) => {
-      this.fundExpenseSearch = e.target.value || '';
-      this.renderFundTab(container);
-    });
-
-    container.querySelectorAll('.btn-del-fexp').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-id');
-        this.fundData.fund_expenses = this.fundData.fund_expenses.filter((x) => x.id !== id);
-        this.saveFundLocal();
-        this.renderFundTab(container);
-        this.showToast('Đã xóa phiếu chi.', 'info');
-      });
-    });
   }
 
   renderCampaignMembersPanel(campaign) {
-    const quota = Number(campaign.amountPerPerson) || 0;
+    const items = this.getCampaignItemsNormalized(campaign);
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
-    const members = campaign.members || [];
+
+    const totalExpected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
+    const totalCollected = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const totalRemaining = Math.max(0, totalExpected - totalCollected);
+    const signedCount = items.filter((it) => String(it.voucherStatus || '').toLowerCase().includes('đã ký')).length;
+    const missingDataCount = items.filter((it) => it.expectedAmount <= 0 || !String(it.voucherStatus || '').toLowerCase().includes('đã ký')).length;
+    const pct = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 0;
 
     return `
-      <div class="finance-card-header">
+      <div class="finance-card-header" style="flex-wrap: wrap;">
         <div>
           <h3 class="finance-card-title"><i class="fa-solid fa-users" style="color: var(--success);"></i> ${this.escapeHtml(campaign.name)}</h3>
           <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
-            Định mức: <strong>${this.formatMoney(quota)}</strong>/người • Hạn nộp: ${this.formatDateVN(campaign.dueDate)}
+            ${campaign.projectName ? `Dự án: <strong>${this.escapeHtml(campaign.projectName)}</strong> • ` : ''}Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
+            ${campaign.description ? ` • ${this.escapeHtml(campaign.description)}` : ''}
           </div>
+        </div>
+      </div>
+
+      <!-- Thẻ tổng hợp tiến độ đợt thu theo mẫu báo cáo -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px;">
+        <div style="background: var(--bg-card-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+          <div style="color: var(--text-muted);">Đơn vị tham gia</div>
+          <strong style="font-size: 0.96rem;">${items.length} đơn vị</strong>
+          <div style="font-size: 0.7rem; color: var(--success);">Đã ký: ${signedCount} | Chưa ký/thiếu: ${missingDataCount}</div>
+        </div>
+        <div style="background: var(--bg-card-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+          <div style="color: var(--text-muted);">Tổng phải thu</div>
+          <strong style="font-size: 0.96rem; color: var(--primary);">${this.formatMoney(totalExpected)}</strong>
+        </div>
+        <div style="background: var(--success-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+          <div style="color: var(--text-muted);">Đã thu thực tế (${pct}%)</div>
+          <strong style="font-size: 0.96rem; color: var(--success);">${this.formatMoney(totalCollected)}</strong>
+        </div>
+        <div style="background: var(--danger-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+          <div style="color: var(--text-muted);">Còn phải thu</div>
+          <strong style="font-size: 0.96rem; color: var(--danger);">${this.formatMoney(totalRemaining)}</strong>
         </div>
       </div>
 
@@ -1733,46 +1985,73 @@ class FinanceManager {
         <table class="finance-table">
           <thead>
             <tr>
-              <th>Thành viên</th>
-              <th>Trạng thái</th>
+              <th>STT</th>
+              <th>Đơn vị / Thành viên</th>
+              <th style="text-align: right;">Phí/tháng</th>
+              <th style="text-align: center;">Tháng</th>
+              <th style="text-align: right;">Phải thu</th>
+              <th>Phiếu & Đại diện</th>
+              <th>Thu tiền</th>
               <th style="text-align: right;">Đã nộp</th>
-              <th style="text-align: right;">Còn thiếu</th>
-              <th>Ngày / PT</th>
+              <th style="text-align: right;">Còn nợ</th>
               <th style="text-align: center;">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            ${members.map((mName) => {
-              const mReceipts = receipts.filter((r) => r.memberName === mName);
+            ${items.map((it, idx) => {
+              const mReceipts = receipts.filter((r) => r.memberName === it.unitName);
               const paid = mReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-              const remaining = Math.max(0, quota - paid);
+              const remaining = Math.max(0, it.expectedAmount - paid);
               const lastReceipt = mReceipts[mReceipts.length - 1] || null;
 
-              let statusBadge = '<span class="fin-badge fin-badge-danger">Chưa nộp</span>';
-              if (paid >= quota && quota > 0) {
-                statusBadge = '<span class="fin-badge fin-badge-success">Đã nộp</span>';
+              let payBadge = '<span class="fin-badge fin-badge-danger">Chưa nộp</span>';
+              if (it.expectedAmount <= 0 && paid <= 0) {
+                payBadge = '<span class="fin-badge fin-badge-muted">Chưa có số liệu</span>';
+              } else if (paid >= it.expectedAmount && it.expectedAmount > 0) {
+                payBadge = '<span class="fin-badge fin-badge-success">Đã nộp</span>';
               } else if (paid > 0) {
-                statusBadge = '<span class="fin-badge fin-badge-warning">Nộp thiếu</span>';
+                payBadge = '<span class="fin-badge fin-badge-warning">Nộp thiếu</span>';
               }
+
+              const vLower = String(it.voucherStatus || '').toLowerCase();
+              const vBadge = vLower.includes('đã ký xác nhận')
+                ? '<span class="fin-badge fin-badge-success">Đã ký</span>'
+                : vLower.includes('đủ số liệu')
+                  ? '<span class="fin-badge fin-badge-info">Đủ SL - Chưa ký</span>'
+                  : '<span class="fin-badge fin-badge-warning">Thiếu SL/ký</span>';
+
+              const dateRange = it.fromDate || it.toDate ? `${this.formatDateVN(it.fromDate)} → ${this.formatDateVN(it.toDate)}` : '';
 
               return `
                 <tr>
-                  <td><strong>${this.escapeHtml(mName)}</strong></td>
-                  <td>${statusBadge}</td>
+                  <td style="text-align: center; color: var(--text-muted);">${idx + 1}</td>
+                  <td>
+                    <strong>${this.escapeHtml(it.unitName)}</strong>
+                    ${dateRange ? `<div style="font-size: 0.7rem; color: var(--text-muted);">${dateRange}</div>` : ''}
+                    ${it.note ? `<div style="font-size: 0.69rem; color: var(--text-muted); font-style: italic;">${this.escapeHtml(it.note)}</div>` : ''}
+                  </td>
+                  <td style="text-align: right; white-space: nowrap;">${it.monthlyFee > 0 ? this.formatMoney(it.monthlyFee) : '—'}</td>
+                  <td style="text-align: center;">${it.months > 0 ? it.months : '—'}</td>
+                  <td style="text-align: right; font-weight: 700; white-space: nowrap;">${it.expectedAmount > 0 ? this.formatMoney(it.expectedAmount) : '—'}</td>
+                  <td>
+                    ${vBadge}
+                    ${it.signer ? `<div style="font-size: 0.71rem; color: var(--text-muted); margin-top: 2px;">${this.escapeHtml(it.signer)}</div>` : ''}
+                  </td>
+                  <td>${payBadge}</td>
                   <td style="text-align: right; font-weight: 700; color: var(--success); white-space: nowrap;">${this.formatMoney(paid)}</td>
                   <td style="text-align: right; font-weight: 700; color: ${remaining > 0 ? 'var(--danger)' : 'var(--text-muted)'}; white-space: nowrap;">${this.formatMoney(remaining)}</td>
-                  <td style="font-size: 0.75rem; white-space: nowrap;">
-                    ${lastReceipt ? `${this.formatDateVN(lastReceipt.paidDate)} • ${this.escapeHtml(lastReceipt.method)}` : '—'}
-                  </td>
                   <td style="text-align: center; white-space: nowrap;">
-                    ${remaining > 0 ? `
-                      <button type="button" class="button button-primary button-sm btn-record-receipt" data-member="${this.escapeHtml(mName)}" data-remaining="${remaining}">
-                        <i class="fa-solid fa-hand-holding-dollar"></i> Ghi nhận thu
+                    <button type="button" class="button button-outline button-sm btn-edit-cmp-item" data-member="${this.escapeHtml(it.unitName)}" style="padding: 2px 6px;" title="Cập nhật đơn giá, số tháng, đại diện ký">
+                      <i class="fa-solid fa-pen"></i>
+                    </button>
+                    ${(remaining > 0 || it.expectedAmount === 0) ? `
+                      <button type="button" class="button button-primary button-sm btn-record-receipt" data-member="${this.escapeHtml(it.unitName)}" data-remaining="${remaining}">
+                        <i class="fa-solid fa-hand-holding-dollar"></i> Thu
                       </button>
                     ` : ''}
                     ${lastReceipt ? `
-                      <button type="button" class="button button-outline button-sm btn-print-receipt" data-receipt-id="${lastReceipt.id}" style="color: var(--primary); border-color: var(--primary);">
-                        <i class="fa-solid fa-print"></i> Xuất Phiếu Thu
+                      <button type="button" class="button button-outline button-sm btn-print-receipt" data-receipt-id="${lastReceipt.id}" style="color: var(--primary); border-color: var(--primary);" title="Xem & Xuất Phiếu Thu">
+                        <i class="fa-solid fa-print"></i> Phiếu Thu
                       </button>
                     ` : ''}
                   </td>
@@ -1785,7 +2064,786 @@ class FinanceManager {
     `;
   }
 
-  // ==================== MODAL TẠO ĐỢT THU ====================
+  renderFundLedgerArea(bodyEl, ledgerStats, tabContainer) {
+    const accounts = ledgerStats.accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const fType = this.fundLedgerFormType || 'Chi';
+    const catList = fType === 'Thu' ? FUND_INCOME_CATEGORIES : fType === 'Chi' ? FUND_EXPENSE_CATEGORIES : FUND_TRANSFER_CATEGORIES;
+    const allCats = Array.from(new Set([...FUND_INCOME_CATEGORIES, ...FUND_EXPENSE_CATEGORIES, ...FUND_TRANSFER_CATEGORIES]));
+
+    // Tính tồn quỹ lũy kế theo thời gian tăng dần
+    const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    let runBal = ledgerStats.opening;
+    const withRunning = sortedAsc.map((tx) => {
+      const amt = Number(tx.amount) || 0;
+      if (tx.type === 'Thu') runBal += amt;
+      else if (tx.type === 'Chi') runBal -= amt;
+      return { ...tx, runningBalance: runBal };
+    });
+
+    const qNorm = this.removeAccents(this.fundLedgerFilter.search || '');
+    const filtered = withRunning
+      .filter((tx) => {
+        if (this.fundLedgerFilter.type !== 'all' && tx.type !== this.fundLedgerFilter.type) return false;
+        if (this.fundLedgerFilter.accountId !== 'all' && tx.accountId !== this.fundLedgerFilter.accountId && tx.toAccountId !== this.fundLedgerFilter.accountId) return false;
+        if (this.fundLedgerFilter.category !== 'all' && tx.category !== this.fundLedgerFilter.category) return false;
+        if (qNorm) {
+          const hay = this.removeAccents(`${tx.voucherNo} ${tx.category} ${tx.content} ${tx.party} ${tx.note || ''}`);
+          if (!hay.includes(qNorm)) return false;
+        }
+        return true;
+      })
+      .reverse();
+
+    bodyEl.innerHTML = `
+      <div class="finance-split-grid">
+        <!-- Form nhập Nhật ký Thu / Chi / Chuyển quỹ -->
+        <div class="finance-card">
+          <div class="finance-card-header">
+            <h3 class="finance-card-title"><i class="fa-solid fa-pen-nib" style="color: var(--primary);"></i> Lập Phiếu Thu / Chi / Chuyển quỹ</h3>
+          </div>
+          <form id="form-fund-ledger">
+            <div class="finance-form-grid">
+              <div class="finance-form-group full">
+                <label>Loại giao dịch</label>
+                <div class="finance-type-switch">
+                  <button type="button" class="finance-type-btn ${fType === 'Chi' ? 'active' : ''}" data-type="expense" data-fl-type="Chi">Chi quỹ</button>
+                  <button type="button" class="finance-type-btn ${fType === 'Thu' ? 'active' : ''}" data-type="income" data-fl-type="Thu">Thu quỹ</button>
+                  <button type="button" class="finance-type-btn ${fType === 'Chuyển quỹ' ? 'active' : ''}" data-type="transfer" data-fl-type="Chuyển quỹ">Chuyển quỹ</button>
+                </div>
+              </div>
+              <div class="finance-form-group">
+                <label>Ngày giao dịch *</label>
+                <input type="date" id="fl-date" class="form-control" value="${todayIso()}" required>
+              </div>
+              <div class="finance-form-group">
+                <label>Số tiền (VNĐ) *</label>
+                <input type="text" id="fl-amount" class="form-control" placeholder="1.000.000" required style="font-weight: 700;">
+              </div>
+              <div class="finance-form-group">
+                <label>Tài khoản / Quỹ nguồn</label>
+                <select id="fl-account" class="form-control">
+                  ${accounts.map((a) => `<option value="${a.id}">${this.escapeHtml(a.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="finance-form-group">
+                <label>Danh mục chuẩn</label>
+                <select id="fl-cat" class="form-control">
+                  ${catList.map((c) => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(c)}</option>`).join('')}
+                </select>
+              </div>
+              ${fType === 'Chuyển quỹ' ? `
+                <div class="finance-form-group full">
+                  <label>Tài khoản nhận</label>
+                  <select id="fl-to-account" class="form-control">
+                    ${accounts.map((a, idx) => `<option value="${a.id}" ${idx === 1 ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
+                  </select>
+                </div>
+              ` : ''}
+              <div class="finance-form-group full">
+                <label>Nội dung diễn giải *</label>
+                <input type="text" id="fl-content" class="form-control" placeholder="VD: TRP, mua ghế nhựa, nộp quỹ..." required>
+              </div>
+              <div class="finance-form-group">
+                <label>Đối tượng / Người nhận</label>
+                <input type="text" id="fl-party" class="form-control" placeholder="VD: Quỹ, anh Thảo, Mua hàng...">
+              </div>
+              <div class="finance-form-group">
+                <label>Ghi chú</label>
+                <input type="text" id="fl-note" class="form-control" placeholder="Số chứng từ...">
+              </div>
+              <div class="finance-form-group full" style="margin-top: 4px;">
+                <button type="submit" class="button button-primary" style="width: 100%; justify-content: center; font-weight: 700;">
+                  <i class="fa-solid fa-check"></i> Ghi vào Sổ Nhật ký
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Bảng Sổ Nhật ký Thu - Chi -->
+        <div class="finance-card">
+          <div class="finance-card-header" style="flex-wrap: wrap;">
+            <h3 class="finance-card-title"><i class="fa-solid fa-list-check" style="color: var(--success);"></i> Sổ Nhật ký Thu – Chi & Lũy kế (${filtered.length})</h3>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <input type="file" id="fin-import-ledger-input" accept=".xlsx,.xls,.csv" style="display: none;">
+              <button type="button" id="btn-import-ledger-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;">
+                <i class="fa-solid fa-file-import"></i> Nhập Excel
+              </button>
+            </div>
+          </div>
+
+          <div class="finance-filter-bar">
+            <select id="fl-filter-type" class="form-control" style="width: 115px;">
+              <option value="all" ${this.fundLedgerFilter.type === 'all' ? 'selected' : ''}>Tất cả loại</option>
+              <option value="Thu" ${this.fundLedgerFilter.type === 'Thu' ? 'selected' : ''}>Thu</option>
+              <option value="Chi" ${this.fundLedgerFilter.type === 'Chi' ? 'selected' : ''}>Chi</option>
+              <option value="Chuyển quỹ" ${this.fundLedgerFilter.type === 'Chuyển quỹ' ? 'selected' : ''}>Chuyển quỹ</option>
+            </select>
+            <select id="fl-filter-acc" class="form-control" style="width: 135px;">
+              <option value="all" ${this.fundLedgerFilter.accountId === 'all' ? 'selected' : ''}>Tất cả Quỹ/TK</option>
+              ${accounts.map((a) => `<option value="${a.id}" ${this.fundLedgerFilter.accountId === a.id ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
+            </select>
+            <select id="fl-filter-cat" class="form-control" style="width: 165px;">
+              <option value="all" ${this.fundLedgerFilter.category === 'all' ? 'selected' : ''}>Tất cả danh mục</option>
+              ${allCats.map((c) => `<option value="${this.escapeHtml(c)}" ${this.fundLedgerFilter.category === c ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
+            </select>
+            <input type="text" id="fl-filter-search" class="form-control" placeholder="Tìm không dấu: pccc, anh thao..." value="${this.escapeHtml(this.fundLedgerFilter.search)}" style="flex: 1; min-width: 150px;">
+          </div>
+
+          <div class="finance-table-wrap">
+            <table class="finance-table">
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Loại</th>
+                  <th>Quỹ / TK</th>
+                  <th>Danh mục</th>
+                  <th>Nội dung / Đối tượng</th>
+                  <th style="text-align: right;">Số tiền</th>
+                  <th style="text-align: right;">Tồn lũy kế</th>
+                  <th style="text-align: center; width: 48px;">Xóa</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length === 0 ? `
+                  <tr><td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">Không có giao dịch nào khớp bộ lọc.</td></tr>
+                ` : filtered.map((tx) => {
+                  const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+                  const toAccName = tx.toAccountId ? (accMap.get(tx.toAccountId)?.name || tx.toAccountId) : '';
+                  const badge = tx.type === 'Thu'
+                    ? '<span class="fin-badge fin-badge-success">Thu</span>'
+                    : tx.type === 'Chi'
+                      ? '<span class="fin-badge fin-badge-danger">Chi</span>'
+                      : '<span class="fin-badge fin-badge-info">Chuyển</span>';
+                  const amtColor = tx.type === 'Thu' ? 'var(--success)' : tx.type === 'Chi' ? 'var(--danger)' : 'var(--primary)';
+                  const sign = tx.type === 'Thu' ? '+' : tx.type === 'Chi' ? '-' : '⇄ ';
+                  return `
+                    <tr>
+                      <td style="white-space: nowrap;">${this.formatDateVN(tx.date)}</td>
+                      <td>${badge}</td>
+                      <td style="white-space: nowrap; font-size: 0.76rem;">${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</td>
+                      <td style="font-size: 0.76rem;"><strong>${this.escapeHtml(tx.category)}</strong></td>
+                      <td>
+                        <strong>${this.escapeHtml(tx.content)}</strong>
+                        ${tx.party ? `<span style="color: var(--text-muted); font-size: 0.74rem;"> • ${this.escapeHtml(tx.party)}</span>` : ''}
+                      </td>
+                      <td style="text-align: right; font-weight: 700; color: ${amtColor}; white-space: nowrap;">${sign}${this.formatMoney(tx.amount)}</td>
+                      <td style="text-align: right; font-weight: 700; white-space: nowrap;">${this.formatMoney(tx.runningBalance)}</td>
+                      <td style="text-align: center;">
+                        <button type="button" class="button button-outline button-sm btn-del-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--danger); border-color: transparent;"><i class="fa-solid fa-trash"></i></button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.bindMoneyInput(bodyEl.querySelector('#fl-amount'));
+    bodyEl.querySelectorAll('[data-fl-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.fundLedgerFormType = btn.getAttribute('data-fl-type') || 'Chi';
+        this.renderFundTab(tabContainer);
+      });
+    });
+
+    bodyEl.querySelector('#form-fund-ledger')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const date = bodyEl.querySelector('#fl-date')?.value || todayIso();
+      const amount = this.parseFormattedNumber(bodyEl.querySelector('#fl-amount')?.value);
+      const accountId = bodyEl.querySelector('#fl-account')?.value || accounts[0]?.id || 'TK-QUY-01';
+      const toAccountId = bodyEl.querySelector('#fl-to-account')?.value || '';
+      const category = bodyEl.querySelector('#fl-cat')?.value || 'Chi khác / Tạm ứng';
+      const content = bodyEl.querySelector('#fl-content')?.value?.trim() || '';
+      const party = bodyEl.querySelector('#fl-party')?.value?.trim() || '';
+      const note = bodyEl.querySelector('#fl-note')?.value?.trim() || '';
+
+      if (amount <= 0 || !content) {
+        this.showToast('Vui lòng nhập đầy đủ Số tiền và Nội dung.', 'error');
+        return;
+      }
+      if (fType === 'Chuyển quỹ' && accountId === toAccountId) {
+        this.showToast('Tài khoản chuyển và nhận không được trùng nhau.', 'error');
+        return;
+      }
+
+      const prefix = fType === 'Thu' ? 'PT' : fType === 'Chi' ? 'PC' : 'CK';
+      const voucherNo = `${prefix}-${String((this.fundData.fund_ledger || []).length + 1).padStart(3, '0')}`;
+      this.fundData.fund_ledger.push({
+        id: `FL-${Date.now()}`,
+        voucherNo,
+        date,
+        type: fType,
+        accountId,
+        toAccountId: fType === 'Chuyển quỹ' ? toAccountId : '',
+        category,
+        amount,
+        content,
+        party,
+        note,
+      });
+      this.saveFundLocal();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã ghi nhận ${voucherNo} vào Sổ Nhật ký!`, 'success');
+    });
+
+    bodyEl.querySelector('#fl-filter-type')?.addEventListener('change', (e) => {
+      this.fundLedgerFilter.type = e.target.value;
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelector('#fl-filter-acc')?.addEventListener('change', (e) => {
+      this.fundLedgerFilter.accountId = e.target.value;
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelector('#fl-filter-cat')?.addEventListener('change', (e) => {
+      this.fundLedgerFilter.category = e.target.value;
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelector('#fl-filter-search')?.addEventListener('input', (e) => {
+      this.fundLedgerFilter.search = e.target.value || '';
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelectorAll('.btn-del-fl').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        this.fundData.fund_ledger = this.fundData.fund_ledger.filter((x) => x.id !== id);
+        this.saveFundLocal();
+        this.renderFundTab(tabContainer);
+        this.showToast('Đã xóa giao dịch khỏi Sổ Nhật ký.', 'info');
+      });
+    });
+
+    const ledgerFileInput = bodyEl.querySelector('#fin-import-ledger-input');
+    bodyEl.querySelector('#btn-import-ledger-excel')?.addEventListener('click', () => ledgerFileInput?.click());
+    ledgerFileInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (f) await this.importFundLedgerFromExcel(f, tabContainer);
+    });
+  }
+
+  // ==================== TẢI MẪU & NHẬP/XUẤT EXCEL QUỸ CHUNG ====================
+  async downloadCampaignTemplateExcel() {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng để tạo file mẫu.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const wsInfo = wb.addWorksheet('ThongTinDotThu');
+    wsInfo.columns = [{ width: 28 }, { width: 52 }];
+    wsInfo.addRow(['MẪU KHAI BÁO ĐỢT THU PHÍ / QUỸ CHUNG (MAIO)']);
+    wsInfo.addRow(['Tên đợt thu (*)', 'Thu chi phí mặt bằng gửi xe công nhân']);
+    wsInfo.addRow(['Tên Dự án / Đơn vị', 'Westlake Residential']);
+    wsInfo.addRow(['Hạn hoàn thành (YYYY-MM-DD)', '2026-12-31']);
+    wsInfo.addRow(['Mô tả / Ghi chú đợt thu', 'Đơn vị quản lý: VNCN E&C | Điền chi tiết từng đơn vị ở sheet DanhSachThuPhi']);
+
+    const wsList = wb.addWorksheet('DanhSachThuPhi');
+    wsList.columns = [
+      { width: 6 },
+      { width: 24 },
+      { width: 18 },
+      { width: 12 },
+      { width: 20 },
+      { width: 14 },
+      { width: 14 },
+      { width: 22 },
+      { width: 22 },
+      { width: 18 },
+      { width: 32 },
+    ];
+    wsList.addRow(['BẢNG TỔNG HỢP THEO DÕI THU PHÍ / QUỸ THEO ĐƠN VỊ']);
+    const hdr = wsList.addRow([
+      'STT',
+      'Đơn vị thi công (*)',
+      'Chi phí/tháng (VNĐ)',
+      'Số tháng',
+      'Thành tiền phải thu (VNĐ)',
+      'Từ ngày',
+      'Đến ngày',
+      'Đại diện xác nhận',
+      'Trạng thái phiếu',
+      'Số tiền đã nộp (VNĐ)',
+      'Ghi chú rà soát',
+    ]);
+    hdr.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    const samples = [
+      [1, 'TID', 300000, 7, { formula: 'C3*D3', result: 2100000 }, '2026-12-01', '2027-06-30', 'Trần Văn Thắng', 'Đã ký xác nhận', 0, 'Đủ thông tin, đã ký'],
+      [2, 'Trường Phát', 500000, 7, { formula: 'C4*D4', result: 3500000 }, '2026-12-01', '2027-06-30', 'Mai Xuân Đạt', 'Đã ký xác nhận', 3500000, 'Đã nộp đủ'],
+      [3, 'NSH', 300000, 4, { formula: 'C5*D5', result: 1200000 }, '2026-12-01', '2027-03-31', '', 'Đủ số liệu - Chưa ký', 0, 'Chờ đơn vị ký xác nhận'],
+    ];
+    samples.forEach((row) => {
+      const r = wsList.addRow(row);
+      [3, 5, 10].forEach((ci) => {
+        r.getCell(ci).numFmt = '#,##0';
+      });
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Mau_Nhap_Dot_Thu_Phi_Quy_MAIO.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('Đã tải file mẫu Mau_Nhap_Dot_Thu_Phi_Quy_MAIO.xlsx!', 'success');
+  }
+
+  async importCampaignFromExcel(file, tabContainer) {
+    if (!window.XLSX) {
+      this.showToast('Thư viện SheetJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: 'array' });
+
+      let campaignName = file.name.replace(/\.(xlsx|xls|csv)$/i, '');
+      let projectName = '';
+      let dueDate = addMonthsIso(todayIso(), 1);
+      let description = '';
+
+      if (wb.SheetNames.includes('ThongTinDotThu')) {
+        const infoRows = window.XLSX.utils.sheet_to_json(wb.Sheets['ThongTinDotThu'], { header: 1, defval: '' });
+        infoRows.forEach((r) => {
+          const k = this.removeAccents(String(r?.[0] || ''));
+          const v = String(r?.[1] ?? '').trim();
+          if (k.includes('ten dot thu') && v) campaignName = v;
+          if (k.includes('du an') && v) projectName = v;
+          if (k.includes('han hoan thanh') && v) dueDate = v.slice(0, 10);
+          if (k.includes('mo ta') && v) description = v;
+        });
+      }
+
+      const listSheetName =
+        wb.SheetNames.find((n) => this.removeAccents(n).includes('danhsach')) ||
+        wb.SheetNames.find((n) => this.removeAccents(n).includes('theo doi')) ||
+        wb.SheetNames[0];
+      const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[listSheetName], { header: 1, defval: '' });
+
+      // Tìm dòng tiêu đề bảng danh sách đơn vị
+      const hdrIdx = rows.findIndex((r) => {
+        const j = this.removeAccents((r || []).join(' '));
+        return j.includes('don vi') || j.includes('thanh vien');
+      });
+      if (hdrIdx < 0) {
+        this.showToast('Không tìm thấy cột "Đơn vị thi công / Thành viên" trong file Excel.', 'error');
+        return;
+      }
+
+      // Kiểm tra các dòng phía trên tiêu đề nếu là file tổng hợp của user (chứa "BẢNG TỔNG HỢP..." và "Dự án:")
+      for (let r = 0; r < hdrIdx; r++) {
+        const line = String((rows[r] || []).join(' ')).trim();
+        const lineNorm = this.removeAccents(line);
+        if (lineNorm.includes('bang tong hop')) campaignName = line.replace(/\s+/g, ' ').slice(0, 90);
+        if (lineNorm.includes('du an:')) {
+          const m = line.match(/Dự án:\s*([^|]+)/i);
+          if (m) projectName = m[1].trim();
+        }
+      }
+
+      const hdr = rows[hdrIdx].map((c) => this.removeAccents(String(c || '').replace(/\s+/g, ' ').trim()));
+      const findCol = (pred) => hdr.findIndex((h) => pred(h));
+      const cUnit = findCol((h) => h.includes('don vi') || h.includes('thanh vien'));
+      const cMonthly = findCol((h) => h.includes('chi phi') || h.includes('don gia'));
+      const cMonths = findCol((h) => h.includes('so thang'));
+      const cExpected = findCol((h) => h.includes('tinh dung') || h.includes('phai thu') || h.includes('thanh tien'));
+      const cFrom = findCol((h) => h.includes('tu ngay'));
+      const cTo = findCol((h) => h.includes('den ngay'));
+      const cSigner = findCol((h) => h.includes('dai dien') || h.includes('nguoi ky'));
+      const cStatus = findCol((h) => h.includes('trang thai phieu'));
+      const cPaid = findCol((h) => h.includes('da nop') || h.includes('da thu'));
+      const cNote = findCol((h) => h.includes('ghi chu') || h.includes('ra soat'));
+
+      const items = [];
+      const newReceipts = [];
+      const campaignId = `CMP-${Date.now()}`;
+
+      for (let i = hdrIdx + 1; i < rows.length; i++) {
+        const r = rows[i] || [];
+        const unitName = String(r[cUnit] ?? '').trim();
+        const sttVal = String(r[0] ?? '').trim();
+        if (!unitName || /^\d+\s*đơn vị/i.test(unitName) || this.removeAccents(unitName).startsWith('tong')) continue;
+        if (!sttVal && items.length > 0 && this.removeAccents(unitName).includes('bao cao')) break;
+
+        const monthlyFee = cMonthly >= 0 ? Number(String(r[cMonthly] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
+        const months = cMonths >= 0 ? Number(String(r[cMonths] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
+        const expectedAmount =
+          (cExpected >= 0 ? Number(String(r[cExpected] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0) || monthlyFee * months;
+        const paidAmount = cPaid >= 0 ? Number(String(r[cPaid] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
+
+        items.push({
+          unitName,
+          monthlyFee,
+          months,
+          expectedAmount,
+          fromDate: cFrom >= 0 ? String(r[cFrom] ?? '').trim().slice(0, 10) : '',
+          toDate: cTo >= 0 ? String(r[cTo] ?? '').trim().slice(0, 10) : '',
+          signer: cSigner >= 0 ? String(r[cSigner] ?? '').trim() : '',
+          voucherStatus: cStatus >= 0 && r[cStatus] ? String(r[cStatus]).trim() : 'Đủ số liệu - Chưa ký',
+          note: cNote >= 0 ? String(r[cNote] ?? '').trim() : '',
+        });
+
+        if (paidAmount > 0) {
+          const nextNum = (this.fundData.fund_receipts || []).length + newReceipts.length + 1;
+          newReceipts.push({
+            id: `REC-${Date.now()}-${i}`,
+            receiptNo: `PT-${new Date().getFullYear()}-${String(nextNum).padStart(3, '0')}`,
+            campaignId,
+            memberName: unitName,
+            amount: paidAmount,
+            paidDate: todayIso(),
+            method: 'CK',
+            note: `Nhập từ file ${file.name}`,
+          });
+        }
+      }
+
+      if (items.length === 0) {
+        this.showToast('Không đọc được dòng đơn vị nào trong file Excel.', 'error');
+        return;
+      }
+
+      this.fundData.fund_campaigns.unshift({
+        id: campaignId,
+        name: campaignName,
+        projectName,
+        amountPerPerson: 0,
+        dueDate,
+        description,
+        items,
+      });
+      this.fundData.fund_receipts.push(...newReceipts);
+      this.selectedCampaignId = campaignId;
+      this.saveFundLocal();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã nhập đợt thu "${campaignName}" (${items.length} đơn vị)!`, 'success');
+    } catch (err) {
+      console.error('importCampaignFromExcel error:', err);
+      this.showToast(`Lỗi đọc file Excel đợt thu: ${err.message || err}`, 'error');
+    }
+  }
+
+  async exportFundLedgerExcel() {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const stats = this.computeFundLedgerStats();
+
+    const wsAcc = wb.addWorksheet('TaiKhoan_Quy');
+    wsAcc.columns = [{ width: 14 }, { width: 22 }, { width: 18 }, { width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 18 }, { width: 24 }];
+    wsAcc.addRow(['QUẢN LÝ TÀI KHOẢN NGÂN HÀNG, QUỸ TIỀN MẶT & SỔ TIẾT KIỆM']);
+    const accHdr = wsAcc.addRow(['Mã TK', 'Tên Quỹ / Ngân hàng', 'Loại hình', 'Số TK / Số sổ', 'Đầu kỳ (VNĐ)', 'Tổng Thu (VNĐ)', 'Tổng Chi (VNĐ)', 'Số dư hiện tại (VNĐ)', 'Ghi chú']);
+    accHdr.eachCell((c) => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
+    });
+    stats.accounts.forEach((a) => {
+      const r = wsAcc.addRow([a.code || a.id, a.name, a.type, a.accountNo || '', a.openingBalance || 0, a.inflow, a.outflow, a.currentBalance, a.note || '']);
+      [5, 6, 7, 8].forEach((ci) => {
+        r.getCell(ci).numFmt = '#,##0';
+      });
+    });
+
+    const wsLed = wb.addWorksheet('NhatKy_ThuChi');
+    wsLed.columns = [{ width: 6 }, { width: 13 }, { width: 12 }, { width: 18 }, { width: 24 }, { width: 16 }, { width: 16 }, { width: 28 }, { width: 20 }, { width: 20 }, { width: 18 }];
+    wsLed.addRow(['SỔ NHẬT KÝ THU – CHI & CHUYỂN QUỸ NỘI BỘ HÀNG NGÀY']);
+    const ledHdr = wsLed.addRow(['STT', 'Ngày giao dịch', 'Loại giao dịch', 'Tài khoản / Quỹ nguồn', 'Danh mục thu chi', 'TK Nhận', 'Số tiền (VNĐ)', 'Nội dung diễn giải', 'Đối tượng / Người nhận', 'Ghi chú', 'Tồn quỹ lũy kế (VNĐ)']);
+    ledHdr.eachCell((c) => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF059669' } };
+    });
+
+    const accMap = new Map(stats.accounts.map((a) => [a.id, a]));
+    const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+    let runBal = stats.opening;
+    sortedAsc.forEach((tx, idx) => {
+      const amt = Number(tx.amount) || 0;
+      if (tx.type === 'Thu') runBal += amt;
+      else if (tx.type === 'Chi') runBal -= amt;
+      const r = wsLed.addRow([
+        idx + 1,
+        tx.date || '',
+        tx.type,
+        accMap.get(tx.accountId)?.name || tx.accountId,
+        tx.category || '',
+        tx.toAccountId ? accMap.get(tx.toAccountId)?.name || tx.toAccountId : '-',
+        amt,
+        tx.content || '',
+        tx.party || '',
+        tx.note || '',
+        runBal,
+      ]);
+      [7, 11].forEach((ci) => {
+        r.getCell(ci).numFmt = '#,##0';
+      });
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `So_Quy_Chung_MAIO_${todayIso()}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('Đã xuất Sổ Quỹ Excel thành công!', 'success');
+  }
+
+  async importFundLedgerFromExcel(file, tabContainer) {
+    if (!window.XLSX) {
+      this.showToast('Thư viện SheetJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: 'array' });
+      const sheetName =
+        wb.SheetNames.find((n) => this.removeAccents(n).includes('nhatky')) ||
+        wb.SheetNames.find((n) => this.removeAccents(n).includes('thu')) ||
+        wb.SheetNames[0];
+      const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+
+      const hdrIdx = rows.findIndex((r) => {
+        const j = this.removeAccents((r || []).join(' '));
+        return j.includes('ngay giao dich') && j.includes('loai giao dich');
+      });
+      if (hdrIdx < 0) {
+        this.showToast('Không tìm thấy bảng Nhật ký Thu - Chi chuẩn ("Ngày giao dịch", "Loại giao dịch").', 'error');
+        return;
+      }
+
+      const hdr = rows[hdrIdx].map((c) => this.removeAccents(String(c || '').trim()));
+      const findCol = (pred) => hdr.findIndex((h) => pred(h));
+      const cDate = findCol((h) => h.includes('ngay giao dich'));
+      const cType = findCol((h) => h.includes('loai giao dich'));
+      const cAcc = findCol((h) => h.includes('tai khoan') || h.includes('quy nguon'));
+      const cCat = findCol((h) => h.includes('danh muc'));
+      const cToAcc = findCol((h) => h.includes('tk nhan'));
+      const cAmt = findCol((h) => h.includes('so tien'));
+      const cContent = findCol((h) => h.includes('noi dung'));
+      const cParty = findCol((h) => h.includes('doi tuong') || h.includes('nguoi nhan'));
+      const cNote = findCol((h) => h.includes('ghi chu'));
+
+      const accByName = new Map((this.fundData.fund_accounts || []).map((a) => [this.removeAccents(a.name), a.id]));
+      const defaultAccId = this.fundData.fund_accounts[0]?.id || 'TK-QUY-01';
+      let added = 0;
+
+      for (let i = hdrIdx + 1; i < rows.length; i++) {
+        const r = rows[i] || [];
+        const rawType = String(r[cType] ?? '').trim();
+        const amt = Number(String(r[cAmt] ?? '').replace(/[^\d.-]/g, '')) || 0;
+        if (!rawType || amt <= 0) continue;
+
+        const date = String(r[cDate] ?? '').trim().slice(0, 10) || todayIso();
+        const accName = String(r[cAcc] ?? '').trim();
+        const accountId = accByName.get(this.removeAccents(accName)) || defaultAccId;
+        const toAccName = cToAcc >= 0 ? String(r[cToAcc] ?? '').trim() : '';
+        const toAccountId = toAccName && toAccName !== '-' ? (accByName.get(this.removeAccents(toAccName)) || '') : '';
+        const type = /thu/i.test(rawType) ? 'Thu' : /chuy/i.test(rawType) ? 'Chuyển quỹ' : 'Chi';
+
+        this.fundData.fund_ledger.push({
+          id: `FL-${Date.now()}-${i}`,
+          voucherNo: `${type === 'Thu' ? 'PT' : type === 'Chi' ? 'PC' : 'CK'}-IMP-${i}`,
+          date,
+          type,
+          accountId,
+          toAccountId,
+          category: cCat >= 0 ? String(r[cCat] ?? '').trim() : 'Khác',
+          amount: amt,
+          content: cContent >= 0 ? String(r[cContent] ?? '').trim() : '',
+          party: cParty >= 0 ? String(r[cParty] ?? '').trim() : '',
+          note: cNote >= 0 ? String(r[cNote] ?? '').trim() : '',
+        });
+        added += 1;
+      }
+
+      if (added === 0) {
+        this.showToast('Không có dòng giao dịch hợp lệ nào để nhập.', 'info');
+        return;
+      }
+      this.saveFundLocal();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã nhập ${added} giao dịch vào Sổ Nhật ký Thu - Chi!`, 'success');
+    } catch (err) {
+      console.error('importFundLedgerFromExcel error:', err);
+      this.showToast(`Lỗi đọc file Nhật ký: ${err.message || err}`, 'error');
+    }
+  }
+
+  // ==================== MODAL TẠO ĐỢT THU / SỬA ĐƠN VỊ / THÊM TÀI KHOẢN ====================
+  openAddFundAccountModal(tabContainer) {
+    document.getElementById('fin-add-acc-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'fin-add-acc-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 480px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-building-columns" style="color: var(--primary);"></i> Thêm Tài khoản / Quỹ</h3>
+          <button type="button" class="btn-close-acc" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-add-fund-acc" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group">
+              <label>Mã TK</label>
+              <input type="text" id="facc-code" class="form-control" value="TK-0${(this.fundData.fund_accounts || []).length + 1}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Loại hình</label>
+              <select id="facc-type" class="form-control">
+                ${FUND_ACCOUNT_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}
+              </select>
+            </div>
+            <div class="finance-form-group full">
+              <label>Tên Quỹ / Ngân hàng *</label>
+              <input type="text" id="facc-name" class="form-control" placeholder="VD: Vietcombank - Quỹ Dự án" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Số tài khoản / Số sổ</label>
+              <input type="text" id="facc-no" class="form-control" placeholder="Số TK...">
+            </div>
+            <div class="finance-form-group">
+              <label>Số dư đầu kỳ (VNĐ)</label>
+              <input type="text" id="facc-open" class="form-control" value="0">
+            </div>
+            <div class="finance-form-group full">
+              <label>Ghi chú</label>
+              <input type="text" id="facc-note" class="form-control" placeholder="Ghi chú...">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-acc">Hủy</button>
+            <button type="submit" class="button button-primary">Lưu Tài khoản</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-acc').forEach((b) => b.addEventListener('click', close));
+    this.bindMoneyInput(modal.querySelector('#facc-open'));
+    modal.querySelector('#form-add-fund-acc')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = modal.querySelector('#facc-code')?.value?.trim() || `TK-${Date.now()}`;
+      const type = modal.querySelector('#facc-type')?.value || 'Quỹ nội bộ';
+      const name = modal.querySelector('#facc-name')?.value?.trim() || '';
+      const accountNo = modal.querySelector('#facc-no')?.value?.trim() || '';
+      const openingBalance = this.parseFormattedNumber(modal.querySelector('#facc-open')?.value);
+      const note = modal.querySelector('#facc-note')?.value?.trim() || '';
+      if (!name) return;
+      this.fundData.fund_accounts.push({ id: code, code, name, type, accountNo, openingBalance, note });
+      this.saveFundLocal();
+      close();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã thêm tài khoản "${name}"!`, 'success');
+    });
+  }
+
+  openEditCampaignItemModal(campaign, unitName, tabContainer) {
+    if (!Array.isArray(campaign.items)) {
+      campaign.items = this.getCampaignItemsNormalized(campaign);
+    }
+    const item = campaign.items.find((x) => x.unitName === unitName);
+    if (!item) return;
+
+    document.getElementById('fin-edit-cmp-item-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'fin-edit-cmp-item-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 500px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;">Cập nhật phiếu: ${this.escapeHtml(unitName)}</h3>
+          <button type="button" class="btn-close-eci" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-edit-cmp-item" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group">
+              <label>Chi phí / tháng (VNĐ)</label>
+              <input type="text" id="eci-monthly" class="form-control" value="${this.formatNumberDots(item.monthlyFee)}">
+            </div>
+            <div class="finance-form-group">
+              <label>Số tháng</label>
+              <input type="number" id="eci-months" class="form-control" value="${item.months}">
+            </div>
+            <div class="finance-form-group full">
+              <label>Thành tiền phải thu (VNĐ)</label>
+              <input type="text" id="eci-expected" class="form-control" value="${this.formatNumberDots(item.expectedAmount)}" style="font-weight: 700;">
+            </div>
+            <div class="finance-form-group">
+              <label>Từ ngày</label>
+              <input type="date" id="eci-from" class="form-control" value="${item.fromDate || ''}">
+            </div>
+            <div class="finance-form-group">
+              <label>Đến ngày</label>
+              <input type="date" id="eci-to" class="form-control" value="${item.toDate || ''}">
+            </div>
+            <div class="finance-form-group">
+              <label>Đại diện xác nhận</label>
+              <input type="text" id="eci-signer" class="form-control" value="${this.escapeHtml(item.signer || '')}">
+            </div>
+            <div class="finance-form-group">
+              <label>Trạng thái phiếu</label>
+              <select id="eci-status" class="form-control">
+                ${FUND_VOUCHER_STATUSES.map((st) => `<option value="${st}" ${item.voucherStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div class="finance-form-group full">
+              <label>Ghi chú rà soát</label>
+              <input type="text" id="eci-note" class="form-control" value="${this.escapeHtml(item.note || '')}">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-eci">Hủy</button>
+            <button type="submit" class="button button-primary">Lưu thay đổi</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-eci').forEach((b) => b.addEventListener('click', close));
+    const mEl = modal.querySelector('#eci-monthly');
+    const nEl = modal.querySelector('#eci-months');
+    const eEl = modal.querySelector('#eci-expected');
+    this.bindMoneyInput(mEl);
+    this.bindMoneyInput(eEl);
+    const autoCalc = () => {
+      const m = this.parseFormattedNumber(mEl?.value);
+      const n = Number(nEl?.value) || 0;
+      if (eEl && m > 0 && n > 0) eEl.value = this.formatNumberDots(m * n);
+    };
+    mEl?.addEventListener('input', autoCalc);
+    nEl?.addEventListener('input', autoCalc);
+
+    modal.querySelector('#form-edit-cmp-item')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      item.monthlyFee = this.parseFormattedNumber(mEl?.value);
+      item.months = Number(nEl?.value) || 0;
+      item.expectedAmount = this.parseFormattedNumber(eEl?.value);
+      item.fromDate = modal.querySelector('#eci-from')?.value || '';
+      item.toDate = modal.querySelector('#eci-to')?.value || '';
+      item.signer = modal.querySelector('#eci-signer')?.value?.trim() || '';
+      item.voucherStatus = modal.querySelector('#eci-status')?.value || 'Đủ số liệu - Chưa ký';
+      item.note = modal.querySelector('#eci-note')?.value?.trim() || '';
+      this.saveFundLocal();
+      close();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã cập nhật thông tin "${unitName}"!`, 'success');
+    });
+  }
+
   openCreateCampaignModal(tabContainer) {
     const existing = document.getElementById('fin-campaign-modal');
     if (existing) existing.remove();
@@ -1794,31 +2852,39 @@ class FinanceManager {
     modal.id = 'fin-campaign-modal';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 520px; width: 92vw;">
+      <div class="modal-container" style="max-width: 540px; width: 92vw;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
-          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Tạo Đợt Thu Quỹ Mới</h3>
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Tạo Đợt Thu Phí / Quỹ Mới</h3>
           <button type="button" class="btn-close-cmp" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
         </div>
         <form id="form-new-campaign" style="padding: 16px 18px;">
           <div class="finance-form-grid">
             <div class="finance-form-group full">
               <label>Tên đợt thu *</label>
-              <input type="text" id="cmp-name" class="form-control" placeholder="VD: Quỹ liên hoan Tất niên 2026" required>
+              <input type="text" id="cmp-name" class="form-control" placeholder="VD: Thu phí vệ sinh / gửi xe tháng 12" required>
             </div>
             <div class="finance-form-group">
-              <label>Định mức / người (VNĐ) *</label>
-              <input type="text" id="cmp-amount" class="form-control" placeholder="500.000" required>
+              <label>Dự án / Phạm vi</label>
+              <input type="text" id="cmp-project" class="form-control" placeholder="VD: Westlake Residential">
             </div>
             <div class="finance-form-group">
               <label>Hạn nộp *</label>
               <input type="date" id="cmp-due" class="form-control" value="${addMonthsIso(todayIso(), 1)}" required>
             </div>
+            <div class="finance-form-group">
+              <label>Định mức mặc định (VNĐ) *</label>
+              <input type="text" id="cmp-amount" class="form-control" placeholder="500.000" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Số tháng / Hệ số</label>
+              <input type="number" id="cmp-months" class="form-control" value="1" min="1">
+            </div>
             <div class="finance-form-group full">
-              <label>Danh sách thành viên tham gia (mỗi dòng 1 tên) *</label>
-              <textarea id="cmp-members" class="form-control" rows="5" style="height: auto; padding: 8px;" placeholder="Nguyễn Văn An&#10;Trần Thị Bình&#10;Lê Hoàng Cường" required>Nguyễn Văn An
-Trần Thị Bình
-Lê Hoàng Cường
-Phạm Minh Đức</textarea>
+              <label>Danh sách đơn vị / thành viên (mỗi dòng 1 tên) *</label>
+              <textarea id="cmp-members" class="form-control" rows="5" style="height: auto; padding: 8px;" required>TID
+Trường Phát
+TTT
+KD</textarea>
             </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
@@ -1836,25 +2902,35 @@ Phạm Minh Đức</textarea>
     modal.querySelector('#form-new-campaign')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const name = modal.querySelector('#cmp-name')?.value?.trim() || '';
-      const amountPerPerson = this.parseFormattedNumber(modal.querySelector('#cmp-amount')?.value);
+      const projectName = modal.querySelector('#cmp-project')?.value?.trim() || '';
+      const monthlyFee = this.parseFormattedNumber(modal.querySelector('#cmp-amount')?.value);
+      const months = Number(modal.querySelector('#cmp-months')?.value) || 1;
       const dueDate = modal.querySelector('#cmp-due')?.value || todayIso();
       const rawMembers = modal.querySelector('#cmp-members')?.value || '';
-      const members = rawMembers
-        .split(/[\n,;]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const members = Array.from(new Set(rawMembers.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean)));
 
-      if (!name || amountPerPerson <= 0 || members.length === 0) {
-        this.showToast('Vui lòng nhập đầy đủ Tên đợt thu, Định mức và Danh sách thành viên.', 'error');
+      if (!name || monthlyFee <= 0 || members.length === 0) {
+        this.showToast('Vui lòng nhập đầy đủ Tên đợt thu, Định mức và Danh sách đơn vị.', 'error');
         return;
       }
 
       const newCmp = {
         id: `CMP-${Date.now()}`,
         name,
-        amountPerPerson,
+        projectName,
+        amountPerPerson: monthlyFee * months,
         dueDate,
-        members: Array.from(new Set(members)),
+        items: members.map((u) => ({
+          unitName: u,
+          monthlyFee,
+          months,
+          expectedAmount: monthlyFee * months,
+          fromDate: '',
+          toDate: dueDate,
+          signer: '',
+          voucherStatus: 'Đủ số liệu - Chưa ký',
+          note: '',
+        })),
       };
       this.fundData.fund_campaigns.unshift(newCmp);
       this.selectedCampaignId = newCmp.id;
@@ -1869,12 +2945,13 @@ Phạm Minh Đức</textarea>
   openRecordReceiptModal(campaign, memberName, remaining, tabContainer) {
     const existing = document.getElementById('fin-receipt-input-modal');
     if (existing) existing.remove();
+    const accounts = this.fundData.fund_accounts || [];
 
     const modal = document.createElement('div');
     modal.id = 'fin-receipt-input-modal';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 460px; width: 92vw;">
+      <div class="modal-container" style="max-width: 470px; width: 92vw;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-hand-holding-dollar" style="color: var(--success);"></i> Ghi nhận Thu Quỹ</h3>
           <button type="button" class="btn-close-rec-in" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
@@ -1882,7 +2959,7 @@ Phạm Minh Đức</textarea>
         <form id="form-record-receipt" style="padding: 16px 18px;">
           <div style="background: var(--bg-card-subtle); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 0.82rem;">
             <div>Đợt thu: <strong>${this.escapeHtml(campaign.name)}</strong></div>
-            <div>Người nộp: <strong style="color: var(--primary);">${this.escapeHtml(memberName)}</strong></div>
+            <div>Đơn vị / Người nộp: <strong style="color: var(--primary);">${this.escapeHtml(memberName)}</strong></div>
           </div>
           <div class="finance-form-grid">
             <div class="finance-form-group">
@@ -1893,16 +2970,28 @@ Phạm Minh Đức</textarea>
               <label>Ngày nộp *</label>
               <input type="date" id="rec-date" class="form-control" value="${todayIso()}" required>
             </div>
-            <div class="finance-form-group full">
-              <label>Phương thức thanh toán</label>
+            <div class="finance-form-group">
+              <label>Phương thức</label>
               <select id="rec-method" class="form-control">
                 <option value="CK">Chuyển khoản (CK)</option>
                 <option value="Tiền mặt">Tiền mặt</option>
               </select>
             </div>
+            <div class="finance-form-group">
+              <label>Nộp vào Quỹ / TK</label>
+              <select id="rec-account" class="form-control">
+                ${accounts.map((a) => `<option value="${a.id}">${this.escapeHtml(a.name)}</option>`).join('')}
+              </select>
+            </div>
             <div class="finance-form-group full">
               <label>Ghi chú</label>
-              <input type="text" id="rec-note" class="form-control" placeholder="VD: Đã nhận qua VCB...">
+              <input type="text" id="rec-note" class="form-control" placeholder="VD: Đã nhận qua MB...">
+            </div>
+            <div class="finance-form-group full">
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600;">
+                <input type="checkbox" id="rec-sync-ledger" checked>
+                <span>Đồng thời ghi vào Sổ Nhật ký Thu - Chi (cộng vào số dư Quỹ)</span>
+              </label>
             </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
@@ -1922,7 +3011,9 @@ Phạm Minh Đức</textarea>
       const amount = this.parseFormattedNumber(modal.querySelector('#rec-amount')?.value);
       const paidDate = modal.querySelector('#rec-date')?.value || todayIso();
       const method = modal.querySelector('#rec-method')?.value || 'CK';
+      const accountId = modal.querySelector('#rec-account')?.value || accounts[0]?.id || 'TK-QUY-01';
       const note = modal.querySelector('#rec-note')?.value?.trim() || '';
+      const syncLedger = modal.querySelector('#rec-sync-ledger')?.checked;
 
       if (amount <= 0) {
         this.showToast('Số tiền nộp phải lớn hơn 0.', 'error');
@@ -1939,8 +3030,26 @@ Phạm Minh Đức</textarea>
         amount,
         paidDate,
         method,
+        accountId,
         note,
       });
+
+      if (syncLedger) {
+        this.fundData.fund_ledger.push({
+          id: `FL-REC-${Date.now()}`,
+          voucherNo: receiptNo,
+          date: paidDate,
+          type: 'Thu',
+          accountId,
+          toAccountId: '',
+          category: 'Thu quỹ định kỳ / Đóng góp',
+          amount,
+          content: `${campaign.name} — ${memberName}`,
+          party: memberName,
+          note: note || method,
+        });
+      }
+
       this.saveFundLocal();
       close();
       this.renderFundTab(tabContainer);
