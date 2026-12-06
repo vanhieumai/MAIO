@@ -7,6 +7,7 @@ import { gdrive } from './core/gdrive.js?v=6.7';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=22.0';
+import { financeManager } from './modules/finance/finance.js?v=1.0';
 
 class App {
   constructor() {
@@ -487,6 +488,12 @@ class App {
     // Phân hệ Quản lý dự án (CPMS) quản lý riêng các sub-tab và banner dự án
     if (viewName === 'cpms') {
       this.switchCpmsTab(this.currentCpmsTab || 'overview');
+    } else if (viewName === 'finance') {
+      if (!financeManager.isInitialized) {
+        financeManager.init();
+      } else {
+        financeManager.render();
+      }
     } else if (viewName === 'profile') {
       this.updateProfileView();
     } else if (viewName === 'settings') {
