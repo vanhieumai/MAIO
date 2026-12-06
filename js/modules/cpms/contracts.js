@@ -9798,7 +9798,17 @@ export class ContractsManager {
   // ==========================================
   // FORM CHỈNH SỬA ĐỢT GIẢI NGÂN (SỬA ĐN) & ĐỢT CHI CPB
   // ==========================================
+  escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   openEditPaymentModal(payment, targetContract) {
+    const existingEditModal = document.getElementById('edit-payment-modal');
+    if (existingEditModal) existingEditModal.remove();
     const isCpb = targetContract.is_cpb || targetContract.contract_type === 'CPB' || (targetContract.id && targetContract.id.startsWith('B-CPB-'));
     const currentPayRate = this.getPaymentRate(payment);
     const initialPaidVnd = Math.round((Number(payment.paid_amount) || 0) * currentPayRate);
@@ -9814,6 +9824,7 @@ export class ContractsManager {
     const hasTargetInActive = activeContracts.some((c) => c.id === targetContract.id);
 
     const modal = document.createElement('div');
+    modal.id = 'edit-payment-modal';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 700px;">
@@ -10682,16 +10693,19 @@ export class ContractsManager {
       });
     });
 
-    // Bấm vào bất kỳ dòng đợt thanh toán nào để mở modal chỉnh sửa (kèm tùy chọn xóa)
+    // Bấm hoặc nhấp đúp vào bất kỳ dòng đợt thanh toán nào để mở modal chỉnh sửa (kèm chuyển hợp đồng & xóa)
     detailContainer.querySelectorAll('.disburse-dn-row').forEach((row) => {
-      row.addEventListener('click', () => {
+      row.style.cursor = 'pointer';
+      const openRowEdit = () => {
         const payId = row.getAttribute('data-pay-id');
         const pay = this.payments.find((p) => p.id === payId);
         if (pay) {
           const c = this.contracts.find((item) => item.id === pay.contract_id) || selectedContract;
           this.openEditPaymentModal(pay, c);
         }
-      });
+      };
+      row.addEventListener('click', openRowEdit);
+      row.addEventListener('dblclick', openRowEdit);
     });
   }
 
