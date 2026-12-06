@@ -1000,16 +1000,41 @@ export class CPMSImporterExporter {
       }
     });
 
+    const isContractCanceled = (c) => {
+      const s = String(c?.status || '').trim().toLowerCase();
+      return s === 'cancel' || s === 'cancelled' || s === 'canceled' || s === 'hủy' || s === 'terminated';
+    };
+    const isContractOrAncestorCanceled = (c) => {
+      if (!c) return false;
+      if (isContractCanceled(c)) return true;
+      let cur = c;
+      let guard = 0;
+      while (cur && cur.parent_id && guard < 10) {
+        const parent = contractById.get(cur.parent_id);
+        if (!parent) break;
+        if (isContractCanceled(parent)) return true;
+        cur = parent;
+        guard += 1;
+      }
+      return false;
+    };
+
     const rolledUpSet = new Set();
     const rollupContractHeader = (cid) => {
       const hdr = hdrByContractId.get(cid);
       if (!hdr || rolledUpSet.has(cid)) return hdr || null;
       rolledUpSet.add(cid);
 
-      // Các dòng con trực tiếp gồm: dòng detail của chính cid + dòng Header của các phụ lục có parent_id === cid
+      // Các dòng con trực tiếp gồm: dòng detail của chính cid + dòng Header của các phụ lục active có parent_id === cid
       const directDetails = cleanPayments.filter((r) => !isHdrRow(r) && r.contract_id === cid);
       const childHdrs = cleanPayments.filter(
-        (r) => isHdrRow(r) && r.contract_id !== cid && r.contract_id !== 'GROUP-A' && r.contract_id !== 'GROUP-B' && r.parent_id === cid
+        (r) =>
+          isHdrRow(r) &&
+          r.contract_id !== cid &&
+          r.contract_id !== 'GROUP-A' &&
+          r.contract_id !== 'GROUP-B' &&
+          r.parent_id === cid &&
+          !isContractOrAncestorCanceled(contractById.get(r.contract_id))
       );
       childHdrs.forEach((ch) => rollupContractHeader(ch.contract_id));
 
@@ -1036,8 +1061,17 @@ export class CPMSImporterExporter {
 
     Array.from(hdrByContractId.keys()).forEach((cid) => rollupContractHeader(cid));
 
+    // Không cho hợp đồng bị hủy cộng vào SUMIFS của hợp đồng cha / nhóm
+    hdrByContractId.forEach((hdr, cid) => {
+      if (isContractOrAncestorCanceled(contractById.get(cid))) {
+        hdr.parent_id = 'CANCELED';
+      }
+    });
+
     const syncGroupTotals = (grpRow, grpId) => {
-      const children = cleanPayments.filter((r) => r.parent_id === grpId);
+      const children = cleanPayments.filter(
+        (r) => r.parent_id === grpId && !isContractOrAncestorCanceled(contractById.get(r.contract_id))
+      );
       grpRow.estimated_val = children.reduce((s, r) => s + (Number(r.estimated_val) || 0), 0);
       grpRow.contract_val = children.reduce((s, r) => s + (Number(r.contract_val) || 0), 0);
       grpRow.actual_volume = children.reduce((s, r) => s + (Number(r.actual_volume) || 0), 0);
