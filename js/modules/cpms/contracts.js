@@ -15323,6 +15323,7 @@ export class ContractsManager {
     let currentSubLabel = '';
     let inSubSection = false;
     const parsedItems = [];
+    const contractSummaries = [];
     const usedDbPayIds = new Set();
     let usSwappedOldMatches = 0;
     let directOldMatches = 0;
@@ -15357,13 +15358,34 @@ export class ContractsManager {
           inSubSection = true;
         }
         if (colB && !colL) {
-          if (/^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2') {
-            currentMainLabel = colB;
-            currentSubLabel = '';
-            continue;
-          }
-          if (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB)) {
-            currentSubLabel = colB;
+          const isMainHeader = /^\d+$/.test(colA) || /^[IVX]+$/i.test(colA) || colA === '1.2';
+          const isSubHeader = !isMainHeader && (/^\d+\.\d+/.test(colA) || /^(Gói|Phụ lục|PLHĐ|PL\d|Hợp đồng chính)/i.test(colB));
+          if (isMainHeader || isSubHeader) {
+            if (isMainHeader) {
+              currentMainLabel = colB;
+              currentSubLabel = '';
+            } else {
+              currentSubLabel = colB;
+            }
+            // Đọc luôn giá trị tổng hợp trên dòng tiêu đề Hợp đồng / Phụ lục trong Excel (nếu có)
+            const sumActual = map.actual >= 0 ? parseNum(r[map.actual]) : 0;
+            const sumAccepted = map.accepted >= 0 ? parseNum(r[map.accepted]) : 0;
+            const sumReq = map.request >= 0 ? parseNum(r[map.request]) : 0;
+            const sumPaid = map.paid >= 0 ? parseNum(r[map.paid]) : 0;
+            if (sumActual !== 0 || sumAccepted !== 0 || sumReq !== 0 || sumPaid !== 0) {
+              const matchedSumC = this.matchContractFromNkContext(currentMainLabel, currentSubLabel);
+              if (matchedSumC) {
+                contractSummaries.push({
+                  rowIndex: i + 1,
+                  contract_id: matchedSumC.id,
+                  label: currentSubLabel || currentMainLabel,
+                  actual_volume: sumActual,
+                  accepted_vol: sumAccepted,
+                  request_amount: sumReq,
+                  paid_amount: sumPaid,
+                });
+              }
+            }
             continue;
           }
         }
@@ -15631,6 +15653,7 @@ export class ContractsManager {
       rawRows: rows,
       usedColMap: map,
       items: parsedItems,
+      contractSummaries,
       autoSwapped,
       usSwappedOldMatches,
     };
@@ -16440,6 +16463,7 @@ export class ContractsManager {
     if (existing) existing.remove();
 
     let parsedItems = [];
+    let parsedContractSummaries = [];
     let currentSheetName = '';
     let availableSheets = [];
     let colHeaders = [];
@@ -16654,9 +16678,14 @@ export class ContractsManager {
             excelReq: 0,
             excelPaid: 0,
             excelCount: 0,
+            summaryReq: 0,
+            summaryPaid: 0,
+            hasSummary: false,
+            summaryRowIndex: 0,
             dbReq: 0,
             dbPaid: 0,
             dbCount: 0,
+            items: [],
           });
         }
         return groups.get(key);
@@ -16669,6 +16698,18 @@ export class ContractsManager {
         g.excelReq += (Number(it.request_amount) || 0) * rate;
         g.excelPaid += (Number(it.paid_amount) || 0) * rate;
         g.excelCount += 1;
+        g.items.push(it);
+      });
+
+      (parsedContractSummaries || []).forEach((sumObj) => {
+        if (!sumObj?.contract_id) return;
+        const g = ensureGroup(sumObj.contract_id);
+        const cObj = allCMap.get(sumObj.contract_id);
+        const rate = cObj && Number(cObj.exchange_rate) > 1 ? Number(cObj.exchange_rate) : 1;
+        g.hasSummary = true;
+        g.summaryRowIndex = sumObj.rowIndex || g.summaryRowIndex;
+        g.summaryReq += (Number(sumObj.request_amount) || 0) * rate;
+        g.summaryPaid += (Number(sumObj.paid_amount) || 0) * rate;
       });
 
       groups.forEach((g) => {
@@ -16684,8 +16725,61 @@ export class ContractsManager {
       const list = Array.from(groups.values()).map((g) => {
         const diffReq = g.excelReq - g.dbReq;
         const diffPaid = g.excelPaid - g.dbPaid;
-        const hasDiff = Math.abs(diffReq) > 2 || Math.abs(diffPaid) > 2;
-        return { ...g, diffReq, diffPaid, hasDiff };
+        const summaryDiffDbReq = g.hasSummary ? g.summaryReq - g.dbReq : 0;
+        const summaryDiffDbPaid = g.hasSummary ? g.summaryPaid - g.dbPaid : 0;
+        const summaryVsDetailGapReq = g.hasSummary ? g.summaryReq - g.excelReq : 0;
+        const summaryVsDetailGapPaid = g.hasSummary ? g.summaryPaid - g.excelPaid : 0;
+        const hasSummaryGap = g.hasSummary && (Math.abs(summaryVsDetailGapReq) > 2 || Math.abs(summaryVsDetailGapPaid) > 2);
+        const hasDiff =
+          Math.abs(diffReq) > 2 ||
+          Math.abs(diffPaid) > 2 ||
+          (g.hasSummary && (Math.abs(summaryDiffDbReq) > 2 || Math.abs(summaryDiffDbPaid) > 2));
+
+        // Tự động tìm các ĐN dẫn đến sự khác biệt giữa File và DB
+        const causes = [];
+        if (hasDiff) {
+          g.items
+            .filter((it) => it.statusType === 'new')
+            .forEach((it) => {
+              causes.push({
+                kind: 'new',
+                label: `Mới: ĐN ${it.dn_no || '00'} (ĐNTT ${this.formatMoneyPlain(it.request_amount)}, Đã TT ${this.formatMoneyPlain(it.paid_amount)})`,
+              });
+            });
+
+          g.items
+            .filter((it) => it.statusType === 'changed')
+            .forEach((it) => {
+              causes.push({
+                kind: 'changed',
+                label: `Sửa: ĐN ${it.dn_no || '00'} (${(it.diffs || []).join(', ')})`,
+              });
+            });
+
+          if (g.contractId) {
+            const matchedDbIds = new Set(g.items.map((it) => it.existingPayId).filter(Boolean));
+            const dbPays = realDbPays.filter((p) => p.contract_id === g.contractId);
+            dbPays
+              .filter((p) => !matchedDbIds.has(p.id))
+              .forEach((p) => {
+                const reqVnd = this.getPaymentVnd(p, 'request_amount');
+                const paidVnd = this.getPaymentVnd(p, 'paid_amount');
+                causes.push({
+                  kind: 'missing_in_file',
+                  label: `Chỉ có ở DB (thiếu ở File): ĐN ${p.payment_no || '00'} • ${this.getPaymentContent(p).slice(0, 32)} (ĐNTT ${this.formatMoneyPlain(reqVnd)}, Đã TT ${this.formatMoneyPlain(paidVnd)})`,
+                });
+              });
+          }
+
+          if (hasSummaryGap) {
+            causes.push({
+              kind: 'summary_gap',
+              label: `Tổng dòng tiêu đề Excel (dòng ${g.summaryRowIndex}) ≠ Tổng ĐN con đọc được (chênh ĐNTT ${this.formatMoneyPlain(summaryVsDetailGapReq)}, Đã TT ${this.formatMoneyPlain(summaryVsDetailGapPaid)})`,
+            });
+          }
+        }
+
+        return { ...g, diffReq, diffPaid, hasSummaryGap, hasDiff, causes };
       });
 
       list.sort((a, b) => {
@@ -16708,7 +16802,7 @@ export class ContractsManager {
     const renderContractDiffPanel = () => {
       const panel = modal.querySelector('#dn-contract-diff-panel');
       if (!panel) return;
-      if (!showContractDiffPanel || parsedItems.length === 0) {
+      if (!showContractDiffPanel || (parsedItems.length === 0 && parsedContractSummaries.length === 0)) {
         panel.style.display = 'none';
         return;
       }
@@ -16748,7 +16842,7 @@ export class ContractsManager {
                 <table class="data-table" style="width: 100%; font-size: 0.75rem; margin: 0;">
                   <thead style="position: sticky; top: 0; z-index: 5; background: var(--bg-card-subtle);">
                     <tr>
-                      <th style="text-align: left; background: var(--bg-card-subtle);">Hợp đồng / Phụ lục</th>
+                      <th style="text-align: left; background: var(--bg-card-subtle);">Hợp đồng / Phụ lục & ĐN gây chênh lệch</th>
                       <th style="text-align: right; background: var(--bg-card-subtle);">Đề nghị TT (File)</th>
                       <th style="text-align: right; background: var(--bg-card-subtle);">Đề nghị TT (DB)</th>
                       <th style="text-align: right; background: var(--bg-card-subtle);">Đã thanh toán (File)</th>
@@ -16762,6 +16856,25 @@ export class ContractsManager {
                         const isSelRow = selectedDiffContractId && selectedDiffContractId === g.contractId;
                         const reqDiff = Math.abs(g.diffReq) > 2;
                         const paidDiff = Math.abs(g.diffPaid) > 2;
+                        const causeBadgeStyle = (kind) => {
+                          if (kind === 'new') return 'background: #dcfce7; color: #166534;';
+                          if (kind === 'changed') return 'background: #fef3c7; color: #92400e;';
+                          if (kind === 'missing_in_file') return 'background: #fee2e2; color: #991b1b;';
+                          return 'background: #e0f2fe; color: #0369a1;';
+                        };
+                        const causesHtml =
+                          g.causes && g.causes.length > 0
+                            ? `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
+                                ${g.causes
+                                  .slice(0, 6)
+                                  .map(
+                                    (c) =>
+                                      `<span style="font-size: 0.67rem; padding: 1px 6px; border-radius: 6px; font-weight: 600; ${causeBadgeStyle(c.kind)}">${this.escapeHtml(c.label)}</span>`
+                                  )
+                                  .join('')}
+                                ${g.causes.length > 6 ? `<span style="font-size: 0.67rem; color: var(--text-muted);">+${g.causes.length - 6} ĐN khác...</span>` : ''}
+                               </div>`
+                            : '';
                         return `
                         <tr class="dn-diff-contract-row" data-contract-id="${g.contractId || ''}" style="cursor: ${g.contractId ? 'pointer' : 'default'}; background: ${isSelRow ? 'rgba(37,99,235,0.12)' : ''};">
                           <td>
@@ -16769,10 +16882,17 @@ export class ContractsManager {
                               ${g.group ? `<span class="badge ${g.group === 'A' ? 'badge-primary' : 'badge-warning'}" style="font-size: 0.65rem; padding: 1px 4px; margin-right: 4px;">${g.group}</span>` : ''}${g.contractNo}
                             </div>
                             <div style="font-size: 0.68rem; color: var(--text-muted);">${g.company ? `${g.company} • ` : ''}File: ${g.excelCount} ĐN | DB: ${g.dbCount} ĐN</div>
+                            ${causesHtml}
                           </td>
-                          <td style="text-align: right; font-variant-numeric: tabular-nums; ${reqDiff ? 'color: #d97706; font-weight: 700;' : ''}">${this.formatMoneyPlain(g.excelReq)}</td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums; ${reqDiff ? 'color: #d97706; font-weight: 700;' : ''}">
+                            ${this.formatMoneyPlain(g.excelReq)}
+                            ${g.hasSummaryGap ? `<div style="font-size: 0.66rem; color: #0284c7;">Tiêu đề: ${this.formatMoneyPlain(g.summaryReq)}</div>` : ''}
+                          </td>
                           <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbReq)}</td>
-                          <td style="text-align: right; font-variant-numeric: tabular-nums; ${paidDiff ? 'color: #0284c7; font-weight: 700;' : 'font-weight: 600;'}">${this.formatMoneyPlain(g.excelPaid)}</td>
+                          <td style="text-align: right; font-variant-numeric: tabular-nums; ${paidDiff ? 'color: #0284c7; font-weight: 700;' : 'font-weight: 600;'}">
+                            ${this.formatMoneyPlain(g.excelPaid)}
+                            ${g.hasSummaryGap ? `<div style="font-size: 0.66rem; color: #0284c7;">Tiêu đề: ${this.formatMoneyPlain(g.summaryPaid)}</div>` : ''}
+                          </td>
                           <td style="text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted);">${this.formatMoneyPlain(g.dbPaid)}</td>
                           <td style="text-align: center;">
                             ${
@@ -17239,6 +17359,7 @@ export class ContractsManager {
         startRow: customStartRow,
       });
       parsedItems = res.items;
+      parsedContractSummaries = res.contractSummaries || [];
       currentSheetName = res.sheetName;
       availableSheets = res.sheetNames || [currentSheetName];
       colHeaders = res.colHeaders || [];
