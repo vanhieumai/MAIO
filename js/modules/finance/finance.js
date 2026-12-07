@@ -2531,26 +2531,26 @@ class FinanceManager {
             </div>
           </div>
 
-          <div class="finance-filter-bar" style="gap: 6px; flex-wrap: wrap;">
-            <select id="fl-filter-type" class="form-control" style="width: 112px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px;">
+            <select id="fl-filter-type" class="form-control" style="width: 106px; flex: 0 0 106px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.fundLedgerFilter.type === 'all' ? 'selected' : ''}>Tất cả loại</option>
               <option value="Thu" ${this.fundLedgerFilter.type === 'Thu' ? 'selected' : ''}>Thu</option>
               <option value="Chi" ${this.fundLedgerFilter.type === 'Chi' ? 'selected' : ''}>Chi</option>
               <option value="Chuyển quỹ" ${this.fundLedgerFilter.type === 'Chuyển quỹ' ? 'selected' : ''}>Chuyển quỹ</option>
             </select>
-            <select id="fl-filter-acc" class="form-control" style="width: 132px;">
+            <select id="fl-filter-acc" class="form-control" style="width: 128px; flex: 0 0 128px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.fundLedgerFilter.accountId === 'all' ? 'selected' : ''}>Tất cả Quỹ/TK</option>
               ${accounts.map((a) => `<option value="${a.id}" ${this.fundLedgerFilter.accountId === a.id ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
             </select>
-            <select id="fl-filter-cat" class="form-control" style="width: 165px;">
+            <select id="fl-filter-cat" class="form-control" style="width: 162px; flex: 0 1 162px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.fundLedgerFilter.category === 'all' ? 'selected' : ''}>Tất cả danh mục</option>
               ${allCats.map((c) => `<option value="${this.escapeHtml(c)}" ${this.fundLedgerFilter.category === c ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
             </select>
-            <input type="date" id="fl-filter-from" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.fromDate || '')}" title="Từ ngày" style="width: 130px;">
-            <input type="date" id="fl-filter-to" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.toDate || '')}" title="Đến ngày" style="width: 130px;">
-            <input type="text" id="fl-filter-search" class="form-control" placeholder="Tìm không dấu: pccc, anh thao..." value="${this.escapeHtml(this.fundLedgerFilter.search)}" style="flex: 1; min-width: 160px;">
+            <input type="date" id="fl-filter-from" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.fromDate || '')}" title="Từ ngày" style="width: 126px; flex: 0 0 126px; height: 32px; padding: 4px 6px; font-size: 0.77rem;">
+            <input type="date" id="fl-filter-to" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.toDate || '')}" title="Đến ngày" style="width: 126px; flex: 0 0 126px; height: 32px; padding: 4px 6px; font-size: 0.77rem;">
+            <input type="text" id="fl-filter-search" class="form-control" placeholder="Tìm không dấu: pccc, anh thao..." value="${this.escapeHtml(this.fundLedgerFilter.search)}" style="width: auto; flex: 1 1 165px; min-width: 140px; height: 32px; padding: 4px 10px; font-size: 0.77rem;">
             ${hasActiveFilter ? `
-              <button type="button" id="btn-fl-reset" class="button button-outline button-sm" style="color: var(--danger); border-color: #fecaca;" title="Xóa toàn bộ bộ lọc">
+              <button type="button" id="btn-fl-reset" class="button button-outline button-sm" style="height: 32px; color: var(--danger); border-color: #fecaca; white-space: nowrap;" title="Xóa toàn bộ bộ lọc">
                 <i class="fa-solid fa-filter-circle-xmark"></i> Xóa lọc
               </button>
             ` : ''}
@@ -3526,15 +3526,38 @@ class FinanceManager {
         { width: 20 },
         { width: 22 },
         { width: 19 },
+        { width: 16 },
+        { width: 2, hidden: true },
       ];
       this.styleExcelTitleBanner(
         wsLed,
-        12,
+        13,
         'SỔ NHẬT KÝ THU – CHI & CHUYỂN QUỸ NỘI BỘ HÀNG NGÀY',
         `Ngày xuất: ${this.formatDateVN(todayIso())} | Tổng Thu: ${this.formatMoney(stats.totalReceipts)} | Tổng Chi: ${this.formatMoney(stats.totalExpenses)} | Tồn quỹ hiện tại: ${this.formatMoney(stats.currentBalance)}`,
         'FFDCFCE7',
         'FF065F46'
       );
+
+      const searchRow = wsLed.addRow(['🔍 TÌM KIẾM NHANH:', '', '', '', '← Gõ từ khóa (có dấu hoặc KHÔNG DẤU) vào ô C3, rồi lọc cột M = "Khớp" hoặc dùng mũi tên lọc trên tiêu đề!']);
+      searchRow.height = 24;
+      wsLed.mergeCells(searchRow.number, 1, searchRow.number, 2);
+      wsLed.mergeCells(searchRow.number, 3, searchRow.number, 4);
+      wsLed.mergeCells(searchRow.number, 5, searchRow.number, 13);
+      for (let ci = 1; ci <= 13; ci += 1) {
+        const c = searchRow.getCell(ci);
+        if (ci === 3 || ci === 4) {
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+          c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+          c.alignment = { horizontal: 'center', vertical: 'middle' };
+          this.applyExcelBorder(c, 'FFD97706', 'medium');
+        } else {
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+          c.font = { name: 'Calibri', size: 9, bold: ci <= 2, italic: ci >= 5, color: { argb: ci <= 2 ? 'FF92400E' : 'FF78350F' } };
+          c.alignment = { horizontal: 'left', vertical: 'middle' };
+          this.applyExcelBorder(c, 'FFFCD34D', 'thin');
+        }
+      }
+
       const ledHdr = wsLed.addRow([
         'STT',
         'Ngày giao dịch',
@@ -3548,16 +3571,17 @@ class FinanceManager {
         'Đối tượng / Người nhận',
         'Ghi chú',
         'Tồn quỹ lũy kế (VNĐ)',
+        'Kết quả tìm kiếm',
       ]);
       this.styleExcelHeaderRow(ledHdr, 'FF059669');
       wsLed.views = [{ state: 'frozen', ySplit: ledHdr.number }];
-      wsLed.autoFilter = { from: { row: ledHdr.number, column: 1 }, to: { row: ledHdr.number, column: 12 } };
 
       const accMap = new Map(stats.accounts.map((a) => [a.id, a]));
       const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
       let runBal = stats.opening;
       let sumThu = 0;
       let sumChi = 0;
+      const firstDataRow = ledHdr.number + 1;
 
       sortedAsc.forEach((tx, idx) => {
         const amt = Number(tx.amount) || 0;
@@ -3570,27 +3594,40 @@ class FinanceManager {
           runBal -= amt;
           sumChi += amt;
         }
+        const accLabel = accMap.get(tx.accountId)?.name || tx.accountId;
+        const toAccLabel = tx.toAccountId ? accMap.get(tx.toAccountId)?.name || tx.toAccountId : '—';
+        const noteText = tx.note || (tx.type === 'Chuyển quỹ' ? `Chuyển nội bộ: ${this.formatMoney(amt)}` : '');
+        const rawHay = `${tx.voucherNo || ''} ${this.formatDateVN(tx.date || '')} ${tx.type} ${accLabel} ${toAccLabel} ${tx.category || ''} ${tx.content || ''} ${tx.party || ''} ${noteText}`;
+        const searchIndex = `${rawHay.toLowerCase()} | ${this.removeAccents(rawHay)}`;
+
         const rowBg = isChi ? 'FFFEF2F2' : isThu ? 'FFFFFFFF' : 'FFEFF6FF';
         const r = wsLed.addRow([
           idx + 1,
           this.formatDateVN(tx.date || ''),
           tx.type,
-          accMap.get(tx.accountId)?.name || tx.accountId,
-          tx.toAccountId ? accMap.get(tx.toAccountId)?.name || tx.toAccountId : '—',
+          accLabel,
+          toAccLabel,
           tx.category || '',
           isThu ? amt : null,
           isChi ? amt : null,
           tx.content || '',
           tx.party || '',
-          tx.note || (tx.type === 'Chuyển quỹ' ? `Chuyển nội bộ: ${this.formatMoney(amt)}` : ''),
+          noteText,
           runBal,
+          null,
+          searchIndex,
         ]);
+        r.getCell(13).value = {
+          formula: `IF(TRIM($C$${searchRow.number})="","—",IF(ISNUMBER(SEARCH(TRIM($C$${searchRow.number}),N${r.number})),"Khớp",""))`,
+          result: '—',
+        };
         r.height = 22;
         r.eachCell((cell, ci) => {
+          if (ci > 13) return;
           cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
           cell.alignment = {
-            horizontal: [1, 2, 3].includes(ci) ? 'center' : [7, 8, 12].includes(ci) ? 'right' : 'left',
+            horizontal: [1, 2, 3, 13].includes(ci) ? 'center' : [7, 8, 12].includes(ci) ? 'right' : 'left',
             vertical: 'middle',
             wrapText: true,
           };
@@ -3614,6 +3651,9 @@ class FinanceManager {
         r.getCell(12).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
       });
 
+      const lastDataRow = Math.max(firstDataRow, ledHdr.number + sortedAsc.length);
+      wsLed.autoFilter = { from: { row: ledHdr.number, column: 1 }, to: { row: lastDataRow, column: 13 } };
+
       const ledTot = wsLed.addRow([
         '',
         '',
@@ -3621,15 +3661,17 @@ class FinanceManager {
         '',
         '',
         `TỔNG CỘNG (${sortedAsc.length} giao dịch)`,
-        sumThu,
-        sumChi,
+        { formula: `SUBTOTAL(109,G${firstDataRow}:G${lastDataRow})`, result: sumThu },
+        { formula: `SUBTOTAL(109,H${firstDataRow}:H${lastDataRow})`, result: sumChi },
         `Chênh lệch Thu - Chi: ${this.formatMoney(sumThu - sumChi)}`,
         '',
         '',
         runBal,
+        '',
       ]);
       ledTot.height = 24;
       ledTot.eachCell((cell, ci) => {
+        if (ci > 13) return;
         cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.alignment = { horizontal: [7, 8, 12].includes(ci) ? 'right' : 'left', vertical: 'middle' };
