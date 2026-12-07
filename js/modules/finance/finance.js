@@ -1639,7 +1639,7 @@ class FinanceManager {
     });
 
     container.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
-    container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.exportFundLedgerExcel());
+    container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.openExportFundModal());
 
     const bodyEl = container.querySelector('#fund-area-body');
     if (area === 'overview') {
@@ -2604,24 +2604,65 @@ class FinanceManager {
     this.showToast('Đã tải file mẫu Mau_Nhap_Dot_Thu_Phi_Quy_MAIO.xlsx!', 'success');
   }
 
-  async exportCampaignToExcel(campaign) {
-    if (!window.ExcelJS) {
-      this.showToast('Thư viện ExcelJS chưa sẵn sàng để xuất file.', 'error');
-      return;
+  applyExcelBorder(cell, color = 'FFCBD5E1', style = 'thin') {
+    cell.border = {
+      top: { style, color: { argb: color } },
+      left: { style, color: { argb: color } },
+      bottom: { style, color: { argb: color } },
+      right: { style, color: { argb: color } },
+    };
+  }
+
+  styleExcelTitleBanner(ws, colCount, title, subtitle = '', bgArgb = 'FFE0F2FE', fgArgb = 'FF0F172A') {
+    const titleRow = ws.addRow([title]);
+    titleRow.height = 28;
+    ws.mergeCells(titleRow.number, 1, titleRow.number, colCount);
+    const tCell = titleRow.getCell(1);
+    tCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: fgArgb } };
+    tCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+    tCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    if (subtitle) {
+      const subRow = ws.addRow([subtitle]);
+      subRow.height = 20;
+      ws.mergeCells(subRow.number, 1, subRow.number, colCount);
+      const sCell = subRow.getCell(1);
+      sCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+      sCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      sCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     }
+  }
+
+  styleExcelHeaderRow(row, bgArgb = 'FF0284C7') {
+    row.height = 28;
+    row.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+    });
+  }
+
+  makeSafeExcelSheetName(rawName, usedNames = new Set()) {
+    const cleaned = String(rawName || 'Sheet')
+      .replace(/[:\\/?*\[\]]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Sheet';
+    let candidate = cleaned.slice(0, 31).trim();
+    let idx = 2;
+    while (usedNames.has(candidate.toLowerCase())) {
+      const suffix = `_${idx}`;
+      candidate = `${cleaned.slice(0, 31 - suffix.length).trim()}${suffix}`;
+      idx += 1;
+    }
+    usedNames.add(candidate.toLowerCase());
+    return candidate;
+  }
+
+  appendCampaignDetailWorksheet(wb, campaign, sheetName = 'DanhSachThuPhi') {
     const items = this.getCampaignItemsNormalized(campaign);
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
-
-    const wb = new window.ExcelJS.Workbook();
-    const wsInfo = wb.addWorksheet('ThongTinDotThu');
-    wsInfo.columns = [{ width: 30 }, { width: 55 }];
-    wsInfo.addRow(['BÁO CÁO TỔNG HỢP TIẾN ĐỘ ĐỢT THU PHÍ / QUỸ']);
-    wsInfo.addRow(['Tên đợt thu (*)', campaign.name || '']);
-    wsInfo.addRow(['Tên Dự án / Đơn vị', campaign.projectName || '']);
-    wsInfo.addRow(['Hạn hoàn thành (YYYY-MM-DD)', campaign.dueDate || '']);
-    wsInfo.addRow(['Mô tả / Ghi chú đợt thu', campaign.description || '']);
-
-    const wsList = wb.addWorksheet('DanhSachThuPhi');
+    const wsList = wb.addWorksheet(sheetName);
     wsList.columns = [
       { width: 6 },
       { width: 24 },
@@ -2637,8 +2678,14 @@ class FinanceManager {
       { width: 17 },
       { width: 32 },
     ];
-    wsList.addRow([`BẢNG TỔNG HỢP THEO DÕI: ${String(campaign.name || '').toUpperCase()}`]);
-    wsList.addRow([`Dự án: ${campaign.projectName || '—'} | Hạn hoàn thành: ${this.formatDateVN(campaign.dueDate)} | Ngày xuất: ${this.formatDateVN(todayIso())}`]);
+    this.styleExcelTitleBanner(
+      wsList,
+      13,
+      `BẢNG TỔNG HỢP THEO DÕI: ${String(campaign.name || '').toUpperCase()}`,
+      `Dự án: ${campaign.projectName || '—'} | Hạn hoàn thành: ${this.formatDateVN(campaign.dueDate)} | Ngày xuất: ${this.formatDateVN(todayIso())}`,
+      'FFE0F2FE',
+      'FF0C4A6E'
+    );
     const hdr = wsList.addRow([
       'STT',
       'Đơn vị thi công',
@@ -2654,11 +2701,9 @@ class FinanceManager {
       'Số tiền còn nợ (VNĐ)',
       'Ghi chú rà soát',
     ]);
-    hdr.eachCell((cell) => {
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    });
+    this.styleExcelHeaderRow(hdr, 'FF0284C7');
+    wsList.views = [{ state: 'frozen', ySplit: hdr.number }];
+    wsList.autoFilter = { from: { row: hdr.number, column: 1 }, to: { row: hdr.number, column: 13 } };
 
     let totExp = 0;
     let totPaid = 0;
@@ -2693,9 +2738,34 @@ class FinanceManager {
         rem,
         it.note || '',
       ]);
+      row.height = 22;
+      const zebraBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      row.eachCell((cell, ci) => {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
+        cell.alignment = {
+          horizontal: ci === 1 || ci === 4 || ci === 6 || ci === 7 || ci === 10 ? 'center' : [3, 5, 11, 12].includes(ci) ? 'right' : 'left',
+          vertical: 'middle',
+          wrapText: true,
+        };
+        this.applyExcelBorder(cell);
+      });
       [3, 5, 11, 12].forEach((ci) => {
         row.getCell(ci).numFmt = '#,##0';
       });
+      const stCell = row.getCell(10);
+      if (payStatus === 'Đã nộp') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+      } else if (payStatus === 'Nộp thiếu') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF92400E' } };
+      } else if (payStatus === 'Chưa nộp') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+      }
+      row.getCell(11).font = { name: 'Calibri', size: 10, bold: paid > 0, color: { argb: paid > 0 ? 'FF15803D' : 'FF64748B' } };
+      row.getCell(12).font = { name: 'Calibri', size: 10, bold: rem > 0, color: { argb: rem > 0 ? 'FFB91C1C' : 'FF64748B' } };
     });
 
     const totRow = wsList.addRow([
@@ -2713,10 +2783,42 @@ class FinanceManager {
       totRem,
       '',
     ]);
-    totRow.font = { bold: true };
+    totRow.height = 24;
+    totRow.eachCell((cell, ci) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      cell.alignment = { horizontal: [5, 11, 12].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+      this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+    });
     [5, 11, 12].forEach((ci) => {
       totRow.getCell(ci).numFmt = '#,##0';
     });
+    return { itemsCount: items.length, totExp, totPaid, totRem };
+  }
+
+  async exportCampaignToExcel(campaign) {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng để xuất file.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const wsInfo = wb.addWorksheet('ThongTinDotThu');
+    wsInfo.columns = [{ width: 30 }, { width: 55 }];
+    this.styleExcelTitleBanner(wsInfo, 2, 'BÁO CÁO TỔNG HỢP TIẾN ĐỘ ĐỢT THU PHÍ / QUỸ', '', 'FFE0F2FE', 'FF0C4A6E');
+    [
+      ['Tên đợt thu (*)', campaign.name || ''],
+      ['Tên Dự án / Đơn vị', campaign.projectName || ''],
+      ['Hạn hoàn thành (YYYY-MM-DD)', campaign.dueDate || ''],
+      ['Mô tả / Ghi chú đợt thu', campaign.description || ''],
+    ].forEach((pair) => {
+      const r = wsInfo.addRow(pair);
+      r.height = 22;
+      r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF334155' } };
+      r.getCell(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
+      r.eachCell((c) => this.applyExcelBorder(c));
+    });
+
+    const { itemsCount } = this.appendCampaignDetailWorksheet(wb, campaign, 'DanhSachThuPhi');
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2727,7 +2829,7 @@ class FinanceManager {
     a.download = `Danh_sach_${safeName}_${todayIso()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
-    this.showToast(`Đã xuất danh sách "${campaign.name}" (${items.length} đơn vị)!`, 'success');
+    this.showToast(`Đã xuất danh sách "${campaign.name}" (${itemsCount} đơn vị)!`, 'success');
   }
 
   async importCampaignFromExcel(file, tabContainer) {
@@ -2886,62 +2988,427 @@ class FinanceManager {
     }
   }
 
-  async exportFundLedgerExcel() {
+  openExportFundModal() {
+    const campaigns = this.fundData.fund_campaigns || [];
+    document.getElementById('fin-export-fund-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'fin-export-fund-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 540px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-file-excel" style="color: #059669;"></i> Tùy chọn Xuất Sổ Quỹ Excel</h3>
+          <button type="button" class="btn-close-exp" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-export-fund-opt" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+          <label style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; cursor: pointer; background: #f8fafc;">
+            <input type="checkbox" id="exp-opt-ledger" checked style="margin-top: 3px; width: 16px; height: 16px;">
+            <div>
+              <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-primary);">Sổ Quỹ & Nhật ký Thu – Chi</div>
+              <div style="font-size: 0.76rem; color: var(--text-muted);">Gồm sheet <b>TaiKhoan_Quy</b> và <b>NhatKy_ThuChi</b> (tách riêng cột Tiền Thu / Tiền Chi, tô màu phân biệt, có dòng tổng cộng).</div>
+            </div>
+          </label>
+
+          <div style="border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px;">
+            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+              <input type="checkbox" id="exp-opt-campaigns" ${campaigns.length > 0 ? 'checked' : ''} ${campaigns.length === 0 ? 'disabled' : ''} style="margin-top: 3px; width: 16px; height: 16px;">
+              <div>
+                <div style="font-weight: 700; font-size: 0.88rem; color: var(--text-primary);">Bảng theo dõi các Đợt Thu Phí / Quỹ (${campaigns.length})</div>
+                <div style="font-size: 0.76rem; color: var(--text-muted);">Thêm sheet <b>TongHop_DotThu</b> và từng sheet chi tiết theo dõi công nợ các đơn vị theo từng đợt thu.</div>
+              </div>
+            </label>
+
+            ${campaigns.length > 0 ? `
+              <div id="exp-cmp-list-wrap" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-size: 0.75rem; font-weight: 600; color: var(--text-secondary);">Chọn đợt thu cần xuất:</span>
+                  <div style="display: flex; gap: 8px;">
+                    <button type="button" id="exp-cmp-all" class="button button-outline button-sm" style="padding: 1px 8px; font-size: 0.72rem;">Chọn tất cả</button>
+                    <button type="button" id="exp-cmp-none" class="button button-outline button-sm" style="padding: 1px 8px; font-size: 0.72rem;">Bỏ chọn</button>
+                  </div>
+                </div>
+                <div style="max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 4px;">
+                  ${campaigns.map((c) => {
+                    const cSt = this.computeCampaignStats(c);
+                    return `
+                      <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem; padding: 5px 8px; border-radius: 6px; background: #f8fafc; cursor: pointer;">
+                        <span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                          <input type="checkbox" class="exp-cmp-chk" value="${this.escapeHtml(c.id)}" checked>
+                          <span style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(c.name)}</span>
+                        </span>
+                        <span style="font-size: 0.72rem; color: var(--text-muted); white-space: nowrap;">${cSt.paidCount}/${cSt.totalMembers} ĐV (${cSt.pct}%)</span>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+            <button type="button" class="button button-outline btn-close-exp">Hủy</button>
+            <button type="submit" class="button button-primary"><i class="fa-solid fa-download"></i> Xuất file Excel</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-exp').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    const cmpMaster = modal.querySelector('#exp-opt-campaigns');
+    const cmpWrap = modal.querySelector('#exp-cmp-list-wrap');
+    cmpMaster?.addEventListener('change', () => {
+      if (cmpWrap) cmpWrap.style.display = cmpMaster.checked ? 'block' : 'none';
+    });
+    modal.querySelector('#exp-cmp-all')?.addEventListener('click', () => {
+      modal.querySelectorAll('.exp-cmp-chk').forEach((c) => { c.checked = true; });
+    });
+    modal.querySelector('#exp-cmp-none')?.addEventListener('click', () => {
+      modal.querySelectorAll('.exp-cmp-chk').forEach((c) => { c.checked = false; });
+    });
+
+    modal.querySelector('#form-export-fund-opt')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const includeLedger = Boolean(modal.querySelector('#exp-opt-ledger')?.checked);
+      const includeCampaigns = Boolean(modal.querySelector('#exp-opt-campaigns')?.checked);
+      const campaignIds = Array.from(modal.querySelectorAll('.exp-cmp-chk:checked')).map((el) => el.value);
+      if (!includeLedger && (!includeCampaigns || campaignIds.length === 0)) {
+        this.showToast('Vui lòng chọn ít nhất 1 nội dung để xuất Excel.', 'warning');
+        return;
+      }
+      close();
+      await this.exportFundLedgerExcel({ includeLedger, includeCampaigns, campaignIds });
+    });
+  }
+
+  async exportFundLedgerExcel(options = {}) {
     if (!window.ExcelJS) {
       this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
       return;
     }
+    const includeLedger = options.includeLedger !== false;
+    const includeCampaigns = Boolean(options.includeCampaigns);
+    const selectedCampaignIds = Array.isArray(options.campaignIds) ? options.campaignIds : [];
+
     const wb = new window.ExcelJS.Workbook();
+    const usedSheetNames = new Set();
     const stats = this.computeFundLedgerStats();
 
-    const wsAcc = wb.addWorksheet('TaiKhoan_Quy');
-    wsAcc.columns = [{ width: 14 }, { width: 22 }, { width: 18 }, { width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 18 }, { width: 24 }];
-    wsAcc.addRow(['QUẢN LÝ TÀI KHOẢN NGÂN HÀNG, QUỸ TIỀN MẶT & SỔ TIẾT KIỆM']);
-    const accHdr = wsAcc.addRow(['Mã TK', 'Tên Quỹ / Ngân hàng', 'Loại hình', 'Số TK / Số sổ', 'Đầu kỳ (VNĐ)', 'Tổng Thu (VNĐ)', 'Tổng Chi (VNĐ)', 'Số dư hiện tại (VNĐ)', 'Ghi chú']);
-    accHdr.eachCell((c) => {
-      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
-    });
-    stats.accounts.forEach((a) => {
-      const r = wsAcc.addRow([a.code || a.id, a.name, a.type, a.accountNo || '', a.openingBalance || 0, a.inflow, a.outflow, a.currentBalance, a.note || '']);
-      [5, 6, 7, 8].forEach((ci) => {
-        r.getCell(ci).numFmt = '#,##0';
+    if (includeLedger) {
+      const wsAcc = wb.addWorksheet(this.makeSafeExcelSheetName('TaiKhoan_Quy', usedSheetNames));
+      wsAcc.columns = [
+        { width: 14 },
+        { width: 24 },
+        { width: 16 },
+        { width: 22 },
+        { width: 17 },
+        { width: 17 },
+        { width: 17 },
+        { width: 20 },
+        { width: 30 },
+      ];
+      this.styleExcelTitleBanner(
+        wsAcc,
+        9,
+        'QUẢN LÝ TÀI KHOẢN NGÂN HÀNG, QUỸ TIỀN MẶT & SỔ TIẾT KIỆM',
+        `Ngày xuất: ${this.formatDateVN(todayIso())} | Tổng số dư hiện tại: ${this.formatMoney(stats.currentBalance)}`,
+        'FFE0F2FE',
+        'FF0C4A6E'
+      );
+      const accHdr = wsAcc.addRow([
+        'Mã TK',
+        'Tên Quỹ / Ngân hàng',
+        'Loại hình',
+        'Số TK / Số sổ',
+        'Đầu kỳ (VNĐ)',
+        'Tổng Thu (VNĐ)',
+        'Tổng Chi (VNĐ)',
+        'Số dư hiện tại (VNĐ)',
+        'Ghi chú',
+      ]);
+      this.styleExcelHeaderRow(accHdr, 'FF0284C7');
+      wsAcc.views = [{ state: 'frozen', ySplit: accHdr.number }];
+
+      stats.accounts.forEach((a, idx) => {
+        const r = wsAcc.addRow([
+          a.code || a.id,
+          a.name,
+          a.type,
+          a.accountNo || '',
+          a.openingBalance || 0,
+          a.inflow,
+          a.outflow,
+          a.currentBalance,
+          a.note || '',
+        ]);
+        r.height = 22;
+        const bg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+        r.eachCell((cell, ci) => {
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+          cell.alignment = {
+            horizontal: ci === 1 || ci === 3 ? 'center' : [5, 6, 7, 8].includes(ci) ? 'right' : 'left',
+            vertical: 'middle',
+            wrapText: true,
+          };
+          this.applyExcelBorder(cell);
+        });
+        [5, 6, 7, 8].forEach((ci) => { r.getCell(ci).numFmt = '#,##0'; });
+        r.getCell(6).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+        r.getCell(7).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        r.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
       });
-    });
 
-    const wsLed = wb.addWorksheet('NhatKy_ThuChi');
-    wsLed.columns = [{ width: 6 }, { width: 13 }, { width: 12 }, { width: 18 }, { width: 24 }, { width: 16 }, { width: 16 }, { width: 28 }, { width: 20 }, { width: 20 }, { width: 18 }];
-    wsLed.addRow(['SỔ NHẬT KÝ THU – CHI & CHUYỂN QUỸ NỘI BỘ HÀNG NGÀY']);
-    const ledHdr = wsLed.addRow(['STT', 'Ngày giao dịch', 'Loại giao dịch', 'Tài khoản / Quỹ nguồn', 'Danh mục thu chi', 'TK Nhận', 'Số tiền (VNĐ)', 'Nội dung diễn giải', 'Đối tượng / Người nhận', 'Ghi chú', 'Tồn quỹ lũy kế (VNĐ)']);
-    ledHdr.eachCell((c) => {
-      c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF059669' } };
-    });
+      const accTot = wsAcc.addRow([
+        '',
+        `TỔNG CỘNG (${stats.accounts.length} tài khoản)`,
+        '',
+        '',
+        stats.opening,
+        stats.totalInflow,
+        stats.totalOutflow,
+        stats.currentBalance,
+        '',
+      ]);
+      accTot.height = 24;
+      accTot.eachCell((cell, ci) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.alignment = { horizontal: [5, 6, 7, 8].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+        this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+      });
+      [5, 6, 7, 8].forEach((ci) => { accTot.getCell(ci).numFmt = '#,##0'; });
+      accTot.getCell(6).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+      accTot.getCell(7).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
 
-    const accMap = new Map(stats.accounts.map((a) => [a.id, a]));
-    const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-    let runBal = stats.opening;
-    sortedAsc.forEach((tx, idx) => {
-      const amt = Number(tx.amount) || 0;
-      if (tx.type === 'Thu') runBal += amt;
-      else if (tx.type === 'Chi') runBal -= amt;
-      const r = wsLed.addRow([
-        idx + 1,
-        tx.date || '',
-        tx.type,
-        accMap.get(tx.accountId)?.name || tx.accountId,
-        tx.category || '',
-        tx.toAccountId ? accMap.get(tx.toAccountId)?.name || tx.toAccountId : '-',
-        amt,
-        tx.content || '',
-        tx.party || '',
-        tx.note || '',
+      const wsLed = wb.addWorksheet(this.makeSafeExcelSheetName('NhatKy_ThuChi', usedSheetNames));
+      wsLed.columns = [
+        { width: 6 },
+        { width: 13 },
+        { width: 13 },
+        { width: 20 },
+        { width: 18 },
+        { width: 24 },
+        { width: 17 },
+        { width: 17 },
+        { width: 32 },
+        { width: 20 },
+        { width: 22 },
+        { width: 19 },
+      ];
+      this.styleExcelTitleBanner(
+        wsLed,
+        12,
+        'SỔ NHẬT KÝ THU – CHI & CHUYỂN QUỸ NỘI BỘ HÀNG NGÀY',
+        `Ngày xuất: ${this.formatDateVN(todayIso())} | Tổng Thu: ${this.formatMoney(stats.totalInflow)} | Tổng Chi: ${this.formatMoney(stats.totalOutflow)} | Tồn quỹ hiện tại: ${this.formatMoney(stats.currentBalance)}`,
+        'FFDCFCE7',
+        'FF065F46'
+      );
+      const ledHdr = wsLed.addRow([
+        'STT',
+        'Ngày giao dịch',
+        'Loại',
+        'Quỹ / TK nguồn',
+        'TK Nhận (chuyển)',
+        'Danh mục thu chi',
+        'Tiền Thu (VNĐ)',
+        'Tiền Chi (VNĐ)',
+        'Nội dung diễn giải',
+        'Đối tượng / Người nhận',
+        'Ghi chú',
+        'Tồn quỹ lũy kế (VNĐ)',
+      ]);
+      this.styleExcelHeaderRow(ledHdr, 'FF059669');
+      wsLed.views = [{ state: 'frozen', ySplit: ledHdr.number }];
+      wsLed.autoFilter = { from: { row: ledHdr.number, column: 1 }, to: { row: ledHdr.number, column: 12 } };
+
+      const accMap = new Map(stats.accounts.map((a) => [a.id, a]));
+      const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      let runBal = stats.opening;
+      let sumThu = 0;
+      let sumChi = 0;
+
+      sortedAsc.forEach((tx, idx) => {
+        const amt = Number(tx.amount) || 0;
+        const isThu = tx.type === 'Thu';
+        const isChi = tx.type === 'Chi';
+        if (isThu) {
+          runBal += amt;
+          sumThu += amt;
+        } else if (isChi) {
+          runBal -= amt;
+          sumChi += amt;
+        }
+        const rowBg = isChi ? 'FFFEF2F2' : isThu ? 'FFFFFFFF' : 'FFEFF6FF';
+        const r = wsLed.addRow([
+          idx + 1,
+          this.formatDateVN(tx.date || ''),
+          tx.type,
+          accMap.get(tx.accountId)?.name || tx.accountId,
+          tx.toAccountId ? accMap.get(tx.toAccountId)?.name || tx.toAccountId : '—',
+          tx.category || '',
+          isThu ? amt : null,
+          isChi ? amt : null,
+          tx.content || '',
+          tx.party || '',
+          tx.note || (tx.type === 'Chuyển quỹ' ? `Chuyển nội bộ: ${this.formatMoney(amt)}` : ''),
+          runBal,
+        ]);
+        r.height = 22;
+        r.eachCell((cell, ci) => {
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+          cell.alignment = {
+            horizontal: [1, 2, 3].includes(ci) ? 'center' : [7, 8, 12].includes(ci) ? 'right' : 'left',
+            vertical: 'middle',
+            wrapText: true,
+          };
+          this.applyExcelBorder(cell);
+        });
+        [7, 8, 12].forEach((ci) => { r.getCell(ci).numFmt = '#,##0'; });
+
+        const typeCell = r.getCell(3);
+        if (isThu) {
+          typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+          typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+          r.getCell(7).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+        } else if (isChi) {
+          typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+          typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+          r.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        } else {
+          typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+          typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+        }
+        r.getCell(12).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      });
+
+      const ledTot = wsLed.addRow([
+        '',
+        '',
+        '',
+        '',
+        '',
+        `TỔNG CỘNG (${sortedAsc.length} giao dịch)`,
+        sumThu,
+        sumChi,
+        `Chênh lệch Thu - Chi: ${this.formatMoney(sumThu - sumChi)}`,
+        '',
+        '',
         runBal,
       ]);
-      [7, 11].forEach((ci) => {
-        r.getCell(ci).numFmt = '#,##0';
+      ledTot.height = 24;
+      ledTot.eachCell((cell, ci) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.alignment = { horizontal: [7, 8, 12].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+        this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
       });
-    });
+      [7, 8, 12].forEach((ci) => { ledTot.getCell(ci).numFmt = '#,##0'; });
+      ledTot.getCell(7).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+      ledTot.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+    }
+
+    if (includeCampaigns) {
+      const allCampaigns = this.fundData.fund_campaigns || [];
+      const chosenCampaigns = selectedCampaignIds.length > 0
+        ? allCampaigns.filter((c) => selectedCampaignIds.includes(c.id))
+        : allCampaigns;
+
+      if (chosenCampaigns.length > 0) {
+        const wsSum = wb.addWorksheet(this.makeSafeExcelSheetName('TongHop_DotThu', usedSheetNames));
+        wsSum.columns = [
+          { width: 6 },
+          { width: 36 },
+          { width: 22 },
+          { width: 15 },
+          { width: 12 },
+          { width: 12 },
+          { width: 18 },
+          { width: 18 },
+          { width: 18 },
+          { width: 12 },
+        ];
+        this.styleExcelTitleBanner(
+          wsSum,
+          10,
+          'BẢNG TỔNG HỢP THEO DÕI CÁC ĐỢT THU PHÍ / QUỸ',
+          `Ngày xuất: ${this.formatDateVN(todayIso())} | Số đợt thu: ${chosenCampaigns.length}`,
+          'FFE0F2FE',
+          'FF0C4A6E'
+        );
+        const sumHdr = wsSum.addRow([
+          'STT',
+          'Tên đợt thu phí / quỹ',
+          'Dự án / Đơn vị',
+          'Hạn hoàn thành',
+          'Tổng ĐV',
+          'Đã nộp đủ',
+          'Tổng phải thu (VNĐ)',
+          'Đã thu thực tế (VNĐ)',
+          'Còn phải thu (VNĐ)',
+          'Tiến độ',
+        ]);
+        this.styleExcelHeaderRow(sumHdr, 'FF0284C7');
+        wsSum.views = [{ state: 'frozen', ySplit: sumHdr.number }];
+
+        let allExp = 0;
+        let allPaid = 0;
+        let allRem = 0;
+        chosenCampaigns.forEach((c, idx) => {
+          const cst = this.computeCampaignStats(c);
+          allExp += cst.totalExpected;
+          allPaid += cst.totalPaid;
+          allRem += cst.remaining;
+          const r = wsSum.addRow([
+            idx + 1,
+            c.name || '',
+            c.projectName || '',
+            this.formatDateVN(c.dueDate || ''),
+            cst.totalMembers,
+            cst.paidCount,
+            cst.totalExpected,
+            cst.totalPaid,
+            cst.remaining,
+            `${cst.pct}%`,
+          ]);
+          r.height = 22;
+          const bg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+          r.eachCell((cell, ci) => {
+            cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+            cell.alignment = {
+              horizontal: [1, 4, 5, 6, 10].includes(ci) ? 'center' : [7, 8, 9].includes(ci) ? 'right' : 'left',
+              vertical: 'middle',
+              wrapText: true,
+            };
+            this.applyExcelBorder(cell);
+          });
+          [7, 8, 9].forEach((ci) => { r.getCell(ci).numFmt = '#,##0'; });
+          r.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+          r.getCell(9).font = { name: 'Calibri', size: 10, bold: cst.remaining > 0, color: { argb: cst.remaining > 0 ? 'FFB91C1C' : 'FF64748B' } };
+        });
+
+        const allPct = allExp > 0 ? Math.round((allPaid / allExp) * 100) : 0;
+        const sumTot = wsSum.addRow(['', `TỔNG CỘNG (${chosenCampaigns.length} đợt thu)`, '', '', '', '', allExp, allPaid, allRem, `${allPct}%`]);
+        sumTot.height = 24;
+        sumTot.eachCell((cell, ci) => {
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+          cell.alignment = { horizontal: ci === 10 ? 'center' : [7, 8, 9].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+          this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+        });
+        [7, 8, 9].forEach((ci) => { sumTot.getCell(ci).numFmt = '#,##0'; });
+
+        chosenCampaigns.forEach((c, idx) => {
+          const shortTitle = this.removeAccents(c.name || `Dot_${idx + 1}`).replace(/[^a-zA-Z0-9 ]+/g, '').trim().replace(/\s+/g, '_');
+          const sName = this.makeSafeExcelSheetName(`DotThu_${idx + 1}_${shortTitle}`, usedSheetNames);
+          this.appendCampaignDetailWorksheet(wb, c, sName);
+        });
+      }
+    }
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -2951,7 +3418,7 @@ class FinanceManager {
     a.download = `So_Quy_Chung_MAIO_${todayIso()}.xlsx`;
     a.click();
     URL.revokeObjectURL(url);
-    this.showToast('Đã xuất Sổ Quỹ Excel thành công!', 'success');
+    this.showToast('Đã xuất file Excel Sổ Quỹ thành công!', 'success');
   }
 
   async importFundLedgerFromExcel(file, tabContainer) {
