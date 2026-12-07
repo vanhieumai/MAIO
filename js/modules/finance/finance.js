@@ -5457,8 +5457,8 @@ KD</textarea>
               <input type="text" id="erec-method" class="form-control" value="${this.escapeHtml(receipt.method || 'Chuyển khoản')}" placeholder="VD: Chuyển khoản / Tiền mặt">
             </div>
             <div class="finance-form-group">
-              <label>Chữ ký Người nộp tiền (để trống nếu ký tay)</label>
-              <input type="text" id="erec-payer-sign" class="form-control" value="${this.escapeHtml(payerSigner)}" placeholder="Để trống nếu muốn ký tay...">
+              <label>Người nộp tiền</label>
+              <input type="text" id="erec-payer-sign" class="form-control" value="${this.escapeHtml(payerSigner)}" placeholder="Họ tên người nộp tiền...">
             </div>
             <div class="finance-form-group">
               <label>Người lập phiếu</label>
