@@ -5004,10 +5004,29 @@ class FinanceManager {
     });
   }
 
+  getAllKnownCampaignUnits() {
+    const seen = new Map();
+    const sortedCampaigns = this.getSortedCampaignEntries().map((e) => e.cmp);
+    sortedCampaigns.forEach((cmp) => {
+      this.getCampaignItemsNormalized(cmp).forEach((it) => {
+        const raw = String(it.unitName || '').trim();
+        if (!raw) return;
+        const normKey = this.removeAccents(raw).replace(/\s+/g, ' ').trim();
+        if (!normKey || normKey === 'cac don vi') return;
+        if (!seen.has(normKey)) {
+          seen.set(normKey, raw);
+        }
+      });
+    });
+    const list = Array.from(seen.values());
+    return list.length > 0 ? list : ['TID', 'Trường Phát', 'TTT', 'KD'];
+  }
+
   openCreateCampaignModal(tabContainer) {
     const existing = document.getElementById('fin-campaign-modal');
     if (existing) existing.remove();
     const fSettings = this.getFundSettings();
+    const knownUnits = this.getAllKnownCampaignUnits();
 
     const modal = document.createElement('div');
     modal.id = 'fin-campaign-modal';
@@ -5041,11 +5060,11 @@ class FinanceManager {
               <input type="number" id="cmp-months" class="form-control" value="1" min="1">
             </div>
             <div class="finance-form-group full">
-              <label>Danh sách đơn vị / thành viên (mỗi dòng 1 tên) *</label>
-              <textarea id="cmp-members" class="form-control" rows="5" style="height: auto; padding: 8px;" required>TID
-Trường Phát
-TTT
-KD</textarea>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <label style="margin: 0;">Danh sách đơn vị / thành viên (gợi ý ${knownUnits.length} đơn vị mới nhất, mỗi dòng 1 tên) *</label>
+                <button type="button" id="btn-clear-cmp-members" class="button button-outline button-sm" style="padding: 1px 8px; font-size: 0.72rem;">Xóa trống</button>
+              </div>
+              <textarea id="cmp-members" class="form-control" rows="7" style="height: auto; padding: 8px;" required>${this.escapeHtml(knownUnits.join('\n'))}</textarea>
             </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
@@ -5058,6 +5077,13 @@ KD</textarea>
     document.body.appendChild(modal);
     const close = () => modal.remove();
     modal.querySelectorAll('.btn-close-cmp').forEach((b) => b.addEventListener('click', close));
+    modal.querySelector('#btn-clear-cmp-members')?.addEventListener('click', () => {
+      const ta = modal.querySelector('#cmp-members');
+      if (ta) {
+        ta.value = '';
+        ta.focus();
+      }
+    });
     this.bindMoneyInput(modal.querySelector('#cmp-amount'));
 
     modal.querySelector('#form-new-campaign')?.addEventListener('submit', (e) => {
