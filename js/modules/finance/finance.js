@@ -590,6 +590,48 @@ class FinanceManager {
       migratedMosquito = true;
     });
 
+    // Tách dòng thu gộp "Nhận từ 9 nhà thầu" (6.100.000 đ) trong Sổ Nhật ký thành 9 giao dịch riêng lẻ
+    const expandedLedger = [];
+    ledger.forEach((tx) => {
+      const cNorm = this.removeAccents(tx?.content || '');
+      const catNorm = this.removeAccents(tx?.category || '');
+      const isGroupedMosquitoTx =
+        tx?.type === 'Thu' &&
+        Number(tx?.amount) === 6100000 &&
+        (cNorm.includes('nhan tu 9 nha thau') || catNorm.includes('phun thuoc muoi'));
+
+      if (!isGroupedMosquitoTx) {
+        expandedLedger.push(tx);
+        return;
+      }
+
+      const baseId = tx.id || 'FL-01';
+      const baseVoucher = tx.voucherNo || 'PT-001';
+      mosquitoUnits.forEach((u, idx) => {
+        const splitId = `${baseId}-U${idx + 1}`;
+        expandedLedger.push({
+          id: splitId,
+          voucherNo: `${baseVoucher}-${idx + 1}`,
+          date: tx.date || '2026-11-01',
+          type: 'Thu',
+          accountId: tx.accountId || accounts[0]?.id || 'TK-QUY-01',
+          toAccountId: '',
+          category: tx.category || 'Tiền Phun thuốc muỗi',
+          amount: u.expectedAmount,
+          content: u.unitName,
+          party: tx.party || 'Quỹ',
+          note: tx.note || '',
+        });
+        receipts.forEach((r) => {
+          if ((r.ledgerId === baseId || !r.ledgerId) && r.memberName === u.unitName && Number(r.amount) === u.expectedAmount) {
+            r.ledgerId = splitId;
+          }
+        });
+      });
+      migratedMosquito = true;
+    });
+    ledger = expandedLedger;
+
     if (migratedMosquito) {
       this._pendingMigratedSync = true;
     }
