@@ -2428,10 +2428,7 @@ class FinanceManager {
             <tr>
               <th>STT</th>
               <th>Đơn vị / Thành viên</th>
-              <th style="text-align: right;">Phí/tháng</th>
-              <th style="text-align: center;">Tháng</th>
               <th style="text-align: right;">Phải thu</th>
-              <th>Phiếu & Đại diện</th>
               <th>Thu tiền</th>
               <th style="text-align: right;">Đã nộp</th>
               <th style="text-align: right;">Còn nợ</th>
@@ -2472,13 +2469,7 @@ class FinanceManager {
                     <strong>${this.escapeHtml(it.unitName)}</strong>${hasNote ? '<i class="fa-regular fa-comment-dots" style="color: var(--primary); font-size: 0.72rem; margin-left: 5px;" title="Di chuột vào dòng để xem ghi chú"></i>' : ''}
                     ${dateRange ? `<div style="font-size: 0.7rem; color: var(--text-muted);">${dateRange}</div>` : ''}
                   </td>
-                  <td style="text-align: right; white-space: nowrap;">${it.monthlyFee > 0 ? this.formatMoney(it.monthlyFee) : '—'}</td>
-                  <td style="text-align: center;">${it.months > 0 ? it.months : '—'}</td>
                   <td style="text-align: right; font-weight: 700; white-space: nowrap;">${it.expectedAmount > 0 ? this.formatMoney(it.expectedAmount) : '—'}</td>
-                  <td>
-                    ${vBadge}
-                    ${it.signer ? `<div style="font-size: 0.71rem; color: var(--text-muted); margin-top: 2px;">${this.escapeHtml(it.signer)}</div>` : ''}
-                  </td>
                   <td>${payBadge}</td>
                   <td style="text-align: right; font-weight: 700; color: var(--success); white-space: nowrap;">${this.formatMoney(paid)}</td>
                   <td style="text-align: right; font-weight: 700; color: ${remaining > 0 ? 'var(--danger)' : 'var(--text-muted)'}; white-space: nowrap;">${this.formatMoney(remaining)}</td>
