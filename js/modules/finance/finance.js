@@ -2024,9 +2024,35 @@ class FinanceManager {
       btn.addEventListener('click', () => {
         const receiptId = btn.getAttribute('data-receipt-id') || '';
         const rec = (this.fundData.fund_receipts || []).find((r) => r.id === receiptId);
-        if (rec) this.openReceiptPreviewModal(rec, activeCampaign);
+        if (rec) this.openReceiptPreviewModal(rec, activeCampaign, tabContainer);
       });
     });
+
+    bodyEl.querySelectorAll('.btn-undo-receipt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const receiptId = btn.getAttribute('data-receipt-id') || '';
+        this.undoCampaignReceipt(receiptId, tabContainer);
+      });
+    });
+  }
+
+  undoCampaignReceipt(receiptId, tabContainer) {
+    const rec = (this.fundData.fund_receipts || []).find((r) => r.id === receiptId);
+    if (!rec) return;
+    const isAutoLedger = String(rec.ledgerId || '').startsWith('FL-REC-');
+    const msg = isAutoLedger
+      ? `Hoàn lại phiếu thu ${rec.receiptNo} (${this.formatMoney(rec.amount)}) của "${rec.memberName}"?\n\nGiao dịch thu tương ứng trong Sổ Nhật ký cũng sẽ được gỡ bỏ để hoàn lại số dư Quỹ.`
+      : `Hoàn lại phiếu thu ${rec.receiptNo} (${this.formatMoney(rec.amount)}) của "${rec.memberName}"?\n\nKhoản thu trong Sổ Nhật ký vẫn được giữ nguyên để bạn chọn lại vào đúng đơn vị / đợt thu.`;
+    if (!confirm(msg)) return;
+
+    this.fundData.fund_receipts = (this.fundData.fund_receipts || []).filter((r) => r.id !== receiptId);
+    if (isAutoLedger && rec.ledgerId) {
+      this.fundData.fund_ledger = (this.fundData.fund_ledger || []).filter((tx) => tx.id !== rec.ledgerId);
+    }
+    this.saveFundLocal();
+    if (tabContainer) this.renderFundTab(tabContainer);
+    else this.render();
+    this.showToast(`Đã hoàn lại phiếu thu ${rec.receiptNo} của ${rec.memberName}!`, 'info');
   }
 
   renderCampaignMembersPanel(campaign) {
@@ -2151,6 +2177,9 @@ class FinanceManager {
                     ${lastReceipt ? `
                       <button type="button" class="button button-outline button-sm btn-print-receipt" data-receipt-id="${lastReceipt.id}" style="color: var(--primary); border-color: var(--primary);" title="Xem & Xuất Phiếu Thu">
                         <i class="fa-solid fa-print"></i> Phiếu Thu
+                      </button>
+                      <button type="button" class="button button-outline button-sm btn-undo-receipt" data-receipt-id="${lastReceipt.id}" style="color: var(--danger); border-color: #fecaca; padding: 2px 7px;" title="Hoàn lại / Hủy ghi nhận phiếu thu này">
+                        <i class="fa-solid fa-rotate-left"></i>
                       </button>
                     ` : ''}
                   </td>
@@ -3485,7 +3514,7 @@ KD</textarea>
   }
 
   // ==================== MODAL XEM TRƯỚC & IN / TẢI PNG PHIẾU THU ====================
-  openReceiptPreviewModal(receipt, campaign) {
+  openReceiptPreviewModal(receipt, campaign, tabContainer = null) {
     const existing = document.getElementById('fin-receipt-print-modal');
     if (existing) existing.remove();
 
@@ -3550,20 +3579,29 @@ KD</textarea>
           </div>
         </div>
 
-        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 10px; background: var(--bg-card);">
-          <button type="button" class="button button-outline btn-close-rec-print">Đóng</button>
-          <button type="button" id="btn-download-receipt-png" class="button button-outline" style="color: var(--success); border-color: var(--success);">
-            <i class="fa-solid fa-image"></i> Tải ảnh PNG
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg-card);">
+          <button type="button" id="btn-undo-receipt-in-modal" class="button button-outline" style="color: var(--danger); border-color: #fecaca;">
+            <i class="fa-solid fa-rotate-left"></i> Hoàn lại phiếu thu
           </button>
-          <button type="button" id="btn-print-receipt-now" class="button button-primary" style="font-weight: 700;">
-            <i class="fa-solid fa-print"></i> In Phiếu / Lưu PDF
-          </button>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <button type="button" class="button button-outline btn-close-rec-print">Đóng</button>
+            <button type="button" id="btn-download-receipt-png" class="button button-outline" style="color: var(--success); border-color: var(--success);">
+              <i class="fa-solid fa-image"></i> Tải ảnh PNG
+            </button>
+            <button type="button" id="btn-print-receipt-now" class="button button-primary" style="font-weight: 700;">
+              <i class="fa-solid fa-print"></i> In Phiếu / Lưu PDF
+            </button>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(modal);
     const close = () => modal.remove();
     modal.querySelectorAll('.btn-close-rec-print').forEach((b) => b.addEventListener('click', close));
+    modal.querySelector('#btn-undo-receipt-in-modal')?.addEventListener('click', () => {
+      close();
+      this.undoCampaignReceipt(receipt.id, tabContainer);
+    });
 
     modal.querySelector('#btn-print-receipt-now')?.addEventListener('click', () => {
       const paperHtml = modal.querySelector('#receipt-paper-node')?.outerHTML || '';
