@@ -2704,12 +2704,16 @@ class FinanceManager {
       let dueDate = addMonthsIso(todayIso(), 1);
       let description = '';
 
+      let hasInfoCampaignName = false;
       if (wb.SheetNames.includes('ThongTinDotThu')) {
         const infoRows = window.XLSX.utils.sheet_to_json(wb.Sheets['ThongTinDotThu'], { header: 1, defval: '' });
         infoRows.forEach((r) => {
           const k = this.removeAccents(String(r?.[0] || ''));
           const v = String(r?.[1] ?? '').trim();
-          if (k.includes('ten dot thu') && v) campaignName = v;
+          if (k.includes('ten dot thu') && v) {
+            campaignName = v;
+            hasInfoCampaignName = true;
+          }
           if (k.includes('du an') && v) projectName = v;
           if (k.includes('han hoan thanh') && v) dueDate = v.slice(0, 10);
           if (k.includes('mo ta') && v) description = v;
@@ -2722,22 +2726,29 @@ class FinanceManager {
         wb.SheetNames[0];
       const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[listSheetName], { header: 1, defval: '' });
 
-      // Tìm dòng tiêu đề bảng danh sách đơn vị
+      // Tìm dòng tiêu đề bảng danh sách đơn vị (phải có >= 3 ô và chứa cả Đơn vị/Thành viên lẫn cột số liệu)
       const hdrIdx = rows.findIndex((r) => {
-        const j = this.removeAccents((r || []).join(' '));
-        return j.includes('don vi') || j.includes('thanh vien');
+        if (!Array.isArray(r)) return false;
+        const nonEmpty = r.filter((c) => String(c ?? '').trim() !== '').length;
+        if (nonEmpty < 3) return false;
+        const j = this.removeAccents(r.join(' '));
+        const hasUnit = j.includes('don vi') || j.includes('thanh vien');
+        const hasMeasure = j.includes('chi phi') || j.includes('so thang') || j.includes('thanh tien') || j.includes('phai thu') || j.includes('da nop');
+        return hasUnit && hasMeasure;
       });
       if (hdrIdx < 0) {
-        this.showToast('Không tìm thấy cột "Đơn vị thi công / Thành viên" trong file Excel.', 'error');
+        this.showToast('Không tìm thấy dòng tiêu đề bảng ("Đơn vị thi công / Thành viên", "Chi phí", "Thành tiền"...) trong file Excel.', 'error');
         return;
       }
 
-      // Kiểm tra các dòng phía trên tiêu đề nếu là file tổng hợp của user (chứa "BẢNG TỔNG HỢP..." và "Dự án:")
+      // Kiểm tra các dòng phía trên tiêu đề nếu là file tổng hợp không có sheet ThongTinDotThu
       for (let r = 0; r < hdrIdx; r++) {
         const line = String((rows[r] || []).join(' ')).trim();
         const lineNorm = this.removeAccents(line);
-        if (lineNorm.includes('bang tong hop')) campaignName = line.replace(/\s+/g, ' ').slice(0, 90);
-        if (lineNorm.includes('du an:')) {
+        if (!hasInfoCampaignName && lineNorm.includes('bang tong hop')) {
+          campaignName = line.replace(/\s+/g, ' ').slice(0, 90);
+        }
+        if (!projectName && lineNorm.includes('du an:')) {
           const m = line.match(/Dự án:\s*([^|]+)/i);
           if (m) projectName = m[1].trim();
         }
@@ -2760,6 +2771,17 @@ class FinanceManager {
       const newReceipts = [];
       const campaignId = `CMP-${Date.now()}`;
 
+      const parseExcelNum = (v) => {
+        if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+        let s = String(v ?? '').trim().replace(/\s+/g, '');
+        if (!s || s === '-' || s === '—') return 0;
+        if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+        else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+        else s = s.replace(/,/g, '');
+        const n = parseFloat(s);
+        return Number.isFinite(n) ? n : 0;
+      };
+
       for (let i = hdrIdx + 1; i < rows.length; i++) {
         const r = rows[i] || [];
         const unitName = String(r[cUnit] ?? '').trim();
@@ -2767,11 +2789,10 @@ class FinanceManager {
         if (!unitName || /^\d+\s*đơn vị/i.test(unitName) || this.removeAccents(unitName).startsWith('tong')) continue;
         if (!sttVal && items.length > 0 && this.removeAccents(unitName).includes('bao cao')) break;
 
-        const monthlyFee = cMonthly >= 0 ? Number(String(r[cMonthly] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
-        const months = cMonths >= 0 ? Number(String(r[cMonths] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
-        const expectedAmount =
-          (cExpected >= 0 ? Number(String(r[cExpected] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0) || monthlyFee * months;
-        const paidAmount = cPaid >= 0 ? Number(String(r[cPaid] ?? '').replace(/[^\d.-]/g, '')) || 0 : 0;
+        const monthlyFee = cMonthly >= 0 ? parseExcelNum(r[cMonthly]) : 0;
+        const months = cMonths >= 0 ? parseExcelNum(r[cMonths]) : 0;
+        const expectedAmount = (cExpected >= 0 ? parseExcelNum(r[cExpected]) : 0) || monthlyFee * months;
+        const paidAmount = cPaid >= 0 ? parseExcelNum(r[cPaid]) : 0;
 
         items.push({
           unitName,
