@@ -2381,8 +2381,7 @@ class FinanceManager {
         <div style="flex: 1; min-width: 240px;">
           <h3 class="finance-card-title"><i class="fa-solid fa-users" style="color: var(--success);"></i> ${this.escapeHtml(campaign.name)}</h3>
           <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
-            ${campaign.projectName ? `Dự án: <strong>${this.escapeHtml(campaign.projectName)}</strong> • ` : ''}Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
-            ${campaign.description ? ` • ${this.escapeHtml(campaign.description)}` : ''}
+            Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
           </div>
         </div>
         <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap;">
