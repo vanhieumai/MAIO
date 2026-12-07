@@ -2638,19 +2638,6 @@ class App {
         ? 'Đã cấu hình bảo mật (Google OAuth 2.0)'
         : 'Đang dùng cấu hình mặc định hệ thống';
     }
-    if (!this._syncSettingsNowBound) {
-      this._syncSettingsNowBound = true;
-      document.getElementById('btn-sync-settings-now')?.addEventListener('click', async () => {
-        this.scheduleSystemSettingsSync();
-        try {
-          const sysFolderId = await gdrive.ensureFolderPath(['00_HeThong']);
-          await gdrive.saveJsonFile('app_settings.json', this.getCurrentSystemSettings(), sysFolderId);
-          alert('Đã đồng bộ cài đặt hệ thống lên Google Drive!');
-        } catch (err) {
-          alert(`Lỗi đồng bộ cài đặt: ${err?.message || err}`);
-        }
-      });
-    }
     this.updateLocalFolderSettingsLabel();
   }
 
