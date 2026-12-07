@@ -2010,6 +2010,11 @@ class FinanceManager {
         this.exportCampaignToExcel(activeCampaign);
       }
     });
+    bodyEl.querySelector('#btn-delete-cmp')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.deleteCampaign(activeCampaign.id, tabContainer);
+      }
+    });
 
     bodyEl.querySelectorAll('.btn-edit-cmp-item').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2055,6 +2060,37 @@ class FinanceManager {
     this.showToast(`Đã hoàn lại phiếu thu ${rec.receiptNo} của ${rec.memberName}!`, 'info');
   }
 
+  deleteCampaign(campaignId, tabContainer) {
+    const cmp = (this.fundData.fund_campaigns || []).find((c) => c.id === campaignId);
+    if (!cmp) return;
+    const cmpReceipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaignId);
+    if (
+      !confirm(
+        `Bạn có chắc chắn muốn xóa đợt thu "${cmp.name}"?\n\n${
+          cmpReceipts.length > 0
+            ? `Có ${cmpReceipts.length} phiếu thu liên quan cũng sẽ bị gỡ bỏ (các giao dịch đã có sẵn trong Sổ Nhật ký vẫn được giữ nguyên).`
+            : 'Dữ liệu đợt thu này sẽ bị xóa khỏi danh sách.'
+        }`
+      )
+    ) {
+      return;
+    }
+
+    const autoLedgerIds = new Set(
+      cmpReceipts.map((r) => r.ledgerId).filter((id) => String(id || '').startsWith('FL-REC-'))
+    );
+    this.fundData.fund_campaigns = (this.fundData.fund_campaigns || []).filter((c) => c.id !== campaignId);
+    this.fundData.fund_receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId !== campaignId);
+    if (autoLedgerIds.size > 0) {
+      this.fundData.fund_ledger = (this.fundData.fund_ledger || []).filter((tx) => !autoLedgerIds.has(tx.id));
+    }
+    this.selectedCampaignId = this.fundData.fund_campaigns[0]?.id || '';
+    this.saveFundLocal();
+    if (tabContainer) this.renderFundTab(tabContainer);
+    else this.render();
+    this.showToast(`Đã xóa đợt thu "${cmp.name}"!`, 'info');
+  }
+
   renderCampaignMembersPanel(campaign) {
     const items = this.getCampaignItemsNormalized(campaign);
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
@@ -2081,6 +2117,9 @@ class FinanceManager {
           </button>
           <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị
+          </button>
+          <button type="button" id="btn-delete-cmp" class="button button-outline button-sm" style="color: var(--danger); border-color: #fecaca;" title="Xóa đợt thu đang chọn">
+            <i class="fa-solid fa-trash"></i> Xóa đợt
           </button>
         </div>
       </div>
