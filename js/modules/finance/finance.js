@@ -19,24 +19,23 @@ const WALLETS = ['Tiền mặt', 'Ngân hàng', 'Ví điện tử'];
 const FUND_ACCOUNT_TYPES = ['Quỹ nội bộ', 'Tiền mặt', 'TK Thanh toán', 'Tiền gửi tiết kiệm'];
 
 const FUND_INCOME_CATEGORIES = [
+  'Thu quỹ định kỳ / Đóng góp',
   'Tiền PCCC + CPC',
   'Tiền PCCC',
   'Tiền Phun thuốc muỗi',
-  'Thu quỹ định kỳ / Đóng góp',
-  'Lương, Thưởng & Phụ cấp',
-  'Lãi tiền gửi & Thu khác',
+  'Thu phí Mặt bằng & Gửi xe',
+  'Hoàn ứng / Thu khác',
 ];
 
 const FUND_EXPENSE_CATEGORIES = [
-  'Trả cho anh Thảo',
-  'Mua ghế nhựa',
   'Chi phí PCCC & An toàn',
+  'Chi phí Phun thuốc muỗi & Vệ sinh',
+  'Tiếp khách, Chè nước & Họp giao ban',
+  'Mua sắm Vật tư, Trang thiết bị',
   'Văn phòng phẩm & In ấn',
-  'Tiếp khách, Liên hoan & Nước uống',
-  'Chi tiêu sinh hoạt & Gia đình',
-  'Chi khác / Tạm ứng',
-  'Tiền PCCC + CPC',
-  'Tiền Phun thuốc muỗi',
+  'Chi phí chung / Điều phối BCH',
+  'Hoàn trả / Tạm ứng',
+  'Chi khác',
 ];
 
 const FUND_TRANSFER_CATEGORIES = ['Chuyển tiền nội bộ giữa các TK'];
@@ -2485,6 +2484,7 @@ class FinanceManager {
                 <label>Danh mục chuẩn</label>
                 <select id="fl-cat" class="form-control">
                   ${catList.map((c) => `<option value="${this.escapeHtml(c)}">${this.escapeHtml(c)}</option>`).join('')}
+                  <option value="__CUSTOM__">+ Nhập danh mục mới...</option>
                 </select>
               </div>
               ${fType === 'Chuyển quỹ' ? `
@@ -2617,6 +2617,20 @@ class FinanceManager {
     `;
 
     this.bindMoneyInput(bodyEl.querySelector('#fl-amount'));
+    bodyEl.querySelector('#fl-cat')?.addEventListener('change', (e) => {
+      if (e.target.value !== '__CUSTOM__') return;
+      const custom = prompt('Nhập tên danh mục mới:');
+      if (custom && custom.trim()) {
+        const val = custom.trim();
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = val;
+        e.target.insertBefore(opt, e.target.lastElementChild);
+        e.target.value = val;
+      } else {
+        e.target.selectedIndex = 0;
+      }
+    });
     bodyEl.querySelectorAll('[data-fl-type]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.fundLedgerFormType = btn.getAttribute('data-fl-type') || 'Chi';
