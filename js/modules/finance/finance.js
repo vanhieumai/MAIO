@@ -2039,6 +2039,45 @@ class FinanceManager {
         this.undoCampaignReceipt(receiptId, tabContainer);
       });
     });
+
+    let noteTooltip = document.getElementById('maio-fin-note-tooltip');
+    if (!noteTooltip) {
+      noteTooltip = document.createElement('div');
+      noteTooltip.id = 'maio-fin-note-tooltip';
+      noteTooltip.style.cssText = 'position:fixed;z-index:99999;display:none;max-width:340px;padding:8px 11px;border-radius:8px;background:#1e293b;color:#f8fafc;font-size:0.78rem;line-height:1.45;box-shadow:0 8px 24px rgba(15,23,42,0.28);pointer-events:none;white-space:pre-wrap;word-break:break-word;';
+      document.body.appendChild(noteTooltip);
+    }
+
+    const positionNoteTooltip = (e) => {
+      const offset = 14;
+      const rect = noteTooltip.getBoundingClientRect();
+      let left = e.clientX + offset;
+      let top = e.clientY + offset;
+      if (left + rect.width > window.innerWidth - 10) {
+        left = Math.max(10, e.clientX - rect.width - offset);
+      }
+      if (top + rect.height > window.innerHeight - 10) {
+        top = Math.max(10, e.clientY - rect.height - offset);
+      }
+      noteTooltip.style.left = `${left}px`;
+      noteTooltip.style.top = `${top}px`;
+    };
+
+    bodyEl.querySelectorAll('.cmp-unit-row.has-cmp-note').forEach((row) => {
+      row.addEventListener('mouseenter', (e) => {
+        const noteText = row.getAttribute('data-cmp-note') || '';
+        if (!noteText) return;
+        noteTooltip.textContent = noteText;
+        noteTooltip.style.display = 'block';
+        positionNoteTooltip(e);
+      });
+      row.addEventListener('mousemove', (e) => {
+        if (noteTooltip.style.display === 'block') positionNoteTooltip(e);
+      });
+      row.addEventListener('mouseleave', () => {
+        noteTooltip.style.display = 'none';
+      });
+    });
   }
 
   undoCampaignReceipt(receiptId, tabContainer) {
@@ -2186,13 +2225,14 @@ class FinanceManager {
 
               const dateRange = it.fromDate || it.toDate ? `${this.formatDateVN(it.fromDate)} → ${this.formatDateVN(it.toDate)}` : '';
 
+              const hasNote = Boolean(it.note && String(it.note).trim());
+
               return `
-                <tr>
+                <tr class="cmp-unit-row ${hasNote ? 'has-cmp-note' : ''}" ${hasNote ? `data-cmp-note="${this.escapeHtml(it.note)}"` : ''}>
                   <td style="text-align: center; color: var(--text-muted);">${idx + 1}</td>
                   <td>
-                    <strong>${this.escapeHtml(it.unitName)}</strong>
+                    <strong>${this.escapeHtml(it.unitName)}</strong>${hasNote ? '<i class="fa-regular fa-comment-dots" style="color: var(--primary); font-size: 0.72rem; margin-left: 5px;" title="Di chuột vào dòng để xem ghi chú"></i>' : ''}
                     ${dateRange ? `<div style="font-size: 0.7rem; color: var(--text-muted);">${dateRange}</div>` : ''}
-                    ${it.note ? `<div style="font-size: 0.69rem; color: var(--text-muted); font-style: italic;">${this.escapeHtml(it.note)}</div>` : ''}
                   </td>
                   <td style="text-align: right; white-space: nowrap;">${it.monthlyFee > 0 ? this.formatMoney(it.monthlyFee) : '—'}</td>
                   <td style="text-align: center;">${it.months > 0 ? it.months : '—'}</td>
