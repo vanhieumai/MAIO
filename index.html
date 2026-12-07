@@ -27,52 +27,42 @@
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 </head>
 <body>
-  <!-- MÀN HÌNH YÊU CẦU CHỌN CHẾ ĐỘ LÀM VIỆC (AUTH GATE - ẨN MẶC ĐỊNH ĐỂ VÀO THẲNG LOCAL) -->
-  <div id="auth-gate" class="auth-gate-overlay hidden" style="position: fixed; inset: 0; z-index: 99999; background: radial-gradient(circle at 50% 20%, #eff6ff 0%, #f8fafc 70%, #f1f5f9 100%); align-items: center; justify-content: center; padding: 20px;">
+  <!-- MÀN HÌNH BẮT BUỘC ĐĂNG NHẬP GOOGLE DRIVE (AUTH GATE) -->
+  <div id="auth-gate" class="auth-gate-overlay" style="position: fixed; inset: 0; z-index: 99999; background: radial-gradient(circle at 50% 20%, #eff6ff 0%, #f8fafc 70%, #f1f5f9 100%); align-items: center; justify-content: center; padding: 20px;">
     <div class="auth-gate-card">
       <div class="auth-gate-icon-wrap">
         <div class="auth-brand-badge">
           <i class="fa-solid fa-cubes"></i>
         </div>
         <div class="auth-drive-badge">
-          <i class="fa-solid fa-laptop-file"></i>
+          <i class="fa-brands fa-google-drive"></i>
         </div>
       </div>
       <h1 class="auth-gate-title">Hệ thống Quản lý MAIO</h1>
       <p class="auth-gate-subtitle">
-        Quản lý Dự án & Hợp đồng Xây dựng (CPMS Plus) — Hoạt động trực tiếp với tệp dữ liệu máy tính của bạn và sẵn sàng sao lưu đám mây Google Drive.
+        Vui lòng đăng nhập đúng tài khoản Google của bạn để truy cập dữ liệu Dự án, Chi tiêu & Cài đặt hệ thống được đồng bộ trên Google Drive.
       </p>
 
       <div class="auth-features-box">
         <div class="auth-feature-row">
           <i class="fa-solid fa-shield-halved" style="color: #10b981;"></i>
-          <span><strong>Bảo mật & Cục bộ:</strong> Dữ liệu lưu trực tiếp vào file máy tính của bạn, hoàn toàn bảo mật và độc lập.</span>
+          <span><strong>Phân quyền theo tài khoản:</strong> Chỉ tài khoản Google đã đăng nhập mới xem và đồng bộ được dữ liệu riêng trên Google Drive.</span>
         </div>
         <div class="auth-feature-row">
-          <i class="fa-solid fa-file-excel" style="color: #2563eb;"></i>
-          <span><strong>Tương thích CPMS Plus:</strong> Hỗ trợ mở trực tiếp file dữ liệu <code>.cpms</code> và <code>.xlsx</code> với đầy đủ cây Hợp đồng, Phụ lục & Đợt thanh toán.</span>
+          <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
+          <span><strong>Dữ liệu Online & Sync Local:</strong> Dự án (CPMS), Quỹ chung, Chi tiêu và Cài đặt hệ thống lưu trên Drive và đồng bộ xuống máy khi đăng nhập.</span>
         </div>
         <div class="auth-feature-row">
-          <i class="fa-brands fa-google-drive" style="color: #6366f1;"></i>
-          <span><strong>Sao lưu Đám mây:</strong> Đăng nhập Google Drive bất cứ lúc nào để đồng bộ dữ liệu và tệp đính kèm lên Cloud.</span>
+          <i class="fa-solid fa-file-excel" style="color: #6366f1;"></i>
+          <span><strong>Tương thích CPMS Plus:</strong> Hỗ trợ đầy đủ cây Hợp đồng, Phụ lục, Đợt thanh toán và Sổ Quỹ.</span>
         </div>
       </div>
 
-      <!-- Tùy chọn 1: Làm việc Cục bộ (Mặc định dẫn file CPMS local) -->
-      <button id="btn-login-offline" class="auth-btn-primary" style="background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%); width: 100%; padding: 14px 20px; font-size: 1rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 12px; box-shadow: 0 4px 14px rgba(37,99,235,0.35); border: none; cursor: pointer; color: #fff;">
-        <i class="fa-solid fa-folder-open" style="font-size: 1.25rem;"></i>
-        <span>Làm việc Cục bộ (Chọn file Data CPMS từ máy tính)</span>
+      <button id="btn-login-gate" class="auth-btn-primary" style="background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%); width: 100%; padding: 14px 20px; font-size: 1rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 12px; box-shadow: 0 4px 14px rgba(37,99,235,0.35); border: none; cursor: pointer; color: #fff;">
+        <i class="fa-brands fa-google" style="font-size: 1.2rem;"></i>
+        <span>Đăng nhập Google Drive để tiếp tục</span>
       </button>
-      <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 6px; text-align: center;">Mặc định mở và làm việc trực tiếp với file dữ liệu trên máy tính (.cpms, .xlsx)</div>
-
-      <!-- Tùy chọn 2: Đăng nhập Google Drive để Đồng bộ Online -->
-      <div style="margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border-color); width: 100%; text-align: center;">
-        <span style="color: var(--text-muted); font-size: 0.8rem; font-weight: 500;">Hoặc sao lưu & làm việc đồng bộ trực tuyến:</span>
-        <button id="btn-login-gate" class="button button-outline" style="width: 100%; margin-top: 8px; padding: 11px 16px; border-radius: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.9rem; background: #fff; border: 1.5px solid #cbd5e1; color: #1e293b;">
-          <i class="fa-brands fa-google" style="color: #4285F4; font-size: 1.2rem;"></i>
-          <span>Đăng nhập Google Drive để Đồng bộ Online</span>
-        </button>
-      </div>
+      <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 8px; text-align: center;">Dữ liệu sẽ tự động tải từ Drive và đồng bộ xuống trình duyệt sau khi đăng nhập.</div>
     </div>
   </div>
 
@@ -709,6 +699,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=31.3"></script>
+  <script type="module" src="js/app.js?v=31.4"></script>
 </body>
 </html>

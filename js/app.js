@@ -3,11 +3,11 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.7';
+import { gdrive } from './core/gdrive.js?v=6.8';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=23.3';
-import { financeManager } from './modules/finance/finance.js?v=3.3';
+import { financeManager } from './modules/finance/finance.js?v=3.4';
 
 class App {
   constructor() {
@@ -53,6 +53,7 @@ class App {
       try {
         localStorage.setItem('maio_theme', next);
       } catch (_) {}
+      this.scheduleSystemSettingsSync();
     });
   }
 
@@ -87,6 +88,7 @@ class App {
       try {
         localStorage.setItem('maio_compact_header', next ? '1' : '0');
       } catch (_) {}
+      this.scheduleSystemSettingsSync();
     });
   }
 
@@ -105,13 +107,97 @@ class App {
     if (label) label.textContent = isCompact ? 'Hiện' : 'Ẩn';
   }
 
+  getSystemSettingsStorageKey(email) {
+    const safe = String(email || 'default').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    return `maio_app_settings_${safe}`;
+  }
+
+  getCurrentSystemSettings() {
+    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const compactHeader = document.documentElement.getAttribute('data-compact-header') === 'true';
+    const maioOpenMode = localStorage.getItem('maio_open_mode') || '';
+    return {
+      schema: 'maio_app_settings_v1',
+      updatedAt: new Date().toISOString(),
+      theme,
+      compactHeader,
+      maioOpenMode,
+    };
+  }
+
+  applySystemSettings(settings) {
+    if (!settings || typeof settings !== 'object') return;
+    if (settings.theme === 'dark' || settings.theme === 'light') {
+      this.applyTheme(settings.theme);
+      try { localStorage.setItem('maio_theme', settings.theme); } catch (_) {}
+    }
+    if (typeof settings.compactHeader === 'boolean') {
+      this.applyTopControlsCompact(settings.compactHeader);
+      try { localStorage.setItem('maio_compact_header', settings.compactHeader ? '1' : '0'); } catch (_) {}
+    }
+    if (settings.maioOpenMode) {
+      try { localStorage.setItem('maio_open_mode', settings.maioOpenMode); } catch (_) {}
+    }
+  }
+
+  async syncSystemSettingsFromDrive(email) {
+    if (!email || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) return;
+    const localKey = this.getSystemSettingsStorageKey(email);
+    try {
+      const cachedRaw = localStorage.getItem(localKey);
+      if (cachedRaw) {
+        this.applySystemSettings(JSON.parse(cachedRaw));
+      }
+    } catch (_) {}
+
+    try {
+      const sysFolderId = await gdrive.ensureFolderPath(['00_HeThong']);
+      const files = await gdrive.listProjectFiles(sysFolderId);
+      const setFile = (files || []).find((f) => f.name === 'app_settings.json');
+      if (setFile) {
+        const remoteSettings = await gdrive.readJsonFile(setFile.id);
+        if (remoteSettings && typeof remoteSettings === 'object') {
+          localStorage.setItem(localKey, JSON.stringify(remoteSettings));
+          this.applySystemSettings(remoteSettings);
+        }
+      } else {
+        const current = this.getCurrentSystemSettings();
+        localStorage.setItem(localKey, JSON.stringify(current));
+        await gdrive.saveJsonFile('app_settings.json', current, sysFolderId);
+      }
+    } catch (err) {
+      console.warn('Không thể đồng bộ cài đặt hệ thống từ Drive:', err);
+    }
+  }
+
+  scheduleSystemSettingsSync() {
+    const email = gdrive.currentUser?.email;
+    if (!email || gdrive.currentUser?.isOffline || !gdrive.isSignedIn()) return;
+    const localKey = this.getSystemSettingsStorageKey(email);
+    const current = this.getCurrentSystemSettings();
+    try {
+      localStorage.setItem(localKey, JSON.stringify(current));
+    } catch (_) {}
+
+    if (this._sysSettingsSyncTimer) clearTimeout(this._sysSettingsSyncTimer);
+    this._sysSettingsSyncTimer = setTimeout(async () => {
+      this._sysSettingsSyncTimer = null;
+      try {
+        const sysFolderId = await gdrive.ensureFolderPath(['00_HeThong']);
+        await gdrive.saveJsonFile('app_settings.json', this.getCurrentSystemSettings(), sysFolderId);
+      } catch (err) {
+        console.warn('Lưu cài đặt hệ thống lên Drive thất bại:', err);
+      }
+    }, 1200);
+  }
+
   async handleUserAuthChange(user) {
     const authGate = document.getElementById('auth-gate');
     const mainContent = document.querySelector('.main-content');
     const headerNav = document.querySelector('.header-nav');
 
-    if (user && user.email) {
-      console.log('Đã đăng nhập người dùng:', user.email, user.isOffline ? '(Offline)' : '(Online Google)');
+    if (user && user.email && !user.isOffline) {
+      console.log('Đã đăng nhập người dùng Google Drive:', user.email);
       authGate?.classList.add('hidden');
       if (mainContent) mainContent.style.display = '';
       if (headerNav) headerNav.style.pointerEvents = '';
@@ -123,10 +209,11 @@ class App {
       // Chuyển đổi IndexedDB sang cơ sở dữ liệu riêng của tài khoản này
       await db.switchUser(user.email);
 
-      // Nếu là tài khoản Google vừa đăng nhập từ chế độ offline, hợp nhất dữ liệu cục bộ (đặc biệt là dự án đang mở) sang tài khoản Google
-      if (!user.isOffline) {
-        await db.copyLocalDataIfEmpty(user.email, prevProjectId);
-      }
+      // Hợp nhất dữ liệu cục bộ (nếu có từ trước khi bắt buộc đăng nhập) sang tài khoản Google khi DB tài khoản chưa có
+      await db.copyLocalDataIfEmpty(user.email, prevProjectId);
+
+      // Đồng bộ Cài đặt hệ thống từ Google Drive về máy
+      await this.syncSystemSettingsFromDrive(user.email);
 
       // Nạp dữ liệu và khởi tạo phân hệ Quản lý Dự án & Hợp đồng
       try {
@@ -151,18 +238,20 @@ class App {
       this.updateProjectSourceBadge();
       this.updateProfileView(user);
 
-      // Khi đăng nhập Google Drive thật -> ưu tiên tải bản dữ liệu Online mới nhất từ Drive
-      if (!user.isOffline) {
-        const onlineList = await this.refreshOnlineDriveProjects(true);
-        contractsManager.updateProjectSelectorUI();
-        if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
-          await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
-        } else {
-          await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
-        }
+      // Khi đăng nhập Google Drive thật -> ưu tiên tải bản dữ liệu Online mới nhất từ Drive về local
+      const onlineList = await this.refreshOnlineDriveProjects(true);
+      contractsManager.updateProjectSelectorUI();
+      if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
+        await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
       } else {
-        this.onlineDriveProjects = [];
-        contractsManager.updateProjectSelectorUI();
+        await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
+      }
+
+      // Đồng bộ dữ liệu Quản lý Chi tiêu & Quỹ chung (kể cả fund_settings) từ Drive về local
+      try {
+        await financeManager.syncOnSignIn(user);
+      } catch (e) {
+        console.warn('Lỗi đồng bộ Finance từ Drive khi đăng nhập:', e);
       }
 
       // Nếu có hành động đồng bộ đang chờ sau khi đăng nhập Google Drive thành công
@@ -628,7 +717,6 @@ class App {
     const logoutBtn = document.getElementById('btn-gdrive-logout');
     const settingsLoginBtn = document.getElementById('btn-settings-login');
     const gateLoginBtn = document.getElementById('btn-login-gate');
-    const gateOfflineBtn = document.getElementById('btn-login-offline');
     const testSyncBtn = document.getElementById('btn-test-sync');
     const syncNowBtn = document.getElementById('btn-sync-now');
 
@@ -643,19 +731,6 @@ class App {
     loginBtn?.addEventListener('click', handleLogin);
     settingsLoginBtn?.addEventListener('click', handleLogin);
     gateLoginBtn?.addEventListener('click', handleLogin);
-
-    gateOfflineBtn?.addEventListener('click', () => {
-      // 1. Vào thẳng chế độ Cục bộ (Offline) - Không hỏi bất kỳ email demo nào
-      gdrive.signInOffline();
-
-      // 2. Chuyển sang phân hệ Quản lý Dự án (CPMS)
-      this.switchView('cpms');
-
-      // 3. Tự động mở File System Picker để dẫn file Data CPMS local
-      setTimeout(() => {
-        contractsManager.pickAndLoadLocalCPMSFile();
-      }, 150);
-    });
 
     // Nút Đăng nhập Google Drive ở footer menu bên trái (khi đang ở chế độ Local)
     document.getElementById('btn-mobile-drawer-login-gdrive')?.addEventListener('click', () => {

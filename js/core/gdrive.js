@@ -102,35 +102,28 @@ export class GoogleDriveService {
             if (savedUserJson) {
               try {
                 const savedUser = JSON.parse(savedUserJson);
-                if (savedUser && savedUser.email) {
+                if (savedUser && savedUser.email && !savedUser.isOffline && isTokenValid) {
                   this.currentUser = savedUser;
-                  if (savedUser.isOffline) {
-                    this.accessToken = 'offline_local_session';
-                  } else {
-                    this.accessToken = isTokenValid ? savedToken : null;
-                    if (!isTokenValid) {
-                      sessionStorage.removeItem('maio_gdrive_token');
-                      sessionStorage.removeItem('maio_gdrive_token_exp');
-                    }
-                  }
+                  this.accessToken = savedToken;
                   this.notifyAuthChange(this.currentUser);
-                  if (!savedUser.isOffline && this.accessToken) {
-                    this.ensureAppFolder().catch((err) => {
-                      if (String(err?.message || '').includes('[401]')) {
-                        this.accessToken = null;
-                        sessionStorage.removeItem('maio_gdrive_token');
-                        sessionStorage.removeItem('maio_gdrive_token_exp');
-                      }
-                    });
-                  }
+                  this.ensureAppFolder().catch((err) => {
+                    if (String(err?.message || '').includes('[401]')) {
+                      this.signOut();
+                    }
+                  });
                 } else {
+                  localStorage.removeItem('maio_gdrive_user');
+                  sessionStorage.removeItem('maio_gdrive_token');
+                  sessionStorage.removeItem('maio_gdrive_token_exp');
+                  localStorage.removeItem('maio_gdrive_token');
+                  localStorage.removeItem('maio_gdrive_token_exp');
                   this.notifyAuthChange(null);
                 }
               } catch (e) {
                 localStorage.removeItem('maio_gdrive_user');
                 this.notifyAuthChange(null);
               }
-            } else if (savedToken) {
+            } else if (savedToken && isTokenValid) {
               this.accessToken = savedToken;
               this.fetchUserInfo()
                 .then(() => {
@@ -144,8 +137,8 @@ export class GoogleDriveService {
                   this.signOut();
                 });
             } else {
-              // Mặc định vào thẳng chế độ làm việc Local (không khóa màn hình Auth Gate)
-              this.signInOffline();
+              // Bắt buộc đăng nhập Google Drive (không cho vào chế độ Offline trực tiếp)
+              this.notifyAuthChange(null);
             }
 
             this.isInitialized = true;
@@ -248,7 +241,7 @@ export class GoogleDriveService {
       localStorage.removeItem(`maio_online_projects_cache_${prevEmail}`);
     }
     localStorage.setItem('maio_auth_logout_at', String(Date.now()));
-    this.signInOffline();
+    this.notifyAuthChange(null);
   }
 
   async trySilentRefreshToken() {

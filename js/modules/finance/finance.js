@@ -196,6 +196,51 @@ class FinanceManager {
     this.render();
   }
 
+  migrateLegacyLocalToUser(email) {
+    if (!email || email === 'local' || email === 'local_user@maio.local') return;
+    const keys = this.getStorageKeys();
+    const legacyCandidates = ['local', 'local_user_maio_local'];
+
+    if (!localStorage.getItem(keys.fund)) {
+      for (const leg of legacyCandidates) {
+        const raw = localStorage.getItem(`maio_finance_fund_${leg}`);
+        if (raw) {
+          localStorage.setItem(keys.fund, raw);
+          break;
+        }
+      }
+    }
+    if (!localStorage.getItem(keys.personal)) {
+      for (const leg of legacyCandidates) {
+        const raw = localStorage.getItem(`maio_finance_personal_${leg}`);
+        if (raw) {
+          localStorage.setItem(keys.personal, raw);
+          break;
+        }
+      }
+    }
+  }
+
+  async syncOnSignIn(user) {
+    if (!user || user.isOffline || !gdrive.isSignedIn()) return;
+    this.migrateLegacyLocalToUser(user.email);
+    this.loadFromLocal();
+    this.isInitialized = true;
+    await this.loadFromDrive({ silent: true, pushIfMissing: true });
+    this.render();
+  }
+
+  scheduleAutoDriveSync() {
+    if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) return;
+    if (this._autoSyncTimer) clearTimeout(this._autoSyncTimer);
+    this._autoSyncTimer = setTimeout(() => {
+      this._autoSyncTimer = null;
+      this.syncToDrive({ silent: true }).catch((err) => {
+        console.warn('Auto Drive sync (Finance) warning:', err);
+      });
+    }, 1500);
+  }
+
   createMockPersonalData() {
     const ym = todayIso().slice(0, 7);
     const prevMonthDate = addMonthsIso(`${ym}-15`, -1);
@@ -578,18 +623,20 @@ class FinanceManager {
     }
   }
 
-  savePersonalLocal() {
+  savePersonalLocal(skipAutoSync = false) {
     const keys = this.getStorageKeys();
     try {
       localStorage.setItem(keys.personal, JSON.stringify(this.personalData));
     } catch (e) {}
+    if (!skipAutoSync) this.scheduleAutoDriveSync();
   }
 
-  saveFundLocal() {
+  saveFundLocal(skipAutoSync = false) {
     const keys = this.getStorageKeys();
     try {
       localStorage.setItem(keys.fund, JSON.stringify(this.fundData));
     } catch (e) {}
+    if (!skipAutoSync) this.scheduleAutoDriveSync();
   }
 
   // ==================== FORMATTERS ====================
@@ -654,13 +701,14 @@ class FinanceManager {
   }
 
   // ==================== GOOGLE DRIVE SYNC ====================
-  async syncToDrive() {
+  async syncToDrive(opts = {}) {
+    const silent = Boolean(opts.silent);
     if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) {
-      this.showToast('Đang ở chế độ Local. Hãy đăng nhập Google Drive để đồng bộ đám mây.', 'info');
+      if (!silent) this.showToast('Hãy đăng nhập Google Drive để đồng bộ đám mây.', 'info');
       return;
     }
     try {
-      this.showToast('Đang đồng bộ 01_CaNhan & 02_QuyChung lên Google Drive...', 'info');
+      if (!silent) this.showToast('Đang đồng bộ 01_CaNhan & 02_QuyChung lên Google Drive...', 'info');
       const folderPersonal = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '01_CaNhan']);
       const folderFund = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']);
 
@@ -684,22 +732,26 @@ class FinanceManager {
         folderFund
       );
 
-      this.showToast('Đã đồng bộ thành công lên MAIO_Data/03_QuanLy_ChiTieu!', 'success');
+      if (!silent) this.showToast('Đã đồng bộ thành công lên MAIO_Data/03_QuanLy_ChiTieu!', 'success');
     } catch (err) {
       console.error('Finance Drive sync error:', err);
-      this.showToast(`Lỗi đồng bộ Drive: ${err.message || err}`, 'error');
+      if (!silent) this.showToast(`Lỗi đồng bộ Drive: ${err.message || err}`, 'error');
     }
   }
 
-  async loadFromDrive() {
+  async loadFromDrive(opts = {}) {
+    const silent = Boolean(opts.silent);
+    const pushIfMissing = Boolean(opts.pushIfMissing);
     if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) {
-      this.showToast('Hãy đăng nhập Google Drive để tải dữ liệu từ đám mây.', 'info');
+      if (!silent) this.showToast('Hãy đăng nhập Google Drive để tải dữ liệu từ đám mây.', 'info');
       return;
     }
     try {
-      this.showToast('Đang tải dữ liệu từ MAIO_Data/03_QuanLy_ChiTieu...', 'info');
+      if (!silent) this.showToast('Đang tải dữ liệu từ MAIO_Data/03_QuanLy_ChiTieu...', 'info');
       const folderPersonal = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '01_CaNhan']);
       const folderFund = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']);
+
+      let missingRemote = false;
 
       const pFiles = await gdrive.listProjectFiles(folderPersonal);
       const pFile = (pFiles || []).find((f) => f.name === 'personal_finance.json');
@@ -710,8 +762,10 @@ class FinanceManager {
             transactions: Array.isArray(pJson.transactions) ? pJson.transactions : [],
             investments: Array.isArray(pJson.investments) ? pJson.investments : [],
           };
-          this.savePersonalLocal();
+          this.savePersonalLocal(true);
         }
+      } else {
+        missingRemote = true;
       }
 
       const fFiles = await gdrive.listProjectFiles(folderFund);
@@ -720,15 +774,21 @@ class FinanceManager {
         const fJson = await gdrive.readJsonFile(fFile.id);
         if (fJson) {
           this.fundData = this.normalizeFundDataShape(fJson);
-          this.saveFundLocal();
+          this.saveFundLocal(true);
         }
+      } else {
+        missingRemote = true;
+      }
+
+      if (missingRemote && pushIfMissing) {
+        await this.syncToDrive({ silent: true });
       }
 
       this.render();
-      this.showToast('Đã tải dữ liệu Chi tiêu từ Google Drive!', 'success');
+      if (!silent) this.showToast('Đã tải dữ liệu Chi tiêu từ Google Drive!', 'success');
     } catch (err) {
       console.error('Finance Drive load error:', err);
-      this.showToast(`Lỗi tải từ Drive: ${err.message || err}`, 'error');
+      if (!silent) this.showToast(`Lỗi tải từ Drive: ${err.message || err}`, 'error');
     }
   }
 
