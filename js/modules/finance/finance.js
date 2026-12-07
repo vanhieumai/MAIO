@@ -906,9 +906,6 @@ class FinanceManager {
           <button type="button" id="btn-fin-sync-drive" class="button button-primary button-sm">
             <i class="fa-solid fa-cloud-arrow-up"></i> Đồng bộ Drive
           </button>
-          <button type="button" id="btn-fin-reset-demo" class="button button-outline button-sm" title="Khôi phục dữ liệu mẫu để kiểm thử">
-            <i class="fa-solid fa-rotate-left"></i> Dữ liệu mẫu
-          </button>
         </div>
       </div>
 
@@ -924,16 +921,6 @@ class FinanceManager {
 
     root.querySelector('#btn-fin-sync-drive')?.addEventListener('click', () => this.syncToDrive());
     root.querySelector('#btn-fin-load-drive')?.addEventListener('click', () => this.loadFromDrive());
-    root.querySelector('#btn-fin-reset-demo')?.addEventListener('click', () => {
-      if (!confirm('Khôi phục lại dữ liệu mẫu mặc định cho mục Chi tiêu & Quỹ chung?')) return;
-      this.personalData = this.createMockPersonalData();
-      this.fundData = this.createMockFundData();
-      this.selectedCampaignId = this.fundData.fund_campaigns[0]?.id || '';
-      this.savePersonalLocal();
-      this.saveFundLocal();
-      this.render();
-      this.showToast('Đã khôi phục dữ liệu mẫu!', 'success');
-    });
 
     const bodyEl = root.querySelector('#finance-tab-body');
     if (isPersonal) {
