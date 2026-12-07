@@ -2000,6 +2000,12 @@ class FinanceManager {
       });
     });
 
+    bodyEl.querySelector('#btn-add-cmp-unit')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.openAddCampaignItemModal(activeCampaign, tabContainer);
+      }
+    });
+
     bodyEl.querySelectorAll('.btn-edit-cmp-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         const unitName = btn.getAttribute('data-member') || '';
@@ -2038,6 +2044,9 @@ class FinanceManager {
             ${campaign.description ? ` • ${this.escapeHtml(campaign.description)}` : ''}
           </div>
         </div>
+        <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
+          <i class="fa-solid fa-plus"></i> Thêm đơn vị
+        </button>
       </div>
 
       <!-- Thẻ tổng hợp tiến độ đợt thu theo mẫu báo cáo -->
@@ -2061,9 +2070,9 @@ class FinanceManager {
         </div>
       </div>
 
-      <div class="finance-table-wrap">
+      <div class="finance-table-wrap" style="max-height: calc(100vh - 410px); min-height: 260px; overflow: auto;">
         <table class="finance-table">
-          <thead>
+          <thead style="position: sticky; top: 0; z-index: 3; background: var(--bg-card-subtle);">
             <tr>
               <th>STT</th>
               <th>Đơn vị / Thành viên</th>
@@ -2827,6 +2836,114 @@ class FinanceManager {
       close();
       this.renderFundTab(tabContainer);
       this.showToast(`Đã thêm tài khoản "${name}"!`, 'success');
+    });
+  }
+
+  openAddCampaignItemModal(campaign, tabContainer) {
+    if (!Array.isArray(campaign.items)) {
+      campaign.items = this.getCampaignItemsNormalized(campaign);
+    }
+
+    document.getElementById('fin-add-cmp-item-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'fin-add-cmp-item-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 500px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-plus-circle" style="color: var(--success);"></i> Thêm đơn vị vào đợt thu</h3>
+          <button type="button" class="btn-close-aci" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-add-cmp-item" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group full">
+              <label>Tên đơn vị / Thành viên *</label>
+              <input type="text" id="aci-unit" class="form-control" placeholder="VD: Công ty ABC..." required>
+            </div>
+            <div class="finance-form-group">
+              <label>Chi phí / tháng (VNĐ)</label>
+              <input type="text" id="aci-monthly" class="form-control" placeholder="300.000" value="0">
+            </div>
+            <div class="finance-form-group">
+              <label>Số tháng</label>
+              <input type="number" id="aci-months" class="form-control" value="1" min="0">
+            </div>
+            <div class="finance-form-group full">
+              <label>Thành tiền phải thu (VNĐ) *</label>
+              <input type="text" id="aci-expected" class="form-control" value="0" required style="font-weight: 700;">
+            </div>
+            <div class="finance-form-group">
+              <label>Từ ngày</label>
+              <input type="date" id="aci-from" class="form-control" value="${todayIso()}">
+            </div>
+            <div class="finance-form-group">
+              <label>Đến ngày</label>
+              <input type="date" id="aci-to" class="form-control" value="${campaign.dueDate || ''}">
+            </div>
+            <div class="finance-form-group">
+              <label>Đại diện xác nhận</label>
+              <input type="text" id="aci-signer" class="form-control" placeholder="Họ tên người ký...">
+            </div>
+            <div class="finance-form-group">
+              <label>Trạng thái phiếu</label>
+              <select id="aci-status" class="form-control">
+                ${FUND_VOUCHER_STATUSES.map((st) => `<option value="${st}">${st}</option>`).join('')}
+              </select>
+            </div>
+            <div class="finance-form-group full">
+              <label>Ghi chú rà soát</label>
+              <input type="text" id="aci-note" class="form-control" placeholder="Ghi chú...">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-aci">Hủy</button>
+            <button type="submit" class="button button-primary" style="background: var(--success); border-color: var(--success);">Thêm đơn vị</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-aci').forEach((b) => b.addEventListener('click', close));
+    const mEl = modal.querySelector('#aci-monthly');
+    const nEl = modal.querySelector('#aci-months');
+    const eEl = modal.querySelector('#aci-expected');
+    this.bindMoneyInput(mEl);
+    this.bindMoneyInput(eEl);
+    const autoCalc = () => {
+      const m = this.parseFormattedNumber(mEl?.value);
+      const n = Number(nEl?.value) || 0;
+      if (eEl && m > 0 && n > 0) eEl.value = this.formatNumberDots(m * n);
+    };
+    mEl?.addEventListener('input', autoCalc);
+    nEl?.addEventListener('input', autoCalc);
+
+    modal.querySelector('#form-add-cmp-item')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const unitName = modal.querySelector('#aci-unit')?.value?.trim() || '';
+      if (!unitName) {
+        this.showToast('Vui lòng nhập Tên đơn vị / Thành viên.', 'error');
+        return;
+      }
+      if (campaign.items.some((x) => x.unitName.toLowerCase() === unitName.toLowerCase())) {
+        this.showToast(`Đơn vị "${unitName}" đã có trong đợt thu này.`, 'error');
+        return;
+      }
+      campaign.items.push({
+        unitName,
+        monthlyFee: this.parseFormattedNumber(mEl?.value),
+        months: Number(nEl?.value) || 0,
+        expectedAmount: this.parseFormattedNumber(eEl?.value),
+        fromDate: modal.querySelector('#aci-from')?.value || '',
+        toDate: modal.querySelector('#aci-to')?.value || '',
+        signer: modal.querySelector('#aci-signer')?.value?.trim() || '',
+        voucherStatus: modal.querySelector('#aci-status')?.value || 'Đủ số liệu - Chưa ký',
+        note: modal.querySelector('#aci-note')?.value?.trim() || '',
+      });
+      this.saveFundLocal();
+      close();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã thêm "${unitName}" vào đợt thu!`, 'success');
     });
   }
 
