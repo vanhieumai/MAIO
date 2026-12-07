@@ -3279,12 +3279,36 @@ KD</textarea>
     const existing = document.getElementById('fin-receipt-input-modal');
     if (existing) existing.remove();
     const accounts = this.fundData.fund_accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+
+    // Lấy các giao dịch Thu đã có trong Sổ Nhật ký Thu - Chi (chưa liên kết với phiếu thu nào)
+    const usedLedgerIds = new Set((this.fundData.fund_receipts || []).map((r) => r.ledgerId).filter(Boolean));
+    const unitNorm = this.removeAccents(memberName);
+    const unitInitials = unitNorm
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w[0])
+      .join('');
+
+    const availableIncomeLedgers = (this.fundData.fund_ledger || [])
+      .filter((tx) => tx.type === 'Thu' && !usedLedgerIds.has(tx.id))
+      .map((tx) => {
+        const hay = this.removeAccents(`${tx.content} ${tx.party} ${tx.category} ${tx.note || ''}`);
+        const isMatched =
+          (unitNorm && hay.includes(unitNorm)) ||
+          (unitInitials.length >= 2 && hay.includes(unitInitials));
+        return { ...tx, isMatched };
+      })
+      .sort((a, b) => {
+        if (a.isMatched !== b.isMatched) return a.isMatched ? -1 : 1;
+        return String(b.date || '').localeCompare(String(a.date || ''));
+      });
 
     const modal = document.createElement('div');
     modal.id = 'fin-receipt-input-modal';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 470px; width: 92vw;">
+      <div class="modal-container" style="max-width: 520px; width: 92vw;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-hand-holding-dollar" style="color: var(--success);"></i> Ghi nhận Thu Quỹ</h3>
           <button type="button" class="btn-close-rec-in" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
@@ -3294,6 +3318,36 @@ KD</textarea>
             <div>Đợt thu: <strong>${this.escapeHtml(campaign.name)}</strong></div>
             <div>Đơn vị / Người nộp: <strong style="color: var(--primary);">${this.escapeHtml(memberName)}</strong></div>
           </div>
+
+          <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; background: var(--bg-card);">
+            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">Nguồn ghi nhận thu tiền</div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.8rem; margin-bottom: 8px;">
+              <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600;">
+                <input type="radio" name="rec-source-mode" value="new" checked>
+                <span>Ghi nhận thu mới</span>
+              </label>
+              <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; color: #0284c7;">
+                <input type="radio" name="rec-source-mode" value="existing" ${availableIncomeLedgers.length === 0 ? 'disabled' : ''}>
+                <span>Chọn từ DS đã thu trước (${availableIncomeLedgers.length})</span>
+              </label>
+            </div>
+            <div id="rec-existing-wrap" style="display: none;">
+              <select id="rec-ledger-pick" class="form-control" style="height: 34px; font-size: 0.78rem;">
+                <option value="">-- Chọn khoản đã thu trong Sổ Nhật ký --</option>
+                ${availableIncomeLedgers
+                  .map((tx) => {
+                    const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+                    const tag = tx.isMatched ? '★ Gợi ý • ' : '';
+                    return `<option value="${tx.id}">${tag}[${this.formatDateVN(tx.date)}] ${this.escapeHtml(tx.content || tx.party)} — ${this.escapeHtml(tx.category)} (+${this.formatMoney(tx.amount)} | ${this.escapeHtml(accName)})</option>`;
+                  })
+                  .join('')}
+              </select>
+              <div style="font-size: 0.71rem; color: var(--text-muted); margin-top: 4px;">
+                <i class="fa-solid fa-circle-info"></i> Liên kết với khoản đã thu sẵn trong Sổ Nhật ký (không cộng trùng vào số dư Quỹ).
+              </div>
+            </div>
+          </div>
+
           <div class="finance-form-grid">
             <div class="finance-form-group">
               <label>Số tiền nộp (VNĐ) *</label>
@@ -3320,7 +3374,7 @@ KD</textarea>
               <label>Ghi chú</label>
               <input type="text" id="rec-note" class="form-control" placeholder="VD: Đã nhận qua MB...">
             </div>
-            <div class="finance-form-group full">
+            <div class="finance-form-group full" id="rec-sync-ledger-row">
               <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600;">
                 <input type="checkbox" id="rec-sync-ledger" checked>
                 <span>Đồng thời ghi vào Sổ Nhật ký Thu - Chi (cộng vào số dư Quỹ)</span>
@@ -3339,14 +3393,47 @@ KD</textarea>
     modal.querySelectorAll('.btn-close-rec-in').forEach((b) => b.addEventListener('click', close));
     this.bindMoneyInput(modal.querySelector('#rec-amount'));
 
+    const existingWrap = modal.querySelector('#rec-existing-wrap');
+    const syncRow = modal.querySelector('#rec-sync-ledger-row');
+    const ledgerPick = modal.querySelector('#rec-ledger-pick');
+
+    modal.querySelectorAll('input[name="rec-source-mode"]').forEach((rad) => {
+      rad.addEventListener('change', () => {
+        const isExisting = rad.value === 'existing' && rad.checked;
+        if (existingWrap) existingWrap.style.display = isExisting ? 'block' : 'none';
+        if (syncRow) syncRow.style.display = isExisting ? 'none' : 'block';
+        if (!isExisting && ledgerPick) ledgerPick.value = '';
+      });
+    });
+
+    ledgerPick?.addEventListener('change', () => {
+      const tx = availableIncomeLedgers.find((x) => x.id === ledgerPick.value);
+      if (!tx) return;
+      const amtEl = modal.querySelector('#rec-amount');
+      const dtEl = modal.querySelector('#rec-date');
+      const accEl = modal.querySelector('#rec-account');
+      const noteEl = modal.querySelector('#rec-note');
+      if (amtEl) amtEl.value = this.formatNumberDots(tx.amount);
+      if (dtEl && tx.date) dtEl.value = tx.date;
+      if (accEl && tx.accountId) accEl.value = tx.accountId;
+      if (noteEl) noteEl.value = `Liên kết ${tx.voucherNo || 'Sổ quỹ'}: ${tx.content || ''} (${tx.category || ''})`.trim();
+    });
+
     modal.querySelector('#form-record-receipt')?.addEventListener('submit', (e) => {
       e.preventDefault();
+      const sourceMode = modal.querySelector('input[name="rec-source-mode"]:checked')?.value || 'new';
+      const selectedLedgerId = sourceMode === 'existing' ? (ledgerPick?.value || '') : '';
+      if (sourceMode === 'existing' && !selectedLedgerId) {
+        this.showToast('Vui lòng chọn 1 khoản đã thu trong danh sách Sổ Nhật ký.', 'error');
+        return;
+      }
+
       const amount = this.parseFormattedNumber(modal.querySelector('#rec-amount')?.value);
       const paidDate = modal.querySelector('#rec-date')?.value || todayIso();
       const method = modal.querySelector('#rec-method')?.value || 'CK';
       const accountId = modal.querySelector('#rec-account')?.value || accounts[0]?.id || 'TK-QUY-01';
       const note = modal.querySelector('#rec-note')?.value?.trim() || '';
-      const syncLedger = modal.querySelector('#rec-sync-ledger')?.checked;
+      const syncLedger = sourceMode === 'new' && modal.querySelector('#rec-sync-ledger')?.checked;
 
       if (amount <= 0) {
         this.showToast('Số tiền nộp phải lớn hơn 0.', 'error');
@@ -3355,6 +3442,7 @@ KD</textarea>
 
       const nextNum = (this.fundData.fund_receipts || []).length + 1;
       const receiptNo = `PT-${new Date().getFullYear()}-${String(nextNum).padStart(3, '0')}`;
+      const newLedgerId = syncLedger ? `FL-REC-${Date.now()}` : '';
       this.fundData.fund_receipts.push({
         id: `REC-${Date.now()}`,
         receiptNo,
@@ -3364,12 +3452,13 @@ KD</textarea>
         paidDate,
         method,
         accountId,
+        ledgerId: selectedLedgerId || newLedgerId || '',
         note,
       });
 
       if (syncLedger) {
         this.fundData.fund_ledger.push({
-          id: `FL-REC-${Date.now()}`,
+          id: newLedgerId,
           voucherNo: receiptNo,
           date: paidDate,
           type: 'Thu',
@@ -3386,7 +3475,12 @@ KD</textarea>
       this.saveFundLocal();
       close();
       this.renderFundTab(tabContainer);
-      this.showToast(`Đã ghi nhận ${receiptNo} cho ${memberName}!`, 'success');
+      this.showToast(
+        selectedLedgerId
+          ? `Đã đối chiếu ${receiptNo} cho ${memberName} từ Sổ Nhật ký!`
+          : `Đã ghi nhận ${receiptNo} cho ${memberName}!`,
+        'success'
+      );
     });
   }
 
