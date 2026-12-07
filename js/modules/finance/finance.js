@@ -1868,6 +1868,18 @@ class FinanceManager {
 
       <!-- 2 Bảng Tổng hợp theo Danh mục Thu & Chi -->
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px;">
+        ${(() => {
+          const incomeRows = Array.from(incomeCatMap.entries())
+            .filter(([, st]) => st.count > 0 || st.amount > 0)
+            .sort((a, b) => b[1].amount - a[1].amount);
+          const incomeTotalCount = incomeRows.reduce((s, [, st]) => s + st.count, 0);
+
+          const expenseRows = Array.from(expCatMap.entries())
+            .filter(([, st]) => st.count > 0 || st.spent > 0 || st.budget > 0)
+            .sort((a, b) => b[1].spent - a[1].spent);
+          const expenseTotalCount = expenseRows.reduce((s, [, st]) => s + st.count, 0);
+
+          return `
         <div class="finance-card">
           <div class="finance-card-header">
             <h3 class="finance-card-title"><i class="fa-solid fa-arrow-down-to-bracket" style="color: var(--success);"></i> Tổng hợp Nguồn Thu theo Danh mục</h3>
@@ -1883,7 +1895,9 @@ class FinanceManager {
                 </tr>
               </thead>
               <tbody>
-                ${Array.from(incomeCatMap.entries()).map(([cat, st]) => {
+                ${incomeRows.length === 0 ? `
+                  <tr><td colspan="4" style="text-align: center; padding: 18px; color: var(--text-muted);">Chưa có khoản thu nào.</td></tr>
+                ` : incomeRows.map(([cat, st]) => {
                   const pct = totalIncome > 0 ? ((st.amount / totalIncome) * 100).toFixed(1) : '0.0';
                   return `
                     <tr>
@@ -1895,43 +1909,68 @@ class FinanceManager {
                   `;
                 }).join('')}
               </tbody>
+              ${incomeRows.length > 0 ? `
+                <tfoot>
+                  <tr style="background: var(--bg-card-subtle); font-weight: 800;">
+                    <td>TỔNG CỘNG</td>
+                    <td style="text-align: center;">${incomeTotalCount}</td>
+                    <td style="text-align: right; color: var(--success);">${this.formatMoney(totalIncome)}</td>
+                    <td style="text-align: right;">100%</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
 
         <div class="finance-card">
           <div class="finance-card-header">
-            <h3 class="finance-card-title"><i class="fa-solid fa-chart-bar" style="color: var(--danger);"></i> Phân tích Chi tiêu & Hạn mức Ngân sách</h3>
+            <h3 class="finance-card-title"><i class="fa-solid fa-arrow-up-from-bracket" style="color: var(--danger);"></i> Tổng hợp Khoản Chi theo Danh mục</h3>
           </div>
           <div class="finance-table-wrap">
             <table class="finance-table">
               <thead>
                 <tr>
-                  <th>Danh mục chi tiêu</th>
-                  <th style="text-align: right;">Ngân sách</th>
-                  <th style="text-align: right;">Thực chi</th>
-                  <th style="text-align: right;">Còn lại</th>
+                  <th>Danh mục khoản chi</th>
+                  <th style="text-align: center;">Số GD</th>
+                  <th style="text-align: right;">Tổng chi (VNĐ)</th>
+                  <th style="text-align: right;">Tỷ trọng</th>
                 </tr>
               </thead>
               <tbody>
-                ${Array.from(expCatMap.entries()).filter(([, st]) => st.spent > 0 || st.budget > 0 || !['Tiền PCCC + CPC', 'Tiền Phun thuốc muỗi'].includes('')).map(([cat, st]) => {
-                  const rem = st.budget > 0 ? st.budget - st.spent : 0;
-                  const over = st.budget > 0 && rem < 0;
+                ${expenseRows.length === 0 ? `
+                  <tr><td colspan="4" style="text-align: center; padding: 18px; color: var(--text-muted);">Chưa có khoản chi nào.</td></tr>
+                ` : expenseRows.map(([cat, st]) => {
+                  const pct = totalExpense > 0 ? ((st.spent / totalExpense) * 100).toFixed(1) : '0.0';
+                  const over = st.budget > 0 && st.spent > st.budget;
                   return `
                     <tr>
-                      <td><strong>${this.escapeHtml(cat)}</strong></td>
-                      <td style="text-align: right;">
-                        <button type="button" class="button button-outline button-sm btn-edit-budget" data-cat="${this.escapeHtml(cat)}" style="padding: 1px 6px; font-size: 0.72rem;" title="Sửa hạn mức ngân sách">${this.formatMoney(st.budget)}</button>
+                      <td>
+                        <strong>${this.escapeHtml(cat)}</strong>
+                        ${st.budget > 0 ? `<div style="font-size: 0.72rem; color: ${over ? 'var(--danger)' : 'var(--text-muted)'};">Hạn mức: ${this.formatMoney(st.budget)} • Còn lại: ${this.formatMoney(st.budget - st.spent)}</div>` : ''}
                       </td>
+                      <td style="text-align: center;">${st.count}</td>
                       <td style="text-align: right; font-weight: 700; color: var(--danger);">${this.formatMoney(st.spent)}</td>
-                      <td style="text-align: right; font-weight: 700; color: ${over ? 'var(--danger)' : 'var(--text-muted)'};">${st.budget > 0 ? this.formatMoney(rem) : '—'}</td>
+                      <td style="text-align: right; color: var(--text-muted);">${pct}%</td>
                     </tr>
                   `;
                 }).join('')}
               </tbody>
+              ${expenseRows.length > 0 ? `
+                <tfoot>
+                  <tr style="background: var(--bg-card-subtle); font-weight: 800;">
+                    <td>TỔNG CỘNG</td>
+                    <td style="text-align: center;">${expenseTotalCount}</td>
+                    <td style="text-align: right; color: var(--danger);">${this.formatMoney(totalExpense)}</td>
+                    <td style="text-align: right;">100%</td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         </div>
+          `;
+        })()}
       </div>
     `;
 
