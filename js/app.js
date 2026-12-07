@@ -2627,12 +2627,29 @@ class App {
 
   renderSettingsInfo() {
     const cfgClientId = document.getElementById('cfg-client-id');
+    const accLabel = document.getElementById('settings-drive-account');
     const config = window.MAIO_GDRIVE_CONFIG || {};
 
+    if (accLabel) {
+      accLabel.textContent = gdrive.currentUser?.email || 'Chưa đăng nhập Google';
+    }
     if (cfgClientId) {
       cfgClientId.textContent = config.clientId
         ? 'Đã cấu hình bảo mật (Google OAuth 2.0)'
         : 'Đang dùng cấu hình mặc định hệ thống';
+    }
+    if (!this._syncSettingsNowBound) {
+      this._syncSettingsNowBound = true;
+      document.getElementById('btn-sync-settings-now')?.addEventListener('click', async () => {
+        this.scheduleSystemSettingsSync();
+        try {
+          const sysFolderId = await gdrive.ensureFolderPath(['00_HeThong']);
+          await gdrive.saveJsonFile('app_settings.json', this.getCurrentSystemSettings(), sysFolderId);
+          alert('Đã đồng bộ cài đặt hệ thống lên Google Drive!');
+        } catch (err) {
+          alert(`Lỗi đồng bộ cài đặt: ${err?.message || err}`);
+        }
+      });
     }
     this.updateLocalFolderSettingsLabel();
   }

@@ -584,107 +584,74 @@
 
       <!-- 6. CÀI ĐẶT HỆ THỐNG & GOOGLE DRIVE (POPUP MODAL) -->
       <div id="view-settings" class="modal-overlay hidden" style="z-index: 9990;">
-        <div class="modal-container" style="max-width: 920px; width: 94vw; max-height: 88vh; overflow-y: auto; padding: 20px 24px;">
+        <div class="modal-container" style="max-width: 960px; width: 94vw; max-height: 88vh; overflow-y: auto; padding: 20px 24px;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
             <div>
               <h2 style="margin: 0; font-size: 1.15rem; font-weight: 700;"><i class="fa-solid fa-gear" style="color: var(--primary);"></i> Cài đặt Hệ thống & Đồng bộ</h2>
-              <p style="margin: 2px 0 0; font-size: 0.82rem; color: var(--text-muted);">Thiết lập kết nối Google Drive và chọn thư mục làm việc trên máy tính</p>
+              <p style="margin: 2px 0 0; font-size: 0.82rem; color: var(--text-muted);">Thông tin đồng bộ Google Drive, thư mục làm việc trên máy tính và mở file nhanh</p>
             </div>
             <button type="button" class="btn-close-popup-view" data-popup-id="view-settings" style="background: none; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--text-muted);">&times;</button>
           </div>
 
-        <div class="grid-2">
-          <div class="card">
-            <h2 class="card-title"><i class="fa-brands fa-google-drive"></i> Kết nối Google Drive</h2>
-            <p class="card-desc">Đăng nhập tài khoản Google để tự động đồng bộ lên Google Drive của bạn.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; align-items: stretch;">
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+              <h2 class="card-title"><i class="fa-brands fa-google-drive" style="color: var(--primary);"></i> Đồng bộ Google Drive</h2>
+              <p class="card-desc">Dữ liệu Dự án, Quỹ chung, Chi tiêu và Cài đặt hệ thống được đồng bộ trực tuyến theo tài khoản Google của bạn.</p>
 
-            <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 16px;">
-              <div style="margin-bottom: 8px;"><strong>Kết nối OAuth:</strong> <code id="cfg-client-id" style="color: var(--success);">Đã cấu hình bảo mật</code></div>
-              <div><strong>Thư mục gốc Cloud:</strong> <code>MAIO_Data</code></div>
+              <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 7px; font-size: 0.85rem;">
+                <div><strong>Tài khoản đang đồng bộ:</strong> <span id="settings-drive-account" style="color: var(--primary); font-weight: 600;">—</span></div>
+                <div><strong>Trạng thái OAuth:</strong> <code id="cfg-client-id" style="color: var(--success);">Đã cấu hình bảo mật</code></div>
+                <div><strong>Thư mục gốc Cloud:</strong> <code>MAIO_Data</code></div>
+                <div><strong>Cài đặt hệ thống:</strong> <code>MAIO_Data/00_HeThong/app_settings.json</code></div>
+              </div>
             </div>
 
-            <div style="display: flex; gap: 10px;">
-              <button id="btn-settings-login" class="button button-google">
-                <i class="fa-brands fa-google"></i> Đăng nhập Google
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button id="btn-sync-settings-now" type="button" class="button button-primary button-sm">
+                <i class="fa-solid fa-rotate"></i> Đồng bộ Cài đặt lên Drive
               </button>
-              <button id="btn-test-sync" class="button button-outline" disabled>
-                <i class="fa-solid fa-cloud-arrow-up"></i> Kiểm tra Tải file lên Drive
-              </button>
+              <a href="https://drive.google.com" target="_blank" rel="noopener" class="button button-outline button-sm" style="text-decoration: none;">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở Google Drive
+              </a>
             </div>
           </div>
 
-          <div class="card">
-            <h2 class="card-title"><i class="fa-solid fa-laptop"></i> Thư mục Làm việc trên Máy tính (Local)</h2>
-            <p class="card-desc">Chọn thư mục trên ổ cứng (ví dụ: <code>D:\MAIO_Projects\</code>) để làm việc offline và tự động đồng bộ hai chiều như OneDrive.</p>
+          <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+              <h2 class="card-title"><i class="fa-solid fa-laptop" style="color: var(--primary);"></i> Thư mục Local & Mở file nhanh</h2>
+              <p class="card-desc" style="margin-bottom: 10px;">Chọn thư mục chứa hồ sơ trên máy tính để đồng bộ và mở file gốc trực tiếp.</p>
 
-            <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 16px;">
-              <div><strong>Đường dẫn Local:</strong> <code id="local-folder-path">Chưa chọn thư mục</code></div>
-            </div>
-
-            <button id="btn-pick-local-folder" class="button button-primary">
-              <i class="fa-solid fa-folder-open"></i> Chọn thư mục trên máy tính
-            </button>
-
-            <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
-              <div style="font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                <i class="fa-solid fa-bolt" style="color: var(--primary);"></i>
-                <span>MAIO-Open (Mở thẳng file Excel/Word/PDF & File Explorer)</span>
+              <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; font-size: 0.84rem;">
+                <strong>Đường dẫn Local:</strong> <code id="local-folder-path">Chưa chọn thư mục</code>
               </div>
-              <p class="card-desc" style="margin-bottom: 10px;">Cài đặt 1 lần duy nhất trên Windows (không cần quyền Admin, không cần chạy server nền) để bấm là mở thẳng file gốc trên máy tính.</p>
-              <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 12px; font-size: 0.85rem;">
-                <strong>Trạng thái:</strong> <span id="maio-open-status-badge">Chưa cài đặt</span>
-              </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                <button id="btn-download-maio-open" type="button" class="button button-primary button-sm">
-                  <i class="fa-solid fa-download"></i> Tải bộ cài MAIO-Open (.bat)
-                </button>
-                <button id="btn-verify-maio-open" type="button" class="button button-outline button-sm" style="border-color: var(--success); color: var(--success);">
-                  <i class="fa-solid fa-check"></i> Đã cài xong / Kích hoạt
-                </button>
-                <button id="btn-reset-maio-open" type="button" class="button button-outline button-sm hidden">
-                  <i class="fa-solid fa-rotate-left"></i> Đặt lại
-                </button>
+
+              <button id="btn-pick-local-folder" class="button button-primary button-sm" style="margin-bottom: 14px;">
+                <i class="fa-solid fa-folder-open"></i> Chọn thư mục trên máy tính
+              </button>
+
+              <div style="padding-top: 12px; border-top: 1px solid var(--border);">
+                <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                  <i class="fa-solid fa-bolt" style="color: var(--primary);"></i>
+                  <span>MAIO-Open (Mở thẳng Excel / Word / PDF)</span>
+                </div>
+                <div style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 10px; font-size: 0.82rem;">
+                  <strong>Trạng thái:</strong> <span id="maio-open-status-badge">Chưa cài đặt</span>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
 
-        <div class="card" style="margin-top: 20px;">
-          <h2 class="card-title"><i class="fa-solid fa-folder-tree" style="color: var(--primary);"></i> Cây Thư mục 3 Trụ cột Chuẩn hóa</h2>
-          <p class="card-desc">Cấu trúc đồng bộ tự động giữa thư mục máy tính và Google Drive của bạn:</p>
-          <div class="overview-tree-pre" style="background: var(--bg-card-subtle); border-radius: var(--radius-sm); padding: 14px 16px; font-family: monospace; font-size: 0.8rem; line-height: 1.7; overflow-x: auto;">
-            📁 <strong>MAIO_Data /</strong><br>
-            ├── 📁 <strong>01_QuanLy_DuAn / DuAn_{MaDA} /</strong><br>
-            │&nbsp;&nbsp;&nbsp;├── 📁 <strong>01_Nhom_A_ChuDauTu /</strong><br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── 📁 <strong>{SoHieuHD} /</strong><br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>HopDong_PhuLuc /</strong> (Thư mục Hợp đồng, Phụ lục)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>HopDong_Goc /</strong> (File scan HĐ gốc, thương thảo)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>PhuLuc_PL-01 /</strong> (Thư mục riêng file PL-01)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── 📁 <strong>PhuLuc_PL-02 /</strong> (Thư mục riêng file PL-02)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>ThanhToan /</strong> (Hồ sơ nghiệm thu & thanh toán A)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>PhuLuc_{SoPL} / {ThuMucIPC} /</strong> (IPC theo từng phụ lục)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── 📁 <strong>{ThuMucIPC} /</strong> (IPC thuộc HĐ gốc)<br>
-            │&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <strong>HoSo /</strong> (Tài liệu khác: Công văn, Bảo lãnh, Pháp lý...)<br>
-            │&nbsp;&nbsp;&nbsp;└── 📁 <strong>02_Nhom_B_ThauPhu_NCC /</strong> (Phân theo 8 nhóm chuẩn CPMS)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Construction /</strong> (Xây lắp / Thi công cọc, ngầm, thân, hoàn thiện)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Procurement /</strong> (Mua sắm vật tư, thép, nhôm kính, gạch đá)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Consultancy /</strong> (Tư vấn giám sát, thẩm tra thiết kế, kiểm định)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Design /</strong> (Thiết kế kiến trúc, kết cấu, cơ điện MEP)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Equipment /</strong> (Thiết bị cơ điện, thang máy, trạm biến áp)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Service /</strong> (Dịch vụ thí nghiệm, trắc đạc, bảo vệ, vệ sinh)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>Maintenance /</strong> (Bảo trì, bảo dưỡng hệ thống kỹ thuật)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <strong>Rental /</strong> (Thuê cẩu tháp, giàn giáo, máy phát điện, cốp pha)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <em>{SoHieuHD}_{TenNhaThau} /</em><br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>HopDong_PhuLuc /</strong> (Thư mục Hợp đồng, Phụ lục)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>HopDong_Goc /</strong> (File scan hợp đồng gốc)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>PhuLuc_{SoPL} /</strong> (Thư mục riêng từng phụ lục)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── 📁 ...<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 📁 <strong>ThanhToan /</strong> (Hồ sơ đề nghị & chứng từ thanh toán)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;├── 📁 <strong>PhuLuc_{SoPL} / {ThuMucIPC} /</strong> (IPC theo phụ lục)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└── 📁 <strong>{ThuMucIPC} /</strong> (IPC thuộc HĐ gốc)<br>
-            │&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <strong>HoSo /</strong> (Tài liệu khác: Công văn, Bảo lãnh, Kỹ thuật...)<br>
-            ├── 📁 <strong>02_QuanLy_VanPhong /</strong> (Tài sản thiết bị, HĐ thuê văn phòng, Nội quy)<br>
-            └── 📁 <strong>03_QuanLy_ChiTieu /</strong> (Sổ quỹ công trình & Quỹ cá nhân)
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <button id="btn-download-maio-open" type="button" class="button button-primary button-sm">
+                <i class="fa-solid fa-download"></i> Tải bộ cài (.bat)
+              </button>
+              <button id="btn-verify-maio-open" type="button" class="button button-outline button-sm" style="border-color: var(--success); color: var(--success);">
+                <i class="fa-solid fa-check"></i> Đã cài xong / Kích hoạt
+              </button>
+              <button id="btn-reset-maio-open" type="button" class="button button-outline button-sm hidden">
+                <i class="fa-solid fa-rotate-left"></i> Đặt lại
+              </button>
+            </div>
           </div>
         </div>
         </div>
@@ -699,6 +666,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=31.5"></script>
+  <script type="module" src="js/app.js?v=31.6"></script>
 </body>
 </html>
