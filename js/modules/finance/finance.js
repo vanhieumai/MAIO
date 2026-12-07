@@ -5321,8 +5321,8 @@ KD</textarea>
     });
 
     modal.querySelector('#btn-print-receipt-now')?.addEventListener('click', () => {
-      const paperHtml = modal.querySelector('#receipt-paper-node')?.outerHTML || '';
-      const w = window.open('', '_blank', 'width=820,height=650');
+      const basePaperHtml = modal.querySelector('#receipt-paper-node')?.innerHTML || '';
+      const w = window.open('', '_blank', 'width=860,height=720');
       if (!w) {
         this.showToast('Trình duyệt đã chặn cửa sổ in popup. Vui lòng cho phép popup.', 'error');
         return;
@@ -5330,17 +5330,82 @@ KD</textarea>
       w.document.write(`
         <!DOCTYPE html><html><head><title>Phiếu Thu ${this.escapeHtml(receipt.receiptNo)}</title>
         <style>
-          body { font-family: 'Times New Roman', serif; margin: 24px; color: #0f172a; }
-          .receipt-paper { border: 1px solid #334155; padding: 28px 34px; max-width: 720px; margin: 0 auto; line-height: 1.6; }
-          .receipt-paper-header { display: flex; justify-content: space-between; margin-bottom: 14px; }
-          .receipt-title-block { text-align: center; margin: 12px 0 18px; }
-          .receipt-title-block h2 { margin: 0; font-size: 24px; }
-          .receipt-row { margin-bottom: 8px; font-size: 16px; }
-          .receipt-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; text-align: center; }
-          .receipt-sign-col strong { display: block; }
-          .receipt-sign-col span { display: block; font-size: 13px; font-style: italic; margin-bottom: 58px; }
-          @media print { body { margin: 0; } .receipt-paper { border: none; } }
-        </style></head><body>${paperHtml}<script>window.onload=function(){window.print();}</script></body></html>
+          @page { size: A4 portrait; margin: 7mm 10mm; }
+          * { box-sizing: border-box; }
+          body { font-family: 'Times New Roman', serif; margin: 0; color: #0f172a; background: #fff; }
+          .a4-two-copies {
+            width: 100%;
+            max-width: 190mm;
+            height: 274mm;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+          }
+          .receipt-copy {
+            position: relative;
+            border: 1px solid #475569;
+            padding: 12px 22px 14px;
+            line-height: 1.42;
+            height: 130mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+          }
+          .copy-tag {
+            display: inline-block;
+            font-size: 11px;
+            font-style: italic;
+            color: #334155;
+            border: 1px solid #94a3b8;
+            padding: 1px 7px;
+            border-radius: 3px;
+            margin-bottom: 4px;
+          }
+          .receipt-paper-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; font-size: 13px; }
+          .receipt-title-block { text-align: center; margin: 4px 0 10px; }
+          .receipt-title-block h2 { margin: 0; font-size: 20px; letter-spacing: 0.04em; }
+          .receipt-row { margin-bottom: 5px; font-size: 14px; }
+          .receipt-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; text-align: center; }
+          .receipt-sign-col strong { display: block; font-size: 13.5px; }
+          .receipt-sign-col span { display: block; font-size: 12px; font-style: italic; margin-bottom: 36px; }
+          .cut-divider {
+            position: relative;
+            border-top: 1.5px dashed #64748b;
+            margin: 3mm 0;
+            text-align: center;
+          }
+          .cut-divider span {
+            position: relative;
+            top: -9px;
+            background: #fff;
+            padding: 0 10px;
+            font-size: 11px;
+            color: #64748b;
+            font-style: italic;
+          }
+          @media screen {
+            body { padding: 12px; background: #e2e8f0; }
+            .a4-two-copies { background: #fff; padding: 7mm 10mm; height: auto; min-height: 274mm; box-shadow: 0 4px 18px rgba(15,23,42,0.16); }
+          }
+        </style></head><body>
+          <div class="a4-two-copies">
+            <div class="receipt-copy">
+              <div>
+                <div style="text-align: right;"><span class="copy-tag">Liên 1: Lưu</span></div>
+                ${basePaperHtml}
+              </div>
+            </div>
+            <div class="cut-divider"><span>✂ Cắt đôi theo đường nét đứt</span></div>
+            <div class="receipt-copy">
+              <div>
+                <div style="text-align: right;"><span class="copy-tag">Liên 2: Giao người nộp tiền</span></div>
+                ${basePaperHtml}
+              </div>
+            </div>
+          </div>
+          <script>window.onload=function(){window.print();}</script>
+        </body></html>
       `);
       w.document.close();
     });
