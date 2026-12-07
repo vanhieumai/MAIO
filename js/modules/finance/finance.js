@@ -659,9 +659,52 @@ class FinanceManager {
 
   formatDateVN(isoStr) {
     if (!isoStr) return '—';
-    const parts = String(isoStr).split('-');
-    if (parts.length !== 3) return isoStr;
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    const raw = String(isoStr).trim();
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(raw)) {
+      const [d, m, y] = raw.split('/');
+      return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+    }
+    const parts = raw.split('-');
+    if (parts.length !== 3) return raw;
+    if (parts[0].length === 4) return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+    return `${parts[0].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[2]}`;
+  }
+
+  parseFlexibleDateToIso(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      const y = val.getFullYear();
+      const m = String(val.getMonth() + 1).padStart(2, '0');
+      const d = String(val.getDate()).padStart(2, '0');
+      return y >= 1900 && y <= 2100 ? `${y}-${m}-${d}` : '';
+    }
+    if (typeof val === 'number' && Number.isFinite(val) && val > 20000 && val < 100000) {
+      const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+      if (!isNaN(dt.getTime())) {
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(dt.getUTCDate()).padStart(2, '0');
+        return y >= 1900 && y <= 2100 ? `${y}-${m}-${d}` : '';
+      }
+    }
+    const s = String(val).trim();
+    if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) {
+      const m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (m) {
+        const y = Number(m[1]);
+        if (y >= 1900 && y <= 2100) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      }
+    }
+    if (/^\d{1,2}[-/]\d{1,2}[-/]\d{4}$/.test(s)) {
+      const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (m) {
+        const d = m[1].padStart(2, '0');
+        const mo = m[2].padStart(2, '0');
+        const y = Number(m[3]);
+        if (y >= 1900 && y <= 2100) return `${m[3]}-${mo}-${d}`;
+      }
+    }
+    return '';
   }
 
   escapeHtml(str) {
@@ -2799,7 +2842,7 @@ class FinanceManager {
     wsInfo.addRow(['MẪU KHAI BÁO ĐỢT THU PHÍ / QUỸ CHUNG (MAIO)']);
     wsInfo.addRow(['Tên đợt thu (*)', 'Thu chi phí mặt bằng gửi xe công nhân']);
     wsInfo.addRow(['Tên Dự án / Đơn vị', fSettings.projectName]);
-    wsInfo.addRow(['Hạn hoàn thành (YYYY-MM-DD)', '2026-12-31']);
+    wsInfo.addRow(['Hạn hoàn thành (DD/MM/YYYY)', '31/12/2026']);
     wsInfo.addRow(['Mô tả / Ghi chú đợt thu', `${fSettings.defaultDescription} | Điền chi tiết từng đơn vị ở sheet DanhSachThuPhi`]);
 
     const wsList = wb.addWorksheet('DanhSachThuPhi');
@@ -2837,9 +2880,9 @@ class FinanceManager {
     });
 
     const samples = [
-      [1, 'TID', 300000, 7, { formula: 'C3*D3', result: 2100000 }, '2026-12-01', '2027-06-30', 'Trần Văn Thắng', 'Đã ký xác nhận', 0, 'Đủ thông tin, đã ký'],
-      [2, 'Trường Phát', 500000, 7, { formula: 'C4*D4', result: 3500000 }, '2026-12-01', '2027-06-30', 'Mai Xuân Đạt', 'Đã ký xác nhận', 3500000, 'Đã nộp đủ'],
-      [3, 'NSH', 300000, 4, { formula: 'C5*D5', result: 1200000 }, '2026-12-01', '2027-03-31', '', 'Đủ số liệu - Chưa ký', 0, 'Chờ đơn vị ký xác nhận'],
+      [1, 'TID', 300000, 7, { formula: 'C3*D3', result: 2100000 }, '01/12/2026', '30/06/2027', 'Trần Văn Thắng', 'Đã ký xác nhận', 0, 'Đủ thông tin, đã ký'],
+      [2, 'Trường Phát', 500000, 7, { formula: 'C4*D4', result: 3500000 }, '01/12/2026', '30/06/2027', 'Mai Xuân Đạt', 'Đã ký xác nhận', 3500000, 'Đã nộp đủ'],
+      [3, 'NSH', 300000, 4, { formula: 'C5*D5', result: 1200000 }, '01/12/2026', '31/03/2027', '', 'Đủ số liệu - Chưa ký', 0, 'Chờ đơn vị ký xác nhận'],
     ];
     samples.forEach((row) => {
       const r = wsList.addRow(row);
@@ -3056,7 +3099,7 @@ class FinanceManager {
     [
       ['Tên đợt thu (*)', campaign.name || ''],
       ['Tên Dự án / Đơn vị', campaign.projectName || ''],
-      ['Hạn hoàn thành (YYYY-MM-DD)', campaign.dueDate || ''],
+      ['Hạn hoàn thành (DD/MM/YYYY)', campaign.dueDate ? this.formatDateVN(campaign.dueDate) : ''],
       ['Mô tả / Ghi chú đợt thu', campaign.description || ''],
     ].forEach((pair) => {
       const r = wsInfo.addRow(pair);
@@ -3105,7 +3148,10 @@ class FinanceManager {
             hasInfoCampaignName = true;
           }
           if (k.includes('du an') && v) projectName = v;
-          if (k.includes('han hoan thanh') && v) dueDate = v.slice(0, 10);
+          if (k.includes('han hoan thanh') && r?.[1] !== undefined && r?.[1] !== '') {
+            const parsedDue = this.parseFlexibleDateToIso(r[1]);
+            if (parsedDue) dueDate = parsedDue;
+          }
           if (k.includes('mo ta') && v) description = v;
         });
       }
@@ -3189,8 +3235,8 @@ class FinanceManager {
           monthlyFee,
           months,
           expectedAmount,
-          fromDate: cFrom >= 0 ? String(r[cFrom] ?? '').trim().slice(0, 10) : '',
-          toDate: cTo >= 0 ? String(r[cTo] ?? '').trim().slice(0, 10) : '',
+          fromDate: cFrom >= 0 ? this.parseFlexibleDateToIso(r[cFrom]) : '',
+          toDate: cTo >= 0 ? this.parseFlexibleDateToIso(r[cTo]) : '',
           signer: cSigner >= 0 ? String(r[cSigner] ?? '').trim() : '',
           voucherStatus: cStatus >= 0 && r[cStatus] ? String(r[cStatus]).trim() : 'Đủ số liệu - Chưa ký',
           note: cNote >= 0 ? String(r[cNote] ?? '').trim() : '',
