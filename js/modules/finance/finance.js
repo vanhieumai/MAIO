@@ -1738,20 +1738,30 @@ class FinanceManager {
     });
 
     // Tổng hợp Quỹ đang phải thu từ các đợt thu phí / quỹ
-    const campaignReceivables = (this.fundData.fund_campaigns || []).map((cmp) => {
-      const items = this.getCampaignItemsNormalized(cmp);
-      const expected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
-      const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === cmp.id);
-      const collected = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-      const remaining = Math.max(0, expected - collected);
-      const paidUnits = items.filter((it) => {
-        if (it.expectedAmount <= 0) return false;
-        const p = receipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
-        return p >= it.expectedAmount;
-      }).length;
-      const pct = expected > 0 ? Math.min(100, Math.round((collected / expected) * 100)) : 0;
-      return { id: cmp.id, name: cmp.name, projectName: cmp.projectName, dueDate: cmp.dueDate, unitCount: items.length, paidUnits, expected, collected, remaining, pct };
+    const campaignReceivables = (this.fundData.fund_campaigns || []).map((cmp, index) => {
+      const cst = this.computeCampaignStats(cmp);
+      const isDone = cst.totalMembers > 0 && cst.remaining <= 0 && cst.paidCount >= cst.totalMembers;
+      return {
+        id: cmp.id,
+        name: cmp.name,
+        projectName: cmp.projectName,
+        dueDate: cmp.dueDate,
+        unitCount: cst.totalMembers,
+        paidUnits: cst.paidCount,
+        expected: cst.totalExpected,
+        collected: cst.totalPaid,
+        remaining: cst.remaining,
+        pct: cst.pct,
+        isDone,
+        index,
+      };
     });
+    campaignReceivables.sort((a, b) => {
+      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+      return a.index - b.index;
+    });
+    const showAllCmp = Boolean(this.overviewShowAllCampaigns);
+    const visibleReceivables = showAllCmp ? campaignReceivables : campaignReceivables.filter((c) => !c.isDone);
     const totalReceivable = campaignReceivables.reduce((s, c) => s + c.remaining, 0);
 
     bodyEl.innerHTML = `
@@ -1780,41 +1790,47 @@ class FinanceManager {
 
       <!-- Bảng Quỹ Đang Phải Thu theo Đợt thu -->
       <div class="finance-card" style="margin-bottom: 16px;">
-        <div class="finance-card-header">
+        <div class="finance-card-header" style="flex-wrap: wrap; gap: 8px;">
           <h3 class="finance-card-title"><i class="fa-solid fa-hourglass-half" style="color: #d97706;"></i> Quỹ Đang Phải Thu (Công nợ các Đợt thu phí)</h3>
-          <button type="button" id="btn-goto-campaigns" class="button button-outline button-sm" style="color: var(--primary); border-color: var(--primary);">
-            <i class="fa-solid fa-arrow-right"></i> Quản lý Đợt thu phí
-          </button>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-secondary); cursor: pointer; user-select: none;">
+              <input type="checkbox" id="chk-overview-all-cmp" ${showAllCmp ? 'checked' : ''} style="width: 15px; height: 15px; cursor: pointer;">
+              <span>Tất cả (${campaignReceivables.length})</span>
+            </label>
+            <button type="button" id="btn-goto-campaigns" class="button button-outline button-sm" style="color: var(--primary); border-color: var(--primary);">
+              <i class="fa-solid fa-arrow-right"></i> Quản lý Đợt thu phí
+            </button>
+          </div>
         </div>
-        <div class="finance-table-wrap">
+        <div class="finance-table-wrap" style="max-height: 300px; overflow-y: auto;">
           <table class="finance-table">
-            <thead>
+            <thead style="position: sticky; top: 0; z-index: 2; background: var(--bg-card-subtle);">
               <tr>
-                <th>Đợt thu phí / Quỹ</th>
+                <th style="width: 240px; min-width: 180px; max-width: 260px;">Đợt thu phí / Quỹ</th>
                 <th>Dự án</th>
-                <th>Hạn thu</th>
-                <th style="text-align: center;">Đơn vị đã nộp</th>
-                <th style="text-align: right;">Phải thu chuẩn</th>
-                <th style="text-align: right;">Đã thu</th>
-                <th style="text-align: right;">Còn phải thu</th>
-                <th style="text-align: center;">Tiến độ</th>
-                <th style="text-align: center;">Thao tác</th>
+                <th style="white-space: nowrap;">Hạn thu</th>
+                <th style="text-align: center; white-space: nowrap;">Đơn vị</th>
+                <th style="text-align: right; white-space: nowrap;">Phải thu chuẩn</th>
+                <th style="text-align: right; white-space: nowrap;">Đã thu</th>
+                <th style="text-align: right; white-space: nowrap;">Còn phải thu</th>
+                <th style="text-align: center; white-space: nowrap;">Tiến độ</th>
+                <th style="text-align: center; white-space: nowrap;">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              ${campaignReceivables.length === 0 ? `
-                <tr><td colspan="9" style="text-align: center; padding: 20px; color: var(--text-muted);">Không có đợt thu nào đang theo dõi.</td></tr>
-              ` : campaignReceivables.map((c) => `
-                <tr>
-                  <td><strong>${this.escapeHtml(c.name)}</strong></td>
-                  <td style="color: var(--text-muted);">${this.escapeHtml(c.projectName || '—')}</td>
+              ${visibleReceivables.length === 0 ? `
+                <tr><td colspan="9" style="text-align: center; padding: 20px; color: var(--text-muted);">${campaignReceivables.length === 0 ? 'Không có đợt thu nào đang theo dõi.' : 'Tất cả các đợt thu đều đã hoàn thành 100%! Tích chọn "Tất cả" để xem lại.'}</td></tr>
+              ` : visibleReceivables.map((c) => `
+                <tr style="${c.isDone ? 'opacity: 0.76;' : ''}">
+                  <td style="max-width: 250px; white-space: normal; word-break: break-word;"><strong>${this.escapeHtml(c.name)}</strong></td>
+                  <td style="color: var(--text-muted); white-space: nowrap;">${this.escapeHtml(c.projectName || '—')}</td>
                   <td style="white-space: nowrap;">${this.formatDateVN(c.dueDate)}</td>
-                  <td style="text-align: center;"><strong>${c.paidUnits}/${c.unitCount}</strong></td>
-                  <td style="text-align: right; font-weight: 600;">${this.formatMoney(c.expected)}</td>
-                  <td style="text-align: right; font-weight: 600; color: var(--success);">${this.formatMoney(c.collected)}</td>
-                  <td style="text-align: right; font-weight: 800; color: ${c.remaining > 0 ? '#d97706' : 'var(--success)'};">${this.formatMoney(c.remaining)}</td>
-                  <td style="text-align: center;"><span class="fin-badge ${c.pct >= 100 ? 'fin-badge-success' : 'fin-badge-warning'}">${c.pct}%</span></td>
-                  <td style="text-align: center;">
+                  <td style="text-align: center; white-space: nowrap;"><strong>${c.paidUnits}/${c.unitCount}</strong></td>
+                  <td style="text-align: right; font-weight: 600; white-space: nowrap;">${this.formatMoney(c.expected)}</td>
+                  <td style="text-align: right; font-weight: 600; color: var(--success); white-space: nowrap;">${this.formatMoney(c.collected)}</td>
+                  <td style="text-align: right; font-weight: 800; white-space: nowrap; color: ${c.remaining > 0 ? '#d97706' : 'var(--success)'};">${this.formatMoney(c.remaining)}</td>
+                  <td style="text-align: center; white-space: nowrap;"><span class="fin-badge ${c.pct >= 100 ? 'fin-badge-success' : 'fin-badge-warning'}">${c.pct}%</span></td>
+                  <td style="text-align: center; white-space: nowrap;">
                     <button type="button" class="button button-primary button-sm btn-open-cmp-detail" data-cmp-id="${c.id}">Chi tiết / Thu</button>
                   </td>
                 </tr>
@@ -1974,6 +1990,10 @@ class FinanceManager {
       </div>
     `;
 
+    bodyEl.querySelector('#chk-overview-all-cmp')?.addEventListener('change', (e) => {
+      this.overviewShowAllCampaigns = Boolean(e.target.checked);
+      this.renderFundTab(tabContainer);
+    });
     bodyEl.querySelector('#btn-goto-campaigns')?.addEventListener('click', () => {
       this.activeFundArea = 'campaigns';
       this.renderFundTab(tabContainer);
