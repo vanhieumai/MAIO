@@ -999,16 +999,10 @@ class FinanceManager {
         </div>
 
         <div class="finance-sync-bar">
-          <span class="finance-drive-badge" title="Thư mục đồng bộ tách biệt trên Google Drive">
+          <span class="finance-drive-badge" title="Mọi thay đổi đều được tự động lưu và đồng bộ lên Google Drive">
             <i class="fa-brands fa-google-drive"></i>
-            MAIO_Data/03_QuanLy_ChiTieu/${isPersonal ? '01_CaNhan' : '02_QuyChung'}
+            MAIO_Data/03_QuanLy_ChiTieu/${isPersonal ? '01_CaNhan' : '02_QuyChung'} • Tự động đồng bộ
           </span>
-          <button type="button" id="btn-fin-load-drive" class="button button-outline button-sm">
-            <i class="fa-solid fa-cloud-arrow-down"></i> Tải từ Drive
-          </button>
-          <button type="button" id="btn-fin-sync-drive" class="button button-primary button-sm">
-            <i class="fa-solid fa-cloud-arrow-up"></i> Đồng bộ Drive
-          </button>
         </div>
       </div>
 
@@ -1021,9 +1015,6 @@ class FinanceManager {
         this.render();
       });
     });
-
-    root.querySelector('#btn-fin-sync-drive')?.addEventListener('click', () => this.syncToDrive());
-    root.querySelector('#btn-fin-load-drive')?.addEventListener('click', () => this.loadFromDrive());
 
     const bodyEl = root.querySelector('#finance-tab-body');
     if (isPersonal) {
