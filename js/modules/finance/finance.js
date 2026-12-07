@@ -529,14 +529,79 @@ class FinanceManager {
         ledger = def.fund_ledger;
       }
     }
+    const campaigns = Array.isArray(parsed?.fund_campaigns) ? parsed.fund_campaigns : def.fund_campaigns;
+    let receipts = Array.isArray(parsed?.fund_receipts) ? parsed.fund_receipts : [];
+    let migratedMosquito = false;
+
+    const mosquitoUnits = [
+      { unitName: 'CTC', expectedAmount: 1300000 },
+      { unitName: 'TID', expectedAmount: 500000 },
+      { unitName: 'NSH', expectedAmount: 500000 },
+      { unitName: 'KD', expectedAmount: 1300000 },
+      { unitName: 'Pado', expectedAmount: 500000 },
+      { unitName: 'Hisung', expectedAmount: 500000 },
+      { unitName: 'Audoor', expectedAmount: 500000 },
+      { unitName: 'Trường Phát', expectedAmount: 500000 },
+      { unitName: 'SHVN', expectedAmount: 500000 },
+    ];
+
+    campaigns.forEach((cmp) => {
+      const nameNorm = this.removeAccents(cmp?.name || '');
+      if (!nameNorm.includes('phun thuoc muoi')) return;
+      const curItems = this.getCampaignItemsNormalized(cmp);
+      const isSingleTemp =
+        curItems.length === 1 &&
+        this.removeAccents(curItems[0]?.unitName || '').includes('cac don vi');
+      if (!isSingleTemp) return;
+
+      const templateFrom = curItems[0]?.fromDate || '';
+      const templateTo = curItems[0]?.toDate || cmp.dueDate || '';
+      cmp.items = mosquitoUnits.map((u) => ({
+        unitName: u.unitName,
+        monthlyFee: u.expectedAmount,
+        months: 1,
+        expectedAmount: u.expectedAmount,
+        fromDate: templateFrom,
+        toDate: templateTo,
+        signer: '',
+        voucherStatus: 'Đủ số liệu - Chưa ký',
+        note: '',
+      }));
+      cmp.members = mosquitoUnits.map((u) => u.unitName);
+
+      const cmpRecs = receipts.filter((r) => r.campaignId === cmp.id);
+      const tempRec = cmpRecs.find((r) => this.removeAccents(r.memberName || '').includes('cac don vi'));
+      if (tempRec) {
+        const otherRecs = receipts.filter((r) => !(r.campaignId === cmp.id && this.removeAccents(r.memberName || '').includes('cac don vi')));
+        const baseYear = String(tempRec.paidDate || todayIso()).slice(0, 4) || String(new Date().getFullYear());
+        const splitRecs = mosquitoUnits.map((u, idx) => ({
+          id: `${tempRec.id}-U${idx + 1}`,
+          receiptNo: idx === 0 ? (tempRec.receiptNo || `PT-${baseYear}-001`) : `${tempRec.receiptNo || `PT-${baseYear}`}-${idx + 1}`,
+          campaignId: cmp.id,
+          memberName: u.unitName,
+          amount: u.expectedAmount,
+          paidDate: tempRec.paidDate || cmp.dueDate || todayIso(),
+          method: tempRec.method || 'CK',
+          ledgerId: tempRec.ledgerId || '',
+          note: '',
+        }));
+        receipts = [...otherRecs, ...splitRecs];
+      }
+      migratedMosquito = true;
+    });
+
+    if (migratedMosquito) {
+      this._pendingMigratedSync = true;
+    }
+
     return {
       dataVersion: 2,
       openingBalance: Number(parsed?.openingBalance) || 0,
       fund_accounts: accounts,
       fund_budgets: parsed?.fund_budgets && typeof parsed.fund_budgets === 'object' ? parsed.fund_budgets : def.fund_budgets,
       fund_ledger: ledger,
-      fund_campaigns: Array.isArray(parsed?.fund_campaigns) ? parsed.fund_campaigns : def.fund_campaigns,
-      fund_receipts: Array.isArray(parsed?.fund_receipts) ? parsed.fund_receipts : [],
+      fund_campaigns: campaigns,
+      fund_receipts: receipts,
       fund_expenses: Array.isArray(parsed?.fund_expenses) ? parsed.fund_expenses : [],
       fund_settings: parsed?.fund_settings && typeof parsed.fund_settings === 'object' ? parsed.fund_settings : {},
     };
@@ -823,7 +888,8 @@ class FinanceManager {
         missingRemote = true;
       }
 
-      if (missingRemote && pushIfMissing) {
+      if ((missingRemote && pushIfMissing) || this._pendingMigratedSync) {
+        this._pendingMigratedSync = false;
         await this.syncToDrive({ silent: true });
       }
 
