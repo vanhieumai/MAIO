@@ -2741,7 +2741,7 @@ class FinanceManager {
   }
 
   styleExcelHeaderRow(row, bgArgb = 'FF0284C7') {
-    row.height = 28;
+    row.height = 34;
     row.eachCell((cell) => {
       cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
@@ -2771,23 +2771,19 @@ class FinanceManager {
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
     const wsList = wb.addWorksheet(sheetName);
     wsList.columns = [
-      { width: 6 },
+      { width: 7 },
       { width: 24 },
-      { width: 17 },
-      { width: 11 },
+      { width: 22 },
+      { width: 22 },
       { width: 20 },
-      { width: 13 },
-      { width: 13 },
       { width: 22 },
       { width: 22 },
-      { width: 16 },
-      { width: 17 },
-      { width: 17 },
-      { width: 32 },
+      { width: 18 },
+      { width: 34 },
     ];
     this.styleExcelTitleBanner(
       wsList,
-      13,
+      9,
       `BẢNG TỔNG HỢP THEO DÕI: ${String(campaign.name || '').toUpperCase()}`,
       `Dự án: ${campaign.projectName || '—'} | Hạn hoàn thành: ${this.formatDateVN(campaign.dueDate)} | Ngày xuất: ${this.formatDateVN(todayIso())}`,
       'FFE0F2FE',
@@ -2796,27 +2792,24 @@ class FinanceManager {
     const hdr = wsList.addRow([
       'STT',
       'Đơn vị thi công',
-      'Chi phí/tháng (VNĐ)',
-      'Số tháng',
       'Thành tiền phải thu (VNĐ)',
-      'Từ ngày',
-      'Đến ngày',
-      'Đại diện xác nhận',
-      'Trạng thái phiếu',
+      'Người nộp',
       'Trạng thái thu tiền',
       'Số tiền đã nộp (VNĐ)',
       'Số tiền còn nợ (VNĐ)',
+      'Ngày nộp',
       'Ghi chú rà soát',
     ]);
     this.styleExcelHeaderRow(hdr, 'FF0284C7');
     wsList.views = [{ state: 'frozen', ySplit: hdr.number }];
-    wsList.autoFilter = { from: { row: hdr.number, column: 1 }, to: { row: hdr.number, column: 13 } };
+    wsList.autoFilter = { from: { row: hdr.number, column: 1 }, to: { row: hdr.number, column: 9 } };
 
     let totExp = 0;
     let totPaid = 0;
     let totRem = 0;
     items.forEach((it, idx) => {
-      const paid = receipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const unitReceipts = receipts.filter((r) => r.memberName === it.unitName);
+      const paid = unitReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const rem = Math.max(0, (Number(it.expectedAmount) || 0) - paid);
       const payStatus =
         it.expectedAmount <= 0 && paid <= 0
@@ -2826,6 +2819,14 @@ class FinanceManager {
             : paid > 0
               ? 'Nộp thiếu'
               : 'Chưa nộp';
+      const payerText =
+        Array.from(new Set(unitReceipts.map((r) => r.payerDisplayName || r.payerSigner || '').filter(Boolean))).join(', ') ||
+        it.signer ||
+        '';
+      const paidDateText = Array.from(
+        new Set(unitReceipts.map((r) => (r.paidDate ? this.formatDateVN(r.paidDate) : '')).filter(Boolean))
+      ).join(', ');
+
       totExp += Number(it.expectedAmount) || 0;
       totPaid += paid;
       totRem += rem;
@@ -2833,16 +2834,12 @@ class FinanceManager {
       const row = wsList.addRow([
         idx + 1,
         it.unitName,
-        it.monthlyFee || 0,
-        it.months || 0,
         it.expectedAmount || 0,
-        it.fromDate || '',
-        it.toDate || '',
-        it.signer || '',
-        it.voucherStatus || '',
+        payerText,
         payStatus,
         paid,
         rem,
+        paidDateText,
         it.note || '',
       ]);
       row.height = 22;
@@ -2851,16 +2848,16 @@ class FinanceManager {
         cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
         cell.alignment = {
-          horizontal: ci === 1 || ci === 4 || ci === 6 || ci === 7 || ci === 10 ? 'center' : [3, 5, 11, 12].includes(ci) ? 'right' : 'left',
+          horizontal: ci === 1 || ci === 5 || ci === 8 ? 'center' : [3, 6, 7].includes(ci) ? 'right' : 'left',
           vertical: 'middle',
           wrapText: true,
         };
         this.applyExcelBorder(cell);
       });
-      [3, 5, 11, 12].forEach((ci) => {
+      [3, 6, 7].forEach((ci) => {
         row.getCell(ci).numFmt = '#,##0';
       });
-      const stCell = row.getCell(10);
+      const stCell = row.getCell(5);
       if (payStatus === 'Đã nộp') {
         stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
         stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
@@ -2871,33 +2868,29 @@ class FinanceManager {
         stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
         stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
       }
-      row.getCell(11).font = { name: 'Calibri', size: 10, bold: paid > 0, color: { argb: paid > 0 ? 'FF15803D' : 'FF64748B' } };
-      row.getCell(12).font = { name: 'Calibri', size: 10, bold: rem > 0, color: { argb: rem > 0 ? 'FFB91C1C' : 'FF64748B' } };
+      row.getCell(6).font = { name: 'Calibri', size: 10, bold: paid > 0, color: { argb: paid > 0 ? 'FF15803D' : 'FF64748B' } };
+      row.getCell(7).font = { name: 'Calibri', size: 10, bold: rem > 0, color: { argb: rem > 0 ? 'FFB91C1C' : 'FF64748B' } };
     });
 
     const totRow = wsList.addRow([
       '',
       `TỔNG CỘNG (${items.length} đơn vị)`,
-      '',
-      '',
       totExp,
-      '',
-      '',
-      '',
       '',
       '',
       totPaid,
       totRem,
+      '',
       '',
     ]);
     totRow.height = 24;
     totRow.eachCell((cell, ci) => {
       cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-      cell.alignment = { horizontal: [5, 11, 12].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+      cell.alignment = { horizontal: [3, 6, 7].includes(ci) ? 'right' : 'left', vertical: 'middle' };
       this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
     });
-    [5, 11, 12].forEach((ci) => {
+    [3, 6, 7].forEach((ci) => {
       totRow.getCell(ci).numFmt = '#,##0';
     });
     return { itemsCount: items.length, totExp, totPaid, totRem };
@@ -3268,14 +3261,16 @@ class FinanceManager {
         r.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
       });
 
+      const sumAccInflow = stats.accounts.reduce((s, a) => s + (Number(a.inflow) || 0), 0);
+      const sumAccOutflow = stats.accounts.reduce((s, a) => s + (Number(a.outflow) || 0), 0);
       const accTot = wsAcc.addRow([
         '',
         `TỔNG CỘNG (${stats.accounts.length} tài khoản)`,
         '',
         '',
         stats.opening,
-        stats.totalInflow,
-        stats.totalOutflow,
+        sumAccInflow,
+        sumAccOutflow,
         stats.currentBalance,
         '',
       ]);
@@ -3309,7 +3304,7 @@ class FinanceManager {
         wsLed,
         12,
         'SỔ NHẬT KÝ THU – CHI & CHUYỂN QUỸ NỘI BỘ HÀNG NGÀY',
-        `Ngày xuất: ${this.formatDateVN(todayIso())} | Tổng Thu: ${this.formatMoney(stats.totalInflow)} | Tổng Chi: ${this.formatMoney(stats.totalOutflow)} | Tồn quỹ hiện tại: ${this.formatMoney(stats.currentBalance)}`,
+        `Ngày xuất: ${this.formatDateVN(todayIso())} | Tổng Thu: ${this.formatMoney(stats.totalReceipts)} | Tổng Chi: ${this.formatMoney(stats.totalExpenses)} | Tồn quỹ hiện tại: ${this.formatMoney(stats.currentBalance)}`,
         'FFDCFCE7',
         'FF065F46'
       );
