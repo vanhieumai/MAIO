@@ -155,6 +155,7 @@ class FinanceManager {
       fund_campaigns: [],
       fund_receipts: [],
       fund_expenses: [],
+      fund_settings: {},
     };
 
     // Bộ lọc Khu vực A (Thu chi hàng ngày)
@@ -493,6 +494,41 @@ class FinanceManager {
       fund_campaigns: Array.isArray(parsed?.fund_campaigns) ? parsed.fund_campaigns : def.fund_campaigns,
       fund_receipts: Array.isArray(parsed?.fund_receipts) ? parsed.fund_receipts : [],
       fund_expenses: Array.isArray(parsed?.fund_expenses) ? parsed.fund_expenses : [],
+      fund_settings: parsed?.fund_settings && typeof parsed.fund_settings === 'object' ? parsed.fund_settings : {},
+    };
+  }
+
+  getFundSettings() {
+    const s = this.fundData?.fund_settings && typeof this.fundData.fund_settings === 'object' ? this.fundData.fund_settings : {};
+    return {
+      organizationName: s.organizationName || 'BAN QUẢN LÝ QUỸ CHUNG / DỰ ÁN',
+      subOrgName: s.subOrgName || 'Hệ thống Quản trị MAIO',
+      projectName: s.projectName || 'Westlake Residential',
+      receiptIssuer: s.receiptIssuer || '',
+      treasurerName: s.treasurerName || '',
+      defaultDescription: s.defaultDescription || 'Đơn vị quản lý: VNCN E&C',
+    };
+  }
+
+  computeCampaignStats(cmp) {
+    const items = this.getCampaignItemsNormalized(cmp);
+    const totalExpected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
+    const cmpReceipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === cmp.id);
+    const totalPaid = cmpReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const paidCount = items.filter((it) => {
+      if (it.expectedAmount <= 0) return false;
+      const paid = cmpReceipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      return paid >= it.expectedAmount;
+    }).length;
+    const remaining = Math.max(0, totalExpected - totalPaid);
+    const pct = totalExpected > 0 ? Math.min(100, Math.round((totalPaid / totalExpected) * 100)) : 0;
+    return {
+      totalMembers: items.length,
+      paidCount,
+      totalExpected,
+      totalPaid,
+      remaining,
+      pct,
     };
   }
 
@@ -1619,6 +1655,9 @@ class FinanceManager {
         </div>
 
         <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+          <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
+            <i class="fa-solid fa-gear"></i> Cài đặt chung
+          </button>
           <button type="button" id="btn-dl-campaign-tpl" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn để gửi điền hoặc nhập đợt thu phí mới">
             <i class="fa-solid fa-file-arrow-down"></i> Tải mẫu Đợt thu (.xlsx)
           </button>
@@ -1638,6 +1677,7 @@ class FinanceManager {
       });
     });
 
+    container.querySelector('#btn-fund-settings')?.addEventListener('click', () => this.openFundSettingsModal(container));
     container.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
     container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.openExportFundModal());
 
@@ -2010,6 +2050,11 @@ class FinanceManager {
         this.exportCampaignToExcel(activeCampaign);
       }
     });
+    bodyEl.querySelector('#btn-edit-cmp')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.openEditCampaignModal(activeCampaign, tabContainer);
+      }
+    });
     bodyEl.querySelector('#btn-delete-cmp')?.addEventListener('click', () => {
       if (activeCampaign) {
         this.deleteCampaign(activeCampaign.id, tabContainer);
@@ -2150,9 +2195,12 @@ class FinanceManager {
             ${campaign.description ? ` • ${this.escapeHtml(campaign.description)}` : ''}
           </div>
         </div>
-        <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+        <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap;">
           <button type="button" id="btn-export-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất danh sách đợt thu này ra file Excel">
             <i class="fa-solid fa-file-excel"></i> Xuất danh sách
+          </button>
+          <button type="button" id="btn-edit-cmp" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Sửa tên đợt thu, dự án, hạn hoàn thành hoặc ghi chú">
+            <i class="fa-solid fa-pen-to-square"></i> Sửa đợt
           </button>
           <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị
@@ -2538,14 +2586,15 @@ class FinanceManager {
       this.showToast('Thư viện ExcelJS chưa sẵn sàng để tạo file mẫu.', 'error');
       return;
     }
+    const fSettings = this.getFundSettings();
     const wb = new window.ExcelJS.Workbook();
     const wsInfo = wb.addWorksheet('ThongTinDotThu');
     wsInfo.columns = [{ width: 28 }, { width: 52 }];
     wsInfo.addRow(['MẪU KHAI BÁO ĐỢT THU PHÍ / QUỸ CHUNG (MAIO)']);
     wsInfo.addRow(['Tên đợt thu (*)', 'Thu chi phí mặt bằng gửi xe công nhân']);
-    wsInfo.addRow(['Tên Dự án / Đơn vị', 'Westlake Residential']);
+    wsInfo.addRow(['Tên Dự án / Đơn vị', fSettings.projectName]);
     wsInfo.addRow(['Hạn hoàn thành (YYYY-MM-DD)', '2026-12-31']);
-    wsInfo.addRow(['Mô tả / Ghi chú đợt thu', 'Đơn vị quản lý: VNCN E&C | Điền chi tiết từng đơn vị ở sheet DanhSachThuPhi']);
+    wsInfo.addRow(['Mô tả / Ghi chú đợt thu', `${fSettings.defaultDescription} | Điền chi tiết từng đơn vị ở sheet DanhSachThuPhi`]);
 
     const wsList = wb.addWorksheet('DanhSachThuPhi');
     wsList.columns = [
@@ -3773,9 +3822,144 @@ class FinanceManager {
     });
   }
 
+  openFundSettingsModal(tabContainer) {
+    document.getElementById('fin-fund-settings-modal')?.remove();
+    const s = this.getFundSettings();
+    const modal = document.createElement('div');
+    modal.id = 'fin-fund-settings-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 520px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-gear" style="color: var(--primary);"></i> Cài đặt thông tin chung Quỹ</h3>
+          <button type="button" class="btn-close-fset" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-fund-settings" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group full">
+              <label>Tên Đơn vị / Ban quản lý (trên Phiếu thu)</label>
+              <input type="text" id="fset-org" class="form-control" value="${this.escapeHtml(s.organizationName)}" placeholder="VD: BAN QUẢN LÝ QUỸ CHUNG / DỰ ÁN">
+            </div>
+            <div class="finance-form-group full">
+              <label>Dòng phụ dưới tên Đơn vị (trên Phiếu thu)</label>
+              <input type="text" id="fset-suborg" class="form-control" value="${this.escapeHtml(s.subOrgName)}" placeholder="VD: Công ty CP ĐT XD và KT VNCN E&C">
+            </div>
+            <div class="finance-form-group full">
+              <label>Tên Dự án mặc định (khi tạo đợt thu / tải mẫu Excel)</label>
+              <input type="text" id="fset-project" class="form-control" value="${this.escapeHtml(s.projectName)}" placeholder="VD: Westlake Residential">
+            </div>
+            <div class="finance-form-group">
+              <label>Người lập phiếu (trên Phiếu thu)</label>
+              <input type="text" id="fset-issuer" class="form-control" value="${this.escapeHtml(s.receiptIssuer)}" placeholder="Họ tên người lập phiếu...">
+            </div>
+            <div class="finance-form-group">
+              <label>Thủ quỹ (trên Phiếu thu)</label>
+              <input type="text" id="fset-treasurer" class="form-control" value="${this.escapeHtml(s.treasurerName)}" placeholder="Họ tên thủ quỹ...">
+            </div>
+            <div class="finance-form-group full">
+              <label>Mô tả / Ghi chú mặc định (khi tải mẫu đợt thu)</label>
+              <input type="text" id="fset-desc" class="form-control" value="${this.escapeHtml(s.defaultDescription)}" placeholder="VD: Đơn vị quản lý: VNCN E&C">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-fset">Hủy</button>
+            <button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu cài đặt</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-fset').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    modal.querySelector('#form-fund-settings')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.fundData.fund_settings = {
+        organizationName: modal.querySelector('#fset-org')?.value?.trim() || 'BAN QUẢN LÝ QUỸ CHUNG / DỰ ÁN',
+        subOrgName: modal.querySelector('#fset-suborg')?.value?.trim() || 'Hệ thống Quản trị MAIO',
+        projectName: modal.querySelector('#fset-project')?.value?.trim() || '',
+        receiptIssuer: modal.querySelector('#fset-issuer')?.value?.trim() || '',
+        treasurerName: modal.querySelector('#fset-treasurer')?.value?.trim() || '',
+        defaultDescription: modal.querySelector('#fset-desc')?.value?.trim() || '',
+      };
+      this.saveFundLocal();
+      close();
+      if (tabContainer) this.renderFundTab(tabContainer);
+      this.showToast('Đã lưu cài đặt thông tin chung!', 'success');
+    });
+  }
+
+  openEditCampaignModal(campaign, tabContainer) {
+    document.getElementById('fin-edit-cmp-modal')?.remove();
+    const rawDue = String(campaign.dueDate || '').trim();
+    const validIsoDue = /^\d{4}-\d{2}-\d{2}$/.test(rawDue) && Number(rawDue.slice(0, 4)) >= 1900 && Number(rawDue.slice(0, 4)) <= 2100 ? rawDue : todayIso();
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-edit-cmp-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 520px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-pen-to-square" style="color: var(--primary);"></i> Sửa thông tin Đợt thu</h3>
+          <button type="button" class="btn-close-ecmp" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-edit-campaign" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group full">
+              <label>Tên đợt thu *</label>
+              <input type="text" id="ecmp-name" class="form-control" value="${this.escapeHtml(campaign.name || '')}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Dự án / Đơn vị</label>
+              <input type="text" id="ecmp-project" class="form-control" value="${this.escapeHtml(campaign.projectName || '')}" placeholder="VD: ${this.escapeHtml(this.getFundSettings().projectName)}">
+            </div>
+            <div class="finance-form-group">
+              <label>Hạn hoàn thành *</label>
+              <input type="date" id="ecmp-due" class="form-control" value="${validIsoDue}" required>
+            </div>
+            <div class="finance-form-group full">
+              <label>Mô tả / Ghi chú đợt thu</label>
+              <textarea id="ecmp-desc" class="form-control" rows="3" style="height: auto; padding: 8px;" placeholder="Ghi chú phạm vi, đơn vị quản lý...">${this.escapeHtml(campaign.description || '')}</textarea>
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-ecmp">Hủy</button>
+            <button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-ecmp').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    modal.querySelector('#form-edit-campaign')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = modal.querySelector('#ecmp-name')?.value?.trim() || '';
+      const projectName = modal.querySelector('#ecmp-project')?.value?.trim() || '';
+      const dueDate = modal.querySelector('#ecmp-due')?.value || '';
+      const description = modal.querySelector('#ecmp-desc')?.value?.trim() || '';
+      if (!name) {
+        this.showToast('Vui lòng nhập Tên đợt thu.', 'error');
+        return;
+      }
+      campaign.name = name;
+      campaign.projectName = projectName;
+      campaign.dueDate = dueDate;
+      campaign.description = description;
+      this.saveFundLocal();
+      close();
+      if (tabContainer) this.renderFundTab(tabContainer);
+      this.showToast(`Đã cập nhật thông tin đợt thu "${name}"!`, 'success');
+    });
+  }
+
   openCreateCampaignModal(tabContainer) {
     const existing = document.getElementById('fin-campaign-modal');
     if (existing) existing.remove();
+    const fSettings = this.getFundSettings();
 
     const modal = document.createElement('div');
     modal.id = 'fin-campaign-modal';
@@ -3794,7 +3978,7 @@ class FinanceManager {
             </div>
             <div class="finance-form-group">
               <label>Dự án / Phạm vi</label>
-              <input type="text" id="cmp-project" class="form-control" placeholder="VD: Westlake Residential">
+              <input type="text" id="cmp-project" class="form-control" value="${this.escapeHtml(fSettings.projectName)}" placeholder="VD: Westlake Residential">
             </div>
             <div class="finance-form-group">
               <label>Hạn nộp *</label>
@@ -4085,6 +4269,7 @@ KD</textarea>
     const existing = document.getElementById('fin-receipt-print-modal');
     if (existing) existing.remove();
 
+    const fSettings = this.getFundSettings();
     const dateParts = String(receipt.paidDate || todayIso()).split('-');
     const day = dateParts[2] || '01';
     const month = dateParts[1] || '01';
@@ -4106,8 +4291,8 @@ KD</textarea>
           <div id="receipt-paper-node" class="receipt-paper">
             <div class="receipt-paper-header">
               <div>
-                <div style="font-weight: 700; font-size: 0.96rem;">BAN QUẢN LÝ QUỸ CHUNG / DỰ ÁN</div>
-                <div style="font-size: 0.85rem; color: #334155;">Hệ thống Quản trị MAIO</div>
+                <div style="font-weight: 700; font-size: 0.96rem;">${this.escapeHtml(fSettings.organizationName)}</div>
+                <div style="font-size: 0.85rem; color: #334155;">${this.escapeHtml(fSettings.subOrgName)}${campaign?.projectName || fSettings.projectName ? ` • Dự án: ${this.escapeHtml(campaign?.projectName || fSettings.projectName)}` : ''}</div>
               </div>
               <div style="text-align: right; font-size: 0.88rem;">
                 <div><strong>Mẫu số 01 - TT</strong></div>
@@ -4132,6 +4317,7 @@ KD</textarea>
               <div class="receipt-sign-col">
                 <strong>Người lập phiếu</strong>
                 <span>(Ký, họ tên)</span>
+                ${fSettings.receiptIssuer ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(fSettings.receiptIssuer)}</div>` : ''}
               </div>
               <div class="receipt-sign-col">
                 <strong>Người nộp tiền</strong>
@@ -4141,6 +4327,7 @@ KD</textarea>
               <div class="receipt-sign-col">
                 <strong>Thủ quỹ</strong>
                 <span>(Ký, họ tên)</span>
+                ${fSettings.treasurerName ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(fSettings.treasurerName)}</div>` : ''}
               </div>
             </div>
           </div>
@@ -4217,10 +4404,11 @@ KD</textarea>
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 22px "Times New Roman", serif';
-    ctx.fillText('BAN QUẢN LÝ QUỸ CHUNG / DỰ ÁN', 64, 78);
+    ctx.fillText(fSettings.organizationName, 64, 78);
     ctx.font = '19px "Times New Roman", serif';
     ctx.fillStyle = '#334155';
-    ctx.fillText('Hệ thống Quản trị MAIO', 64, 108);
+    const subLine = `${fSettings.subOrgName}${campaign?.projectName || fSettings.projectName ? ` • Dự án: ${campaign?.projectName || fSettings.projectName}` : ''}`;
+    ctx.fillText(subLine, 64, 108);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#0f172a';
@@ -4253,9 +4441,15 @@ KD</textarea>
       ctx.fillText(titles[idx], x, 548);
       ctx.font = 'italic 18px "Times New Roman", serif';
       ctx.fillText('(Ký, họ tên)', x, 576);
-      if (idx === 1) {
+      if (idx === 0 && fSettings.receiptIssuer) {
+        ctx.font = 'bold 21px "Times New Roman", serif';
+        ctx.fillText(fSettings.receiptIssuer, x, 678);
+      } else if (idx === 1) {
         ctx.font = 'bold 21px "Times New Roman", serif';
         ctx.fillText(receipt.memberName, x, 678);
+      } else if (idx === 2 && fSettings.treasurerName) {
+        ctx.font = 'bold 21px "Times New Roman", serif';
+        ctx.fillText(fSettings.treasurerName, x, 678);
       }
     });
 
