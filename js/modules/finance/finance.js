@@ -2005,6 +2005,11 @@ class FinanceManager {
         this.openAddCampaignItemModal(activeCampaign, tabContainer);
       }
     });
+    bodyEl.querySelector('#btn-export-cmp-excel')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.exportCampaignToExcel(activeCampaign);
+      }
+    });
 
     bodyEl.querySelectorAll('.btn-edit-cmp-item').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2036,17 +2041,22 @@ class FinanceManager {
     const pct = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 0;
 
     return `
-      <div class="finance-card-header" style="flex-wrap: wrap;">
-        <div>
+      <div class="finance-card-header" style="flex-wrap: wrap; gap: 8px;">
+        <div style="flex: 1; min-width: 240px;">
           <h3 class="finance-card-title"><i class="fa-solid fa-users" style="color: var(--success);"></i> ${this.escapeHtml(campaign.name)}</h3>
           <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
             ${campaign.projectName ? `Dự án: <strong>${this.escapeHtml(campaign.projectName)}</strong> • ` : ''}Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
             ${campaign.description ? ` • ${this.escapeHtml(campaign.description)}` : ''}
           </div>
         </div>
-        <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
-          <i class="fa-solid fa-plus"></i> Thêm đơn vị
-        </button>
+        <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+          <button type="button" id="btn-export-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất danh sách đợt thu này ra file Excel">
+            <i class="fa-solid fa-file-excel"></i> Xuất danh sách
+          </button>
+          <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
+            <i class="fa-solid fa-plus"></i> Thêm đơn vị
+          </button>
+        </div>
       </div>
 
       <!-- Thẻ tổng hợp tiến độ đợt thu theo mẫu báo cáo -->
@@ -2484,6 +2494,132 @@ class FinanceManager {
     a.click();
     URL.revokeObjectURL(url);
     this.showToast('Đã tải file mẫu Mau_Nhap_Dot_Thu_Phi_Quy_MAIO.xlsx!', 'success');
+  }
+
+  async exportCampaignToExcel(campaign) {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng để xuất file.', 'error');
+      return;
+    }
+    const items = this.getCampaignItemsNormalized(campaign);
+    const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
+
+    const wb = new window.ExcelJS.Workbook();
+    const wsInfo = wb.addWorksheet('ThongTinDotThu');
+    wsInfo.columns = [{ width: 30 }, { width: 55 }];
+    wsInfo.addRow(['BÁO CÁO TỔNG HỢP TIẾN ĐỘ ĐỢT THU PHÍ / QUỸ']);
+    wsInfo.addRow(['Tên đợt thu (*)', campaign.name || '']);
+    wsInfo.addRow(['Tên Dự án / Đơn vị', campaign.projectName || '']);
+    wsInfo.addRow(['Hạn hoàn thành (YYYY-MM-DD)', campaign.dueDate || '']);
+    wsInfo.addRow(['Mô tả / Ghi chú đợt thu', campaign.description || '']);
+
+    const wsList = wb.addWorksheet('DanhSachThuPhi');
+    wsList.columns = [
+      { width: 6 },
+      { width: 24 },
+      { width: 17 },
+      { width: 11 },
+      { width: 20 },
+      { width: 13 },
+      { width: 13 },
+      { width: 22 },
+      { width: 22 },
+      { width: 16 },
+      { width: 17 },
+      { width: 17 },
+      { width: 32 },
+    ];
+    wsList.addRow([`BẢNG TỔNG HỢP THEO DÕI: ${String(campaign.name || '').toUpperCase()}`]);
+    wsList.addRow([`Dự án: ${campaign.projectName || '—'} | Hạn hoàn thành: ${this.formatDateVN(campaign.dueDate)} | Ngày xuất: ${this.formatDateVN(todayIso())}`]);
+    const hdr = wsList.addRow([
+      'STT',
+      'Đơn vị thi công',
+      'Chi phí/tháng (VNĐ)',
+      'Số tháng',
+      'Thành tiền phải thu (VNĐ)',
+      'Từ ngày',
+      'Đến ngày',
+      'Đại diện xác nhận',
+      'Trạng thái phiếu',
+      'Trạng thái thu tiền',
+      'Số tiền đã nộp (VNĐ)',
+      'Số tiền còn nợ (VNĐ)',
+      'Ghi chú rà soát',
+    ]);
+    hdr.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    let totExp = 0;
+    let totPaid = 0;
+    let totRem = 0;
+    items.forEach((it, idx) => {
+      const paid = receipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const rem = Math.max(0, (Number(it.expectedAmount) || 0) - paid);
+      const payStatus =
+        it.expectedAmount <= 0 && paid <= 0
+          ? 'Chưa có số liệu'
+          : paid >= it.expectedAmount
+            ? 'Đã nộp'
+            : paid > 0
+              ? 'Nộp thiếu'
+              : 'Chưa nộp';
+      totExp += Number(it.expectedAmount) || 0;
+      totPaid += paid;
+      totRem += rem;
+
+      const row = wsList.addRow([
+        idx + 1,
+        it.unitName,
+        it.monthlyFee || 0,
+        it.months || 0,
+        it.expectedAmount || 0,
+        it.fromDate || '',
+        it.toDate || '',
+        it.signer || '',
+        it.voucherStatus || '',
+        payStatus,
+        paid,
+        rem,
+        it.note || '',
+      ]);
+      [3, 5, 11, 12].forEach((ci) => {
+        row.getCell(ci).numFmt = '#,##0';
+      });
+    });
+
+    const totRow = wsList.addRow([
+      '',
+      `TỔNG CỘNG (${items.length} đơn vị)`,
+      '',
+      '',
+      totExp,
+      '',
+      '',
+      '',
+      '',
+      '',
+      totPaid,
+      totRem,
+      '',
+    ]);
+    totRow.font = { bold: true };
+    [5, 11, 12].forEach((ci) => {
+      totRow.getCell(ci).numFmt = '#,##0';
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName = this.removeAccents(campaign.name || 'Dot_Thu_Phi').replace(/[^a-z0-9]+/gi, '_').slice(0, 36);
+    a.download = `Danh_sach_${safeName}_${todayIso()}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất danh sách "${campaign.name}" (${items.length} đơn vị)!`, 'success');
   }
 
   async importCampaignFromExcel(file, tabContainer) {
