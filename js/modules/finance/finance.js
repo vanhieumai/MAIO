@@ -4333,7 +4333,11 @@ KD</textarea>
     const month = dateParts[1] || '01';
     const year = dateParts[0] || '2026';
     const amountWords = numberToVietnameseWords(receipt.amount);
-    const reason = `${campaign?.name || 'Đóng góp quỹ chung'}${receipt.note ? ` (${receipt.note})` : ''}`;
+    const payerDisplayName = receipt.payerDisplayName || receipt.memberName || '';
+    const reason = receipt.customReason || campaign?.name || 'Đóng góp quỹ chung';
+    const issuerName = receipt.issuerName !== undefined ? receipt.issuerName : fSettings.receiptIssuer;
+    const payerSigner = receipt.payerSigner || '';
+    const treasurerName = receipt.treasurerName !== undefined ? receipt.treasurerName : fSettings.treasurerName;
 
     const modal = document.createElement('div');
     modal.id = 'fin-receipt-print-modal';
@@ -4350,7 +4354,7 @@ KD</textarea>
             <div class="receipt-paper-header">
               <div>
                 <div style="font-weight: 700; font-size: 0.96rem;">${this.escapeHtml(fSettings.organizationName)}</div>
-                <div style="font-size: 0.85rem; color: #334155;">${this.escapeHtml(fSettings.subOrgName)}${campaign?.projectName || fSettings.projectName ? ` • Dự án: ${this.escapeHtml(campaign?.projectName || fSettings.projectName)}` : ''}</div>
+                <div style="font-size: 0.85rem; color: #334155;">${this.escapeHtml(fSettings.subOrgName)}</div>
               </div>
               <div style="text-align: right; font-size: 0.88rem;">
                 <div><strong>Mẫu số 01 - TT</strong></div>
@@ -4365,7 +4369,7 @@ KD</textarea>
               </div>
             </div>
 
-            <div class="receipt-row">Họ và tên người nộp tiền: <strong>${this.escapeHtml(receipt.memberName)}</strong></div>
+            <div class="receipt-row">Họ và tên người nộp tiền: <strong>${this.escapeHtml(payerDisplayName)}</strong></div>
             <div class="receipt-row">Lý do nộp: ${this.escapeHtml(reason)}</div>
             <div class="receipt-row">Phương thức thanh toán: <strong>${this.escapeHtml(receipt.method || 'Chuyển khoản')}</strong></div>
             <div class="receipt-row">Số tiền: <strong style="font-size: 1.12rem; color: #0f172a;">${this.formatMoney(receipt.amount)}</strong></div>
@@ -4375,26 +4379,31 @@ KD</textarea>
               <div class="receipt-sign-col">
                 <strong>Người lập phiếu</strong>
                 <span>(Ký, họ tên)</span>
-                ${fSettings.receiptIssuer ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(fSettings.receiptIssuer)}</div>` : ''}
+                ${issuerName ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(issuerName)}</div>` : ''}
               </div>
               <div class="receipt-sign-col">
                 <strong>Người nộp tiền</strong>
                 <span>(Ký, họ tên)</span>
-                <div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(receipt.memberName)}</div>
+                ${payerSigner ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(payerSigner)}</div>` : ''}
               </div>
               <div class="receipt-sign-col">
                 <strong>Thủ quỹ</strong>
                 <span>(Ký, họ tên)</span>
-                ${fSettings.treasurerName ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(fSettings.treasurerName)}</div>` : ''}
+                ${treasurerName ? `<div style="font-weight: 700; font-size: 0.92rem;">${this.escapeHtml(treasurerName)}</div>` : ''}
               </div>
             </div>
           </div>
         </div>
 
-        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg-card);">
-          <button type="button" id="btn-undo-receipt-in-modal" class="button button-outline" style="color: var(--danger); border-color: #fecaca;">
-            <i class="fa-solid fa-rotate-left"></i> Hoàn lại phiếu thu
-          </button>
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg-card); flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" id="btn-undo-receipt-in-modal" class="button button-outline" style="color: var(--danger); border-color: #fecaca;">
+              <i class="fa-solid fa-rotate-left"></i> Hoàn lại phiếu thu
+            </button>
+            <button type="button" id="btn-edit-receipt-info" class="button button-outline" style="color: #0284c7; border-color: #7dd3fc;">
+              <i class="fa-solid fa-pen-to-square"></i> Sửa phiếu thu
+            </button>
+          </div>
           <div style="display: flex; gap: 10px; align-items: center;">
             <button type="button" class="button button-outline btn-close-rec-print">Đóng</button>
             <button type="button" id="btn-download-receipt-png" class="button button-outline" style="color: var(--success); border-color: var(--success);">
@@ -4413,6 +4422,10 @@ KD</textarea>
     modal.querySelector('#btn-undo-receipt-in-modal')?.addEventListener('click', () => {
       close();
       this.undoCampaignReceipt(receipt.id, tabContainer);
+    });
+    modal.querySelector('#btn-edit-receipt-info')?.addEventListener('click', () => {
+      close();
+      this.openEditReceiptModal(receipt, campaign, tabContainer);
     });
 
     modal.querySelector('#btn-print-receipt-now')?.addEventListener('click', () => {
@@ -4441,11 +4454,108 @@ KD</textarea>
     });
 
     modal.querySelector('#btn-download-receipt-png')?.addEventListener('click', () => {
-      this.downloadReceiptAsPng({ receipt, day, month, year, reason, amountWords });
+      this.downloadReceiptAsPng({
+        receipt,
+        day,
+        month,
+        year,
+        reason,
+        amountWords,
+        payerDisplayName,
+        issuerName,
+        payerSigner,
+        treasurerName,
+      });
     });
   }
 
-  downloadReceiptAsPng({ receipt, day, month, year, reason, amountWords }) {
+  openEditReceiptModal(receipt, campaign, tabContainer = null) {
+    document.getElementById('fin-edit-receipt-modal')?.remove();
+    const fSettings = this.getFundSettings();
+    const payerDisplayName = receipt.payerDisplayName || receipt.memberName || '';
+    const reason = receipt.customReason || campaign?.name || 'Đóng góp quỹ chung';
+    const issuerName = receipt.issuerName !== undefined ? receipt.issuerName : fSettings.receiptIssuer;
+    const payerSigner = receipt.payerSigner || '';
+    const treasurerName = receipt.treasurerName !== undefined ? receipt.treasurerName : fSettings.treasurerName;
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-edit-receipt-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 540px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-pen-to-square" style="color: var(--primary);"></i> Sửa thông tin Phiếu Thu</h3>
+          <button type="button" class="btn-close-erec" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-edit-receipt" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group">
+              <label>Số phiếu *</label>
+              <input type="text" id="erec-no" class="form-control" value="${this.escapeHtml(receipt.receiptNo || '')}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Ngày thu *</label>
+              <input type="date" id="erec-date" class="form-control" value="${this.escapeHtml(receipt.paidDate || todayIso())}" required>
+            </div>
+            <div class="finance-form-group full">
+              <label>Họ và tên người nộp tiền (hiển thị trên phiếu) *</label>
+              <input type="text" id="erec-payer" class="form-control" value="${this.escapeHtml(payerDisplayName)}" required>
+            </div>
+            <div class="finance-form-group full">
+              <label>Lý do nộp *</label>
+              <textarea id="erec-reason" class="form-control" rows="2" style="height: auto; padding: 8px;" required>${this.escapeHtml(reason)}</textarea>
+            </div>
+            <div class="finance-form-group">
+              <label>Phương thức thanh toán</label>
+              <input type="text" id="erec-method" class="form-control" value="${this.escapeHtml(receipt.method || 'Chuyển khoản')}" placeholder="VD: Chuyển khoản / Tiền mặt">
+            </div>
+            <div class="finance-form-group">
+              <label>Chữ ký Người nộp tiền (để trống nếu ký tay)</label>
+              <input type="text" id="erec-payer-sign" class="form-control" value="${this.escapeHtml(payerSigner)}" placeholder="Để trống nếu muốn ký tay...">
+            </div>
+            <div class="finance-form-group">
+              <label>Người lập phiếu</label>
+              <input type="text" id="erec-issuer" class="form-control" value="${this.escapeHtml(issuerName)}" placeholder="Họ tên người lập phiếu...">
+            </div>
+            <div class="finance-form-group">
+              <label>Thủ quỹ</label>
+              <input type="text" id="erec-treasurer" class="form-control" value="${this.escapeHtml(treasurerName)}" placeholder="Họ tên thủ quỹ...">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-erec">Hủy</button>
+            <button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu & Xem phiếu</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-erec').forEach((b) => b.addEventListener('click', () => {
+      close();
+      this.openReceiptPreviewModal(receipt, campaign, tabContainer);
+    }));
+
+    modal.querySelector('#form-edit-receipt')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      receipt.receiptNo = modal.querySelector('#erec-no')?.value?.trim() || receipt.receiptNo;
+      receipt.paidDate = modal.querySelector('#erec-date')?.value || receipt.paidDate;
+      receipt.payerDisplayName = modal.querySelector('#erec-payer')?.value?.trim() || receipt.memberName;
+      receipt.customReason = modal.querySelector('#erec-reason')?.value?.trim() || '';
+      receipt.method = modal.querySelector('#erec-method')?.value?.trim() || 'Chuyển khoản';
+      receipt.payerSigner = modal.querySelector('#erec-payer-sign')?.value?.trim() || '';
+      receipt.issuerName = modal.querySelector('#erec-issuer')?.value?.trim() || '';
+      receipt.treasurerName = modal.querySelector('#erec-treasurer')?.value?.trim() || '';
+      this.saveFundLocal();
+      close();
+      if (tabContainer) this.renderFundTab(tabContainer);
+      this.openReceiptPreviewModal(receipt, campaign, tabContainer);
+      this.showToast(`Đã cập nhật thông tin phiếu ${receipt.receiptNo}!`, 'success');
+    });
+  }
+
+  downloadReceiptAsPng({ receipt, day, month, year, reason, amountWords, payerDisplayName, issuerName, payerSigner, treasurerName }) {
+    const fSettings = this.getFundSettings();
     const canvas = document.createElement('canvas');
     const W = 1200;
     const H = 760;
@@ -4465,8 +4575,7 @@ KD</textarea>
     ctx.fillText(fSettings.organizationName, 64, 78);
     ctx.font = '19px "Times New Roman", serif';
     ctx.fillStyle = '#334155';
-    const subLine = `${fSettings.subOrgName}${campaign?.projectName || fSettings.projectName ? ` • Dự án: ${campaign?.projectName || fSettings.projectName}` : ''}`;
-    ctx.fillText(subLine, 64, 108);
+    ctx.fillText(fSettings.subOrgName, 64, 108);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#0f172a';
@@ -4483,7 +4592,7 @@ KD</textarea>
 
     ctx.textAlign = 'left';
     ctx.font = '23px "Times New Roman", serif';
-    ctx.fillText(`Họ và tên người nộp tiền:  ${receipt.memberName}`, 64, 286);
+    ctx.fillText(`Họ và tên người nộp tiền:  ${payerDisplayName || receipt.memberName}`, 64, 286);
     ctx.fillText(`Lý do nộp:  ${reason.slice(0, 72)}`, 64, 330);
     ctx.fillText(`Phương thức thanh toán:  ${receipt.method || 'Chuyển khoản'}`, 64, 374);
     ctx.font = 'bold 26px "Times New Roman", serif';
@@ -4499,15 +4608,15 @@ KD</textarea>
       ctx.fillText(titles[idx], x, 548);
       ctx.font = 'italic 18px "Times New Roman", serif';
       ctx.fillText('(Ký, họ tên)', x, 576);
-      if (idx === 0 && fSettings.receiptIssuer) {
+      if (idx === 0 && issuerName) {
         ctx.font = 'bold 21px "Times New Roman", serif';
-        ctx.fillText(fSettings.receiptIssuer, x, 678);
-      } else if (idx === 1) {
+        ctx.fillText(issuerName, x, 678);
+      } else if (idx === 1 && payerSigner) {
         ctx.font = 'bold 21px "Times New Roman", serif';
-        ctx.fillText(receipt.memberName, x, 678);
-      } else if (idx === 2 && fSettings.treasurerName) {
+        ctx.fillText(payerSigner, x, 678);
+      } else if (idx === 2 && treasurerName) {
         ctx.font = 'bold 21px "Times New Roman", serif';
-        ctx.fillText(fSettings.treasurerName, x, 678);
+        ctx.fillText(treasurerName, x, 678);
       }
     });
 
