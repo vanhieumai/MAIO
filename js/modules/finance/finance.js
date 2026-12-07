@@ -5358,7 +5358,7 @@ KD</textarea>
           .receipt-row { margin-bottom: 5px; font-size: 14px; }
           .receipt-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; text-align: center; }
           .receipt-sign-col strong { display: block; font-size: 13.5px; }
-          .receipt-sign-col span { display: block; font-size: 12px; font-style: italic; margin-bottom: 36px; }
+          .receipt-sign-col span { display: block; font-size: 12px; font-style: italic; margin-bottom: 66px; }
           .cut-divider {
             position: relative;
             border-top: 1.5px dashed #64748b;
