@@ -3,6 +3,10 @@
    Đồng bộ phong cách xanh dương / xanh lá, bo góc mềm mại, card trắng nền xám nhạt
    ========================================================================== */
 
+html {
+  scrollbar-gutter: stable;
+}
+
 .finance-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -341,7 +345,7 @@
   color: var(--text-muted);
   font-weight: 700;
   font-size: 0.74rem;
-  text-align: left;
+  text-align: center !important;
   padding: 9px 10px;
   border-bottom: 1px solid var(--border-color);
   white-space: nowrap;
@@ -513,7 +517,11 @@
 
 /* Responsive tối ưu cho Điện thoại & Màn hình nhỏ */
 @media (max-width: 768px) {
-  .finance-toolbar {
+  html {
+  scrollbar-gutter: stable;
+}
+
+.finance-toolbar {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;

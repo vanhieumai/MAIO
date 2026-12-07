@@ -2698,10 +2698,10 @@ class FinanceManager {
                   return `
                     <tr>
                       <td style="white-space: nowrap;">${this.formatDateVN(tx.date)}</td>
-                      <td>${badge}</td>
+                      <td style="text-align: center;">${badge}</td>
                       <td style="white-space: nowrap; font-size: 0.76rem;">${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</td>
-                      <td style="font-size: 0.76rem;"><strong>${this.escapeHtml(tx.category)}</strong></td>
-                      <td>
+                      <td style="font-size: 0.76rem; max-width: 135px; white-space: normal; word-break: break-word;"><strong>${this.escapeHtml(tx.category)}</strong></td>
+                      <td style="max-width: 210px; white-space: normal; word-break: break-word;">
                         <strong>${this.escapeHtml(tx.content)}</strong>
                         ${tx.party ? `<span style="color: var(--text-muted); font-size: 0.74rem;"> • ${this.escapeHtml(tx.party)}</span>` : ''}
                       </td>
