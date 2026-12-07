@@ -532,6 +532,22 @@ class FinanceManager {
     };
   }
 
+  getSortedCampaignEntries(campaigns = this.fundData.fund_campaigns || []) {
+    return campaigns
+      .map((cmp, index) => {
+        const stats = this.computeCampaignStats(cmp);
+        const isDone = stats.totalMembers > 0 && stats.remaining <= 0 && stats.paidCount >= stats.totalMembers;
+        return { cmp, stats, isDone, index };
+      })
+      .sort((a, b) => {
+        if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+        const da = String(a.cmp.dueDate || '');
+        const db = String(b.cmp.dueDate || '');
+        if (da !== db) return db.localeCompare(da);
+        return a.index - b.index;
+      });
+  }
+
   loadFromLocal() {
     const keys = this.getStorageKeys();
     try {
@@ -1738,28 +1754,20 @@ class FinanceManager {
     });
 
     // Tổng hợp Quỹ đang phải thu từ các đợt thu phí / quỹ
-    const campaignReceivables = (this.fundData.fund_campaigns || []).map((cmp, index) => {
-      const cst = this.computeCampaignStats(cmp);
-      const isDone = cst.totalMembers > 0 && cst.remaining <= 0 && cst.paidCount >= cst.totalMembers;
-      return {
-        id: cmp.id,
-        name: cmp.name,
-        projectName: cmp.projectName,
-        dueDate: cmp.dueDate,
-        unitCount: cst.totalMembers,
-        paidUnits: cst.paidCount,
-        expected: cst.totalExpected,
-        collected: cst.totalPaid,
-        remaining: cst.remaining,
-        pct: cst.pct,
-        isDone,
-        index,
-      };
-    });
-    campaignReceivables.sort((a, b) => {
-      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
-      return a.index - b.index;
-    });
+    const campaignReceivables = this.getSortedCampaignEntries().map(({ cmp, stats: cst, isDone, index }) => ({
+      id: cmp.id,
+      name: cmp.name,
+      projectName: cmp.projectName,
+      dueDate: cmp.dueDate,
+      unitCount: cst.totalMembers,
+      paidUnits: cst.paidCount,
+      expected: cst.totalExpected,
+      collected: cst.totalPaid,
+      remaining: cst.remaining,
+      pct: cst.pct,
+      isDone,
+      index,
+    }));
     const showAllCmp = Boolean(this.overviewShowAllCampaigns);
     const visibleReceivables = showAllCmp ? campaignReceivables : campaignReceivables.filter((c) => !c.isDone);
     const totalReceivable = campaignReceivables.reduce((s, c) => s + c.remaining, 0);
@@ -2022,16 +2030,7 @@ class FinanceManager {
   }
 
   renderFundCampaignsArea(bodyEl, tabContainer) {
-    const rawCampaigns = this.fundData.fund_campaigns || [];
-    const campaignEntries = rawCampaigns.map((cmp, index) => {
-      const stats = this.computeCampaignStats(cmp);
-      const isDone = stats.totalMembers > 0 && stats.remaining <= 0 && stats.paidCount >= stats.totalMembers;
-      return { cmp, stats, isDone, index };
-    });
-    campaignEntries.sort((a, b) => {
-      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
-      return a.index - b.index;
-    });
+    const campaignEntries = this.getSortedCampaignEntries();
     const campaigns = campaignEntries.map((e) => e.cmp);
     if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
       this.selectedCampaignId = campaigns[0]?.id || '';
@@ -3442,9 +3441,10 @@ class FinanceManager {
 
     if (includeCampaigns) {
       const allCampaigns = this.fundData.fund_campaigns || [];
-      const chosenCampaigns = selectedCampaignIds.length > 0
+      const chosenRaw = selectedCampaignIds.length > 0
         ? allCampaigns.filter((c) => selectedCampaignIds.includes(c.id))
         : allCampaigns;
+      const chosenCampaigns = this.getSortedCampaignEntries(chosenRaw).map((e) => e.cmp);
 
       if (chosenCampaigns.length > 0) {
         const wsSum = wb.addWorksheet(this.makeSafeExcelSheetName('TongHop_DotThu', usedSheetNames));
