@@ -1948,7 +1948,20 @@ class FinanceManager {
   }
 
   renderFundCampaignsArea(bodyEl, tabContainer) {
-    const campaigns = this.fundData.fund_campaigns || [];
+    const rawCampaigns = this.fundData.fund_campaigns || [];
+    const campaignEntries = rawCampaigns.map((cmp, index) => {
+      const stats = this.computeCampaignStats(cmp);
+      const isDone = stats.totalMembers > 0 && stats.remaining <= 0 && stats.paidCount >= stats.totalMembers;
+      return { cmp, stats, isDone, index };
+    });
+    campaignEntries.sort((a, b) => {
+      if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+      return a.index - b.index;
+    });
+    const campaigns = campaignEntries.map((e) => e.cmp);
+    if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
+      this.selectedCampaignId = campaigns[0]?.id || '';
+    }
     const activeCampaign = campaigns.find((c) => c.id === this.selectedCampaignId) || null;
 
     bodyEl.innerHTML = `
@@ -1969,36 +1982,27 @@ class FinanceManager {
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 10px;">
-            ${campaigns.length === 0 ? `
+            ${campaignEntries.length === 0 ? `
               <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem;">Chưa có đợt thu nào. Hãy bấm <strong>Tạo đợt thu</strong> hoặc <strong>Nhập Excel</strong>.</div>
-            ` : campaigns.map((cmp) => {
-              const items = this.getCampaignItemsNormalized(cmp);
-              const expectedTotal = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
-              const cmpReceipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === cmp.id);
-              const collectedTotal = cmpReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-              const paidCount = items.filter((it) => {
-                if (it.expectedAmount <= 0) return false;
-                const paid = cmpReceipts.filter((r) => r.memberName === it.unitName).reduce((s, r) => s + (Number(r.amount) || 0), 0);
-                return paid >= it.expectedAmount;
-              }).length;
-              const pct = expectedTotal > 0 ? Math.min(100, Math.round((collectedTotal / expectedTotal) * 100)) : 0;
+            ` : campaignEntries.map(({ cmp, stats, isDone }) => {
               const isAct = cmp.id === this.selectedCampaignId;
+              const badgeCls = isDone ? 'fin-badge-success' : 'fin-badge-info';
 
               return `
-                <div class="fund-campaign-card ${isAct ? 'active' : ''}" data-cmp-id="${cmp.id}">
+                <div class="fund-campaign-card ${isAct ? 'active' : ''}" data-cmp-id="${cmp.id}" style="${isDone ? 'opacity: 0.78;' : ''}">
                   <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
                     <strong style="font-size: 0.85rem; color: var(--text-main);">${this.escapeHtml(cmp.name)}</strong>
-                    <span class="fin-badge fin-badge-info">${pct}%</span>
+                    <span class="fin-badge ${badgeCls}">${stats.pct}%</span>
                   </div>
                   <div style="font-size: 0.73rem; color: var(--text-muted); margin-top: 3px;">
                     ${cmp.projectName ? `Dự án: <strong>${this.escapeHtml(cmp.projectName)}</strong> • ` : ''}Hạn: ${this.formatDateVN(cmp.dueDate)}
                   </div>
                   <div class="fund-progress-track">
-                    <div class="fund-progress-fill" style="width: ${pct}%;"></div>
+                    <div class="fund-progress-fill" style="width: ${stats.pct}%;"></div>
                   </div>
                   <div style="display: flex; justify-content: space-between; font-size: 0.74rem;">
-                    <span>Đã nộp đủ: <strong>${paidCount}/${items.length}</strong> đơn vị</span>
-                    <strong style="color: var(--success);">${this.formatMoney(collectedTotal)} / ${this.formatMoney(expectedTotal)}</strong>
+                    <span>Đã nộp đủ: <strong>${stats.paidCount}/${stats.totalMembers}</strong> đơn vị</span>
+                    <strong style="color: var(--success);">${this.formatMoney(stats.totalPaid)} / ${this.formatMoney(stats.totalExpected)}</strong>
                   </div>
                 </div>
               `;
