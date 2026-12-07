@@ -1746,7 +1746,9 @@ class FinanceManager {
     const savedWinScrollY = window.scrollY;
 
     const ledgerStats = this.computeFundLedgerStats();
-    const campaigns = this.fundData.fund_campaigns || [];
+    const sortedEntries = this.getSortedCampaignEntries();
+    const campaigns = sortedEntries.map((e) => e.cmp);
+    const pendingCampaignCount = sortedEntries.filter((e) => !e.isDone).length;
     if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
       this.selectedCampaignId = campaigns[0]?.id || '';
     }
@@ -1758,7 +1760,7 @@ class FinanceManager {
             <i class="fa-solid fa-chart-pie"></i> 1. Tổng quan & Tài khoản Quỹ
           </button>
           <button type="button" class="button ${area === 'campaigns' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="campaigns">
-            <i class="fa-solid fa-clipboard-list"></i> 2. Đợt Thu Phí / Quỹ (${campaigns.length})
+            <i class="fa-solid fa-clipboard-list"></i> 2. Đợt Thu Phí / Quỹ (${pendingCampaignCount}/${campaigns.length})
           </button>
           <button type="button" class="button ${area === 'ledger' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="ledger">
             <i class="fa-solid fa-book"></i> 3. Sổ Nhật ký Thu - Chi (${(this.fundData.fund_ledger || []).length})
@@ -2120,36 +2122,50 @@ class FinanceManager {
 
   renderFundCampaignsArea(bodyEl, tabContainer) {
     const campaignEntries = this.getSortedCampaignEntries();
-    const campaigns = campaignEntries.map((e) => e.cmp);
-    if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
-      this.selectedCampaignId = campaigns[0]?.id || '';
+    const pendingCount = campaignEntries.filter((e) => !e.isDone).length;
+    const totalCount = campaignEntries.length;
+    const showAll = Boolean(this.campaignsShowAll);
+    const visibleEntries = showAll ? campaignEntries : campaignEntries.filter((e) => !e.isDone);
+    const visibleCampaigns = visibleEntries.map((e) => e.cmp);
+    const allCampaigns = campaignEntries.map((e) => e.cmp);
+
+    if (!visibleCampaigns.some((c) => c.id === this.selectedCampaignId)) {
+      this.selectedCampaignId = visibleCampaigns[0]?.id || allCampaigns[0]?.id || '';
     }
-    const activeCampaign = campaigns.find((c) => c.id === this.selectedCampaignId) || null;
+    const activeCampaign = allCampaigns.find((c) => c.id === this.selectedCampaignId) || null;
 
     bodyEl.innerHTML = `
       <div class="finance-split-grid">
         <!-- Cột trái: Danh sách Đợt thu & Nhập/Tạo đợt thu -->
         <div class="finance-card">
-          <div class="finance-card-header" style="flex-wrap: wrap;">
-            <h3 class="finance-card-title"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Các Đợt Thu Phí / Quỹ (${campaigns.length})</h3>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe;" title="Tìm kiếm tên đơn vị để xem các khoản đã nộp, còn nợ và xuất Excel">
+          <div class="finance-card-header" style="flex-direction: column; align-items: stretch; gap: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%;">
+              <h3 class="finance-card-title"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Đợt Thu Phí (${pendingCount}/${totalCount})</h3>
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--text-secondary); cursor: pointer; user-select: none; white-space: nowrap;">
+                <input type="checkbox" id="chk-cmp-show-all" ${showAll ? 'checked' : ''} style="width: 15px; height: 15px; cursor: pointer;">
+                <span>Tất cả</span>
+              </label>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%;">
+              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;" title="Tìm kiếm tên đơn vị để xem các khoản đã nộp, còn nợ và xuất Excel">
                 <i class="fa-solid fa-magnifying-glass-dollar"></i> Tra cứu ĐV
               </button>
               <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
-              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Nhập đợt thu phí mới từ file Excel theo mẫu hoặc file tổng hợp gửi xe">
+              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;" title="Nhập đợt thu phí mới từ file Excel theo mẫu hoặc file tổng hợp gửi xe">
                 <i class="fa-solid fa-file-import"></i> Nhập Excel
               </button>
-              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm">
-                <i class="fa-solid fa-plus"></i> Tạo đợt thu
+              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm" style="justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;">
+                <i class="fa-solid fa-plus"></i> Tạo đợt
               </button>
             </div>
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 10px;">
-            ${campaignEntries.length === 0 ? `
-              <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem;">Chưa có đợt thu nào. Hãy bấm <strong>Tạo đợt thu</strong> hoặc <strong>Nhập Excel</strong>.</div>
-            ` : campaignEntries.map(({ cmp, stats, isDone }) => {
+            ${visibleEntries.length === 0 ? `
+              <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem;">
+                ${totalCount === 0 ? 'Chưa có đợt thu nào. Hãy bấm <strong>Tạo đợt</strong> hoặc <strong>Nhập Excel</strong>.' : 'Tất cả đợt thu đã hoàn thành 100%! Tích chọn <strong>Tất cả</strong> để xem lại.'}
+              </div>
+            ` : visibleEntries.map(({ cmp, stats, isDone }) => {
               const isAct = cmp.id === this.selectedCampaignId;
               const badgeCls = isDone ? 'fin-badge-success' : 'fin-badge-info';
 
@@ -2191,6 +2207,10 @@ class FinanceManager {
       });
     });
 
+    bodyEl.querySelector('#chk-cmp-show-all')?.addEventListener('change', (e) => {
+      this.campaignsShowAll = Boolean(e.target.checked);
+      this.renderFundTab(tabContainer);
+    });
     bodyEl.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(tabContainer));
     bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
     const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
