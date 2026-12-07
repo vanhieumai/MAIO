@@ -176,7 +176,7 @@ class FinanceManager {
     this.activeFundArea = 'overview'; // 'overview' | 'campaigns' | 'ledger'
     this.selectedCampaignId = '';
     this.fundLedgerFormType = 'Chi'; // 'Thu' | 'Chi' | 'Chuyển quỹ'
-    this.fundLedgerFilter = { type: 'all', accountId: 'all', category: 'all', search: '' };
+    this.fundLedgerFilter = { type: 'all', accountId: 'all', category: 'all', fromDate: '', toDate: '', search: '' };
     this.fundExpenseSearch = '';
   }
 
@@ -2396,14 +2396,7 @@ class FinanceManager {
     `;
   }
 
-  renderFundLedgerArea(bodyEl, ledgerStats, tabContainer) {
-    const accounts = ledgerStats.accounts || [];
-    const accMap = new Map(accounts.map((a) => [a.id, a]));
-    const fType = this.fundLedgerFormType || 'Chi';
-    const catList = fType === 'Thu' ? FUND_INCOME_CATEGORIES : fType === 'Chi' ? FUND_EXPENSE_CATEGORIES : FUND_TRANSFER_CATEGORIES;
-    const allCats = Array.from(new Set([...FUND_INCOME_CATEGORIES, ...FUND_EXPENSE_CATEGORIES, ...FUND_TRANSFER_CATEGORIES]));
-
-    // Tính tồn quỹ lũy kế theo thời gian tăng dần
+  getFilteredFundLedgerRows(ledgerStats) {
     const sortedAsc = [...(this.fundData.fund_ledger || [])].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
     let runBal = ledgerStats.opening;
     const withRunning = sortedAsc.map((tx) => {
@@ -2413,19 +2406,49 @@ class FinanceManager {
       return { ...tx, runningBalance: runBal };
     });
 
-    const qNorm = this.removeAccents(this.fundLedgerFilter.search || '');
-    const filtered = withRunning
+    const f = this.fundLedgerFilter || {};
+    const qNorm = this.removeAccents(f.search || '');
+    const filteredDesc = withRunning
       .filter((tx) => {
-        if (this.fundLedgerFilter.type !== 'all' && tx.type !== this.fundLedgerFilter.type) return false;
-        if (this.fundLedgerFilter.accountId !== 'all' && tx.accountId !== this.fundLedgerFilter.accountId && tx.toAccountId !== this.fundLedgerFilter.accountId) return false;
-        if (this.fundLedgerFilter.category !== 'all' && tx.category !== this.fundLedgerFilter.category) return false;
+        if (f.type && f.type !== 'all' && tx.type !== f.type) return false;
+        if (f.accountId && f.accountId !== 'all' && tx.accountId !== f.accountId && tx.toAccountId !== f.accountId) return false;
+        if (f.category && f.category !== 'all' && tx.category !== f.category) return false;
+        if (f.fromDate && String(tx.date || '') < f.fromDate) return false;
+        if (f.toDate && String(tx.date || '') > f.toDate) return false;
         if (qNorm) {
-          const hay = this.removeAccents(`${tx.voucherNo} ${tx.category} ${tx.content} ${tx.party} ${tx.note || ''}`);
+          const hay = this.removeAccents(`${tx.voucherNo || ''} ${tx.category || ''} ${tx.content || ''} ${tx.party || ''} ${tx.note || ''}`);
           if (!hay.includes(qNorm)) return false;
         }
         return true;
       })
       .reverse();
+
+    let sumThu = 0;
+    let sumChi = 0;
+    filteredDesc.forEach((tx) => {
+      const amt = Number(tx.amount) || 0;
+      if (tx.type === 'Thu') sumThu += amt;
+      else if (tx.type === 'Chi') sumChi += amt;
+    });
+    return { filtered: filteredDesc, sumThu, sumChi };
+  }
+
+  renderFundLedgerArea(bodyEl, ledgerStats, tabContainer) {
+    const accounts = ledgerStats.accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const fType = this.fundLedgerFormType || 'Chi';
+    const catList = fType === 'Thu' ? FUND_INCOME_CATEGORIES : fType === 'Chi' ? FUND_EXPENSE_CATEGORIES : FUND_TRANSFER_CATEGORIES;
+    const ledgerCats = (this.fundData.fund_ledger || []).map((t) => String(t.category || '').trim()).filter(Boolean);
+    const allCats = Array.from(new Set([...FUND_INCOME_CATEGORIES, ...FUND_EXPENSE_CATEGORIES, ...FUND_TRANSFER_CATEGORIES, ...ledgerCats]));
+
+    const { filtered, sumThu, sumChi } = this.getFilteredFundLedgerRows(ledgerStats);
+    const hasActiveFilter =
+      this.fundLedgerFilter.type !== 'all' ||
+      this.fundLedgerFilter.accountId !== 'all' ||
+      this.fundLedgerFilter.category !== 'all' ||
+      Boolean(this.fundLedgerFilter.fromDate) ||
+      Boolean(this.fundLedgerFilter.toDate) ||
+      Boolean(this.fundLedgerFilter.search);
 
     bodyEl.innerHTML = `
       <div class="finance-split-grid">
@@ -2495,9 +2518,12 @@ class FinanceManager {
 
         <!-- Bảng Sổ Nhật ký Thu - Chi -->
         <div class="finance-card">
-          <div class="finance-card-header" style="flex-wrap: wrap;">
+          <div class="finance-card-header" style="flex-wrap: wrap; gap: 8px;">
             <h3 class="finance-card-title"><i class="fa-solid fa-list-check" style="color: var(--success);"></i> Sổ Nhật ký Thu – Chi & Lũy kế (${filtered.length})</h3>
-            <div style="display: flex; gap: 6px; align-items: center;">
+            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+              <button type="button" id="btn-export-filtered-report" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Xuất bảng kê báo cáo Thu - Chi theo bộ lọc hiện tại (mẫu Xuat_BaoCao)">
+                <i class="fa-solid fa-file-export"></i> Xuất báo cáo lọc (.xlsx)
+              </button>
               <input type="file" id="fin-import-ledger-input" accept=".xlsx,.xls,.csv" style="display: none;">
               <button type="button" id="btn-import-ledger-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;">
                 <i class="fa-solid fa-file-import"></i> Nhập Excel
@@ -2505,14 +2531,14 @@ class FinanceManager {
             </div>
           </div>
 
-          <div class="finance-filter-bar">
-            <select id="fl-filter-type" class="form-control" style="width: 115px;">
+          <div class="finance-filter-bar" style="gap: 6px; flex-wrap: wrap;">
+            <select id="fl-filter-type" class="form-control" style="width: 112px;">
               <option value="all" ${this.fundLedgerFilter.type === 'all' ? 'selected' : ''}>Tất cả loại</option>
               <option value="Thu" ${this.fundLedgerFilter.type === 'Thu' ? 'selected' : ''}>Thu</option>
               <option value="Chi" ${this.fundLedgerFilter.type === 'Chi' ? 'selected' : ''}>Chi</option>
               <option value="Chuyển quỹ" ${this.fundLedgerFilter.type === 'Chuyển quỹ' ? 'selected' : ''}>Chuyển quỹ</option>
             </select>
-            <select id="fl-filter-acc" class="form-control" style="width: 135px;">
+            <select id="fl-filter-acc" class="form-control" style="width: 132px;">
               <option value="all" ${this.fundLedgerFilter.accountId === 'all' ? 'selected' : ''}>Tất cả Quỹ/TK</option>
               ${accounts.map((a) => `<option value="${a.id}" ${this.fundLedgerFilter.accountId === a.id ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
             </select>
@@ -2520,12 +2546,26 @@ class FinanceManager {
               <option value="all" ${this.fundLedgerFilter.category === 'all' ? 'selected' : ''}>Tất cả danh mục</option>
               ${allCats.map((c) => `<option value="${this.escapeHtml(c)}" ${this.fundLedgerFilter.category === c ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
             </select>
-            <input type="text" id="fl-filter-search" class="form-control" placeholder="Tìm không dấu: pccc, anh thao..." value="${this.escapeHtml(this.fundLedgerFilter.search)}" style="flex: 1; min-width: 150px;">
+            <input type="date" id="fl-filter-from" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.fromDate || '')}" title="Từ ngày" style="width: 130px;">
+            <input type="date" id="fl-filter-to" class="form-control" value="${this.escapeHtml(this.fundLedgerFilter.toDate || '')}" title="Đến ngày" style="width: 130px;">
+            <input type="text" id="fl-filter-search" class="form-control" placeholder="Tìm không dấu: pccc, anh thao..." value="${this.escapeHtml(this.fundLedgerFilter.search)}" style="flex: 1; min-width: 160px;">
+            ${hasActiveFilter ? `
+              <button type="button" id="btn-fl-reset" class="button button-outline button-sm" style="color: var(--danger); border-color: #fecaca;" title="Xóa toàn bộ bộ lọc">
+                <i class="fa-solid fa-filter-circle-xmark"></i> Xóa lọc
+              </button>
+            ` : ''}
           </div>
 
-          <div class="finance-table-wrap">
+          <div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: center; padding: 7px 11px; margin-bottom: 10px; border-radius: 8px; background: var(--bg-card-subtle); font-size: 0.77rem;">
+            <span>Khớp: <strong>${filtered.length}</strong> giao dịch</span>
+            <span style="color: var(--success);">Tổng Thu: <strong>+${this.formatMoney(sumThu)}</strong></span>
+            <span style="color: var(--danger);">Tổng Chi: <strong>-${this.formatMoney(sumChi)}</strong></span>
+            <span style="color: var(--primary);">Chênh lệch: <strong>${this.formatMoney(sumThu - sumChi)}</strong></span>
+          </div>
+
+          <div class="finance-table-wrap" style="max-height: calc(100vh - 410px); min-height: 280px; overflow: auto;">
             <table class="finance-table">
-              <thead>
+              <thead style="position: sticky; top: 0; z-index: 2; background: var(--bg-card-subtle);">
                 <tr>
                   <th>Ngày</th>
                   <th>Loại</th>
@@ -2624,6 +2664,9 @@ class FinanceManager {
       this.showToast(`Đã ghi nhận ${voucherNo} vào Sổ Nhật ký!`, 'success');
     });
 
+    bodyEl.querySelector('#btn-export-filtered-report')?.addEventListener('click', () => {
+      this.exportFilteredFundReportExcel(ledgerStats);
+    });
     bodyEl.querySelector('#fl-filter-type')?.addEventListener('change', (e) => {
       this.fundLedgerFilter.type = e.target.value;
       this.renderFundTab(tabContainer);
@@ -2636,9 +2679,27 @@ class FinanceManager {
       this.fundLedgerFilter.category = e.target.value;
       this.renderFundTab(tabContainer);
     });
+    bodyEl.querySelector('#fl-filter-from')?.addEventListener('change', (e) => {
+      this.fundLedgerFilter.fromDate = e.target.value || '';
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelector('#fl-filter-to')?.addEventListener('change', (e) => {
+      this.fundLedgerFilter.toDate = e.target.value || '';
+      this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelector('#btn-fl-reset')?.addEventListener('click', () => {
+      this.fundLedgerFilter = { type: 'all', accountId: 'all', category: 'all', fromDate: '', toDate: '', search: '' };
+      this.renderFundTab(tabContainer);
+    });
     bodyEl.querySelector('#fl-filter-search')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart || 0;
       this.fundLedgerFilter.search = e.target.value || '';
       this.renderFundTab(tabContainer);
+      const nextInput = tabContainer.querySelector('#fl-filter-search');
+      if (nextInput) {
+        nextInput.focus();
+        try { nextInput.setSelectionRange(pos, pos); } catch (_) {}
+      }
     });
     bodyEl.querySelectorAll('.btn-edit-fl').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3112,6 +3173,146 @@ class FinanceManager {
       console.error('importCampaignFromExcel error:', err);
       this.showToast(`Lỗi đọc file Excel đợt thu: ${err.message || err}`, 'error');
     }
+  }
+
+  async exportFilteredFundReportExcel(ledgerStats) {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const f = this.fundLedgerFilter || {};
+    const accounts = ledgerStats.accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const { filtered, sumThu, sumChi } = this.getFilteredFundLedgerRows(ledgerStats);
+    const rowsAsc = [...filtered].reverse();
+    const fSettings = this.getFundSettings();
+
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Xuat_BaoCao');
+    ws.columns = [
+      { width: 6 },
+      { width: 13 },
+      { width: 12 },
+      { width: 20 },
+      { width: 24 },
+      { width: 32 },
+      { width: 22 },
+      { width: 18 },
+      { width: 24 },
+    ];
+
+    const accLabel = f.accountId && f.accountId !== 'all' ? (accMap.get(f.accountId)?.name || f.accountId) : 'Tất cả';
+    const timeLabel = f.fromDate || f.toDate
+      ? `${f.fromDate ? this.formatDateVN(f.fromDate) : '...'} → ${f.toDate ? this.formatDateVN(f.toDate) : '...'}`
+      : 'Tất cả';
+
+    this.styleExcelTitleBanner(
+      ws,
+      9,
+      'BẢNG KÊ CHI TIẾT THU – CHI QUỸ & TÀI KHOẢN (THEO BỘ LỌC)',
+      `Loại GD: [${f.type === 'all' ? 'Tất cả' : f.type}] | Quỹ/TK: [${accLabel}] | Danh mục: [${f.category === 'all' ? 'Tất cả' : f.category}] | Thời gian: [${timeLabel}] | Từ khóa: [${f.search || 'Không'}] | Ngày in: ${this.formatDateVN(todayIso())}`,
+      'FFE2E8F0',
+      'FF0F172A'
+    );
+
+    const hdr = ws.addRow([
+      'STT',
+      'Ngày GD',
+      'Loại GD',
+      'Tài khoản / Quỹ',
+      'Danh mục thu chi',
+      'Nội dung diễn giải',
+      'Đối tượng / Người nhận',
+      'Số tiền (VNĐ)',
+      'Ghi chú',
+    ]);
+    this.styleExcelHeaderRow(hdr, 'FF1E3A5F');
+    ws.views = [{ state: 'frozen', ySplit: hdr.number }];
+    ws.autoFilter = { from: { row: hdr.number, column: 1 }, to: { row: hdr.number, column: 9 } };
+
+    rowsAsc.forEach((tx, idx) => {
+      const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+      const toAccName = tx.toAccountId ? (accMap.get(tx.toAccountId)?.name || tx.toAccountId) : '';
+      const row = ws.addRow([
+        idx + 1,
+        this.formatDateVN(tx.date || ''),
+        tx.type,
+        toAccName ? `${accName} → ${toAccName}` : accName,
+        tx.category || '',
+        tx.content || '',
+        tx.party || '',
+        Number(tx.amount) || 0,
+        tx.note || '',
+      ]);
+      row.height = 22;
+      const zebraBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      row.eachCell((cell, ci) => {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
+        cell.alignment = {
+          horizontal: [1, 2, 3].includes(ci) ? 'center' : ci === 8 ? 'right' : 'left',
+          vertical: 'middle',
+          wrapText: true,
+        };
+        this.applyExcelBorder(cell);
+      });
+      row.getCell(8).numFmt = '#,##0';
+      const typeCell = row.getCell(3);
+      if (tx.type === 'Thu') {
+        typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+        row.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+      } else if (tx.type === 'Chi') {
+        typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+        row.getCell(8).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+      } else {
+        typeCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+        typeCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+      }
+    });
+
+    const totRow = ws.addRow([
+      '',
+      '',
+      '',
+      '',
+      '',
+      `TỔNG CỘNG (${rowsAsc.length} giao dịch) — Thu: ${this.formatMoney(sumThu)} | Chi: ${this.formatMoney(sumChi)}`,
+      'Chênh lệch:',
+      sumThu - sumChi,
+      '',
+    ]);
+    totRow.height = 24;
+    totRow.eachCell((cell, ci) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      cell.alignment = { horizontal: ci === 8 ? 'right' : 'left', vertical: 'middle' };
+      this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+    });
+    totRow.getCell(8).numFmt = '#,##0';
+
+    ws.addRow([]);
+    const sigHdr = ws.addRow(['', 'NGƯỜI LẬP BIỂU / THỦ QUỸ', '', '', '', '', 'PHÊ DUYỆT / CHỦ QUỸ', '', '']);
+    sigHdr.font = { name: 'Calibri', size: 10, bold: true };
+    const sigSub = ws.addRow(['', '(Ký, ghi rõ họ tên)', '', '', '', '', '(Ký, ghi rõ họ tên)', '', '']);
+    sigSub.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF475569' } };
+    ws.addRow([]);
+    ws.addRow([]);
+    if (fSettings.treasurerName || fSettings.receiptIssuer) {
+      const sigName = ws.addRow(['', fSettings.treasurerName || fSettings.receiptIssuer || '', '', '', '', '', '', '', '']);
+      sigName.font = { name: 'Calibri', size: 10, bold: true };
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BaoCao_ThuChi_Loc_${todayIso()}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất báo cáo lọc (${rowsAsc.length} giao dịch)!`, 'success');
   }
 
   openExportFundModal() {
