@@ -544,7 +544,16 @@ class App {
   }
 
   switchView(viewName) {
+    if (viewName === 'profile' || viewName === 'settings') {
+      this.openPopupView(viewName);
+      return;
+    }
+
     this.currentView = viewName;
+
+    // Đóng popup nếu đang mở
+    document.getElementById('view-profile')?.classList.add('hidden');
+    document.getElementById('view-settings')?.classList.add('hidden');
 
     // Cập nhật active pill trên Header & Drawer
     document.querySelectorAll('.nav-pill').forEach((pill) => {
@@ -563,8 +572,8 @@ class App {
       }
     });
 
-    // Ẩn tất cả views
-    const allViews = ['cpms', 'office', 'finance', 'profile', 'settings'];
+    // Ẩn tất cả views nền
+    const allViews = ['cpms', 'office', 'finance'];
     allViews.forEach((v) => {
       const el = document.getElementById(`view-${v}`);
       if (v === viewName) {
@@ -583,10 +592,43 @@ class App {
       } else {
         financeManager.render();
       }
-    } else if (viewName === 'profile') {
+    }
+  }
+
+  openPopupView(viewName) {
+    const targetId = viewName === 'profile' ? 'view-profile' : 'view-settings';
+    const otherId = viewName === 'profile' ? 'view-settings' : 'view-profile';
+    document.getElementById(otherId)?.classList.add('hidden');
+    const modalEl = document.getElementById(targetId);
+    if (!modalEl) return;
+    modalEl.classList.remove('hidden');
+
+    if (viewName === 'profile') {
       this.updateProfileView();
     } else if (viewName === 'settings') {
       this.renderSettingsInfo();
+    }
+
+    if (!this._popupViewBound) {
+      this._popupViewBound = true;
+      document.querySelectorAll('.btn-close-popup-view').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pid = btn.getAttribute('data-popup-id');
+          if (pid) document.getElementById(pid)?.classList.add('hidden');
+        });
+      });
+      ['view-profile', 'view-settings'].forEach((id) => {
+        const el = document.getElementById(id);
+        el?.addEventListener('click', (e) => {
+          if (e.target === el) el.classList.add('hidden');
+        });
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          document.getElementById('view-profile')?.classList.add('hidden');
+          document.getElementById('view-settings')?.classList.add('hidden');
+        }
+      });
     }
   }
 
@@ -2588,7 +2630,9 @@ class App {
     const config = window.MAIO_GDRIVE_CONFIG || {};
 
     if (cfgClientId) {
-      cfgClientId.textContent = config.clientId || 'Chưa thiết lập trong gdrive-config.js';
+      cfgClientId.textContent = config.clientId
+        ? 'Đã cấu hình bảo mật (Google OAuth 2.0)'
+        : 'Đang dùng cấu hình mặc định hệ thống';
     }
     this.updateLocalFolderSettingsLabel();
   }
