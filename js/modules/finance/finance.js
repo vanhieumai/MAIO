@@ -1634,6 +1634,12 @@ class FinanceManager {
 
   renderFundTab(container) {
     const area = this.activeFundArea || 'overview';
+    const prevWrap = container.querySelector('#cmp-members-table-wrap');
+    const prevCmpId = this._lastRenderedCampaignId || '';
+    const savedTableScrollTop = prevWrap ? prevWrap.scrollTop : 0;
+    const savedTableScrollLeft = prevWrap ? prevWrap.scrollLeft : 0;
+    const savedWinScrollY = window.scrollY;
+
     const ledgerStats = this.computeFundLedgerStats();
     const campaigns = this.fundData.fund_campaigns || [];
     if (!campaigns.some((c) => c.id === this.selectedCampaignId)) {
@@ -1686,8 +1692,17 @@ class FinanceManager {
       this.renderFundOverviewArea(bodyEl, ledgerStats, container);
     } else if (area === 'campaigns') {
       this.renderFundCampaignsArea(bodyEl, container);
+      const nextWrap = container.querySelector('#cmp-members-table-wrap');
+      if (nextWrap && prevCmpId && prevCmpId === this.selectedCampaignId) {
+        nextWrap.scrollTop = savedTableScrollTop;
+        nextWrap.scrollLeft = savedTableScrollLeft;
+      }
+      this._lastRenderedCampaignId = this.selectedCampaignId;
     } else {
       this.renderFundLedgerArea(bodyEl, ledgerStats, container);
+    }
+    if (window.scrollY !== savedWinScrollY) {
+      window.scrollTo(window.scrollX, savedWinScrollY);
     }
   }
 
@@ -2236,7 +2251,7 @@ class FinanceManager {
         </div>
       </div>
 
-      <div class="finance-table-wrap" style="max-height: calc(100vh - 410px); min-height: 260px; overflow: auto;">
+      <div id="cmp-members-table-wrap" class="finance-table-wrap" style="max-height: calc(100vh - 410px); min-height: 260px; overflow: auto;">
         <table class="finance-table">
           <thead style="position: sticky; top: 0; z-index: 3; background: var(--bg-card-subtle);">
             <tr>
