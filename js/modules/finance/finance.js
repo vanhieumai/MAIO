@@ -1752,8 +1752,8 @@ class FinanceManager {
     }
 
     container.innerHTML = `
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <div class="finance-fund-subbar">
+        <div class="finance-fund-tabs">
           <button type="button" class="button ${area === 'overview' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="overview">
             <i class="fa-solid fa-chart-pie"></i> 1. Tổng quan & Tài khoản Quỹ
           </button>
@@ -1765,7 +1765,7 @@ class FinanceManager {
           </button>
         </div>
 
-        <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+        <div class="finance-fund-actions">
           <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
             <i class="fa-solid fa-gear"></i> Cài đặt chung
           </button>
@@ -1980,7 +1980,7 @@ class FinanceManager {
       </div>
 
       <!-- 2 Bảng Tổng hợp theo Danh mục Thu & Chi -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px;">
+      <div class="finance-two-col">
         ${(() => {
           const incomeRows = Array.from(incomeCatMap.entries())
             .filter(([, st]) => st.count > 0 || st.amount > 0)

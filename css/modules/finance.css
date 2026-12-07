@@ -155,14 +155,49 @@
 /* Form & Layout 2 cột */
 .finance-split-grid {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  width: 100%;
+}
+
+.finance-split-grid > * {
+  min-width: 0;
+}
+
+.finance-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.finance-two-col > * {
+  min-width: 0;
+}
+
+.finance-fund-subbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  width: 100%;
+}
+
+.finance-fund-tabs,
+.finance-fund-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 @media (max-width: 1024px) {
-  .finance-split-grid {
-    grid-template-columns: 1fr;
+  .finance-split-grid,
+  .finance-two-col {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -172,6 +207,8 @@
   border-radius: 12px;
   padding: 16px;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .finance-card-header {
@@ -472,4 +509,137 @@
   font-style: italic;
   color: #475569;
   margin-bottom: 54px;
+}
+
+/* Responsive tối ưu cho Điện thoại & Màn hình nhỏ */
+@media (max-width: 768px) {
+  .finance-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .finance-subnav {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .finance-subtab-btn {
+    flex: 1 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+    font-size: 0.78rem;
+    padding: 7px 10px;
+  }
+
+  .finance-sync-bar {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .finance-drive-badge {
+    width: 100%;
+    justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.72rem;
+  }
+
+  .finance-sync-bar .button {
+    flex: 1 1 0;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .finance-fund-subbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .finance-fund-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .finance-fund-tabs .button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: 0.76rem;
+    padding: 6px 10px;
+  }
+
+  .finance-fund-actions {
+    width: 100%;
+  }
+
+  .finance-fund-actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    padding: 6px 8px;
+  }
+
+  .finance-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .finance-kpi-card {
+    padding: 10px 12px;
+  }
+
+  .finance-kpi-value {
+    font-size: 1.05rem !important;
+  }
+
+  .finance-card {
+    padding: 12px;
+  }
+
+  .finance-card-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .receipt-paper {
+    padding: 16px;
+  }
+
+  .receipt-paper-header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .receipt-sign-grid {
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .receipt-sign-col strong {
+    font-size: 0.82rem;
+  }
+
+  .receipt-sign-col span {
+    font-size: 0.72rem;
+    margin-bottom: 36px;
+  }
+}
+
+@media (max-width: 520px) {
+  .finance-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finance-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
