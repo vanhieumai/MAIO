@@ -2535,7 +2535,7 @@ class FinanceManager {
                   <th>Nội dung / Đối tượng</th>
                   <th style="text-align: right;">Số tiền</th>
                   <th style="text-align: right;">Tồn lũy kế</th>
-                  <th style="text-align: center; width: 48px;">Xóa</th>
+                  <th style="text-align: center; width: 76px;">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -2563,8 +2563,9 @@ class FinanceManager {
                       </td>
                       <td style="text-align: right; font-weight: 700; color: ${amtColor}; white-space: nowrap;">${sign}${this.formatMoney(tx.amount)}</td>
                       <td style="text-align: right; font-weight: 700; white-space: nowrap;">${this.formatMoney(tx.runningBalance)}</td>
-                      <td style="text-align: center;">
-                        <button type="button" class="button button-outline button-sm btn-del-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--danger); border-color: transparent;"><i class="fa-solid fa-trash"></i></button>
+                      <td style="text-align: center; white-space: nowrap;">
+                        <button type="button" class="button button-outline button-sm btn-edit-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--primary); border-color: transparent;" title="Sửa giao dịch"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" class="button button-outline button-sm btn-del-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--danger); border-color: transparent;" title="Xóa giao dịch"><i class="fa-solid fa-trash"></i></button>
                       </td>
                     </tr>
                   `;
@@ -2639,6 +2640,12 @@ class FinanceManager {
     bodyEl.querySelector('#fl-filter-search')?.addEventListener('input', (e) => {
       this.fundLedgerFilter.search = e.target.value || '';
       this.renderFundTab(tabContainer);
+    });
+    bodyEl.querySelectorAll('.btn-edit-fl').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        if (id) this.openEditFundLedgerModal(id, tabContainer);
+      });
     });
     bodyEl.querySelectorAll('.btn-del-fl').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3892,6 +3899,149 @@ class FinanceManager {
       close();
       this.renderFundTab(tabContainer);
       this.showToast(`Đã cập nhật thông tin "${unitName}"!`, 'success');
+    });
+  }
+
+  openEditFundLedgerModal(txId, tabContainer) {
+    const tx = (this.fundData.fund_ledger || []).find((t) => t.id === txId);
+    if (!tx) return;
+    document.getElementById('fin-edit-ledger-modal')?.remove();
+
+    const accounts = this.fundData.fund_accounts || [];
+    const curCat = String(tx.category || '').trim();
+    const catList = Array.from(
+      new Set([
+        ...(tx.type === 'Thu' ? FUND_INCOME_CATEGORIES : tx.type === 'Chi' ? FUND_EXPENSE_CATEGORIES : ['Chuyển quỹ nội bộ']),
+        ...FUND_INCOME_CATEGORIES,
+        ...FUND_EXPENSE_CATEGORIES,
+        'Chuyển quỹ nội bộ',
+        ...(curCat ? [curCat] : []),
+      ])
+    );
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-edit-ledger-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 540px; width: 92vw;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-pen-to-square" style="color: var(--primary);"></i> Sửa giao dịch Sổ Quỹ (${this.escapeHtml(tx.voucherNo || tx.id)})</h3>
+          <button type="button" class="btn-close-efl" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <form id="form-edit-fund-ledger" style="padding: 16px 18px;">
+          <div class="finance-form-grid">
+            <div class="finance-form-group">
+              <label>Loại giao dịch *</label>
+              <select id="efl-type" class="form-control">
+                <option value="Thu" ${tx.type === 'Thu' ? 'selected' : ''}>Thu quỹ</option>
+                <option value="Chi" ${tx.type === 'Chi' ? 'selected' : ''}>Chi quỹ</option>
+                <option value="Chuyển quỹ" ${tx.type === 'Chuyển quỹ' ? 'selected' : ''}>Chuyển quỹ</option>
+              </select>
+            </div>
+            <div class="finance-form-group">
+              <label>Ngày giao dịch *</label>
+              <input type="date" id="efl-date" class="form-control" value="${this.escapeHtml(tx.date || todayIso())}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Số tiền (VNĐ) *</label>
+              <input type="text" id="efl-amount" class="form-control" value="${this.formatMoney(tx.amount).replace(/\s*đ$/, '')}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Tài khoản / Quỹ nguồn *</label>
+              <select id="efl-account" class="form-control">
+                ${accounts.map((a) => `<option value="${a.id}" ${a.id === tx.accountId ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="finance-form-group full" id="efl-to-acc-wrap" style="display: ${tx.type === 'Chuyển quỹ' ? 'block' : 'none'};">
+              <label>Tài khoản nhận *</label>
+              <select id="efl-to-account" class="form-control">
+                ${accounts.map((a) => `<option value="${a.id}" ${a.id === tx.toAccountId ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="finance-form-group full">
+              <label>Danh mục chuẩn</label>
+              <input type="text" id="efl-cat" list="efl-cat-list" class="form-control" value="${this.escapeHtml(curCat)}" placeholder="Chọn hoặc nhập danh mục...">
+              <datalist id="efl-cat-list">
+                ${catList.map((c) => `<option value="${this.escapeHtml(c)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <div class="finance-form-group full">
+              <label>Nội dung diễn giải *</label>
+              <input type="text" id="efl-content" class="form-control" value="${this.escapeHtml(tx.content || '')}" required>
+            </div>
+            <div class="finance-form-group">
+              <label>Đối tượng / Người nhận</label>
+              <input type="text" id="efl-party" class="form-control" value="${this.escapeHtml(tx.party || '')}">
+            </div>
+            <div class="finance-form-group">
+              <label>Ghi chú</label>
+              <input type="text" id="efl-note" class="form-control" value="${this.escapeHtml(tx.note || '')}">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+            <button type="button" class="button button-outline btn-close-efl">Hủy</button>
+            <button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-efl').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    this.bindMoneyInput(modal.querySelector('#efl-amount'));
+
+    const typeSel = modal.querySelector('#efl-type');
+    const toAccWrap = modal.querySelector('#efl-to-acc-wrap');
+    typeSel?.addEventListener('change', () => {
+      if (toAccWrap) toAccWrap.style.display = typeSel.value === 'Chuyển quỹ' ? 'block' : 'none';
+    });
+
+    modal.querySelector('#form-edit-fund-ledger')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const type = modal.querySelector('#efl-type')?.value || tx.type;
+      const date = modal.querySelector('#efl-date')?.value || tx.date;
+      const amount = this.parseFormattedNumber(modal.querySelector('#efl-amount')?.value);
+      const accountId = modal.querySelector('#efl-account')?.value || tx.accountId;
+      const toAccountId = type === 'Chuyển quỹ' ? (modal.querySelector('#efl-to-account')?.value || '') : '';
+      const category = modal.querySelector('#efl-cat')?.value?.trim() || tx.category || '';
+      const content = modal.querySelector('#efl-content')?.value?.trim() || '';
+      const party = modal.querySelector('#efl-party')?.value?.trim() || '';
+      const note = modal.querySelector('#efl-note')?.value?.trim() || '';
+
+      if (amount <= 0 || !content) {
+        this.showToast('Vui lòng nhập đầy đủ Số tiền (> 0) và Nội dung.', 'error');
+        return;
+      }
+      if (type === 'Chuyển quỹ' && accountId === toAccountId) {
+        this.showToast('Tài khoản chuyển và nhận không được trùng nhau.', 'error');
+        return;
+      }
+
+      tx.type = type;
+      tx.date = date;
+      tx.amount = amount;
+      tx.accountId = accountId;
+      tx.toAccountId = toAccountId;
+      tx.category = category;
+      tx.content = content;
+      tx.party = party;
+      tx.note = note;
+
+      // Đồng bộ nếu giao dịch này được tạo tự động từ một phiếu thu
+      if (String(tx.id || '').startsWith('FL-REC-')) {
+        (this.fundData.fund_receipts || []).forEach((r) => {
+          if (r.ledgerId === tx.id) {
+            r.amount = amount;
+            r.paidDate = date;
+          }
+        });
+      }
+
+      this.saveFundLocal();
+      close();
+      this.renderFundTab(tabContainer);
+      this.showToast(`Đã cập nhật giao dịch ${tx.voucherNo || ''}!`, 'success');
     });
   }
 
