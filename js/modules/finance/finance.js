@@ -2172,9 +2172,9 @@ class FinanceManager {
                   <div class="fund-progress-track">
                     <div class="fund-progress-fill" style="width: ${stats.pct}%;"></div>
                   </div>
-                  <div style="display: flex; justify-content: space-between; font-size: 0.74rem;">
-                    <span>Đã nộp đủ: <strong>${stats.paidCount}/${stats.totalMembers}</strong> đơn vị</span>
-                    <strong style="color: var(--success);">${this.formatMoney(stats.totalPaid)} / ${this.formatMoney(stats.totalExpected)}</strong>
+                  <div style="display: flex; flex-direction: column; gap: 2px; font-size: 0.74rem;">
+                    <div>Đã nộp đủ: <strong>${stats.paidCount}/${stats.totalMembers}</strong> đơn vị</div>
+                    <div>Đã thu: <strong style="color: var(--success); white-space: nowrap;">${this.formatMoney(stats.totalPaid)}</strong> / <span style="font-weight: 600; white-space: nowrap;">${this.formatMoney(stats.totalExpected)}</span></div>
                   </div>
                 </div>
               `;
