@@ -2133,6 +2133,9 @@ class FinanceManager {
           <div class="finance-card-header" style="flex-wrap: wrap;">
             <h3 class="finance-card-title"><i class="fa-solid fa-bullhorn" style="color: var(--primary);"></i> Các Đợt Thu Phí / Quỹ (${campaigns.length})</h3>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe;" title="Tìm kiếm tên đơn vị để xem các khoản đã nộp, còn nợ và xuất Excel">
+                <i class="fa-solid fa-magnifying-glass-dollar"></i> Tra cứu ĐV
+              </button>
               <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
               <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Nhập đợt thu phí mới từ file Excel theo mẫu hoặc file tổng hợp gửi xe">
                 <i class="fa-solid fa-file-import"></i> Nhập Excel
@@ -2188,6 +2191,7 @@ class FinanceManager {
       });
     });
 
+    bodyEl.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(tabContainer));
     bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
     const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
     bodyEl.querySelector('#btn-import-cmp-excel')?.addEventListener('click', () => cmpFileInput?.click());
@@ -4177,6 +4181,10 @@ class FinanceManager {
         </div>
         <form id="form-edit-cmp-item" style="padding: 16px 18px;">
           <div class="finance-form-grid">
+            <div class="finance-form-group full">
+              <label>Tên đơn vị / Thành viên *</label>
+              <input type="text" id="eci-unit" class="form-control" value="${this.escapeHtml(item.unitName)}" required style="font-weight: 700;">
+            </div>
             <div class="finance-form-group">
               <label>Chi phí / tháng (VNĐ)</label>
               <input type="text" id="eci-monthly" class="form-control" value="${this.formatNumberDots(item.monthlyFee)}">
@@ -4237,6 +4245,29 @@ class FinanceManager {
 
     modal.querySelector('#form-edit-cmp-item')?.addEventListener('submit', (e) => {
       e.preventDefault();
+      const oldUnitName = item.unitName;
+      const newUnitName = modal.querySelector('#eci-unit')?.value?.trim() || '';
+      if (!newUnitName) {
+        this.showToast('Tên đơn vị không được để trống.', 'error');
+        return;
+      }
+      if (newUnitName !== oldUnitName) {
+        const dup = campaign.items.some((x) => x !== item && x.unitName.trim().toLowerCase() === newUnitName.toLowerCase());
+        if (dup) {
+          this.showToast(`Đơn vị "${newUnitName}" đã tồn tại trong đợt thu này.`, 'error');
+          return;
+        }
+        item.unitName = newUnitName;
+        if (Array.isArray(campaign.members)) {
+          campaign.members = campaign.members.map((m) => (m === oldUnitName ? newUnitName : m));
+        }
+        (this.fundData.fund_receipts || []).forEach((r) => {
+          if (r.campaignId === campaign.id && r.memberName === oldUnitName) {
+            r.memberName = newUnitName;
+          }
+        });
+      }
+
       item.monthlyFee = this.parseFormattedNumber(mEl?.value);
       item.months = Number(nEl?.value) || 0;
       item.expectedAmount = this.parseFormattedNumber(eEl?.value);
@@ -4248,8 +4279,343 @@ class FinanceManager {
       this.saveFundLocal();
       close();
       this.renderFundTab(tabContainer);
-      this.showToast(`Đã cập nhật thông tin "${unitName}"!`, 'success');
+      this.showToast(`Đã cập nhật thông tin "${newUnitName}"!`, 'success');
     });
+  }
+
+  getUnitObligationRows(unitQuery = '', statusFilter = 'all') {
+    const qNorm = this.removeAccents(unitQuery || '');
+    const campaigns = this.getSortedCampaignEntries().map((e) => e.cmp);
+    const receipts = this.fundData.fund_receipts || [];
+    const rows = [];
+
+    campaigns.forEach((cmp) => {
+      const items = this.getCampaignItemsNormalized(cmp);
+      const cmpReceipts = receipts.filter((r) => r.campaignId === cmp.id);
+      items.forEach((it) => {
+        if (qNorm && !this.removeAccents(it.unitName).includes(qNorm)) return;
+        const unitRecs = cmpReceipts.filter((r) => r.memberName === it.unitName);
+        const expected = Number(it.expectedAmount) || 0;
+        const paid = unitRecs.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const remaining = Math.max(0, expected - paid);
+        const status =
+          expected <= 0 && paid <= 0
+            ? 'Chưa có số liệu'
+            : paid >= expected
+              ? 'Đã nộp'
+              : paid > 0
+                ? 'Nộp thiếu'
+                : 'Chưa nộp';
+        const isPending = status === 'Chưa nộp' || status === 'Nộp thiếu' || status === 'Chưa có số liệu';
+        if (statusFilter === 'pending' && !isPending) return;
+        if (statusFilter === 'paid' && status !== 'Đã nộp') return;
+
+        rows.push({
+          campaignId: cmp.id,
+          campaignName: cmp.name || '',
+          projectName: cmp.projectName || '',
+          dueDate: cmp.dueDate || '',
+          unitName: it.unitName,
+          expected,
+          paid,
+          remaining,
+          status,
+          isPending,
+          paidDates: Array.from(new Set(unitRecs.map((r) => (r.paidDate ? this.formatDateVN(r.paidDate) : '')).filter(Boolean))).join(', '),
+          receiptNos: unitRecs.map((r) => r.receiptNo).filter(Boolean).join(', '),
+          note: it.note || '',
+        });
+      });
+    });
+
+    rows.sort((a, b) => {
+      if (a.isPending !== b.isPending) return a.isPending ? -1 : 1;
+      return String(b.dueDate || '').localeCompare(String(a.dueDate || ''));
+    });
+    return rows;
+  }
+
+  openUnitLookupModal(tabContainer) {
+    document.getElementById('fin-unit-lookup-modal')?.remove();
+    const allUnits = Array.from(
+      new Set(
+        (this.fundData.fund_campaigns || []).flatMap((cmp) =>
+          this.getCampaignItemsNormalized(cmp).map((it) => it.unitName).filter(Boolean)
+        )
+      )
+    ).sort((a, b) => a.localeCompare(b, 'vi'));
+
+    let curQuery = '';
+    let curStatus = 'all';
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-unit-lookup-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 1020px; width: 95vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-magnifying-glass-dollar" style="color: #7c3aed;"></i> Tra cứu Đóng góp & Công nợ theo Đơn vị</h3>
+          <button type="button" class="btn-close-ulookup" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); background: #f8fafc; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <select id="ulookup-unit-select" class="form-control" style="width: 190px; flex: 0 0 190px; height: 34px; padding: 4px 8px; font-size: 0.8rem;">
+            <option value="">-- Tất cả đơn vị (${allUnits.length}) --</option>
+            ${allUnits.map((u) => `<option value="${this.escapeHtml(u)}">${this.escapeHtml(u)}</option>`).join('')}
+          </select>
+          <input type="text" id="ulookup-search" class="form-control" placeholder="Tìm tên đơn vị (không dấu: truong phat, tid...)" style="width: auto; flex: 1 1 220px; min-width: 180px; height: 34px; padding: 4px 10px; font-size: 0.8rem;">
+          <select id="ulookup-status" class="form-control" style="width: 170px; flex: 0 0 170px; height: 34px; padding: 4px 8px; font-size: 0.8rem;">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="pending">Chưa nộp & Nộp thiếu</option>
+            <option value="paid">Đã nộp đủ</option>
+          </select>
+          <button type="button" id="btn-export-unit-lookup" class="button button-primary button-sm" style="height: 34px; background: #059669; border-color: #059669; white-space: nowrap;">
+            <i class="fa-solid fa-file-excel"></i> Xuất Excel (.xlsx)
+          </button>
+        </div>
+
+        <div id="ulookup-body" style="padding: 14px 18px; overflow-y: auto; flex: 1;"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-ulookup').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    const renderBody = () => {
+      const rows = this.getUnitObligationRows(curQuery, curStatus);
+      const totExp = rows.reduce((s, r) => s + r.expected, 0);
+      const totPaid = rows.reduce((s, r) => s + r.paid, 0);
+      const totRem = rows.reduce((s, r) => s + r.remaining, 0);
+      const paidCnt = rows.filter((r) => r.status === 'Đã nộp').length;
+      const pendingCnt = rows.filter((r) => r.isPending).length;
+
+      const bodyEl = modal.querySelector('#ulookup-body');
+      bodyEl.innerHTML = `
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px;">
+          <div style="background: var(--bg-card-subtle); padding: 10px 12px; border-radius: 8px; font-size: 0.78rem;">
+            <div style="color: var(--text-muted);">Tổng khoản theo dõi</div>
+            <strong style="font-size: 1rem;">${rows.length} khoản</strong>
+            <div style="font-size: 0.72rem; color: var(--text-muted);">Đã nộp: ${paidCnt} | Chưa xong: ${pendingCnt}</div>
+          </div>
+          <div style="background: var(--bg-card-subtle); padding: 10px 12px; border-radius: 8px; font-size: 0.78rem;">
+            <div style="color: var(--text-muted);">Tổng phải thu</div>
+            <strong style="font-size: 1rem; color: var(--primary);">${this.formatMoney(totExp)}</strong>
+          </div>
+          <div style="background: var(--success-subtle); padding: 10px 12px; border-radius: 8px; font-size: 0.78rem;">
+            <div style="color: var(--text-muted);">Đã nộp</div>
+            <strong style="font-size: 1rem; color: var(--success);">${this.formatMoney(totPaid)}</strong>
+          </div>
+          <div style="background: var(--danger-subtle); padding: 10px 12px; border-radius: 8px; font-size: 0.78rem;">
+            <div style="color: var(--text-muted);">Còn nợ</div>
+            <strong style="font-size: 1rem; color: var(--danger);">${this.formatMoney(totRem)}</strong>
+          </div>
+        </div>
+
+        <div class="finance-table-wrap" style="max-height: 52vh; overflow: auto;">
+          <table class="finance-table">
+            <thead style="position: sticky; top: 0; z-index: 2; background: var(--bg-card-subtle);">
+              <tr>
+                <th style="width: 44px; text-align: center;">STT</th>
+                <th>Đơn vị</th>
+                <th>Đợt thu phí / Quỹ</th>
+                <th style="white-space: nowrap;">Hạn thu</th>
+                <th style="text-align: right; white-space: nowrap;">Phải thu</th>
+                <th style="text-align: right; white-space: nowrap;">Đã nộp</th>
+                <th style="text-align: right; white-space: nowrap;">Còn nợ</th>
+                <th style="text-align: center; white-space: nowrap;">Trạng thái</th>
+                <th style="white-space: nowrap;">Ngày nộp / Phiếu</th>
+                <th style="text-align: center; white-space: nowrap;">Mở</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.length === 0 ? `
+                <tr><td colspan="10" style="text-align: center; padding: 24px; color: var(--text-muted);">Không tìm thấy khoản thu nào khớp điều kiện.</td></tr>
+              ` : rows.map((r, idx) => {
+                const stBadge = r.status === 'Đã nộp'
+                  ? '<span class="fin-badge fin-badge-success">Đã nộp</span>'
+                  : r.status === 'Nộp thiếu'
+                    ? '<span class="fin-badge fin-badge-warning">Nộp thiếu</span>'
+                    : r.status === 'Chưa nộp'
+                      ? '<span class="fin-badge fin-badge-danger">Chưa nộp</span>'
+                      : '<span class="fin-badge fin-badge-info">Chưa có số liệu</span>';
+                return `
+                  <tr>
+                    <td style="text-align: center; color: var(--text-muted);">${idx + 1}</td>
+                    <td><strong>${this.escapeHtml(r.unitName)}</strong></td>
+                    <td style="max-width: 240px; white-space: normal;">${this.escapeHtml(r.campaignName)}</td>
+                    <td style="white-space: nowrap;">${this.formatDateVN(r.dueDate)}</td>
+                    <td style="text-align: right; font-weight: 600; white-space: nowrap;">${this.formatMoney(r.expected)}</td>
+                    <td style="text-align: right; font-weight: 700; color: var(--success); white-space: nowrap;">${this.formatMoney(r.paid)}</td>
+                    <td style="text-align: right; font-weight: 700; color: ${r.remaining > 0 ? 'var(--danger)' : 'var(--text-muted)'}; white-space: nowrap;">${this.formatMoney(r.remaining)}</td>
+                    <td style="text-align: center; white-space: nowrap;">${stBadge}</td>
+                    <td style="font-size: 0.74rem; color: var(--text-muted); white-space: nowrap;">${this.escapeHtml(r.paidDates || '—')}${r.receiptNos ? ` (${this.escapeHtml(r.receiptNos)})` : ''}</td>
+                    <td style="text-align: center;">
+                      <button type="button" class="button button-outline button-sm btn-goto-unit-cmp" data-cmp-id="${this.escapeHtml(r.campaignId)}" style="padding: 2px 8px; font-size: 0.72rem;" title="Mở đợt thu này">Mở đợt</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      bodyEl.querySelectorAll('.btn-goto-unit-cmp').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectedCampaignId = btn.getAttribute('data-cmp-id') || '';
+          close();
+          if (tabContainer) this.renderFundTab(tabContainer);
+        });
+      });
+    };
+
+    const selUnit = modal.querySelector('#ulookup-unit-select');
+    const inpSearch = modal.querySelector('#ulookup-search');
+    const selStatus = modal.querySelector('#ulookup-status');
+
+    selUnit?.addEventListener('change', () => {
+      curQuery = selUnit.value || '';
+      if (inpSearch) inpSearch.value = curQuery;
+      renderBody();
+    });
+    inpSearch?.addEventListener('input', () => {
+      curQuery = inpSearch.value || '';
+      if (selUnit && selUnit.value !== curQuery) selUnit.value = '';
+      renderBody();
+    });
+    selStatus?.addEventListener('change', () => {
+      curStatus = selStatus.value || 'all';
+      renderBody();
+    });
+    modal.querySelector('#btn-export-unit-lookup')?.addEventListener('click', () => {
+      this.exportUnitObligationsToExcel(curQuery, curStatus);
+    });
+
+    renderBody();
+  }
+
+  async exportUnitObligationsToExcel(unitQuery = '', statusFilter = 'all') {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const rows = this.getUnitObligationRows(unitQuery, statusFilter);
+    if (rows.length === 0) {
+      this.showToast('Không có dữ liệu đơn vị nào để xuất Excel.', 'warning');
+      return;
+    }
+
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('CongNo_DonVi');
+    ws.columns = [
+      { width: 6 },
+      { width: 22 },
+      { width: 34 },
+      { width: 14 },
+      { width: 18 },
+      { width: 18 },
+      { width: 18 },
+      { width: 16 },
+      { width: 24 },
+      { width: 28 },
+    ];
+
+    const unitTitle = unitQuery ? unitQuery.toUpperCase() : 'TẤT CẢ ĐƠN VỊ';
+    const stLabel = statusFilter === 'pending' ? 'Chưa nộp & Nộp thiếu' : statusFilter === 'paid' ? 'Đã nộp đủ' : 'Tất cả';
+    this.styleExcelTitleBanner(
+      ws,
+      10,
+      `BẢNG THEO DÕI THU PHÍ / CÔNG NỢ THEO ĐƠN VỊ: ${unitTitle}`,
+      `Trạng thái lọc: [${stLabel}] | Số khoản: ${rows.length} | Ngày xuất: ${this.formatDateVN(todayIso())}`,
+      'FFE0F2FE',
+      'FF0C4A6E'
+    );
+
+    const hdr = ws.addRow([
+      'STT',
+      'Đơn vị thi công',
+      'Đợt thu phí / Quỹ',
+      'Hạn hoàn thành',
+      'Phải thu (VNĐ)',
+      'Đã nộp (VNĐ)',
+      'Còn nợ (VNĐ)',
+      'Trạng thái',
+      'Ngày nộp / Số phiếu',
+      'Ghi chú',
+    ]);
+    this.styleExcelHeaderRow(hdr, 'FF0284C7');
+    ws.views = [{ state: 'frozen', ySplit: hdr.number }];
+    ws.autoFilter = { from: { row: hdr.number, column: 1 }, to: { row: hdr.number, column: 10 } };
+
+    let totExp = 0;
+    let totPaid = 0;
+    let totRem = 0;
+    rows.forEach((r, idx) => {
+      totExp += r.expected;
+      totPaid += r.paid;
+      totRem += r.remaining;
+      const payMeta = r.paidDates ? `${r.paidDates}${r.receiptNos ? ` (${r.receiptNos})` : ''}` : '—';
+      const row = ws.addRow([
+        idx + 1,
+        r.unitName,
+        r.campaignName,
+        this.formatDateVN(r.dueDate),
+        r.expected,
+        r.paid,
+        r.remaining,
+        r.status,
+        payMeta,
+        r.note,
+      ]);
+      row.height = 22;
+      const zebraBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      row.eachCell((cell, ci) => {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
+        cell.alignment = {
+          horizontal: [1, 4, 8].includes(ci) ? 'center' : [5, 6, 7].includes(ci) ? 'right' : 'left',
+          vertical: 'middle',
+          wrapText: true,
+        };
+        this.applyExcelBorder(cell);
+      });
+      [5, 6, 7].forEach((ci) => { row.getCell(ci).numFmt = '#,##0'; });
+      const stCell = row.getCell(8);
+      if (r.status === 'Đã nộp') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF166534' } };
+      } else if (r.status === 'Nộp thiếu') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF92400E' } };
+      } else if (r.status === 'Chưa nộp') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        stCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF991B1B' } };
+      }
+      row.getCell(6).font = { name: 'Calibri', size: 10, bold: r.paid > 0, color: { argb: r.paid > 0 ? 'FF15803D' : 'FF64748B' } };
+      row.getCell(7).font = { name: 'Calibri', size: 10, bold: r.remaining > 0, color: { argb: r.remaining > 0 ? 'FFB91C1C' : 'FF64748B' } };
+    });
+
+    const totRow = ws.addRow(['', `TỔNG CỘNG (${rows.length} khoản)`, '', '', totExp, totPaid, totRem, '', '', '']);
+    totRow.height = 24;
+    totRow.eachCell((cell, ci) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      cell.alignment = { horizontal: [5, 6, 7].includes(ci) ? 'right' : 'left', vertical: 'middle' };
+      this.applyExcelBorder(cell, 'FF94A3B8', 'thin');
+    });
+    [5, 6, 7].forEach((ci) => { totRow.getCell(ci).numFmt = '#,##0'; });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeUnit = unitQuery ? this.removeAccents(unitQuery).replace(/[^a-z0-9]+/gi, '_').slice(0, 24) : 'TatCa_DonVi';
+    a.download = `CongNo_${safeUnit}_${todayIso()}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất thông tin thu của ${unitQuery || 'các đơn vị'} (${rows.length} khoản)!`, 'success');
   }
 
   openEditFundLedgerModal(txId, tabContainer) {
