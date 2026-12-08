@@ -581,7 +581,7 @@ class App {
     });
 
     // Ẩn tất cả views nền
-    const allViews = ['cpms', 'office', 'finance', 'library'];
+    const allViews = ['cpms', 'qaqc', 'office', 'finance', 'library'];
     allViews.forEach((v) => {
       const el = document.getElementById(`view-${v}`);
       if (v === viewName) {
