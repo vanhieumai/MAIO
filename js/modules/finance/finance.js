@@ -172,6 +172,8 @@ class FinanceManager {
     this.assetFormType = 'savings'; // 'savings' | 'stock' | 'crypto'
 
     // Trạng thái Tab 02: Khu vực con, đợt thu & bộ lọc nhật ký
+    this.activeMainTab = 'fund'; // Mặc định ưu tiên mở Quỹ chung Công ty / Dự án trước
+    this.personalAmountsVisible = false; // Mặc định ẩn số tiền tổng hợp cá nhân
     this.activeFundArea = 'overview'; // 'overview' | 'campaigns' | 'ledger'
     this.selectedCampaignId = '';
     this.fundLedgerFormType = 'Chi'; // 'Thu' | 'Chi' | 'Chuyển quỹ'
@@ -1098,11 +1100,11 @@ class FinanceManager {
     root.innerHTML = `
       <div class="finance-toolbar">
         <div class="finance-subnav">
-          <button type="button" class="finance-subtab-btn ${isPersonal ? 'active' : ''}" data-fin-tab="personal">
-            <i class="fa-solid fa-user-lock"></i> 01. Chi tiêu Cá nhân
-          </button>
           <button type="button" class="finance-subtab-btn ${!isPersonal ? 'active' : ''}" data-fin-tab="fund">
-            <i class="fa-solid fa-building-columns"></i> 02. Quỹ chung Công ty / Dự án
+            <i class="fa-solid fa-building-columns"></i> 01. Quỹ chung Công ty / Dự án
+          </button>
+          <button type="button" class="finance-subtab-btn ${isPersonal ? 'active' : ''}" data-fin-tab="personal">
+            <i class="fa-solid fa-user-lock"></i> 02. Chi tiêu Cá nhân
           </button>
         </div>
 
@@ -1119,7 +1121,11 @@ class FinanceManager {
 
     root.querySelectorAll('.finance-subtab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.activeMainTab = btn.getAttribute('data-fin-tab') || 'personal';
+        const nextTab = btn.getAttribute('data-fin-tab') || 'fund';
+        if (nextTab === 'personal' && this.activeMainTab !== 'personal') {
+          this.personalAmountsVisible = false;
+        }
+        this.activeMainTab = nextTab;
         this.render();
       });
     });
@@ -1132,16 +1138,27 @@ class FinanceManager {
     }
   }
 
-  // ==================== TAB 01: CHI TIÊU CÁ NHÂN ====================
+  // ==================== TAB 02: CHI TIÊU CÁ NHÂN ====================
+  formatPersonalSummaryMoney(val, prefix = '') {
+    if (!this.personalAmountsVisible) return '•••••••• đ';
+    return `${prefix}${this.formatMoney(val)}`;
+  }
+
   renderPersonalTab(container) {
     const isDaily = this.activePersonalArea === 'daily';
+    const isVis = Boolean(this.personalAmountsVisible);
     container.innerHTML = `
-      <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
-        <button type="button" class="button ${isDaily ? 'button-primary' : 'button-outline'} button-sm" data-p-area="daily">
-          <i class="fa-solid fa-receipt"></i> Khu vực A: Thu Chi Hàng Ngày
-        </button>
-        <button type="button" class="button ${!isDaily ? 'button-primary' : 'button-outline'} button-sm" data-p-area="assets">
-          <i class="fa-solid fa-chart-line"></i> Khu vực B: Tiền Gửi & Đầu Tư (Tài sản)
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="button ${isDaily ? 'button-primary' : 'button-outline'} button-sm" data-p-area="daily">
+            <i class="fa-solid fa-receipt"></i> Khu vực A: Thu Chi Hàng Ngày
+          </button>
+          <button type="button" class="button ${!isDaily ? 'button-primary' : 'button-outline'} button-sm" data-p-area="assets">
+            <i class="fa-solid fa-chart-line"></i> Khu vực B: Tiền Gửi & Đầu Tư (Tài sản)
+          </button>
+        </div>
+        <button type="button" id="btn-toggle-personal-amounts" class="button button-outline button-sm" style="color: ${isVis ? '#d97706' : '#475569'}; border-color: ${isVis ? '#fcd34d' : '#cbd5e1'};" title="Ẩn / Hiện số tiền tổng hợp cá nhân">
+          <i class="fa-solid ${isVis ? 'fa-eye-slash' : 'fa-eye'}"></i> ${isVis ? 'Ẩn số tiền' : 'Hiện số tiền'}
         </button>
       </div>
       <div id="personal-area-content"></div>
@@ -1152,6 +1169,11 @@ class FinanceManager {
         this.activePersonalArea = btn.getAttribute('data-p-area') || 'daily';
         this.renderPersonalTab(container);
       });
+    });
+
+    container.querySelector('#btn-toggle-personal-amounts')?.addEventListener('click', () => {
+      this.personalAmountsVisible = !this.personalAmountsVisible;
+      this.renderPersonalTab(container);
     });
 
     const areaEl = container.querySelector('#personal-area-content');
@@ -1190,19 +1212,19 @@ class FinanceManager {
       <div class="finance-kpi-grid">
         <div class="finance-kpi-card kpi-green">
           <div class="finance-kpi-label"><span>Tổng Thu tháng này</span><i class="fa-solid fa-arrow-trend-up" style="color: var(--success);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--success);">+${this.formatMoney(stats.monthIncome)}</div>
+          <div class="finance-kpi-value" style="color: var(--success);">${this.formatPersonalSummaryMoney(stats.monthIncome, '+')}</div>
           <div class="finance-kpi-sub">Tháng ${todayIso().slice(5, 7)}/${todayIso().slice(0, 4)}</div>
         </div>
         <div class="finance-kpi-card kpi-red">
           <div class="finance-kpi-label"><span>Tổng Chi tháng này</span><i class="fa-solid fa-arrow-trend-down" style="color: var(--danger);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--danger);">-${this.formatMoney(stats.monthExpense)}</div>
-          <div class="finance-kpi-sub">Chênh lệch Thu - Chi: <strong>${this.formatMoney(stats.monthIncome - stats.monthExpense)}</strong></div>
+          <div class="finance-kpi-value" style="color: var(--danger);">${this.formatPersonalSummaryMoney(stats.monthExpense, '-')}</div>
+          <div class="finance-kpi-sub">Chênh lệch Thu - Chi: <strong>${this.formatPersonalSummaryMoney(stats.monthIncome - stats.monthExpense)}</strong></div>
         </div>
         <div class="finance-kpi-card" style="grid-column: span 2;">
           <div class="finance-kpi-label"><span>Số dư hiện tại (Theo nguồn tiền)</span><i class="fa-solid fa-wallet" style="color: var(--primary);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--primary);">${this.formatMoney(stats.totalBalance)}</div>
+          <div class="finance-kpi-value" style="color: var(--primary);">${this.formatPersonalSummaryMoney(stats.totalBalance)}</div>
           <div class="finance-wallet-pills">
-            ${WALLETS.map((w) => `<span class="finance-wallet-pill">${w}: <strong>${this.formatMoney(stats.balances[w] || 0)}</strong></span>`).join('')}
+            ${WALLETS.map((w) => `<span class="finance-wallet-pill">${w}: <strong>${this.formatPersonalSummaryMoney(stats.balances[w] || 0)}</strong></span>`).join('')}
           </div>
         </div>
       </div>
@@ -1275,22 +1297,22 @@ class FinanceManager {
             <h3 class="finance-card-title"><i class="fa-solid fa-clock-rotate-left" style="color: var(--success);"></i> Lịch sử Thu / Chi (${filteredTxs.length})</h3>
           </div>
 
-          <div class="finance-filter-bar">
-            <select id="tx-filter-month" class="form-control" style="width: 135px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px;">
+            <select id="tx-filter-month" class="form-control" style="width: 128px; flex: 0 0 128px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.txFilter.month === 'all' ? 'selected' : ''}>Tất cả các tháng</option>
               ${monthOpts.map((m) => `<option value="${m}" ${this.txFilter.month === m ? 'selected' : ''}>Tháng ${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}
             </select>
-            <select id="tx-filter-type" class="form-control" style="width: 125px;">
+            <select id="tx-filter-type" class="form-control" style="width: 112px; flex: 0 0 112px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.txFilter.type === 'all' ? 'selected' : ''}>Tất cả loại</option>
               <option value="income" ${this.txFilter.type === 'income' ? 'selected' : ''}>Thu nhập</option>
               <option value="expense" ${this.txFilter.type === 'expense' ? 'selected' : ''}>Chi tiêu</option>
               <option value="transfer" ${this.txFilter.type === 'transfer' ? 'selected' : ''}>Chuyển ví</option>
             </select>
-            <select id="tx-filter-cat" class="form-control" style="width: 155px;">
+            <select id="tx-filter-cat" class="form-control" style="width: 145px; flex: 0 1 145px; height: 32px; padding: 4px 8px; font-size: 0.77rem;">
               <option value="all" ${this.txFilter.category === 'all' ? 'selected' : ''}>Tất cả danh mục</option>
               ${allCats.map((c) => `<option value="${this.escapeHtml(c)}" ${this.txFilter.category === c ? 'selected' : ''}>${this.escapeHtml(c)}</option>`).join('')}
             </select>
-            <input type="text" id="tx-filter-search" class="form-control" placeholder="Tìm ghi chú, nguồn..." value="${this.escapeHtml(this.txFilter.search)}" style="flex: 1; min-width: 140px;">
+            <input type="text" id="tx-filter-search" class="form-control" placeholder="Tìm ghi chú, nguồn..." value="${this.escapeHtml(this.txFilter.search)}" style="width: auto; flex: 1 1 150px; min-width: 130px; height: 32px; padding: 4px 10px; font-size: 0.77rem;">
           </div>
 
           <div class="finance-table-wrap">
@@ -1397,8 +1419,14 @@ class FinanceManager {
       this.renderPersonalDailyArea(container);
     });
     container.querySelector('#tx-filter-search')?.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart || 0;
       this.txFilter.search = e.target.value || '';
       this.renderPersonalDailyArea(container);
+      const nextInp = container.querySelector('#tx-filter-search');
+      if (nextInp) {
+        nextInp.focus();
+        try { nextInp.setSelectionRange(pos, pos); } catch (_) {}
+      }
     });
 
     container.querySelectorAll('.btn-del-tx').forEach((btn) => {
@@ -1423,20 +1451,20 @@ class FinanceManager {
       <div class="finance-kpi-grid">
         <div class="finance-kpi-card">
           <div class="finance-kpi-label"><span>Tổng vốn đầu tư (Đang giữ)</span><i class="fa-solid fa-coins" style="color: var(--primary);"></i></div>
-          <div class="finance-kpi-value">${this.formatMoney(pStats.totalCost)}</div>
+          <div class="finance-kpi-value">${this.formatPersonalSummaryMoney(pStats.totalCost)}</div>
           <div class="finance-kpi-sub">${activeAssets.length} khoản đầu tư đang hoạt động</div>
         </div>
         <div class="finance-kpi-card kpi-green">
           <div class="finance-kpi-label"><span>Giá trị hiện tại</span><i class="fa-solid fa-sack-dollar" style="color: var(--success);"></i></div>
-          <div class="finance-kpi-value" style="color: var(--primary);">${this.formatMoney(pStats.totalCurrentValue)}</div>
+          <div class="finance-kpi-value" style="color: var(--primary);">${this.formatPersonalSummaryMoney(pStats.totalCurrentValue)}</div>
           <div class="finance-kpi-sub">Bao gồm lãi tiết kiệm tạm tính & thị giá</div>
         </div>
         <div class="finance-kpi-card ${pStats.totalProfit >= 0 ? 'kpi-green' : 'kpi-red'}">
           <div class="finance-kpi-label"><span>Lãi / Lỗ dự kiến</span><i class="fa-solid fa-percent"></i></div>
           <div class="finance-kpi-value" style="color: ${pStats.totalProfit >= 0 ? 'var(--success)' : 'var(--danger)'};">
-            ${pStats.totalProfit >= 0 ? '+' : ''}${this.formatMoney(pStats.totalProfit)}
+            ${this.formatPersonalSummaryMoney(pStats.totalProfit, pStats.totalProfit >= 0 ? '+' : '')}
           </div>
-          <div class="finance-kpi-sub">Hiệu suất: <strong>${pStats.roiPct >= 0 ? '+' : ''}${pStats.roiPct.toFixed(2)}%</strong></div>
+          <div class="finance-kpi-sub">Hiệu suất: <strong>${this.personalAmountsVisible ? `${pStats.roiPct >= 0 ? '+' : ''}${pStats.roiPct.toFixed(2)}%` : '•••%'}</strong></div>
         </div>
       </div>
 
