@@ -12069,13 +12069,17 @@ export class ContractsManager {
     const matchSlashHead = docNo.match(/^(\d{1,4}[A-Z]?)\//i);
     if (matchSlashHead) return matchSlashHead[1].toUpperCase();
 
-    // 3. Số đợt ở cuối mã chuẩn CPMS hoặc mã gạch ngang (vd: ...IPC.EC.001, ...001.A, APP-07, PKG-02)
-    const matchTail = docNo.match(/(?:\.|-)(\d{1,4})(?:\.[A-Z])?$/i);
-    if (matchTail) return matchTail[1];
+    // 3. Số đợt ở cuối mã chuẩn CPMS hoặc mã gạch ngang (vd: ...IPC.EC.001, ...002.B, ...001.A, APP-07, PKG-02)
+    const matchTail = docNo.match(/(?:\.|-)(\d{1,4})(?:[.\-]?([A-Z]{1,3}|rev\d{1,2}|R\d{1,2}))?$/i);
+    if (matchTail) {
+      return matchTail[2] ? `${matchTail[1]}.${matchTail[2].toUpperCase()}` : matchTail[1];
+    }
 
-    // 4. Tìm số đợt dạng .001, -001 trong chuỗi (tránh bắt nhầm năm 4 chữ số như 2024-)
-    const matchNo = docNo.match(/(?:\.|-)(\d{2,3})(?:[^\d]|$)/);
-    if (matchNo) return matchNo[1];
+    // 4. Tìm số đợt dạng .001, -001, .002.B trong chuỗi (tránh bắt nhầm năm 4 chữ số như 2024-)
+    const matchNo = docNo.match(/(?:\.|-)(\d{2,3})(?:\.([A-Z]{1,2}))?(?:[^\d]|$)/i);
+    if (matchNo) {
+      return matchNo[2] ? `${matchNo[1]}.${matchNo[2].toUpperCase()}` : matchNo[1];
+    }
 
     // 5. Tìm số trong tiêu đề (ví dụ: đợt 01, IPC 02, số 5)
     const matchTitle = title.match(/(?:đợt|ipc|dn|số|no\.?)\s*(\d+)/i);
@@ -12402,7 +12406,7 @@ export class ContractsManager {
                   <tr>
                     <th style="text-align: left; width: 190px; max-width: 205px;">HĐ / Đối tác</th>
                     <th style="text-align: center; width: 58px;">Type</th>
-                    <th style="text-align: center; width: 74px;">Số đợt/hiệu</th>
+                    <th style="text-align: center; width: 84px;">Số đợt/hiệu</th>
                     <th style="text-align: center; width: 86px;">Ngày nhận</th>
                     <th style="text-align: center; width: 86px;">Ngày HT</th>
                     <th style="text-align: center; width: 98px;">Tình trạng</th>
@@ -12794,8 +12798,15 @@ export class ContractsManager {
             <td style="text-align: center; white-space: nowrap;">
               ${this.getDocumentCategoryBadgeHtml(d.category)}
             </td>
-            <td style="text-align: center; white-space: nowrap; font-family: monospace; font-weight: 700; color: #334155;">
-              ${shortSeq}
+            <td style="text-align: center; white-space: nowrap;">
+              ${shortSeq === '—'
+                ? '<span style="color: #94a3b8;">—</span>'
+                : (() => {
+                    const parts = String(shortSeq).split('.');
+                    const mainPart = parts[0];
+                    const revPart = parts.slice(1).join('.');
+                    return `<span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-family: var(--font-mono, monospace); font-size: 0.84rem; font-weight: 800; letter-spacing: 0.02em;">${mainPart}${revPart ? `<span style="color: #d97706;">.${revPart}</span>` : ''}</span>`;
+                  })()}
             </td>
             <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: #475569;">
               ${recDate}
