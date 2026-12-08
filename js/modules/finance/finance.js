@@ -178,6 +178,8 @@ class FinanceManager {
     this.selectedCampaignId = '';
     this.fundLedgerFormType = 'Chi'; // 'Thu' | 'Chi' | 'Chuyển quỹ'
     this.fundLedgerFilter = { type: 'all', accountId: 'all', category: 'all', fromDate: '', toDate: '', search: '' };
+    this.selectedLedgerTxId = '';
+    this._driveBlobCache = new Map();
     this.fundExpenseSearch = '';
   }
 
@@ -2741,8 +2743,13 @@ class FinanceManager {
                 <label>Ghi chú</label>
                 <input type="text" id="fl-note" class="form-control" placeholder="Số chứng từ...">
               </div>
+              <div class="finance-form-group full">
+                <label>Tài liệu / Hình ảnh chứng từ đi kèm (lưu lên Drive)</label>
+                <input type="file" id="fl-attachments" class="form-control" accept="image/*,.pdf" multiple style="padding: 5px 8px; height: auto; font-size: 0.78rem;">
+                <div id="fl-att-preview-names" style="font-size: 0.73rem; color: var(--text-muted); margin-top: 3px;"></div>
+              </div>
               <div class="finance-form-group full" style="margin-top: 4px;">
-                <button type="submit" class="button button-primary" style="width: 100%; justify-content: center; font-weight: 700;">
+                <button type="submit" id="btn-fl-submit" class="button button-primary" style="width: 100%; justify-content: center; font-weight: 700;">
                   <i class="fa-solid fa-check"></i> Ghi vào Sổ Nhật ký
                 </button>
               </div>
@@ -2808,7 +2815,7 @@ class FinanceManager {
                   <th>Nội dung / Đối tượng</th>
                   <th style="text-align: right;">Số tiền</th>
                   <th style="text-align: right;">Tồn lũy kế</th>
-                  <th style="text-align: center; width: 76px;">Thao tác</th>
+                  <th style="text-align: center; width: 104px;">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -2824,8 +2831,10 @@ class FinanceManager {
                       : '<span class="fin-badge fin-badge-info">Chuyển</span>';
                   const amtColor = tx.type === 'Thu' ? 'var(--success)' : tx.type === 'Chi' ? 'var(--danger)' : 'var(--primary)';
                   const sign = tx.type === 'Thu' ? '+' : tx.type === 'Chi' ? '-' : '⇄ ';
+                  const attCount = Array.isArray(tx.attachments) ? tx.attachments.length : 0;
+                  const isRowSelected = tx.id === this.selectedLedgerTxId;
                   return `
-                    <tr>
+                    <tr class="fl-ledger-row" data-id="${tx.id}" style="cursor: pointer; ${isRowSelected ? 'background: var(--primary-subtle);' : ''}" title="Click để xem ảnh chứng từ • Nhấp đúp để xem chi tiết & sửa/xóa">
                       <td style="white-space: nowrap;">${this.formatDateVN(tx.date)}</td>
                       <td style="text-align: center;">${badge}</td>
                       <td style="white-space: nowrap; font-size: 0.76rem;">${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</td>
@@ -2833,10 +2842,12 @@ class FinanceManager {
                       <td style="max-width: 210px; white-space: normal; word-break: break-word;">
                         <strong>${this.escapeHtml(tx.content)}</strong>
                         ${tx.party ? `<span style="color: var(--text-muted); font-size: 0.74rem;"> • ${this.escapeHtml(tx.party)}</span>` : ''}
+                        ${attCount > 0 ? `<span class="fin-badge fin-badge-info" style="margin-left: 4px; font-size: 0.68rem;" title="Có ${attCount} tài liệu/hình ảnh đính kèm"><i class="fa-solid fa-paperclip"></i> ${attCount}</span>` : ''}
                       </td>
                       <td style="text-align: right; font-weight: 700; color: ${amtColor}; white-space: nowrap;">${sign}${this.formatMoney(tx.amount)}</td>
                       <td style="text-align: right; font-weight: 700; white-space: nowrap;">${this.formatMoney(tx.runningBalance)}</td>
                       <td style="text-align: center; white-space: nowrap;">
+                        ${tx.type === 'Thu' ? `<button type="button" class="button button-outline button-sm btn-print-fl-rec" data-id="${tx.id}" style="padding: 2px 6px; color: #0284c7; border-color: transparent;" title="In Phiếu Thu"><i class="fa-solid fa-print"></i></button>` : ''}
                         <button type="button" class="button button-outline button-sm btn-edit-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--primary); border-color: transparent;" title="Sửa giao dịch"><i class="fa-solid fa-pen"></i></button>
                         <button type="button" class="button button-outline button-sm btn-del-fl" data-id="${tx.id}" style="padding: 2px 6px; color: var(--danger); border-color: transparent;" title="Xóa giao dịch"><i class="fa-solid fa-trash"></i></button>
                       </td>
@@ -2846,6 +2857,8 @@ class FinanceManager {
               </tbody>
             </table>
           </div>
+
+          <div id="fl-selected-attachment-panel" style="margin-top: 12px;"></div>
         </div>
       </div>
     `;
@@ -2872,7 +2885,16 @@ class FinanceManager {
       });
     });
 
-    bodyEl.querySelector('#form-fund-ledger')?.addEventListener('submit', (e) => {
+    const flAttInput = bodyEl.querySelector('#fl-attachments');
+    const flAttPreviewNames = bodyEl.querySelector('#fl-att-preview-names');
+    flAttInput?.addEventListener('change', () => {
+      const files = Array.from(flAttInput.files || []);
+      if (flAttPreviewNames) {
+        flAttPreviewNames.textContent = files.length > 0 ? `Đã chọn ${files.length} tệp: ${files.map((f) => f.name).join(', ')}` : '';
+      }
+    });
+
+    bodyEl.querySelector('#form-fund-ledger')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const date = bodyEl.querySelector('#fl-date')?.value || todayIso();
       const amount = this.parseFormattedNumber(bodyEl.querySelector('#fl-amount')?.value);
@@ -2882,6 +2904,7 @@ class FinanceManager {
       const content = bodyEl.querySelector('#fl-content')?.value?.trim() || '';
       const party = bodyEl.querySelector('#fl-party')?.value?.trim() || '';
       const note = bodyEl.querySelector('#fl-note')?.value?.trim() || '';
+      const files = Array.from(flAttInput?.files || []);
 
       if (amount <= 0 || !content) {
         this.showToast('Vui lòng nhập đầy đủ Số tiền và Nội dung.', 'error');
@@ -2894,8 +2917,29 @@ class FinanceManager {
 
       const prefix = fType === 'Thu' ? 'PT' : fType === 'Chi' ? 'PC' : 'CK';
       const voucherNo = `${prefix}-${String((this.fundData.fund_ledger || []).length + 1).padStart(3, '0')}`;
+      const newTxId = `FL-${Date.now()}`;
+      let attachments = [];
+
+      if (files.length > 0) {
+        const submitBtn = bodyEl.querySelector('#btn-fl-submit');
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải chứng từ lên Drive...';
+        }
+        try {
+          attachments = await this.uploadLedgerAttachmentsToDrive(files, { voucherNo, date });
+        } catch (err) {
+          this.showToast(`Lỗi tải ảnh chứng từ lên Drive: ${err.message || err}`, 'error');
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Ghi vào Sổ Nhật ký';
+          }
+          return;
+        }
+      }
+
       this.fundData.fund_ledger.push({
-        id: `FL-${Date.now()}`,
+        id: newTxId,
         voucherNo,
         date,
         type: fType,
@@ -2906,7 +2950,9 @@ class FinanceManager {
         content,
         party,
         note,
+        attachments,
       });
+      this.selectedLedgerTxId = newTxId;
       this.saveFundLocal();
       this.renderFundTab(tabContainer);
       this.showToast(`Đã ghi nhận ${voucherNo} vào Sổ Nhật ký!`, 'success');
@@ -2949,6 +2995,37 @@ class FinanceManager {
         try { nextInput.setSelectionRange(pos, pos); } catch (_) {}
       }
     });
+    const previewPanel = bodyEl.querySelector('#fl-selected-attachment-panel');
+    const selectedTx = filtered.find((t) => t.id === this.selectedLedgerTxId) || null;
+    if (previewPanel) {
+      this.renderLedgerSelectedPreview(previewPanel, selectedTx, accMap, tabContainer);
+    }
+
+    bodyEl.querySelectorAll('.fl-ledger-row').forEach((row) => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const id = row.getAttribute('data-id') || '';
+        this.selectedLedgerTxId = id;
+        bodyEl.querySelectorAll('.fl-ledger-row').forEach((r) => {
+          r.style.background = r.getAttribute('data-id') === id ? 'var(--primary-subtle)' : '';
+        });
+        const tx = filtered.find((t) => t.id === id) || null;
+        if (previewPanel) this.renderLedgerSelectedPreview(previewPanel, tx, accMap, tabContainer);
+      });
+      row.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        const id = row.getAttribute('data-id') || '';
+        if (id) this.openFundLedgerDetailModal(id, tabContainer);
+      });
+    });
+
+    bodyEl.querySelectorAll('.btn-print-fl-rec').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const tx = (this.fundData.fund_ledger || []).find((t) => t.id === id);
+        if (tx) this.openLedgerReceiptModal(tx, accMap, tabContainer);
+      });
+    });
     bodyEl.querySelectorAll('.btn-edit-fl').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
@@ -2958,10 +3035,7 @@ class FinanceManager {
     bodyEl.querySelectorAll('.btn-del-fl').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
-        this.fundData.fund_ledger = this.fundData.fund_ledger.filter((x) => x.id !== id);
-        this.saveFundLocal();
-        this.renderFundTab(tabContainer);
-        this.showToast('Đã xóa giao dịch khỏi Sổ Nhật ký.', 'info');
+        this.deleteFundLedgerTx(id, tabContainer);
       });
     });
 
@@ -4758,6 +4832,288 @@ class FinanceManager {
     this.showToast(`Đã xuất thông tin thu của ${unitQuery || 'các đơn vị'} (${rows.length} khoản)!`, 'success');
   }
 
+  async uploadLedgerAttachmentsToDrive(files, txMeta = {}) {
+    if (!files || files.length === 0) return [];
+    if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) {
+      throw new Error('Cần đăng nhập Google Drive để tải tệp chứng từ.');
+    }
+    const ym = String(txMeta.date || todayIso()).slice(0, 7) || todayIso().slice(0, 7);
+    const folderSegments = ['03_QuanLy_ChiTieu', '02_QuyChung', 'ChungTu_ThuChi', ym];
+    const folderId = await gdrive.ensureFolderPath(folderSegments);
+    const preloadedFiles = await gdrive.listProjectFiles(folderId);
+    const prefix = String(txMeta.voucherNo || 'CT').replace(/[^a-zA-Z0-9_-]/g, '');
+
+    const uploaded = [];
+    for (const file of files) {
+      const safeFileName = `${prefix}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
+      const res = await gdrive.uploadBinaryFile(
+        safeFileName,
+        file,
+        file.type || 'application/octet-stream',
+        folderId,
+        preloadedFiles
+      );
+      if (res && res.id) {
+        uploaded.push({
+          id: `ATT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          driveFileId: res.id,
+          driveFolderPath: `MAIO_Data/${folderSegments.join('/')}`,
+          webViewLink: res.webViewLink || `https://drive.google.com/file/d/${res.id}/view`,
+          size: Number(file.size || res.size || 0),
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+    }
+    return uploaded;
+  }
+
+  async resolveDriveBlobUrl(fileId) {
+    if (!fileId) return '';
+    if (this._driveBlobCache.has(fileId)) {
+      return this._driveBlobCache.get(fileId);
+    }
+    if (!gdrive || !gdrive.isSignedIn()) return '';
+    const blob = await gdrive.downloadBlobFile(fileId);
+    const url = URL.createObjectURL(blob);
+    this._driveBlobCache.set(fileId, url);
+    return url;
+  }
+
+  openAttachmentLightbox(url, title = 'Chứng từ') {
+    document.getElementById('fin-att-lightbox')?.remove();
+    const lb = document.createElement('div');
+    lb.id = 'fin-att-lightbox';
+    lb.className = 'modal-overlay';
+    lb.style.zIndex = '10050';
+    lb.innerHTML = `
+      <div class="modal-container" style="max-width: 92vw; max-height: 92vh; width: auto; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 10px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <strong style="font-size: 0.9rem;">${this.escapeHtml(title)}</strong>
+          <button type="button" class="btn-close-lb" style="background: none; border: none; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 12px; background: #0f172a; display: flex; align-items: center; justify-content: center; overflow: auto;">
+          <img src="${url}" alt="${this.escapeHtml(title)}" style="max-width: 86vw; max-height: 80vh; object-fit: contain; border-radius: 6px;">
+        </div>
+      </div>
+    `;
+    document.body.appendChild(lb);
+    const close = () => lb.remove();
+    lb.querySelector('.btn-close-lb')?.addEventListener('click', close);
+    lb.addEventListener('click', (e) => { if (e.target === lb) close(); });
+  }
+
+  hydrateAttachmentPreviews(containerEl, attachments = []) {
+    attachments.forEach(async (att) => {
+      if (!att?.driveFileId) return;
+      const imgEl = containerEl.querySelector(`[data-att-img="${att.id}"]`);
+      if (!imgEl) return;
+      try {
+        const url = await this.resolveDriveBlobUrl(att.driveFileId);
+        if (url) {
+          imgEl.src = url;
+          imgEl.style.display = 'block';
+          const statusEl = containerEl.querySelector(`[data-att-loading="${att.id}"]`);
+          if (statusEl) statusEl.style.display = 'none';
+          imgEl.onclick = () => this.openAttachmentLightbox(url, att.name || 'Chứng từ');
+        }
+      } catch (err) {
+        const statusEl = containerEl.querySelector(`[data-att-loading="${att.id}"]`);
+        if (statusEl) statusEl.textContent = 'Không tải được ảnh';
+      }
+    });
+  }
+
+  renderLedgerSelectedPreview(panelEl, tx, accMap, tabContainer) {
+    if (!tx) {
+      panelEl.innerHTML = `
+        <div style="padding: 10px 12px; border: 1px dashed var(--border-color); border-radius: 8px; font-size: 0.78rem; color: var(--text-muted); text-align: center;">
+          Click vào một dòng trong Sổ Nhật ký để xem tài liệu / hình ảnh chứng từ đính kèm (hoặc nhấp đúp để xem chi tiết & sửa/xóa).
+        </div>
+      `;
+      return;
+    }
+
+    const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+    const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+
+    panelEl.innerHTML = `
+      <div style="border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; background: var(--bg-card-subtle);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: ${atts.length > 0 ? '10px' : '0'};">
+          <div style="font-size: 0.8rem;">
+            <strong>${this.escapeHtml(tx.voucherNo || '')}</strong> • ${this.formatDateVN(tx.date)} • <strong>${this.escapeHtml(tx.content)}</strong>
+            <span style="color: var(--text-muted);">(${this.escapeHtml(accName)})</span>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            ${tx.type === 'Thu' ? `<button type="button" id="btn-prev-print-rec" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;"><i class="fa-solid fa-print"></i> In Phiếu Thu</button>` : ''}
+            <button type="button" id="btn-prev-detail-tx" class="button button-outline button-sm"><i class="fa-solid fa-eye"></i> Chi tiết / Sửa</button>
+          </div>
+        </div>
+        ${atts.length === 0 ? `
+          <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 6px;">Chưa có hình ảnh chứng từ đính kèm cho giao dịch này. Bấm <strong>Chi tiết / Sửa</strong> để tải thêm ảnh lên Drive.</div>
+        ` : `
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            ${atts.map((att) => {
+              const isImg = String(att.mimeType || '').startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(att.name || '');
+              return `
+                <div style="border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); padding: 6px; width: 148px; display: flex; flex-direction: column; gap: 4px;">
+                  ${isImg ? `
+                    <div style="height: 92px; background: #f1f5f9; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                      <span data-att-loading="${att.id}" style="font-size: 0.72rem; color: var(--text-muted);">Đang tải ảnh...</span>
+                      <img data-att-img="${att.id}" src="" alt="${this.escapeHtml(att.name)}" style="display: none; width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;">
+                    </div>
+                  ` : `
+                    <a href="${this.escapeHtml(att.webViewLink || '#')}" target="_blank" rel="noopener" style="height: 92px; background: #eff6ff; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #1d4ed8; text-decoration: none; gap: 4px;">
+                      <i class="fa-solid fa-file-pdf" style="font-size: 1.6rem;"></i>
+                      <span style="font-size: 0.7rem;">Mở trên Drive</span>
+                    </a>
+                  `}
+                  <div style="font-size: 0.72rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${this.escapeHtml(att.name)}">${this.escapeHtml(att.name)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+
+    panelEl.querySelector('#btn-prev-print-rec')?.addEventListener('click', () => this.openLedgerReceiptModal(tx, accMap, tabContainer));
+    panelEl.querySelector('#btn-prev-detail-tx')?.addEventListener('click', () => this.openFundLedgerDetailModal(tx.id, tabContainer));
+    this.hydrateAttachmentPreviews(panelEl, atts);
+  }
+
+  openLedgerReceiptModal(tx, accMap, tabContainer) {
+    if (!tx) return;
+    const linkedReceipt = (this.fundData.fund_receipts || []).find((r) => r.ledgerId === tx.id || r.id === tx.receiptId);
+    if (linkedReceipt) {
+      const cmp = (this.fundData.fund_campaigns || []).find((c) => c.id === linkedReceipt.campaignId) || null;
+      this.openReceiptPreviewModal(linkedReceipt, cmp, tabContainer);
+      return;
+    }
+
+    const accName = accMap?.get(tx.accountId)?.name || 'Chuyển khoản / Tiền mặt';
+    const syntheticReceipt = {
+      id: `REC-LED-${tx.id}`,
+      receiptNo: tx.voucherNo || `PT-${String(tx.id).slice(-4)}`,
+      campaignId: '',
+      memberName: tx.content || tx.party || 'Người nộp tiền',
+      payerDisplayName: tx.content || tx.party || 'Người nộp tiền',
+      customReason: `${tx.category || 'Thu quỹ'}${tx.party ? ` (${tx.party})` : ''}`,
+      amount: Number(tx.amount) || 0,
+      paidDate: tx.date || todayIso(),
+      method: accName,
+      note: tx.note || '',
+      _ledgerTxRef: tx,
+    };
+    this.openReceiptPreviewModal(syntheticReceipt, { name: tx.category || 'Thu quỹ' }, tabContainer);
+  }
+
+  deleteFundLedgerTx(txId, tabContainer) {
+    const tx = (this.fundData.fund_ledger || []).find((x) => x.id === txId);
+    if (!tx) return;
+    if (!confirm(`Xóa giao dịch "${tx.content || tx.voucherNo}" (${this.formatMoney(tx.amount)}) khỏi Sổ Nhật ký?`)) return;
+    this.fundData.fund_ledger = this.fundData.fund_ledger.filter((x) => x.id !== txId);
+    if (this.selectedLedgerTxId === txId) this.selectedLedgerTxId = '';
+    this.saveFundLocal();
+    this.renderFundTab(tabContainer);
+    this.showToast('Đã xóa giao dịch khỏi Sổ Nhật ký.', 'info');
+  }
+
+  openFundLedgerDetailModal(txId, tabContainer) {
+    const tx = (this.fundData.fund_ledger || []).find((t) => t.id === txId);
+    if (!tx) return;
+    document.getElementById('fin-detail-ledger-modal')?.remove();
+
+    const accounts = this.fundData.fund_accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+    const toAccName = tx.toAccountId ? (accMap.get(tx.toAccountId)?.name || tx.toAccountId) : '';
+    const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-detail-ledger-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 680px; width: 94vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700;"><i class="fa-solid fa-file-invoice-dollar" style="color: var(--primary);"></i> Chi tiết Giao dịch (${this.escapeHtml(tx.voucherNo || tx.id)})</h3>
+          <button type="button" class="btn-close-dfl" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 16px 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; background: var(--bg-card-subtle); padding: 12px 14px; border-radius: 10px; font-size: 0.84rem;">
+            <div><span style="color: var(--text-muted);">Loại giao dịch:</span><br><strong>${this.escapeHtml(tx.type)}</strong></div>
+            <div><span style="color: var(--text-muted);">Ngày giao dịch:</span><br><strong>${this.formatDateVN(tx.date)}</strong></div>
+            <div><span style="color: var(--text-muted);">Số tiền:</span><br><strong style="font-size: 1rem; color: ${tx.type === 'Thu' ? 'var(--success)' : tx.type === 'Chi' ? 'var(--danger)' : 'var(--primary)'};">${this.formatMoney(tx.amount)}</strong></div>
+            <div><span style="color: var(--text-muted);">Quỹ / Tài khoản:</span><br><strong>${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</strong></div>
+            <div><span style="color: var(--text-muted);">Danh mục:</span><br><strong>${this.escapeHtml(tx.category || '—')}</strong></div>
+            <div><span style="color: var(--text-muted);">Đối tượng / Người nhận:</span><br><strong>${this.escapeHtml(tx.party || '—')}</strong></div>
+            <div style="grid-column: 1 / -1;"><span style="color: var(--text-muted);">Nội dung diễn giải:</span><br><strong>${this.escapeHtml(tx.content || '—')}</strong></div>
+            ${tx.note ? `<div style="grid-column: 1 / -1;"><span style="color: var(--text-muted);">Ghi chú:</span> ${this.escapeHtml(tx.note)}</div>` : ''}
+          </div>
+
+          <div>
+            <div style="font-weight: 700; font-size: 0.86rem; margin-bottom: 8px;"><i class="fa-solid fa-paperclip" style="color: var(--primary);"></i> Chứng từ / Hình ảnh đính kèm (${atts.length})</div>
+            ${atts.length === 0 ? `
+              <div style="padding: 14px; border: 1px dashed var(--border-color); border-radius: 8px; text-align: center; font-size: 0.8rem; color: var(--text-muted);">Chưa có tài liệu hình ảnh đính kèm. Bấm <strong>Chỉnh sửa</strong> để tải lên.</div>
+            ` : `
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px;">
+                ${atts.map((att) => {
+                  const isImg = String(att.mimeType || '').startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(att.name || '');
+                  return `
+                    <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 6px; background: var(--bg-card); display: flex; flex-direction: column; gap: 5px;">
+                      ${isImg ? `
+                        <div style="height: 120px; background: #f1f5f9; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                          <span data-att-loading="${att.id}" style="font-size: 0.74rem; color: var(--text-muted);">Đang tải ảnh...</span>
+                          <img data-att-img="${att.id}" src="" alt="${this.escapeHtml(att.name)}" style="display: none; width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;">
+                        </div>
+                      ` : `
+                        <a href="${this.escapeHtml(att.webViewLink || '#')}" target="_blank" rel="noopener" style="height: 120px; background: #eff6ff; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #1d4ed8; text-decoration: none; gap: 4px;">
+                          <i class="fa-solid fa-file-pdf" style="font-size: 1.8rem;"></i>
+                          <span style="font-size: 0.72rem;">Mở trên Drive</span>
+                        </a>
+                      `}
+                      <div style="font-size: 0.74rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${this.escapeHtml(att.name)}">${this.escapeHtml(att.name)}</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+        <div style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btn-dfl-delete" class="button button-outline" style="color: var(--danger); border-color: #fecaca;">
+            <i class="fa-solid fa-trash"></i> Xóa giao dịch
+          </button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="button button-outline btn-close-dfl">Đóng</button>
+            ${tx.type === 'Thu' ? `<button type="button" id="btn-dfl-print" class="button button-outline" style="color: #0284c7; border-color: #7dd3fc;"><i class="fa-solid fa-print"></i> In Phiếu Thu</button>` : ''}
+            <button type="button" id="btn-dfl-edit" class="button button-primary"><i class="fa-solid fa-pen"></i> Chỉnh sửa</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-dfl').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    modal.querySelector('#btn-dfl-print')?.addEventListener('click', () => {
+      close();
+      this.openLedgerReceiptModal(tx, accMap, tabContainer);
+    });
+    modal.querySelector('#btn-dfl-edit')?.addEventListener('click', () => {
+      close();
+      this.openEditFundLedgerModal(tx.id, tabContainer);
+    });
+    modal.querySelector('#btn-dfl-delete')?.addEventListener('click', () => {
+      close();
+      this.deleteFundLedgerTx(tx.id, tabContainer);
+    });
+
+    this.hydrateAttachmentPreviews(modal, atts);
+  }
+
   openEditFundLedgerModal(txId, tabContainer) {
     const tx = (this.fundData.fund_ledger || []).find((t) => t.id === txId);
     if (!tx) return;
@@ -4833,10 +5189,15 @@ class FinanceManager {
               <label>Ghi chú</label>
               <input type="text" id="efl-note" class="form-control" value="${this.escapeHtml(tx.note || '')}">
             </div>
+            <div class="finance-form-group full">
+              <label>Chứng từ / Hình ảnh đính kèm (Drive)</label>
+              <div id="efl-existing-atts" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;"></div>
+              <input type="file" id="efl-add-atts" class="form-control" accept="image/*,.pdf" multiple style="padding: 5px 8px; height: auto; font-size: 0.78rem;">
+            </div>
           </div>
           <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
             <button type="button" class="button button-outline btn-close-efl">Hủy</button>
-            <button type="submit" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
+            <button type="submit" id="btn-efl-save" class="button button-primary"><i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi</button>
           </div>
         </form>
       </div>
@@ -4847,13 +5208,38 @@ class FinanceManager {
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     this.bindMoneyInput(modal.querySelector('#efl-amount'));
 
+    let draftAttachments = Array.isArray(tx.attachments) ? [...tx.attachments] : [];
+    const renderExistingAtts = () => {
+      const box = modal.querySelector('#efl-existing-atts');
+      if (!box) return;
+      if (draftAttachments.length === 0) {
+        box.innerHTML = '<span style="font-size: 0.74rem; color: var(--text-muted);">Chưa có tệp đính kèm.</span>';
+        return;
+      }
+      box.innerHTML = draftAttachments.map((att, idx) => `
+        <span class="fin-badge fin-badge-info" style="gap: 6px; padding: 3px 8px;">
+          <i class="fa-solid fa-paperclip"></i>
+          <span style="max-width: 160px; overflow: hidden; text-overflow: ellipsis;">${this.escapeHtml(att.name)}</span>
+          <button type="button" class="btn-rm-efl-att" data-idx="${idx}" style="background: none; border: none; color: #dc2626; cursor: pointer; font-weight: 700; padding: 0;">&times;</button>
+        </span>
+      `).join('');
+      box.querySelectorAll('.btn-rm-efl-att').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-idx'));
+          draftAttachments.splice(i, 1);
+          renderExistingAtts();
+        });
+      });
+    };
+    renderExistingAtts();
+
     const typeSel = modal.querySelector('#efl-type');
     const toAccWrap = modal.querySelector('#efl-to-acc-wrap');
     typeSel?.addEventListener('change', () => {
       if (toAccWrap) toAccWrap.style.display = typeSel.value === 'Chuyển quỹ' ? 'block' : 'none';
     });
 
-    modal.querySelector('#form-edit-fund-ledger')?.addEventListener('submit', (e) => {
+    modal.querySelector('#form-edit-fund-ledger')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const type = modal.querySelector('#efl-type')?.value || tx.type;
       const date = modal.querySelector('#efl-date')?.value || tx.date;
@@ -4864,6 +5250,7 @@ class FinanceManager {
       const content = modal.querySelector('#efl-content')?.value?.trim() || '';
       const party = modal.querySelector('#efl-party')?.value?.trim() || '';
       const note = modal.querySelector('#efl-note')?.value?.trim() || '';
+      const newFiles = Array.from(modal.querySelector('#efl-add-atts')?.files || []);
 
       if (amount <= 0 || !content) {
         this.showToast('Vui lòng nhập đầy đủ Số tiền (> 0) và Nội dung.', 'error');
@@ -4872,6 +5259,25 @@ class FinanceManager {
       if (type === 'Chuyển quỹ' && accountId === toAccountId) {
         this.showToast('Tài khoản chuyển và nhận không được trùng nhau.', 'error');
         return;
+      }
+
+      if (newFiles.length > 0) {
+        const saveBtn = modal.querySelector('#btn-efl-save');
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải ảnh lên Drive...';
+        }
+        try {
+          const uploaded = await this.uploadLedgerAttachmentsToDrive(newFiles, { voucherNo: tx.voucherNo || 'CT', date });
+          draftAttachments = [...draftAttachments, ...uploaded];
+        } catch (err) {
+          this.showToast(`Lỗi tải ảnh chứng từ lên Drive: ${err.message || err}`, 'error');
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+          }
+          return;
+        }
       }
 
       tx.type = type;
@@ -4883,6 +5289,7 @@ class FinanceManager {
       tx.content = content;
       tx.party = party;
       tx.note = note;
+      tx.attachments = draftAttachments;
 
       // Đồng bộ nếu giao dịch này được tạo tự động từ một phiếu thu
       if (String(tx.id || '').startsWith('FL-REC-')) {
