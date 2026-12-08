@@ -2278,16 +2278,22 @@ class FinanceManager {
                 <span>Tất cả</span>
               </label>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%;">
-              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;" title="Tìm kiếm tên đơn vị để xem các khoản đã nộp, còn nợ và xuất Excel">
-                <i class="fa-solid fa-magnifying-glass-dollar"></i> Tra cứu ĐV
+            <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%;">
+              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
+                <i class="fa-solid fa-magnifying-glass-dollar"></i>
               </button>
               <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
-              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;" title="Nhập đợt thu phí mới từ file Excel theo mẫu hoặc file tổng hợp gửi xe">
-                <i class="fa-solid fa-file-import"></i> Nhập Excel
+              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Nhập đợt thu phí mới từ file Excel">
+                <i class="fa-solid fa-file-import"></i>
               </button>
-              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm" style="justify-content: center; padding: 5px 4px; font-size: 0.74rem; white-space: nowrap;">
-                <i class="fa-solid fa-plus"></i> Tạo đợt
+              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm" style="justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tạo đợt thu phí / quỹ mới">
+                <i class="fa-solid fa-plus"></i>
+              </button>
+              <button type="button" id="btn-edit-cmp" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Sửa đợt thu đang chọn" ${activeCampaign ? '' : 'disabled'}>
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button type="button" id="btn-delete-cmp" class="button button-outline button-sm" style="color: var(--danger); border-color: #fecaca; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Xóa đợt thu đang chọn" ${activeCampaign ? '' : 'disabled'}>
+                <i class="fa-solid fa-trash"></i>
               </button>
             </div>
           </div>
@@ -2530,14 +2536,8 @@ class FinanceManager {
           <button type="button" id="btn-export-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất danh sách đợt thu này ra file Excel">
             <i class="fa-solid fa-file-excel"></i> Xuất danh sách
           </button>
-          <button type="button" id="btn-edit-cmp" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Sửa tên đợt thu, dự án, hạn hoàn thành hoặc ghi chú">
-            <i class="fa-solid fa-pen-to-square"></i> Sửa đợt
-          </button>
           <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị
-          </button>
-          <button type="button" id="btn-delete-cmp" class="button button-outline button-sm" style="color: var(--danger); border-color: #fecaca;" title="Xóa đợt thu đang chọn">
-            <i class="fa-solid fa-trash"></i> Xóa đợt
           </button>
         </div>
       </div>
