@@ -900,35 +900,38 @@ class FinanceManager {
     }
     try {
       if (!silent) this.showToast('Đang tải dữ liệu từ MAIO_Data/03_QuanLy_ChiTieu...', 'info');
-      const folderPersonal = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '01_CaNhan']);
-      const folderFund = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']);
+      const [folderPersonal, folderFund] = await Promise.all([
+        gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '01_CaNhan']),
+        gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']),
+      ]);
 
       let missingRemote = false;
+      const [pFiles, fFiles] = await Promise.all([
+        gdrive.listProjectFiles(folderPersonal),
+        gdrive.listProjectFiles(folderFund),
+      ]);
 
-      const pFiles = await gdrive.listProjectFiles(folderPersonal);
       const pFile = (pFiles || []).find((f) => f.name === 'personal_finance.json');
-      if (pFile) {
-        const pJson = await gdrive.readJsonFile(pFile.id);
-        if (pJson) {
-          this.personalData = {
-            transactions: Array.isArray(pJson.transactions) ? pJson.transactions : [],
-            investments: Array.isArray(pJson.investments) ? pJson.investments : [],
-          };
-          this.savePersonalLocal(true);
-        }
-      } else {
+      const fFile = (fFiles || []).find((f) => f.name === 'company_fund.json');
+      const [pJson, fJson] = await Promise.all([
+        pFile ? gdrive.readJsonFile(pFile.id) : Promise.resolve(null),
+        fFile ? gdrive.readJsonFile(fFile.id) : Promise.resolve(null),
+      ]);
+
+      if (pJson) {
+        this.personalData = {
+          transactions: Array.isArray(pJson.transactions) ? pJson.transactions : [],
+          investments: Array.isArray(pJson.investments) ? pJson.investments : [],
+        };
+        this.savePersonalLocal(true);
+      } else if (!pFile) {
         missingRemote = true;
       }
 
-      const fFiles = await gdrive.listProjectFiles(folderFund);
-      const fFile = (fFiles || []).find((f) => f.name === 'company_fund.json');
-      if (fFile) {
-        const fJson = await gdrive.readJsonFile(fFile.id);
-        if (fJson) {
-          this.fundData = this.normalizeFundDataShape(fJson);
-          this.saveFundLocal(true);
-        }
-      } else {
+      if (fJson) {
+        this.fundData = this.normalizeFundDataShape(fJson);
+        this.saveFundLocal(true);
+      } else if (!fFile) {
         missingRemote = true;
       }
 

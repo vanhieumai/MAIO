@@ -7,7 +7,7 @@ import { gdrive } from './core/gdrive.js?v=6.8';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=23.4';
-import { financeManager } from './modules/finance/finance.js?v=5.0';
+import { financeManager } from './modules/finance/finance.js?v=5.1';
 
 class App {
   constructor() {
@@ -140,15 +140,18 @@ class App {
     }
   }
 
+  applyCachedSystemSettings(email) {
+    if (!email) return;
+    try {
+      const cachedRaw = localStorage.getItem(this.getSystemSettingsStorageKey(email));
+      if (cachedRaw) this.applySystemSettings(JSON.parse(cachedRaw));
+    } catch (_) {}
+  }
+
   async syncSystemSettingsFromDrive(email) {
     if (!email || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) return;
     const localKey = this.getSystemSettingsStorageKey(email);
-    try {
-      const cachedRaw = localStorage.getItem(localKey);
-      if (cachedRaw) {
-        this.applySystemSettings(JSON.parse(cachedRaw));
-      }
-    } catch (_) {}
+    this.applyCachedSystemSettings(email);
 
     try {
       const sysFolderId = await gdrive.ensureFolderPath(['00_HeThong']);
@@ -206,16 +209,16 @@ class App {
       const prevProjectId = contractsManager?.currentProjectId || null;
       const prevFileHandle = contractsManager?.activeFileHandle || null;
 
-      // Chuyển đổi IndexedDB sang cơ sở dữ liệu riêng của tài khoản này
+      // 1. Áp dụng ngay cài đặt hệ thống từ cache local (0ms)
+      this.applyCachedSystemSettings(user.email);
+
+      // 2. Chuyển đổi IndexedDB sang cơ sở dữ liệu riêng của tài khoản này
       await db.switchUser(user.email);
 
       // Hợp nhất dữ liệu cục bộ (nếu có từ trước khi bắt buộc đăng nhập) sang tài khoản Google khi DB tài khoản chưa có
       await db.copyLocalDataIfEmpty(user.email, prevProjectId);
 
-      // Đồng bộ Cài đặt hệ thống từ Google Drive về máy
-      await this.syncSystemSettingsFromDrive(user.email);
-
-      // Nạp dữ liệu và khởi tạo phân hệ Quản lý Dự án & Hợp đồng
+      // 3. Nạp ngay dữ liệu từ Local để hiển thị giao diện tức thì (không bắt chờ mạng Drive)
       try {
         await contractsManager.init();
         if (prevFileHandle) {
@@ -230,29 +233,28 @@ class App {
         console.warn('Lỗi khởi tạo CPMS Manager:', e);
       }
 
-      // Cập nhật số liệu Dashboard
+      // Cập nhật số liệu Dashboard & UI ngay lập tức từ dữ liệu local
       await this.updateDashboardStats();
-
-      // Cập nhật giao diện Header & Cloud & Badge nguồn dữ liệu & Hồ sơ cá nhân
       this.updateGoogleDriveUI(user);
       this.updateProjectSourceBadge();
       this.updateProfileView(user);
 
-      // Khi đăng nhập Google Drive thật -> ưu tiên tải bản dữ liệu Online mới nhất từ Drive về local
-      const onlineList = await this.refreshOnlineDriveProjects(true);
-      contractsManager.updateProjectSelectorUI();
-      if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
-        await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
-      } else {
-        await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
-      }
-
-      // Đồng bộ dữ liệu Quản lý Chi tiêu & Quỹ chung (kể cả fund_settings) từ Drive về local
-      try {
-        await financeManager.syncOnSignIn(user);
-      } catch (e) {
-        console.warn('Lỗi đồng bộ Finance từ Drive khi đăng nhập:', e);
-      }
+      // 4. Chạy đồng bộ Google Drive (Cài đặt, Dự án CPMS, Tài chính) SONG SONG ở nền
+      Promise.allSettled([
+        this.syncSystemSettingsFromDrive(user.email),
+        (async () => {
+          const onlineList = await this.refreshOnlineDriveProjects(true);
+          contractsManager.updateProjectSelectorUI();
+          if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
+            await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
+          } else {
+            await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
+          }
+        })(),
+        financeManager.syncOnSignIn(user),
+      ]).catch((err) => {
+        console.warn('Lỗi đồng bộ nền từ Drive:', err);
+      });
 
       // Nếu có hành động đồng bộ đang chờ sau khi đăng nhập Google Drive thành công
       if (this.pendingSyncAction === 'to-drive') {
