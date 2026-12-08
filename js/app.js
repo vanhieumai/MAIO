@@ -474,36 +474,18 @@ class App {
     document.querySelectorAll('.mobile-nav-item').forEach((item) => {
       item.addEventListener('click', () => {
         const targetView = item.getAttribute('data-view');
-        document.getElementById('mobile-drawer-account-menu')?.classList.add('hidden');
         this.switchView(targetView);
         mobileDrawer?.classList.add('hidden');
       });
     });
 
-    // Ấn vào tên tài khoản ở chân menu -> hiện/ẩn mục Hồ sơ cá nhân
-    const drawerAuthBadge = document.getElementById('mobile-drawer-auth-badge');
-    const drawerAccountMenu = document.getElementById('mobile-drawer-account-menu');
-    drawerAuthBadge?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      drawerAccountMenu?.classList.toggle('hidden');
-    });
-
-    document.getElementById('btn-drawer-open-profile')?.addEventListener('click', () => {
-      drawerAccountMenu?.classList.add('hidden');
+    // Ấn vào tên tài khoản ở chân menu -> mở thẳng Hồ sơ cá nhân
+    document.getElementById('mobile-drawer-auth-badge')?.addEventListener('click', () => {
       mobileDrawer?.classList.add('hidden');
       this.switchView('profile');
     });
 
-    document.addEventListener('click', (e) => {
-      if (drawerAccountMenu && !drawerAccountMenu.classList.contains('hidden')) {
-        if (!drawerAccountMenu.contains(e.target) && !drawerAuthBadge?.contains(e.target)) {
-          drawerAccountMenu.classList.add('hidden');
-        }
-      }
-    });
-
     document.getElementById('btn-mobile-drawer-logout')?.addEventListener('click', () => {
-      drawerAccountMenu?.classList.add('hidden');
       mobileDrawer?.classList.add('hidden');
       this.handleLogout();
     });
