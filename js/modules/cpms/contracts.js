@@ -708,6 +708,7 @@ export class ContractsManager {
         await db.put('payments', p);
       }
     }
+    this._allDocumentIds = new Set(allDocs.map((d) => String(d?.id || '').trim()).filter(Boolean));
     this.documents = allDocs.filter(
       (d) => d.project_id === this.currentProjectId
     );
@@ -8282,6 +8283,37 @@ export class ContractsManager {
     };
   }
 
+  generateUniqueDocId() {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const prefix = `DOC-${yyyy}${mm}${dd}-`;
+
+    const existingIds = new Set(this._allDocumentIds || []);
+    (this.documents || []).forEach((d) => {
+      if (d?.id) existingIds.add(String(d.id).trim());
+    });
+
+    let maxSeq = 0;
+    existingIds.forEach((id) => {
+      if (id.startsWith(prefix)) {
+        const seq = parseInt(id.slice(prefix.length), 10);
+        if (!Number.isNaN(seq) && seq > maxSeq) {
+          maxSeq = seq;
+        }
+      }
+    });
+
+    let nextSeq = maxSeq + 1;
+    let candidate = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+    while (existingIds.has(candidate)) {
+      nextSeq += 1;
+      candidate = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+    }
+    return candidate;
+  }
+
   openDocumentFormModal(targetContract, editDoc = null, options = {}) {
     const isEdit = !!editDoc;
     const projectContracts = (this.contracts || []).filter(
@@ -8294,10 +8326,9 @@ export class ContractsManager {
     }
 
     const allowContractSelect = !isEdit && (Boolean(options?.allowContractSelect) || !targetContract);
-    const docs = this.getDocuments(activeContract.id);
     const docId = isEdit
       ? editDoc.id
-      : `DOC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(docs.length + 1).padStart(3, '0')}`;
+      : this.generateUniqueDocId();
 
     const partyCodes = this.getContractPartyCodes(activeContract);
 
@@ -9417,9 +9448,18 @@ export class ContractsManager {
       const parsedStartDate = this.parseFlexibleDateInput(formData.get('start_date')) || null;
       const parsedDueDate = this.parseFlexibleDateInput(formData.get('due_date')) || null;
 
+      let finalDocId = String(formData.get('id') || '').trim();
+      if (!isEdit) {
+        const allDbDocs = await db.getAll('documents');
+        this._allDocumentIds = new Set(allDbDocs.map((d) => String(d?.id || '').trim()).filter(Boolean));
+        if (!finalDocId || this._allDocumentIds.has(finalDocId)) {
+          finalDocId = this.generateUniqueDocId();
+        }
+      }
+
       const docData = {
         ...(editDoc || {}),
-        id: formData.get('id'),
+        id: finalDocId,
         project_id: activeContract.project_id || this.currentProjectId,
         contract_id: activeContract.id,
         category: finalCategory,
@@ -9446,6 +9486,7 @@ export class ContractsManager {
       };
 
       await db.put('documents', docData);
+      this._allDocumentIds?.add(docData.id);
       closeSubModal();
 
       // Cập nhật dữ liệu & giao diện ngay lập tức sau khi đóng popup (không bắt người dùng chờ Drive/Local sync)
@@ -9533,8 +9574,7 @@ export class ContractsManager {
           hdrScope.title = c.scope_of_work || '';
         }
 
-        const cDocs = this.getDocuments(c.id);
-        const newDocId = `DOC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(cDocs.length + 1).padStart(3, '0')}`;
+        const newDocId = this.generateUniqueDocId();
         const idInput = modal.querySelector('input[name="id"]');
         if (idInput) idInput.value = newDocId;
 
