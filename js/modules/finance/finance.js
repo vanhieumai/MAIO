@@ -2367,6 +2367,11 @@ class FinanceManager {
         this.openAddCampaignItemModal(activeCampaign, tabContainer);
       }
     });
+    bodyEl.querySelector('#btn-cmp-attachments')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.openCampaignAttachmentsModal(activeCampaign, tabContainer);
+      }
+    });
     bodyEl.querySelector('#btn-export-cmp-excel')?.addEventListener('click', () => {
       if (activeCampaign) {
         this.exportCampaignToExcel(activeCampaign);
@@ -2508,6 +2513,8 @@ class FinanceManager {
     const missingDataCount = items.filter((it) => it.expectedAmount <= 0 || !String(it.voucherStatus || '').toLowerCase().includes('đã ký')).length;
     const pct = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 0;
 
+    const attCount = Array.isArray(campaign.attachments) ? campaign.attachments.length : 0;
+
     return `
       <div class="finance-card-header" style="flex-wrap: wrap; gap: 8px;">
         <div style="flex: 1; min-width: 240px;">
@@ -2517,6 +2524,9 @@ class FinanceManager {
           </div>
         </div>
         <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap;">
+          <button type="button" id="btn-cmp-attachments" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; background: #f5f3ff;" title="Xem và tải tài liệu đính kèm của đợt thu lên Drive">
+            <i class="fa-solid fa-paperclip"></i> Tài liệu (${attCount})
+          </button>
           <button type="button" id="btn-export-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất danh sách đợt thu này ra file Excel">
             <i class="fa-solid fa-file-excel"></i> Xuất danh sách
           </button>
@@ -2533,21 +2543,20 @@ class FinanceManager {
       </div>
 
       <!-- Thẻ tổng hợp tiến độ đợt thu theo mẫu báo cáo -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px;">
-        <div style="background: var(--bg-card-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px;">
+        <div style="background: var(--bg-card-subtle); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem;">
           <div style="color: var(--text-muted);">Đơn vị tham gia</div>
           <strong style="font-size: 0.96rem;">${items.length} đơn vị</strong>
-          <div style="font-size: 0.7rem; color: var(--success);">Đã ký: ${signedCount} | Chưa ký/thiếu: ${missingDataCount}</div>
         </div>
-        <div style="background: var(--bg-card-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+        <div style="background: var(--bg-card-subtle); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem;">
           <div style="color: var(--text-muted);">Tổng phải thu</div>
           <strong style="font-size: 0.96rem; color: var(--primary);">${this.formatMoney(totalExpected)}</strong>
         </div>
-        <div style="background: var(--success-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+        <div style="background: var(--success-subtle); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem;">
           <div style="color: var(--text-muted);">Đã thu thực tế (${pct}%)</div>
           <strong style="font-size: 0.96rem; color: var(--success);">${this.formatMoney(totalCollected)}</strong>
         </div>
-        <div style="background: var(--danger-subtle); padding: 8px 10px; border-radius: 8px; font-size: 0.76rem;">
+        <div style="background: var(--danger-subtle); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem;">
           <div style="color: var(--text-muted);">Còn phải thu</div>
           <strong style="font-size: 0.96rem; color: var(--danger);">${this.formatMoney(totalRemaining)}</strong>
         </div>
@@ -4832,20 +4841,18 @@ class FinanceManager {
     this.showToast(`Đã xuất thông tin thu của ${unitQuery || 'các đơn vị'} (${rows.length} khoản)!`, 'success');
   }
 
-  async uploadLedgerAttachmentsToDrive(files, txMeta = {}) {
+  async uploadAttachmentsToDriveFolder(files, folderSegments, prefix = 'TL') {
     if (!files || files.length === 0) return [];
     if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) {
-      throw new Error('Cần đăng nhập Google Drive để tải tệp chứng từ.');
+      throw new Error('Cần đăng nhập Google Drive để tải tệp tài liệu.');
     }
-    const ym = String(txMeta.date || todayIso()).slice(0, 7) || todayIso().slice(0, 7);
-    const folderSegments = ['03_QuanLy_ChiTieu', '02_QuyChung', 'ChungTu_ThuChi', ym];
     const folderId = await gdrive.ensureFolderPath(folderSegments);
     const preloadedFiles = await gdrive.listProjectFiles(folderId);
-    const prefix = String(txMeta.voucherNo || 'CT').replace(/[^a-zA-Z0-9_-]/g, '');
+    const safePrefix = String(prefix || 'TL').replace(/[^a-zA-Z0-9_-]/g, '') || 'TL';
 
     const uploaded = [];
     for (const file of files) {
-      const safeFileName = `${prefix}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
+      const safeFileName = `${safePrefix}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
       const res = await gdrive.uploadBinaryFile(
         safeFileName,
         file,
@@ -4867,6 +4874,222 @@ class FinanceManager {
       }
     }
     return uploaded;
+  }
+
+  async uploadLedgerAttachmentsToDrive(files, txMeta = {}) {
+    const ym = String(txMeta.date || todayIso()).slice(0, 7) || todayIso().slice(0, 7);
+    const folderSegments = ['03_QuanLy_ChiTieu', '02_QuyChung', 'ChungTu_ThuChi', ym];
+    return this.uploadAttachmentsToDriveFolder(files, folderSegments, txMeta.voucherNo || 'CT');
+  }
+
+  getCampaignAttachmentsFolderSegments(campaign) {
+    const rawName = String(campaign?.name || campaign?.id || 'DotThu')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'DotThu';
+    return ['03_QuanLy_ChiTieu', '02_QuyChung', 'TaiLieu_DotThu', rawName];
+  }
+
+  async uploadCampaignAttachmentsToDrive(files, campaign) {
+    const folderSegments = this.getCampaignAttachmentsFolderSegments(campaign);
+    return this.uploadAttachmentsToDriveFolder(files, folderSegments, 'TL');
+  }
+
+  openCampaignAttachmentsModal(campaign, tabContainer) {
+    if (!campaign) return;
+    if (!Array.isArray(campaign.attachments)) campaign.attachments = [];
+
+    document.getElementById('fin-cmp-attachments-modal')?.remove();
+    const folderPath = `MAIO_Data/${this.getCampaignAttachmentsFolderSegments(campaign).join('/')}`;
+
+    const modal = document.createElement('div');
+    modal.id = 'fin-cmp-attachments-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 720px; width: 94vw; max-height: 88vh; display: flex; flex-direction: column;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <div>
+            <h3 style="margin: 0; font-size: 1rem;"><i class="fa-solid fa-paperclip" style="color: #7c3aed;"></i> Tài liệu đính kèm đợt thu</h3>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">${this.escapeHtml(campaign.name || '')}</div>
+          </div>
+          <button type="button" class="btn-close-modal" style="background: none; border: none; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--bg-card-subtle); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.76rem; color: var(--text-muted); line-height: 1.4;">
+              <div><i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Tự động đồng bộ vào Drive:</div>
+              <code style="font-size: 0.72rem; color: var(--text-main); word-break: break-all;">${this.escapeHtml(folderPath)}</code>
+            </div>
+            <div>
+              <input type="file" id="inp-cmp-add-att" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip" style="display: none;">
+              <button type="button" id="btn-cmp-add-att" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
+                <i class="fa-solid fa-plus"></i> Thêm tài liệu
+              </button>
+            </div>
+          </div>
+
+          <div id="cmp-att-upload-status" style="display: none; font-size: 0.8rem; color: #2563eb; background: #eff6ff; padding: 8px 12px; border-radius: 8px; border: 1px solid #bfdbfe;"></div>
+          <div id="cmp-att-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px;"></div>
+        </div>
+
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+          <button type="button" class="button button-outline btn-close-modal">Đóng</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const listEl = modal.querySelector('#cmp-att-list');
+    const statusEl = modal.querySelector('#cmp-att-upload-status');
+    const fileInput = modal.querySelector('#inp-cmp-add-att');
+    const addBtn = modal.querySelector('#btn-cmp-add-att');
+
+    const updateHeaderBadge = () => {
+      const btn = tabContainer?.querySelector('#btn-cmp-attachments');
+      if (btn) {
+        btn.innerHTML = `<i class="fa-solid fa-paperclip"></i> Tài liệu (${(campaign.attachments || []).length})`;
+      }
+    };
+
+    const getFileIcon = (name) => {
+      const lower = String(name || '').toLowerCase();
+      if (lower.endsWith('.pdf')) return 'fa-file-pdf text-danger';
+      if (/\.(xlsx?|csv)$/i.test(lower)) return 'fa-file-excel text-success';
+      if (/\.(docx?)$/i.test(lower)) return 'fa-file-word text-primary';
+      return 'fa-file';
+    };
+
+    const renderList = () => {
+      const atts = Array.isArray(campaign.attachments) ? campaign.attachments : [];
+      if (atts.length === 0) {
+        listEl.style.display = 'block';
+        listEl.innerHTML = `
+          <div style="padding: 28px 16px; text-align: center; border: 1px dashed var(--border-color); border-radius: 10px; color: var(--text-muted); font-size: 0.82rem;">
+            Chưa có tài liệu đính kèm cho đợt thu này.<br>
+            Bấm <strong>+ Thêm tài liệu</strong> để tải ảnh, bảng phân bổ, thông báo hoặc chứng từ lên Google Drive.
+          </div>
+        `;
+        updateHeaderBadge();
+        return;
+      }
+
+      listEl.style.display = 'grid';
+      listEl.innerHTML = atts.map((att) => {
+        const isImg = String(att.mimeType || '').startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(att.name || '');
+        const kb = att.size ? `${Math.max(1, Math.round(att.size / 1024))} KB` : '';
+        const dateStr = att.uploadedAt ? this.formatDateVN(att.uploadedAt.slice(0, 10)) : '';
+        return `
+          <div style="border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card); padding: 8px; display: flex; flex-direction: column; gap: 6px;">
+            ${isImg ? `
+              <div style="height: 112px; background: #f1f5f9; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                <span data-att-loading="${att.id}" style="font-size: 0.72rem; color: var(--text-muted);">Đang tải ảnh...</span>
+                <img data-att-img="${att.id}" src="" alt="${this.escapeHtml(att.name)}" style="display: none; width: 100%; height: 100%; object-fit: cover; cursor: zoom-in;">
+              </div>
+            ` : `
+              <div style="height: 112px; background: #f8fafc; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #475569;">
+                <i class="fa-regular ${getFileIcon(att.name)}" style="font-size: 2rem;"></i>
+                <span style="font-size: 0.7rem; color: var(--text-muted);">${kb || 'Tài liệu'}</span>
+              </div>
+            `}
+            <div style="font-size: 0.78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${this.escapeHtml(att.name || '')}">
+              ${this.escapeHtml(att.name || 'Tài liệu')}
+            </div>
+            <div style="font-size: 0.7rem; color: var(--text-muted);">
+              ${[dateStr, kb].filter(Boolean).join(' • ') || 'Đã lưu trên Drive'}
+            </div>
+            <div style="display: flex; gap: 4px; align-items: center; margin-top: auto;">
+              <a href="${this.escapeHtml(att.webViewLink || '#')}" target="_blank" rel="noopener noreferrer" class="button button-outline button-sm" style="flex: 1; text-align: center; font-size: 0.72rem; padding: 4px 6px;">
+                <i class="fa-solid fa-up-right-from-square"></i> Drive
+              </a>
+              <button type="button" class="button button-outline button-sm btn-dl-cmp-att" data-att-id="${att.id}" style="font-size: 0.72rem; padding: 4px 8px;" title="Tải về máy">
+                <i class="fa-solid fa-download"></i>
+              </button>
+              <button type="button" class="button button-outline button-sm btn-del-cmp-att" data-att-id="${att.id}" style="color: var(--danger); border-color: #fecaca; font-size: 0.72rem; padding: 4px 8px;" title="Gỡ tài liệu khỏi đợt thu">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      this.hydrateAttachmentPreviews(listEl, atts);
+
+      listEl.querySelectorAll('.btn-dl-cmp-att').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const attId = btn.getAttribute('data-att-id');
+          const att = atts.find((a) => a.id === attId);
+          if (!att?.driveFileId) return;
+          try {
+            const url = await this.resolveDriveBlobUrl(att.driveFileId);
+            if (url) {
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = att.name || 'tai-lieu';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }
+          } catch (err) {
+            alert(`Không tải được tệp: ${err.message}`);
+          }
+        });
+      });
+
+      listEl.querySelectorAll('.btn-del-cmp-att').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const attId = btn.getAttribute('data-att-id');
+          const att = atts.find((a) => a.id === attId);
+          if (!att) return;
+          if (!confirm(`Gỡ tài liệu "${att.name}" khỏi đợt thu này?`)) return;
+          campaign.attachments = campaign.attachments.filter((a) => a.id !== attId);
+          this.saveFundLocal();
+          renderList();
+        });
+      });
+
+      updateHeaderBadge();
+    };
+
+    addBtn?.addEventListener('click', () => fileInput?.click());
+    fileInput?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      fileInput.value = '';
+      if (files.length === 0) return;
+
+      addBtn.disabled = true;
+      statusEl.style.display = 'block';
+      statusEl.textContent = `Đang tải ${files.length} tài liệu lên Google Drive và đồng bộ...`;
+      try {
+        const uploaded = await this.uploadCampaignAttachmentsToDrive(files, campaign);
+        campaign.attachments = [...(campaign.attachments || []), ...uploaded];
+        this.saveFundLocal();
+        statusEl.textContent = `Đã tải lên và đồng bộ ${uploaded.length} tài liệu thành công.`;
+        renderList();
+        setTimeout(() => {
+          if (statusEl) statusEl.style.display = 'none';
+        }, 3000);
+      } catch (err) {
+        statusEl.style.display = 'none';
+        alert(`Lỗi tải tài liệu lên Drive: ${err.message}`);
+      } finally {
+        addBtn.disabled = false;
+      }
+    });
+
+    const closeModal = () => {
+      modal.remove();
+      this.renderFundTab(tabContainer);
+    };
+    modal.querySelectorAll('.btn-close-modal').forEach((btn) => btn.addEventListener('click', closeModal));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    renderList();
   }
 
   async resolveDriveBlobUrl(fileId) {
