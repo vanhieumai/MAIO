@@ -12841,6 +12841,8 @@ export class ContractsManager {
     return [
       { key: 'soft_received', label: 'Nhận file mềm', icon: 'fa-file-arrow-down', color: '#0284c7' },
       { key: 'hard_received', label: 'Nhận bản cứng', icon: 'fa-file-signature', color: '#7c3aed' },
+      { key: 'checking_qty', label: 'Đang KT KL', icon: 'fa-calculator', color: '#6366f1' },
+      { key: 'request_revision', label: 'Đang YC sửa', icon: 'fa-rotate-left', color: '#e11d48' },
       { key: 'sent_tb', label: 'Chuyển trưởng ban', icon: 'fa-user-tie', color: '#d97706' },
       { key: 'sent_tvgs', label: 'Chuyển TVGS', icon: 'fa-paper-plane', color: '#0891b2' },
       { key: 'bdh_confirmed', label: 'BĐH đã xác nhận', icon: 'fa-circle-check', color: '#16a34a' },
