@@ -12184,8 +12184,10 @@ export class ContractsManager {
     // 5. Tìm kiếm (Search term - hỗ trợ tiếng Việt không dấu & tên công ty, kèm mở rộng hồ sơ của HĐ / APP liên kết)
     if (this.reminderSearchTerm && this.reminderSearchTerm.trim()) {
       const q = this.removeAccents(this.reminderSearchTerm.trim());
-      const contractMap = new Map((this.contracts || []).map((c) => [c.id, c]));
-      const directMatches = list.filter((d) => {
+      const allContractsList = this.contracts || [];
+      const contractMap = new Map(allContractsList.map((c) => [c.id, c]));
+
+      const isDocMatchingSearch = (d) => {
         const targetC = contractMap.get(d.contract_id);
         const haystack = this.removeAccents([
           targetC?.company_b,
@@ -12205,11 +12207,11 @@ export class ContractsManager {
           d.id,
         ].filter(Boolean).join(' '));
         return haystack.includes(q);
-      });
+      };
 
+      const directMatches = list.filter(isDocMatchingSearch);
       const directIds = new Set(directMatches.map((d) => d.id));
       const relatedContractIds = new Set();
-      const allContractsList = this.contracts || [];
 
       const addDescendants = (rootCid) => {
         const qDown = [rootCid];
@@ -12226,9 +12228,7 @@ export class ContractsManager {
         }
       };
 
-      // 1) Mở rộng theo cây của chính các HĐ/APP khớp trực tiếp (xuống con/cháu, và lên cha trực tiếp)
-      directMatches.forEach((d) => {
-        const cid = d.contract_id;
+      const expandContractRelation = (cid) => {
         if (!cid || !contractMap.has(cid)) return;
         addDescendants(cid);
         const curC = contractMap.get(cid);
@@ -12240,9 +12240,32 @@ export class ContractsManager {
             addDescendants(curC.parent_id);
           }
         }
+      };
+
+      // 1) Mở rộng từ tất cả HĐ/APP khớp trực tiếp từ khóa (kể cả khi HĐ đó chưa có hồ sơ hoặc các hồ sơ đều đã Completed)
+      allContractsList.forEach((c) => {
+        const cHaystack = this.removeAccents([
+          c.company_b,
+          c.company_a,
+          c.company_b2,
+          c.code_b,
+          c.code_a,
+          c.contract_no,
+          c.scope_of_work,
+        ].filter(Boolean).join(' '));
+        if (cHaystack.includes(q)) {
+          expandContractRelation(c.id);
+        }
       });
 
-      // 2) Chỉ lấy các HĐ/APP liên kết chéo trực tiếp (linked_contract_id) + con trực thuộc của chúng (không đi ngược lên cha)
+      // 2) Mở rộng theo cây của các hồ sơ khớp trực tiếp (trên toàn bộ this.documents để không bị mất liên kết khi ẩn Completed)
+      (this.documents || []).forEach((d) => {
+        if (d.contract_id && contractMap.has(d.contract_id) && isDocMatchingSearch(d)) {
+          expandContractRelation(d.contract_id);
+        }
+      });
+
+      // 3) Lấy các HĐ/APP liên kết chéo trực tiếp (linked_contract_id) + con trực thuộc của chúng (không đi ngược lên cha)
       const baseIds = Array.from(relatedContractIds);
       baseIds.forEach((cid) => {
         const curC = contractMap.get(cid);
