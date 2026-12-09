@@ -13271,7 +13271,8 @@ export class ContractsManager {
         await db.put('documents', selectedDoc);
         const idx = (this.documents || []).findIndex((d) => d.id === selectedDoc.id);
         if (idx >= 0) this.documents[idx] = selectedDoc;
-        this.renderReminderDetailPanel(selectedDoc);
+        this.selectedReminderDocId = selectedDoc.id;
+        this.updateReminderDetailOnly();
         if (toastMsg) this.showToast(toastMsg, 'success');
         await this.syncToLocalFile();
       };
@@ -13326,7 +13327,8 @@ export class ContractsManager {
           const dtInput = timeEl.querySelector('.inp-hist-dt');
           dtInput?.focus();
           timeEl.querySelector('.btn-hist-cancel')?.addEventListener('click', () => {
-            this.renderReminderDetailPanel(selectedDoc);
+            this.selectedReminderDocId = selectedDoc.id;
+            this.updateReminderDetailOnly();
           });
           timeEl.querySelector('.btn-hist-save')?.addEventListener('click', async () => {
             const newVal = dtInput?.value;
