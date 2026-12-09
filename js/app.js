@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.9';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=23.7';
+import { contractsManager } from './modules/cpms/contracts.js?v=23.8';
 import { financeManager } from './modules/finance/finance.js?v=5.5';
 
 class App {
@@ -1672,7 +1672,18 @@ class App {
       if (uploadedDocsCount > 0) {
         setBgProgress(88, 'Đang cập nhật Link Drive vào Tab Hồ sơ & file CPMS...');
         await contractsManager.loadData();
-        contractsManager.render();
+        contractsManager.updateReminderBadge();
+        if (this.currentView === 'cpms') {
+          if (this.currentCpmsTab === 'reminder') {
+            contractsManager.refreshReminderListAndDetail();
+          } else if (this.currentCpmsTab === 'disbursements') {
+            contractsManager.renderDisbursementsTab();
+          } else if (this.currentCpmsTab === 'overview') {
+            await this.updateDashboardStats();
+          } else {
+            contractsManager.render();
+          }
+        }
         await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
       }
 
@@ -1873,7 +1884,18 @@ class App {
         docData.updated_at = new Date().toISOString();
         await db.put('documents', docData);
         await contractsManager.loadData();
-        contractsManager.render();
+        contractsManager.updateReminderBadge();
+        if (this.currentView === 'cpms') {
+          if (this.currentCpmsTab === 'reminder') {
+            contractsManager.refreshReminderListAndDetail();
+          } else if (this.currentCpmsTab === 'disbursements') {
+            contractsManager.renderDisbursementsTab();
+          } else if (this.currentCpmsTab === 'overview') {
+            await this.updateDashboardStats();
+          } else {
+            contractsManager.render();
+          }
+        }
         await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         contractsManager.showToast(`Đã tải lên & đồng bộ "${fileObj.name}" lên Google Drive!`, 'success');
         return { status: existingDriveFile ? 'updated' : 'uploaded', docData };
@@ -2557,7 +2579,18 @@ class App {
         }
 
         await contractsManager.loadData();
-        contractsManager.render();
+        contractsManager.updateReminderBadge();
+        if (this.currentView === 'cpms') {
+          if (this.currentCpmsTab === 'reminder') {
+            contractsManager.refreshReminderListAndDetail();
+          } else if (this.currentCpmsTab === 'disbursements') {
+            contractsManager.renderDisbursementsTab();
+          } else if (this.currentCpmsTab === 'overview') {
+            await this.updateDashboardStats();
+          } else {
+            contractsManager.render();
+          }
+        }
         await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         await this.updateDashboardStats();
         this.updateProjectSourceBadge();
@@ -4067,7 +4100,18 @@ class App {
           }
         }
         await contractsManager.loadData();
-        contractsManager.render();
+        contractsManager.updateReminderBadge();
+        if (this.currentView === 'cpms') {
+          if (this.currentCpmsTab === 'reminder') {
+            contractsManager.refreshReminderListAndDetail();
+          } else if (this.currentCpmsTab === 'disbursements') {
+            contractsManager.renderDisbursementsTab();
+          } else if (this.currentCpmsTab === 'overview') {
+            await this.updateDashboardStats();
+          } else {
+            contractsManager.render();
+          }
+        }
         await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         if (mergedFromOnline > 0) {
           contractsManager.showToast(`Đã gộp ${mergedFromOnline} hồ sơ từ Drive về Local. Đang đồng bộ các file mới lên Drive...`, 'info');

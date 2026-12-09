@@ -4496,7 +4496,8 @@ export class ContractsManager {
   }
 
   render() {
-    this.updateEmptyStateUI('contracts');
+    const activeTab = window.__MAIO_APP__?.currentCpmsTab || window.app?.currentCpmsTab || this.currentCpmsTab || 'contracts';
+    this.updateEmptyStateUI(activeTab);
     if (!this.isProjectReady()) return;
 
     this.renderProjectInfo();
