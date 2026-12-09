@@ -3,11 +3,11 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=6.8';
+import { gdrive } from './core/gdrive.js?v=6.9';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=23.6';
-import { financeManager } from './modules/finance/finance.js?v=5.4';
+import { contractsManager } from './modules/cpms/contracts.js?v=23.7';
+import { financeManager } from './modules/finance/finance.js?v=5.5';
 
 class App {
   constructor() {
@@ -2508,6 +2508,12 @@ class App {
       const onlineList = await this.refreshOnlineDriveProjects(allowPopupRefresh);
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
+
+      // Nếu Local đang có thay đổi chưa kịp đồng bộ lên Drive (do hết hạn token/mất mạng lúc lưu), đẩy Local lên Drive thay vì tải Drive đè xuống
+      if (curPrj.pending_drive_sync) {
+        await contractsManager.saveProjectCPMSOnline();
+        return;
+      }
 
       const linkedIds = new Set([
         projectId,

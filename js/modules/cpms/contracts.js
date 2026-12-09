@@ -176,6 +176,7 @@ export class ContractsManager {
 
     if (curPrj) {
       curPrj.drive_synced = true;
+      curPrj.pending_drive_sync = false;
       curPrj.drive_folder_id = cached.projectFolderId;
       curPrj.updated_at = new Date().toISOString();
       await db.put('projects', curPrj);
@@ -195,6 +196,14 @@ export class ContractsManager {
    */
   async syncToLocalFile(isManual = false, options = {}) {
     const skipDriveUpload = Boolean(options?.skipDriveUpload);
+    if (!skipDriveUpload && this.currentProjectId) {
+      const curPrj = (this.projects || []).find((p) => p.id === this.currentProjectId);
+      if (curPrj) {
+        curPrj.pending_drive_sync = true;
+        curPrj.updated_at = new Date().toISOString();
+        await db.put('projects', curPrj).catch(() => {});
+      }
+    }
     const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
     if (!skipDriveUpload && gdriveSvc && !gdriveSvc.isSignedIn() && gdriveSvc.currentUser && !gdriveSvc.currentUser.isOffline && typeof gdriveSvc.trySilentRefreshToken === 'function') {
       await gdriveSvc.trySilentRefreshToken();

@@ -188,6 +188,7 @@ class FinanceManager {
     return {
       personal: `maio_finance_personal_${email}`,
       fund: `maio_finance_fund_${email}`,
+      pendingSync: `maio_finance_pending_sync_${email}`,
     };
   }
 
@@ -235,7 +236,7 @@ class FinanceManager {
   }
 
   scheduleAutoDriveSync() {
-    if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) return;
+    if (!gdrive || !gdrive.currentUser || gdrive.currentUser?.isOffline) return;
     if (this._autoSyncTimer) clearTimeout(this._autoSyncTimer);
     this._autoSyncTimer = setTimeout(() => {
       this._autoSyncTimer = null;
@@ -736,16 +737,24 @@ class FinanceManager {
 
   savePersonalLocal(skipAutoSync = false) {
     const keys = this.getStorageKeys();
+    if (!skipAutoSync && this.personalData) {
+      this.personalData.updatedAt = new Date().toISOString();
+    }
     try {
       localStorage.setItem(keys.personal, JSON.stringify(this.personalData));
+      if (!skipAutoSync) localStorage.setItem(keys.pendingSync, '1');
     } catch (e) {}
     if (!skipAutoSync) this.scheduleAutoDriveSync();
   }
 
   saveFundLocal(skipAutoSync = false) {
     const keys = this.getStorageKeys();
+    if (!skipAutoSync && this.fundData) {
+      this.fundData.updatedAt = new Date().toISOString();
+    }
     try {
       localStorage.setItem(keys.fund, JSON.stringify(this.fundData));
+      if (!skipAutoSync) localStorage.setItem(keys.pendingSync, '1');
     } catch (e) {}
     if (!skipAutoSync) this.scheduleAutoDriveSync();
   }
@@ -857,20 +866,30 @@ class FinanceManager {
   // ==================== GOOGLE DRIVE SYNC ====================
   async syncToDrive(opts = {}) {
     const silent = Boolean(opts.silent);
-    if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) {
+    if (!gdrive || gdrive.currentUser?.isOffline) {
       if (!silent) this.showToast('Hãy đăng nhập Google Drive để đồng bộ đám mây.', 'info');
       return;
+    }
+    if (!gdrive.isSignedIn()) {
+      const refreshed = await gdrive.trySilentRefreshToken();
+      if (!refreshed || !gdrive.isSignedIn()) {
+        if (!silent) this.showToast('Phiên Google Drive đã hết hạn — hãy đăng nhập lại để đồng bộ.', 'info');
+        return;
+      }
     }
     try {
       if (!silent) this.showToast('Đang đồng bộ 01_CaNhan & 02_QuyChung lên Google Drive...', 'info');
       const folderPersonal = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '01_CaNhan']);
       const folderFund = await gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']);
+      const nowIso = new Date().toISOString();
+      if (this.personalData) this.personalData.updatedAt = nowIso;
+      if (this.fundData) this.fundData.updatedAt = nowIso;
 
       await gdrive.saveJsonFile(
         'personal_finance.json',
         {
           schema: 'maio_personal_finance_v1',
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
           ...this.personalData,
         },
         folderPersonal
@@ -880,11 +899,18 @@ class FinanceManager {
         'company_fund.json',
         {
           schema: 'maio_company_fund_v1',
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
           ...this.fundData,
         },
         folderFund
       );
+
+      const keys = this.getStorageKeys();
+      try {
+        localStorage.setItem(keys.personal, JSON.stringify(this.personalData));
+        localStorage.setItem(keys.fund, JSON.stringify(this.fundData));
+        localStorage.removeItem(keys.pendingSync);
+      } catch (_) {}
 
       if (!silent) this.showToast('Đã đồng bộ thành công lên MAIO_Data/03_QuanLy_ChiTieu!', 'success');
     } catch (err) {
@@ -907,7 +933,10 @@ class FinanceManager {
         gdrive.ensureFolderPath(['03_QuanLy_ChiTieu', '02_QuyChung']),
       ]);
 
-      let missingRemote = false;
+      let needPushLocalToDrive = false;
+      const keys = this.getStorageKeys();
+      const hasPendingLocal = localStorage.getItem(keys.pendingSync) === '1';
+
       const [pFiles, fFiles] = await Promise.all([
         gdrive.listProjectFiles(folderPersonal),
         gdrive.listProjectFiles(folderFund),
@@ -920,24 +949,40 @@ class FinanceManager {
         fFile ? gdrive.readJsonFile(fFile.id) : Promise.resolve(null),
       ]);
 
+      const localPersonalMs = Date.parse(this.personalData?.updatedAt || '') || 0;
+      const remotePersonalMs = Date.parse(pJson?.updatedAt || pFile?.modifiedTime || '') || 0;
+
       if (pJson) {
-        this.personalData = {
-          transactions: Array.isArray(pJson.transactions) ? pJson.transactions : [],
-          investments: Array.isArray(pJson.investments) ? pJson.investments : [],
-        };
-        this.savePersonalLocal(true);
+        if ((hasPendingLocal || localPersonalMs > remotePersonalMs + 2000) && (this.personalData?.transactions?.length || this.personalData?.investments?.length)) {
+          needPushLocalToDrive = true;
+        } else {
+          this.personalData = {
+            updatedAt: pJson.updatedAt || pFile?.modifiedTime || new Date().toISOString(),
+            transactions: Array.isArray(pJson.transactions) ? pJson.transactions : [],
+            investments: Array.isArray(pJson.investments) ? pJson.investments : [],
+          };
+          this.savePersonalLocal(true);
+        }
       } else if (!pFile) {
-        missingRemote = true;
+        needPushLocalToDrive = true;
       }
+
+      const localFundMs = Date.parse(this.fundData?.updatedAt || '') || 0;
+      const remoteFundMs = Date.parse(fJson?.updatedAt || fFile?.modifiedTime || '') || 0;
 
       if (fJson) {
-        this.fundData = this.normalizeFundDataShape(fJson);
-        this.saveFundLocal(true);
+        if ((hasPendingLocal || localFundMs > remoteFundMs + 2000) && (this.fundData?.fund_campaigns?.length || this.fundData?.fund_ledger?.length)) {
+          needPushLocalToDrive = true;
+        } else {
+          this.fundData = this.normalizeFundDataShape(fJson);
+          this.fundData.updatedAt = fJson.updatedAt || fFile?.modifiedTime || new Date().toISOString();
+          this.saveFundLocal(true);
+        }
       } else if (!fFile) {
-        missingRemote = true;
+        needPushLocalToDrive = true;
       }
 
-      if ((missingRemote && pushIfMissing) || this._pendingMigratedSync) {
+      if ((needPushLocalToDrive && (pushIfMissing || hasPendingLocal || localPersonalMs > remotePersonalMs + 2000 || localFundMs > remoteFundMs + 2000)) || this._pendingMigratedSync) {
         this._pendingMigratedSync = false;
         await this.syncToDrive({ silent: true });
       }

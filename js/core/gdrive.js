@@ -78,7 +78,12 @@ export class GoogleDriveService {
                   await this.fetchUserInfo();
                   if (this.currentUser) {
                     localStorage.setItem('maio_gdrive_user', JSON.stringify(this.currentUser));
+                    if (this.currentUser.email) {
+                      localStorage.setItem('maio_gdrive_last_email', this.currentUser.email);
+                      localStorage.setItem(`maio_gdrive_consented_${this.currentUser.email.toLowerCase()}`, '1');
+                    }
                   }
+                  this.startTokenKeepAlive();
                   try {
                     await this.ensureAppFolder();
                   } catch (err) {
@@ -105,10 +110,34 @@ export class GoogleDriveService {
                 if (savedUser && savedUser.email && !savedUser.isOffline && isTokenValid) {
                   this.currentUser = savedUser;
                   this.accessToken = savedToken;
+                  localStorage.setItem('maio_gdrive_last_email', savedUser.email);
+                  this.startTokenKeepAlive();
                   this.notifyAuthChange(this.currentUser);
                   this.ensureAppFolder().catch((err) => {
                     if (String(err?.message || '').includes('[401]')) {
-                      this.signOut();
+                      this.trySilentRefreshToken().then((ok) => {
+                        if (!ok) this.signOut();
+                      });
+                    }
+                  });
+                } else if (savedUser && savedUser.email && !savedUser.isOffline) {
+                  // Token hết hạn sau ~1h: thử gia hạn ngầm trước khi bắt người dùng đăng nhập lại
+                  this.currentUser = savedUser;
+                  localStorage.setItem('maio_gdrive_last_email', savedUser.email);
+                  this.trySilentRefreshToken().then((refreshed) => {
+                    if (refreshed && this.isSignedIn()) {
+                      this.startTokenKeepAlive();
+                      this.ensureAppFolder().catch(() => {});
+                      this.notifyAuthChange(this.currentUser);
+                    } else {
+                      this.currentUser = null;
+                      this.accessToken = null;
+                      localStorage.removeItem('maio_gdrive_user');
+                      sessionStorage.removeItem('maio_gdrive_token');
+                      sessionStorage.removeItem('maio_gdrive_token_exp');
+                      localStorage.removeItem('maio_gdrive_token');
+                      localStorage.removeItem('maio_gdrive_token_exp');
+                      this.notifyAuthChange(null);
                     }
                   });
                 } else {
@@ -197,7 +226,15 @@ export class GoogleDriveService {
         `(Mẹo: Bạn có thể bấm "Làm việc Cục bộ" để chọn file CPMS/Excel dùng ngay mà không cần kết nối Google Drive).`
       );
     }
-    this.tokenClient.requestAccessToken({ prompt: 'consent' });
+    const hintEmail = this.currentUser?.email || localStorage.getItem('maio_gdrive_last_email') || '';
+    const hasConsented = Boolean(
+      hintEmail && localStorage.getItem(`maio_gdrive_consented_${hintEmail.toLowerCase()}`) === '1'
+    );
+    const reqOpts = {};
+    if (hintEmail) reqOpts.hint = hintEmail;
+    // Không ép prompt: 'consent' nếu đã cấp quyền trước đó để tránh hỏi lại quyền Drive mỗi lần đăng nhập
+    reqOpts.prompt = hasConsented ? '' : (hintEmail ? '' : 'select_account');
+    this.tokenClient.requestAccessToken(reqOpts);
   }
 
   /**
@@ -287,7 +324,10 @@ export class GoogleDriveService {
       };
 
       try {
-        this.tokenClient.requestAccessToken({ prompt: '' });
+        const hintEmail = this.currentUser?.email || localStorage.getItem('maio_gdrive_last_email') || '';
+        const reqOpts = { prompt: '' };
+        if (hintEmail) reqOpts.hint = hintEmail;
+        this.tokenClient.requestAccessToken(reqOpts);
       } catch (_) {
         clearTimeout(timer);
         this.tokenClient.callback = prevCallback;
@@ -303,16 +343,36 @@ export class GoogleDriveService {
     return this._silentRefreshPromise;
   }
 
+  startTokenKeepAlive() {
+    if (this._keepAliveTimer) return;
+    const checkAndRefresh = () => {
+      if (!this.currentUser || this.currentUser.isOffline) return;
+      const savedExp = Number(sessionStorage.getItem('maio_gdrive_token_exp') || localStorage.getItem('maio_gdrive_token_exp') || 0);
+      const remainingMs = savedExp ? savedExp - Date.now() : 0;
+      if (!this.accessToken || !savedExp || remainingMs < 12 * 60 * 1000) {
+        this.trySilentRefreshToken().catch(() => {});
+      }
+    };
+    this._keepAliveTimer = setInterval(checkAndRefresh, 4 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkAndRefresh();
+      }
+    });
+  }
+
   isSignedIn() {
     if (!this.accessToken || this.accessToken === 'saved_session' || this.accessToken === 'offline_local_session') {
       return false;
     }
     if (this.currentUser?.isOffline) return false;
-    const savedExp = Number(sessionStorage.getItem('maio_gdrive_token_exp') || 0);
+    const savedExp = Number(sessionStorage.getItem('maio_gdrive_token_exp') || localStorage.getItem('maio_gdrive_token_exp') || 0);
     if (savedExp && Date.now() >= savedExp) {
       this.accessToken = null;
       sessionStorage.removeItem('maio_gdrive_token');
       sessionStorage.removeItem('maio_gdrive_token_exp');
+      localStorage.removeItem('maio_gdrive_token');
+      localStorage.removeItem('maio_gdrive_token_exp');
       return false;
     }
     return true;
