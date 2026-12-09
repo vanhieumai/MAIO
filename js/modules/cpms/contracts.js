@@ -12831,9 +12831,114 @@ export class ContractsManager {
         `
         }
       </div>
+      ${selectedDoc ? this.buildReminderHistoryCardHtml(selectedDoc) : ''}
     `;
 
     this.bindReminderDetailEvents(selectedDoc, targetContract, locLink, drvLink, driveDocPath);
+  }
+
+  getDocProcessSteps() {
+    return [
+      { key: 'soft_received', label: 'Nhận file mềm', icon: 'fa-file-arrow-down', color: '#0284c7' },
+      { key: 'hard_received', label: 'Nhận bản cứng', icon: 'fa-file-signature', color: '#7c3aed' },
+      { key: 'sent_tb', label: 'Chuyển trưởng ban', icon: 'fa-user-tie', color: '#d97706' },
+      { key: 'sent_tvgs', label: 'Chuyển TVGS', icon: 'fa-paper-plane', color: '#0891b2' },
+      { key: 'bdh_confirmed', label: 'BĐH đã xác nhận', icon: 'fa-circle-check', color: '#16a34a' },
+      { key: 'tvgs_confirmed', label: 'TVGS đã xác nhận', icon: 'fa-stamp', color: '#059669' },
+    ];
+  }
+
+  formatHistoryTimestamp(isoStr) {
+    if (!isoStr) return '—';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${hh}:${mi} — ${dd}/${mm}/${yyyy}`;
+  }
+
+  toDateTimeLocalInput(isoStr) {
+    const d = isoStr ? new Date(isoStr) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+  }
+
+  buildReminderHistoryCardHtml(doc) {
+    const steps = this.getDocProcessSteps();
+    const stepMap = new Map(steps.map((s) => [s.key, s]));
+    const history = Array.isArray(doc?.process_history) ? [...doc.process_history] : [];
+    history.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+    const doneKeys = new Set(history.map((h) => h.key));
+
+    return `
+      <div class="reminder-history-card" id="reminder-history-card">
+        <div class="reminder-history-header">
+          <div class="reminder-history-title">
+            <i class="fa-solid fa-clock-rotate-left" style="color: var(--primary);"></i>
+            <span>Tiến độ & Lịch sử hồ sơ</span>
+          </div>
+          <span class="reminder-history-count">${history.length} mốc</span>
+        </div>
+
+        <div class="reminder-step-grid">
+          ${steps.map((step) => {
+            const isDone = doneKeys.has(step.key);
+            return `
+              <button
+                type="button"
+                class="reminder-step-btn ${isDone ? 'is-done' : ''}"
+                data-step-key="${step.key}"
+                style="--step-color: ${step.color};"
+                title="Ghi nhận mốc: ${step.label}"
+              >
+                <i class="fa-solid ${isDone ? 'fa-check' : step.icon}"></i>
+                <span>${step.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="reminder-history-list" id="reminder-history-list">
+          ${
+            history.length === 0
+              ? `<div class="reminder-history-empty">Chưa có lịch sử xử lý. Bấm các bước phía trên để lưu mốc ngày giờ.</div>`
+              : history.map((item) => {
+                  const meta = stepMap.get(item.key);
+                  const color = meta?.color || '#64748b';
+                  const icon = meta?.icon || 'fa-circle-dot';
+                  return `
+                    <div class="reminder-history-item" data-history-id="${item.id}">
+                      <div class="reminder-history-dot" style="background: ${color};"></div>
+                      <div class="reminder-history-info">
+                        <div class="reminder-history-label">
+                          <i class="fa-solid ${icon}" style="color: ${color}; font-size: 0.72rem;"></i>
+                          <span>${this.escapeHtml(item.label || meta?.label || item.key)}</span>
+                        </div>
+                        <div class="reminder-history-time" data-time-display="${item.id}">${this.formatHistoryTimestamp(item.timestamp)}</div>
+                      </div>
+                      <div class="reminder-history-item-actions">
+                        <button type="button" class="btn-hist-icon btn-edit-doc-history" data-history-id="${item.id}" title="Chỉnh sửa ngày giờ">
+                          <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button type="button" class="btn-hist-icon btn-del-doc-history" data-history-id="${item.id}" title="Xóa mốc này">
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')
+          }
+        </div>
+      </div>
+    `;
   }
 
   buildReminderRowsHtml(filteredDocs) {
@@ -13156,6 +13261,84 @@ export class ContractsManager {
         }
       });
     });
+
+    // Ghi nhận nhanh mốc tiến độ & lịch sử xử lý hồ sơ
+    if (selectedDoc) {
+      const stepsMap = new Map(this.getDocProcessSteps().map((s) => [s.key, s]));
+
+      const persistHistoryUpdate = async (toastMsg = '') => {
+        selectedDoc.updated_at = new Date().toISOString();
+        await db.put('documents', selectedDoc);
+        const idx = (this.documents || []).findIndex((d) => d.id === selectedDoc.id);
+        if (idx >= 0) this.documents[idx] = selectedDoc;
+        this.renderReminderDetailPanel(selectedDoc);
+        if (toastMsg) this.showToast(toastMsg, 'success');
+        await this.syncToLocalFile();
+      };
+
+      rightCol.querySelectorAll('.reminder-step-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const key = btn.getAttribute('data-step-key');
+          const step = stepsMap.get(key);
+          if (!step) return;
+          if (!Array.isArray(selectedDoc.process_history)) {
+            selectedDoc.process_history = [];
+          }
+          selectedDoc.process_history.push({
+            id: `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            key: step.key,
+            label: step.label,
+            timestamp: new Date().toISOString(),
+          });
+          await persistHistoryUpdate(`Đã lưu mốc "${step.label}"`);
+        });
+      });
+
+      rightCol.querySelectorAll('.btn-del-doc-history').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const histId = btn.getAttribute('data-history-id');
+          if (!histId || !Array.isArray(selectedDoc.process_history)) return;
+          selectedDoc.process_history = selectedDoc.process_history.filter((h) => h.id !== histId);
+          await persistHistoryUpdate('Đã xóa mốc lịch sử');
+        });
+      });
+
+      rightCol.querySelectorAll('.btn-edit-doc-history').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const histId = btn.getAttribute('data-history-id');
+          if (!histId || !Array.isArray(selectedDoc.process_history)) return;
+          const entry = selectedDoc.process_history.find((h) => h.id === histId);
+          const itemEl = rightCol.querySelector(`.reminder-history-item[data-history-id="${histId}"]`);
+          const timeEl = itemEl?.querySelector(`[data-time-display="${histId}"]`);
+          if (!entry || !timeEl) return;
+
+          if (itemEl.querySelector('.reminder-history-time-edit')) return;
+          const val = this.toDateTimeLocalInput(entry.timestamp);
+          timeEl.innerHTML = `
+            <span class="reminder-history-time-edit">
+              <input type="datetime-local" class="inp-hist-dt" value="${val}">
+              <button type="button" class="btn-hist-save" title="Lưu thời gian"><i class="fa-solid fa-check"></i></button>
+              <button type="button" class="btn-hist-cancel" title="Hủy"><i class="fa-solid fa-xmark"></i></button>
+            </span>
+          `;
+          const dtInput = timeEl.querySelector('.inp-hist-dt');
+          dtInput?.focus();
+          timeEl.querySelector('.btn-hist-cancel')?.addEventListener('click', () => {
+            this.renderReminderDetailPanel(selectedDoc);
+          });
+          timeEl.querySelector('.btn-hist-save')?.addEventListener('click', async () => {
+            const newVal = dtInput?.value;
+            if (!newVal) return;
+            const parsed = new Date(newVal);
+            if (Number.isNaN(parsed.getTime())) return;
+            entry.timestamp = parsed.toISOString();
+            await persistHistoryUpdate('Đã cập nhật thời gian lịch sử');
+          });
+        });
+      });
+    }
 
     // Kiểm tra trạng thái đồng bộ Local <-> Drive ngay khi click xem hồ sơ
     if (selectedDoc) {
