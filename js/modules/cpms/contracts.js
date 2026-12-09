@@ -13266,80 +13266,99 @@ export class ContractsManager {
     if (selectedDoc) {
       const stepsMap = new Map(this.getDocProcessSteps().map((s) => [s.key, s]));
 
-      const persistHistoryUpdate = async (toastMsg = '') => {
-        selectedDoc.updated_at = new Date().toISOString();
-        await db.put('documents', selectedDoc);
-        const idx = (this.documents || []).findIndex((d) => d.id === selectedDoc.id);
-        if (idx >= 0) this.documents[idx] = selectedDoc;
-        this.selectedReminderDocId = selectedDoc.id;
-        this.updateReminderDetailOnly();
-        if (toastMsg) this.showToast(toastMsg, 'success');
-        await this.syncToLocalFile();
+      const bindHistoryCardEvents = () => {
+        const histCard = document.getElementById('reminder-history-card');
+        if (!histCard) return;
+
+        const persistHistoryUpdate = async (toastMsg = '') => {
+          selectedDoc.updated_at = new Date().toISOString();
+          const idx = (this.documents || []).findIndex((d) => d.id === selectedDoc.id);
+          if (idx >= 0) this.documents[idx] = selectedDoc;
+          this.selectedReminderDocId = selectedDoc.id;
+
+          // Cập nhật ngay lập tức thẻ Tiến độ & Lịch sử (0ms, không chớp, không gọi lại Drive check)
+          const curCard = document.getElementById('reminder-history-card');
+          if (curCard) {
+            curCard.outerHTML = this.buildReminderHistoryCardHtml(selectedDoc);
+            bindHistoryCardEvents();
+          } else {
+            this.updateReminderDetailOnly();
+          }
+
+          if (toastMsg) this.showToast(toastMsg, 'success');
+          await db.put('documents', selectedDoc);
+          await this.syncToLocalFile();
+        };
+
+        histCard.querySelectorAll('.reminder-step-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const key = btn.getAttribute('data-step-key');
+            const step = stepsMap.get(key);
+            if (!step) return;
+            if (!Array.isArray(selectedDoc.process_history)) {
+              selectedDoc.process_history = [];
+            }
+            selectedDoc.process_history.push({
+              id: `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              key: step.key,
+              label: step.label,
+              timestamp: new Date().toISOString(),
+            });
+            await persistHistoryUpdate(`Đã lưu mốc "${step.label}"`);
+          });
+        });
+
+        histCard.querySelectorAll('.btn-del-doc-history').forEach((btn) => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const histId = btn.getAttribute('data-history-id');
+            if (!histId || !Array.isArray(selectedDoc.process_history)) return;
+            selectedDoc.process_history = selectedDoc.process_history.filter((h) => h.id !== histId);
+            await persistHistoryUpdate('Đã xóa mốc lịch sử');
+          });
+        });
+
+        histCard.querySelectorAll('.btn-edit-doc-history').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const histId = btn.getAttribute('data-history-id');
+            if (!histId || !Array.isArray(selectedDoc.process_history)) return;
+            const entry = selectedDoc.process_history.find((h) => h.id === histId);
+            const itemEl = histCard.querySelector(`.reminder-history-item[data-history-id="${histId}"]`);
+            const timeEl = itemEl?.querySelector(`[data-time-display="${histId}"]`);
+            if (!entry || !timeEl) return;
+
+            if (itemEl.querySelector('.reminder-history-time-edit')) return;
+            const val = this.toDateTimeLocalInput(entry.timestamp);
+            timeEl.innerHTML = `
+              <span class="reminder-history-time-edit">
+                <input type="datetime-local" class="inp-hist-dt" value="${val}">
+                <button type="button" class="btn-hist-save" title="Lưu thời gian"><i class="fa-solid fa-check"></i></button>
+                <button type="button" class="btn-hist-cancel" title="Hủy"><i class="fa-solid fa-xmark"></i></button>
+              </span>
+            `;
+            const dtInput = timeEl.querySelector('.inp-hist-dt');
+            dtInput?.focus();
+            timeEl.querySelector('.btn-hist-cancel')?.addEventListener('click', () => {
+              const curCard = document.getElementById('reminder-history-card');
+              if (curCard) {
+                curCard.outerHTML = this.buildReminderHistoryCardHtml(selectedDoc);
+                bindHistoryCardEvents();
+              }
+            });
+            timeEl.querySelector('.btn-hist-save')?.addEventListener('click', async () => {
+              const newVal = dtInput?.value;
+              if (!newVal) return;
+              const parsed = new Date(newVal);
+              if (Number.isNaN(parsed.getTime())) return;
+              entry.timestamp = parsed.toISOString();
+              await persistHistoryUpdate('Đã cập nhật thời gian lịch sử');
+            });
+          });
+        });
       };
 
-      rightCol.querySelectorAll('.reminder-step-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const key = btn.getAttribute('data-step-key');
-          const step = stepsMap.get(key);
-          if (!step) return;
-          if (!Array.isArray(selectedDoc.process_history)) {
-            selectedDoc.process_history = [];
-          }
-          selectedDoc.process_history.push({
-            id: `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            key: step.key,
-            label: step.label,
-            timestamp: new Date().toISOString(),
-          });
-          await persistHistoryUpdate(`Đã lưu mốc "${step.label}"`);
-        });
-      });
-
-      rightCol.querySelectorAll('.btn-del-doc-history').forEach((btn) => {
-        btn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const histId = btn.getAttribute('data-history-id');
-          if (!histId || !Array.isArray(selectedDoc.process_history)) return;
-          selectedDoc.process_history = selectedDoc.process_history.filter((h) => h.id !== histId);
-          await persistHistoryUpdate('Đã xóa mốc lịch sử');
-        });
-      });
-
-      rightCol.querySelectorAll('.btn-edit-doc-history').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const histId = btn.getAttribute('data-history-id');
-          if (!histId || !Array.isArray(selectedDoc.process_history)) return;
-          const entry = selectedDoc.process_history.find((h) => h.id === histId);
-          const itemEl = rightCol.querySelector(`.reminder-history-item[data-history-id="${histId}"]`);
-          const timeEl = itemEl?.querySelector(`[data-time-display="${histId}"]`);
-          if (!entry || !timeEl) return;
-
-          if (itemEl.querySelector('.reminder-history-time-edit')) return;
-          const val = this.toDateTimeLocalInput(entry.timestamp);
-          timeEl.innerHTML = `
-            <span class="reminder-history-time-edit">
-              <input type="datetime-local" class="inp-hist-dt" value="${val}">
-              <button type="button" class="btn-hist-save" title="Lưu thời gian"><i class="fa-solid fa-check"></i></button>
-              <button type="button" class="btn-hist-cancel" title="Hủy"><i class="fa-solid fa-xmark"></i></button>
-            </span>
-          `;
-          const dtInput = timeEl.querySelector('.inp-hist-dt');
-          dtInput?.focus();
-          timeEl.querySelector('.btn-hist-cancel')?.addEventListener('click', () => {
-            this.selectedReminderDocId = selectedDoc.id;
-            this.updateReminderDetailOnly();
-          });
-          timeEl.querySelector('.btn-hist-save')?.addEventListener('click', async () => {
-            const newVal = dtInput?.value;
-            if (!newVal) return;
-            const parsed = new Date(newVal);
-            if (Number.isNaN(parsed.getTime())) return;
-            entry.timestamp = parsed.toISOString();
-            await persistHistoryUpdate('Đã cập nhật thời gian lịch sử');
-          });
-        });
-      });
+      bindHistoryCardEvents();
     }
 
     // Kiểm tra trạng thái đồng bộ Local <-> Drive ngay khi click xem hồ sơ
