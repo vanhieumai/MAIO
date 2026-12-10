@@ -474,6 +474,122 @@ function buildAug2026MonthlyKpiSeed() {
   };
 }
 
+function buildJul2026EmployeesSeed() {
+  const base = buildDefaultEmployees();
+  const thao = {
+    ...base[0],
+    bankAccount: '8824006175',
+    bankName: 'BIDV',
+    includeAttendance: true, // Tháng 7 có chấm công & ăn ca cho Nguyễn Hiếu Thảo
+  };
+  const minh = { ...base[1] };
+  const hieu = { ...base[2] };
+  const thanh = { ...base[3] };
+  const baseFieldTasks = base[3].kpiTasks.map((t) => ({ ...t }));
+  const duc = {
+    id: 'EMP-11',
+    name: 'Nguyễn Xuân Dực',
+    role: 'Kỹ sư trắc đạc',
+    bankAccount: '8833829003',
+    bankName: 'BIDV',
+    includeAttendance: true,
+    active: true,
+    kpiTasks: [
+      { title: 'Kiểm tra, định vị tim, mốc tọa độ, cao độ', weight: 0.2 },
+      { title: 'Kiểm tra định vị hệ tim trục ván khuôn dầm sàn, cột vách.', weight: 0.2 },
+      { title: 'Kiểm tra cao độ ván khuôn và cao độ bê tông sau khi đổ bê tông', weight: 0.2 },
+      { title: 'Kiểm tra nghiệm thu các công tác thi công khác trên công trường', weight: 0.2 },
+      { title: 'Các công việc khác theo phân công từ Chỉ Huy Trưởng', weight: 0.2 },
+    ],
+  };
+  const cuong = {
+    id: 'EMP-12',
+    name: 'Lê Xuân Cường',
+    role: 'Kỹ sư hiện trường',
+    bankAccount: '8833839560',
+    bankName: 'BIDV',
+    includeAttendance: true,
+    active: true,
+    kpiTasks: baseFieldTasks,
+  };
+  return [thao, minh, hieu, thanh, duc, cuong];
+}
+
+function buildJul2026AttendanceSeed() {
+  const ym = '2026-07';
+  const daysCount = 31;
+  const empIds = ['EMP-01', 'EMP-02', 'EMP-03', 'EMP-04', 'EMP-11', 'EMP-12'];
+  const records = {};
+  empIds.forEach((empId) => {
+    const workDays = {};
+    const mealDays = {};
+    for (let d = 1; d <= daysCount; d++) {
+      const k = pad2(d);
+      const { isSunday } = getDayOfWeekLabel(ym, d);
+      if (empId !== 'EMP-01' && (d === 17 || d === 18)) {
+        // 17/07 & 18/07 nghỉ hè cùng công ty (NH)
+        workDays[k] = 'NH';
+        mealDays[k] = 'NH';
+      } else {
+        workDays[k] = isSunday ? '' : 'x';
+        mealDays[k] = 'x';
+      }
+    }
+    records[empId] = { workDays, mealDays };
+  });
+  return {
+    month: ym,
+    mealPrice: 35000, // Tháng 7/2026 đơn giá ăn ca là 35.000đ/ngày
+    records,
+    leaveForms: [],
+    updatedAt: '2026-07-31T10:00:00.000Z',
+  };
+}
+
+function buildJul2026MonthlyKpiSeed() {
+  const emps = buildJul2026EmployeesSeed();
+  const cfgByEmp = {
+    'EMP-01': { qty: [0.93, 0.91, 0.90, 0.91], qual: [0.93, 0.92, 0.91, 0.92], timePlan: 31, time: [30, 30, 30, 30], rule: [31, 31, 31, 'Tốt'] },
+    'EMP-02': { qty: [1.00, 0.90, 0.80, 1.00], qual: [0.95, 0.90, 0.80, 1.00], timePlan: 31, time: [27, 27, 27, 27], rule: [31, 31, 31, 'Tốt'] },
+    'EMP-03': {
+      customTasks: [
+        { title: 'Kiểm tra ký duyệt hồ sơ khối lượng, hồ sơ thanh toán tháng, theo dõi thanh toán với nhà thầu và với CĐT', weight: 0.90 },
+        { title: 'Các công việc khác theo phân công từ Chỉ Huy Trưởng', weight: 0.10 },
+      ],
+      qty: [0.90, 0.80],
+      qual: [0.95, 0.90],
+      timePlan: 31,
+      time: [30, 30],
+      rule: [31, 31, 31, 'Tốt'],
+    },
+    'EMP-04': { qty: [1.00, 0.90, 0.80, 1.00], qual: [0.95, 0.90, 0.80, 1.00], timePlan: 31, time: [27, 27, 14, 27], rule: [31, 31, 31, 'Tốt'] },
+    'EMP-11': { qty: [0.95, 0.90, 0.90, 0.90, 0.90], qual: [0.95, 0.90, 0.90, 0.90, 0.90], timePlan: 31, time: [28, 28, 28, 28, 28], rule: [31, 31, 31, 'Tốt'] },
+    'EMP-12': { qty: [1.00, 0.90, 0.80, 1.00], qual: [1.00, 0.90, 0.80, 1.00], timePlan: 31, time: [28, 28, 14, 26], rule: [31, 31, 31, 'Tốt'] },
+  };
+  const evaluations = {};
+  emps.forEach((emp) => {
+    const sc = cfgByEmp[emp.id];
+    const tasks = sc.customTasks || emp.kpiTasks || [];
+    evaluations[emp.id] = {
+      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qty[i] })),
+      qualRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qual[i] })),
+      timeRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: sc.timePlan, actual: sc.time[i] })),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'Tốt', actual: sc.rule[3] },
+      ],
+      coopRow: { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' },
+    };
+  });
+  return {
+    month: '2026-07',
+    evalDate: '2026-08-02',
+    evaluations,
+  };
+}
+
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
@@ -523,12 +639,14 @@ export class OfficeManager {
       },
       employees: buildDefaultEmployees(),
       employeesByMonth: {
+        '2026-07': buildJul2026EmployeesSeed(),
         '2026-08': buildAug2026EmployeesSeed(),
         '2026-09': buildSep2026EmployeesSeed(),
         '2026-10': buildDefaultEmployees(),
         '2026-11': buildDefaultEmployees(),
       },
       attendanceByMonth: {
+        '2026-07': buildJul2026AttendanceSeed(),
         '2026-08': buildAug2026AttendanceSeed(),
         '2026-09': buildSep2026AttendanceSeed(),
         '2026-10': buildOct2026AttendanceSeed(),
@@ -536,11 +654,13 @@ export class OfficeManager {
       },
       weeklyKpis: [],
       monthlyKpis: {
+        '2026-07': buildJul2026MonthlyKpiSeed(),
         '2026-08': buildAug2026MonthlyKpiSeed(),
         '2026-09': buildSep2026MonthlyKpiSeed(),
         '2026-10': buildOct2026MonthlyKpiSeed(),
         '2026-11': buildNov2026MonthlyKpiSeed(),
       },
+      jul2026SeedApplied: true,
       aug2026SeedApplied: true,
       sep2026SeedApplied: true,
       oct2026SeedApplied: true,
@@ -566,6 +686,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      jul2026SeedApplied: Boolean(raw.jul2026SeedApplied),
       aug2026SeedApplied: Boolean(raw.aug2026SeedApplied),
       sep2026SeedApplied: Boolean(raw.sep2026SeedApplied),
       oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
@@ -587,6 +708,18 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
+    if (!this.data.jul2026SeedApplied) {
+      this.data.employeesByMonth['2026-07'] = buildJul2026EmployeesSeed();
+      const existingJulLeaves = Array.isArray(this.data.attendanceByMonth['2026-07']?.leaveForms)
+        ? this.data.attendanceByMonth['2026-07'].leaveForms
+        : [];
+      const julAtt = buildJul2026AttendanceSeed();
+      if (existingJulLeaves.length > 0) julAtt.leaveForms = existingJulLeaves;
+      this.data.attendanceByMonth['2026-07'] = julAtt;
+      this.data.monthlyKpis['2026-07'] = buildJul2026MonthlyKpiSeed();
+      this.data.jul2026SeedApplied = true;
+      changed = true;
+    }
     if (!this.data.aug2026SeedApplied) {
       this.data.employeesByMonth['2026-08'] = buildAug2026EmployeesSeed();
       const existingAugLeaves = Array.isArray(this.data.attendanceByMonth['2026-08']?.leaveForms)
@@ -834,7 +967,7 @@ export class OfficeManager {
     let total = 0;
     for (let d = 1; d <= daysCount; d++) {
       const code = String(daysObj[pad2(d)] || '').trim().toUpperCase();
-      if (code === 'X' || code === 'NL' || code === 'NH') total += 1;
+      if (code === 'X' || code === 'NL') total += 1;
       else if (code === '/') total += 0.5;
     }
     return total;
@@ -1578,7 +1711,7 @@ export class OfficeManager {
           ws.getCell(rowIdx, 6 + daysCount).value = emp.bankName || '';
         } else {
           ws.getCell(rowIdx, countColIdx).value = {
-            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NL")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NH")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
+            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NL")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
             result: totalDays,
           };
         }
