@@ -666,6 +666,7 @@ export class OfficeManager {
       oct2026SeedApplied: true,
       nov2026SeedApplied: true,
       dec2026CleanupApplied: true,
+      empSignatures: {},
     };
   }
 
@@ -693,6 +694,7 @@ export class OfficeManager {
       oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
       nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
       dec2026CleanupApplied: Boolean(raw.dec2026CleanupApplied),
+      empSignatures: raw.empSignatures && typeof raw.empSignatures === 'object' ? raw.empSignatures : {},
     };
   }
 
@@ -2353,6 +2355,9 @@ export class OfficeManager {
             <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
               <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tháng
             </button>
+            <button type="button" id="btn-kpi-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF Bảng tổng hợp & Bảng đánh giá KPI từng người kèm chữ ký">
+              <i class="fa-solid fa-file-pdf"></i> Xuất PDF KPI Tháng
+            </button>
           </div>
         </div>
 
@@ -2460,6 +2465,10 @@ export class OfficeManager {
 
     container.querySelector('#btn-kpi-export-month')?.addEventListener('click', () => {
       this.exportKpiMonthExcel(ym);
+    });
+
+    container.querySelector('#btn-kpi-export-pdf')?.addEventListener('click', () => {
+      this.exportKpiMonthPdf(ym);
     });
 
     if (activeEmp && activeEval) {
@@ -3049,17 +3058,28 @@ export class OfficeManager {
     }
 
     // Khu vực chữ ký cuối trang (theo mẫu PDF)
+    const sig = this.data.settings.signers || {};
     const sigR = r + 2;
     const sigCols = [
-      { col: 2, title: 'Cán bộ nhân viên', name: emp.name },
-      { col: 4, title: 'Trưởng ban ĐH dự án', name: this.data.settings.signers?.directorName || 'Nguyễn Hiếu Thảo' },
-      { col: 6, title: 'Trưởng ban ĐT & QLDA', name: '' },
-      { col: 8, title: 'Phòng NS & QHCC', name: this.data.settings.signers?.hrName || 'Đoàn Thu Thủy' },
+      { col: 2, title: 'Cán bộ nhân viên', name: emp.name, img: this.getEmployeeSignature(emp) },
+      { col: 4, title: 'Trưởng ban ĐH dự án', name: sig.directorName || 'Nguyễn Hiếu Thảo', img: sig.directorSig },
+      { col: 6, title: 'Trưởng ban ĐT & QLDA', name: sig.deptHeadName || '', img: sig.deptHeadSig },
+      { col: 8, title: 'Phòng NS & QHCC', name: sig.hrName || 'Đoàn Thu Thủy', img: sig.hrSig },
     ];
     sigCols.forEach((sc) => {
       ws.getCell(sigR, sc.col).value = sc.title;
       ws.getCell(sigR, sc.col).font = { name: 'Times New Roman', size: 10, bold: true };
       ws.getCell(sigR, sc.col).alignment = { horizontal: 'center' };
+      if (sc.img && String(sc.img).startsWith('data:image/')) {
+        try {
+          const ext = sc.img.includes('image/png') ? 'png' : 'jpeg';
+          const imgId = wb.addImage({ base64: sc.img, extension: ext });
+          ws.addImage(imgId, {
+            tl: { col: sc.col - 1, row: sigR },
+            ext: { width: 105, height: 48 },
+          });
+        } catch (_) {}
+      }
       ws.getCell(sigR + 4, sc.col).value = sc.name;
       ws.getCell(sigR + 4, sc.col).font = { name: 'Times New Roman', size: 10, bold: true };
       ws.getCell(sigR + 4, sc.col).alignment = { horizontal: 'center' };
@@ -3075,6 +3095,280 @@ export class OfficeManager {
     ws.getColumn(8).width = 12;
     ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
     return totalRowIdx;
+  }
+
+  getEmployeeSignature(emp) {
+    if (!emp) return '';
+    return emp.signature || this.data?.empSignatures?.[emp.id] || '';
+  }
+
+  exportKpiMonthPdf(ym) {
+    const [y, m] = ym.split('-');
+    const daysCount = getDaysInMonth(ym);
+    const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
+    const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
+    const sig = this.data.settings.signers || {};
+
+    const sumRowsHtml = employees.map((emp, idx) => {
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      const total = this.computeKpiScores(ev).totalScore;
+      const grade = idx === 0 && emp.id === 'EMP-01' ? '' : this.getGradeFromScore(total);
+      return `
+        <tr>
+          <td class="tc">${idx + 1}</td>
+          <td class="tl">${escapeHtml(emp.name)}</td>
+          <td class="tl">${escapeHtml(emp.role || '')}</td>
+          <td class="tc">${total.toFixed(2).replace('.', ',')}</td>
+          <td class="tc">${grade}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const evalPagesHtml = employees.map((emp) => {
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      const scores = this.computeKpiScores(ev);
+      const tasks = Array.isArray(emp.kpiTasks) && emp.kpiTasks.length
+        ? emp.kpiTasks
+        : (ev.qtyRows || []).map((x) => ({ title: x.title }));
+      const empSig = this.getEmployeeSignature(emp);
+
+      const renderRows = (stt, rows, maxPts, unitDef, isPct, isTextRule) =>
+        (rows || []).map((row, idx) => {
+          const ratio = this.calcKpiRowRatio(row.plan, row.actual);
+          const pts = maxPts * (Number(row.weight) || 0) * ratio;
+          const fmtPlan = isPct ? `${Math.round(Number(row.plan || 0) * 100)}%` : escapeHtml(row.plan);
+          const fmtAct = isPct ? `${Math.round(Number(row.actual || 0) * 100)}%` : escapeHtml(row.actual);
+          const judgeVal = isTextRule && (String(row.actual).toLowerCase() === 'tốt' || String(row.actual).toLowerCase() === 'tot')
+            ? '100'
+            : (ratio * 100).toFixed(2).replace(/\.00$/, '').replace('.', ',');
+          return `
+            <tr>
+              <td class="tc">${stt},${idx + 1}</td>
+              <td class="tl">${escapeHtml(row.title)}</td>
+              <td class="tc">${Math.round((Number(row.weight) || 0) * 100)}%</td>
+              <td class="tc">${escapeHtml(row.unit || unitDef)}</td>
+              <td class="tc">${fmtPlan}</td>
+              <td class="tc">${fmtAct}</td>
+              <td class="tc">${Math.round(ratio * 100)}%</td>
+              <td class="tc">${judgeVal}</td>
+              <td class="tc"></td>
+              <td class="tr">${pts.toFixed(2).replace('.', ',')}</td>
+            </tr>
+          `;
+        }).join('');
+
+      const coopRatio = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+      return `
+        <div class="pdf-page page-break">
+          <div class="kpi-top-hdr">
+            <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
+            <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
+          </div>
+          <div class="kpi-main-title">BẢNG ĐÁNH GIÁ KPI</div>
+          <div class="kpi-sub-month">(Tháng ${m}/${y})</div>
+          <div class="kpi-emp-meta">
+            <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
+            <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
+          </div>
+
+          <table class="kpi-detail-tbl">
+            <thead>
+              <tr>
+                <th rowspan="2" style="width:28px;">STT</th>
+                <th rowspan="2">Nội dung</th>
+                <th rowspan="2" style="width:42px;">Trọng số (%)</th>
+                <th rowspan="2" style="width:62px;">Đơn vị tính</th>
+                <th colspan="2" style="width:76px;">KPI</th>
+                <th rowspan="2" style="width:42px;">% thực hiện</th>
+                <th colspan="2" style="width:94px;">Điểm đánh giá</th>
+                <th rowspan="2" style="width:44px;">Điểm KPI</th>
+              </tr>
+              <tr>
+                <th style="width:38px;">Đầu tháng</th>
+                <th style="width:38px;">Cuối tháng</th>
+                <th style="width:47px;">Người đánh giá 1</th>
+                <th style="width:47px;">Người đánh giá 2</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="grp-peach">
+                <td class="tc"><strong>1</strong></td>
+                <td colspan="9"><strong>Công việc chuyên môn đảm nhiệm</strong></td>
+              </tr>
+              ${tasks.map((t, i) => `
+                <tr>
+                  <td class="tc">1,${i + 1}</td>
+                  <td class="tl" colspan="9">${escapeHtml(t.title || t)}</td>
+                </tr>
+              `).join('')}
+
+              <tr class="grp-peach">
+                <td class="tc"><strong>2</strong></td>
+                <td colspan="8"><strong>Khối lượng công việc hoàn thành (35 điểm)</strong></td>
+                <td class="tr"><strong>${scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+              ${renderRows(2, ev.qtyRows, 35, '% (Hoàn thành)', true, false)}
+
+              <tr class="grp-peach">
+                <td class="tc"><strong>3</strong></td>
+                <td colspan="8"><strong>Chất lượng công việc hoàn thành (35 điểm)</strong></td>
+                <td class="tr"><strong>${scores.qualScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+              ${renderRows(3, ev.qualRows, 35, '% (Đạt yêu cầu)', true, false)}
+
+              <tr class="grp-peach">
+                <td class="tc"><strong>4</strong></td>
+                <td colspan="8"><strong>Thời gian hoàn thành công việc (10 điểm)</strong></td>
+                <td class="tr"><strong>${scores.timeScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+              ${renderRows(4, ev.timeRows, 10, 'Ngày', false, false)}
+
+              <tr class="grp-peach">
+                <td class="tc"><strong>5</strong></td>
+                <td colspan="8"><strong>Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)</strong></td>
+                <td class="tr"><strong>${scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+              ${renderRows(5, ev.ruleRows, 10, 'Ngày', false, true)}
+
+              <tr class="grp-peach">
+                <td class="tc"><strong>6</strong></td>
+                <td colspan="8"><strong>Tính hợp tác trong công việc (10 điểm)</strong></td>
+                <td class="tr"><strong>${scores.coopScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+              <tr>
+                <td class="tc"></td>
+                <td class="tl"></td>
+                <td class="tc">${Math.round((Number(ev.coopRow?.weight) || 1) * 100)}%</td>
+                <td class="tc">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
+                <td class="tc">${escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
+                <td class="tc">${escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
+                <td class="tc">${Math.round(coopRatio * 100)}%</td>
+                <td class="tc">${Math.round(coopRatio * 100)}</td>
+                <td class="tc"></td>
+                <td class="tr">${scores.coopScore.toFixed(2).replace('.', ',')}</td>
+              </tr>
+
+              <tr>
+                <td colspan="9" class="tl"><strong>TỔNG CỘNG</strong></td>
+                <td class="tr"><strong>${scores.totalScore.toFixed(2).replace('.', ',')}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+          <div class="sig-grid-4">
+            <div class="sig-col">
+              <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
+              <div class="sig-img-wrap">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+              <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+            </div>
+            <div class="sig-col">
+              <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
+              <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+              <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+            </div>
+            <div class="sig-col">
+              <div class="sig-role">Trưởng ban ĐH dự án</div>
+              <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+              <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+            </div>
+            <div class="sig-col">
+              <div class="sig-role">Cán bộ nhân viên</div>
+              <div class="sig-img-wrap">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+              <div class="sig-name">${escapeHtml(emp.name)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Danh_gia_KPI_thang_${m}_${y}</title>
+  <style>
+    @page { size: A4 portrait; margin: 9mm 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pdf-page { width: 100%; }
+    .page-break { page-break-before: always; }
+    .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
+    .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #000; padding: 3px 4px; vertical-align: middle; }
+    .sum-tbl { font-size: 10.5pt; }
+    .sum-tbl th { font-weight: bold; text-align: center; padding: 5px 4px; }
+    .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; text-align: center; font-size: 10.5pt; }
+    .kpi-top-hdr { font-size: 8.5pt; line-height: 1.3; margin-bottom: 4px; }
+    .kpi-main-title { text-align: center; font-size: 11.5pt; font-weight: bold; }
+    .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 4px; }
+    .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 4px; padding: 0 16px; }
+    .kpi-detail-tbl { font-size: 7.4pt; line-height: 1.2; }
+    .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
+    .grp-peach td { background: #fde9d9 !important; font-style: italic; }
+    .tc { text-align: center; }
+    .tl { text-align: left; }
+    .tr { text-align: right; }
+    .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 6px; padding-right: 14px; }
+    .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
+    .sig-role { font-size: 8pt; font-weight: bold; min-height: 22px; }
+    .sig-img-wrap { height: 48px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
+    .sig-img-wrap img { max-height: 45px; max-width: 110px; object-fit: contain; }
+    .sig-name { font-size: 8.5pt; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="pdf-page">
+    <div class="sum-title">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG<br>THÁNG CỦA ĐƠN VỊ</div>
+    <div class="sum-meta">
+      <div>Đơn vị : <strong>${escapeHtml(this.data.settings.projectName || '')}${this.data.settings.location ? ` - ${escapeHtml(this.data.settings.location)}` : ''}</strong></div>
+      <div>Kỳ đánh giá: Từ ngày 01 tháng ${m} năm ${y} đến ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+    </div>
+    <table class="sum-tbl">
+      <thead>
+        <tr>
+          <th style="width: 42px;">STT</th>
+          <th>Họ và tên</th>
+          <th>Chức danh</th>
+          <th style="width: 130px;">Tổng điểm hoàn thành CV</th>
+          <th style="width: 120px;">Xếp loại hoàn thành công việc</th>
+        </tr>
+      </thead>
+      <tbody>${sumRowsHtml}</tbody>
+    </table>
+    <div class="sum-sig-grid">
+      <div>
+        <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+        <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
+        <div class="sig-img-wrap" style="height:64px;">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+        <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+      </div>
+      <div>
+        <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
+        <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
+        <div class="sig-img-wrap" style="height:64px;">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+        <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+      </div>
+    </div>
+  </div>
+  ${evalPagesHtml}
+  <script>
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 300);
+    };
+  <\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=1050,height=850');
+    if (!win) {
+      alert('Trình duyệt đang chặn cửa sổ bật lên (pop-up). Vui lòng cho phép pop-up để xuất PDF.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   }
 
   downloadBlob(buf, fileName) {
@@ -3200,19 +3494,33 @@ export class OfficeManager {
                 <th>Chức danh</th>
                 <th>Số TK ngân hàng</th>
                 <th style="width: 110px;">Ngân hàng</th>
-                <th style="width: 90px;">Chấm công</th>
-                <th style="width: 90px;">Hoạt động</th>
-                <th style="width: 70px;">Xóa</th>
+                <th style="width: 140px;">Chữ ký</th>
+                <th style="width: 82px;">Chấm công</th>
+                <th style="width: 82px;">Hoạt động</th>
+                <th style="width: 64px;">Xóa</th>
               </tr>
             </thead>
             <tbody>
-              ${employees.map((emp, idx) => `
+              ${employees.map((emp, idx) => {
+                const empSig = this.getEmployeeSignature(emp);
+                return `
                 <tr>
                   <td style="text-align: center;">${idx + 1}</td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="name" value="${escapeHtml(emp.name)}"></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="role" value="${escapeHtml(emp.role || '')}"></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="bankAccount" value="${escapeHtml(emp.bankAccount || '')}"></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="bankName" value="${escapeHtml(emp.bankName || '')}"></td>
+                  <td style="text-align: center;">
+                    <div style="display:flex; align-items:center; justify-content:center; gap:4px;">
+                      <input type="file" id="inp-emp-sig-${idx}" accept="image/png,image/jpeg,image/jpg" style="display:none;" data-emp-sig-file="${idx}">
+                      ${empSig
+                        ? `<img src="${empSig}" alt="Chữ ký" style="max-height:26px; max-width:68px; object-fit:contain; border:1px solid var(--border-color); border-radius:4px; background:#fff; padding:1px;">
+                           <button type="button" class="button button-outline button-sm btn-emp-sig-upload" data-emp-idx="${idx}" title="Đổi ảnh chữ ký" style="padding:2px 6px;"><i class="fa-solid fa-pen"></i></button>
+                           <button type="button" class="button button-outline button-sm btn-emp-sig-clear" data-emp-idx="${idx}" title="Xóa chữ ký" style="color:var(--danger); border-color:#fecaca; padding:2px 6px;"><i class="fa-solid fa-xmark"></i></button>`
+                        : `<button type="button" class="button button-outline button-sm btn-emp-sig-upload" data-emp-idx="${idx}" style="font-size:0.72rem; padding:2px 7px;"><i class="fa-solid fa-signature"></i> Tải</button>`
+                      }
+                    </div>
+                  </td>
                   <td style="text-align: center;">
                     <input type="checkbox" data-emp-idx="${idx}" data-emp-field="includeAttendance" ${emp.includeAttendance !== false ? 'checked' : ''}>
                   </td>
@@ -3225,7 +3533,8 @@ export class OfficeManager {
                     </button>
                   </td>
                 </tr>
-              `).join('')}
+              `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -3319,6 +3628,62 @@ export class OfficeManager {
         if (!emp) return;
         emp[field] = el.type === 'checkbox' ? Boolean(e.target.checked) : e.target.value;
         this.saveLocal();
+      });
+    });
+
+    const syncEmpSigAcrossMonths = (empId, dataUrl) => {
+      if (!this.data.empSignatures || typeof this.data.empSignatures !== 'object') {
+        this.data.empSignatures = {};
+      }
+      this.data.empSignatures[empId] = dataUrl;
+      (this.data.employees || []).forEach((e) => {
+        if (e.id === empId) e.signature = dataUrl;
+      });
+      Object.values(this.data.employeesByMonth || {}).forEach((list) => {
+        if (Array.isArray(list)) {
+          list.forEach((e) => {
+            if (e.id === empId) e.signature = dataUrl;
+          });
+        }
+      });
+    };
+
+    container.querySelectorAll('.btn-emp-sig-upload').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = btn.getAttribute('data-emp-idx');
+        container.querySelector(`#inp-emp-sig-${idx}`)?.click();
+      });
+    });
+
+    container.querySelectorAll('[data-emp-sig-file]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const idx = Number(inp.getAttribute('data-emp-sig-file'));
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
+        if (!emp) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          syncEmpSigAcrossMonths(emp.id, reader.result);
+          this.saveLocal();
+          this.renderSetupTab(container);
+          this.showToast(`Đã lưu chữ ký cho ${emp.name} (áp dụng cho cả xuất PDF/Excel)!`, 'success');
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    container.querySelectorAll('.btn-emp-sig-clear').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-emp-idx'));
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
+        if (!emp) return;
+        syncEmpSigAcrossMonths(emp.id, '');
+        this.saveLocal();
+        this.renderSetupTab(container);
+        this.showToast(`Đã xóa chữ ký của ${emp.name}.`, 'info');
       });
     });
 
