@@ -137,6 +137,88 @@ function buildDefaultEmployees() {
   ];
 }
 
+function buildNov2026AttendanceSeed() {
+  const ym = '2026-11';
+  const daysCount = 30;
+  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07', 'EMP-08', 'EMP-09', 'EMP-10'];
+  const records = {};
+  empIds.forEach((empId) => {
+    const workDays = {};
+    const mealDays = {};
+    for (let d = 1; d <= daysCount; d++) {
+      const k = pad2(d);
+      const { isSunday } = getDayOfWeekLabel(ym, d);
+      if (empId === 'EMP-07' && d >= 16 && d <= 29) {
+        workDays[k] = isSunday ? '' : 'P';
+        mealDays[k] = 'P';
+      } else {
+        workDays[k] = isSunday ? '' : 'x';
+        mealDays[k] = 'x';
+      }
+    }
+    records[empId] = { workDays, mealDays };
+  });
+  return {
+    month: ym,
+    mealPrice: 50000,
+    records,
+    leaveForms: [
+      {
+        id: 'LEAVE-202611-VHS',
+        empId: 'EMP-07',
+        empName: 'Vi Hồng Sơn',
+        fromDate: '2026-11-17',
+        toDate: '2026-11-29',
+        note: 'Nghỉ phép năm (10 ngày phép năm — chăm sóc mẹ bị ngã ốm)',
+        fileName: 'Don_xin_nghi_phep_Vi_Hong_Son_T11_2026.jpg',
+        mimeType: 'image/jpeg',
+        driveFileId: '',
+        webViewLink: '',
+        uploadedAt: '2026-11-13T08:10:00.000Z',
+      },
+    ],
+    updatedAt: '2026-11-30T10:00:00.000Z',
+  };
+}
+
+function buildNov2026MonthlyKpiSeed() {
+  const emps = buildDefaultEmployees();
+  const scoresByEmp = {
+    'EMP-01': { qty: [0.93, 0.90, 0.91, 0.92], qual: [0.91, 0.90, 0.90, 0.91], time: [29, 30, 30, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-02': { qty: [0.70, 0.73, 0.71, 0.73], qual: [0.73, 0.70, 0.70, 0.72], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
+    'EMP-03': { qty: [0.92, 0.93, 0.90, 0.92], qual: [0.93, 0.92, 0.93, 0.93], time: [29, 29, 30, 29], rule: [30, 30, 30, 'tốt'] },
+    'EMP-04': { qty: [0.71, 0.72, 0.73, 0.70], qual: [0.72, 0.73, 0.71, 0.70], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
+    'EMP-05': { qty: [0.90, 0.92, 0.90, 0.93], qual: [0.91, 0.92, 0.91, 0.91], time: [30, 30, 30, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-06': { qty: [0.90, 0.93, 0.93, 0.92], qual: [0.92, 0.92, 0.92, 0.92], time: [30, 30, 29, 29], rule: [30, 30, 30, 'tốt'] },
+    'EMP-07': { qty: [0.91, 0.93, 0.91, 0.93], qual: [0.93, 0.93, 0.93, 0.91], time: [29, 29, 30, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-08': { qty: [0.92, 0.92, 0.92, 0.92], qual: [0.90, 0.90, 0.93, 0.91], time: [29, 30, 30, 29], rule: [30, 30, 30, 'tốt'] },
+    'EMP-09': { qty: [0.92, 0.91, 0.92, 0.92], qual: [0.92, 0.92, 0.91, 0.90], time: [29, 30, 29, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-10': { qty: [0.73, 0.70, 0.73, 0.70], qual: [0.70, 0.73, 0.71, 0.72], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
+  };
+  const evaluations = {};
+  emps.forEach((emp) => {
+    const sc = scoresByEmp[emp.id];
+    const tasks = emp.kpiTasks || [];
+    evaluations[emp.id] = {
+      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qty[i] })),
+      qualRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qual[i] })),
+      timeRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 30, actual: sc.time[i] })),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[0] },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[1] },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[2] },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
+      ],
+      coopRow: { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
+    };
+  });
+  return {
+    month: '2026-11',
+    evalDate: '2026-11-30',
+    evaluations,
+  };
+}
+
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
@@ -185,10 +267,16 @@ export class OfficeManager {
         },
       },
       employees: buildDefaultEmployees(),
-      employeesByMonth: {},
-      attendanceByMonth: {},
+      employeesByMonth: {
+        '2026-11': buildDefaultEmployees(),
+      },
+      attendanceByMonth: {
+        '2026-11': buildNov2026AttendanceSeed(),
+      },
       weeklyKpis: [],
-      monthlyKpis: {},
+      monthlyKpis: {
+        '2026-11': buildNov2026MonthlyKpiSeed(),
+      },
     };
   }
 
@@ -220,6 +308,27 @@ export class OfficeManager {
       this.data = raw ? this.normalizeData(JSON.parse(raw)) : this.createDefaultData();
     } catch (_) {
       this.data = this.createDefaultData();
+    }
+    this.ensureNov2026Seed();
+  }
+
+  ensureNov2026Seed() {
+    if (!this.data) return;
+    let changed = false;
+    if (!this.data.employeesByMonth['2026-11']) {
+      this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
+      changed = true;
+    }
+    if (!this.data.attendanceByMonth['2026-11']) {
+      this.data.attendanceByMonth['2026-11'] = buildNov2026AttendanceSeed();
+      changed = true;
+    }
+    if (!this.data.monthlyKpis['2026-11']) {
+      this.data.monthlyKpis['2026-11'] = buildNov2026MonthlyKpiSeed();
+      changed = true;
+    }
+    if (changed) {
+      this.saveLocal(true);
     }
   }
 
@@ -570,6 +679,9 @@ export class OfficeManager {
           </div>
 
           <div class="office-toolbar-group">
+            <button type="button" id="btn-att-leave-forms" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; background: #f5f3ff;" title="Quản lý & upload đơn xin nghỉ phép của nhân viên lên Drive">
+              <i class="fa-solid fa-file-medical"></i> Đơn xin nghỉ phép (${Array.isArray(monthObj.leaveForms) ? monthObj.leaveForms.length : 0})
+            </button>
             <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định X cho các ngày làm việc trong tháng">
               <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
             </button>
@@ -784,9 +896,208 @@ export class OfficeManager {
       this.showToast('Đã đồng bộ ký hiệu từ Bảng Chấm Công sang Bảng Ăn Ca!', 'success');
     });
 
+    container.querySelector('#btn-att-leave-forms')?.addEventListener('click', () => {
+      this.openLeaveFormsModal(ym, container);
+    });
+
     container.querySelector('#btn-att-export-excel')?.addEventListener('click', () => {
       this.exportAttendanceExcel(ym);
     });
+  }
+
+  openLeaveFormsModal(ym, tabContainer) {
+    const monthObj = this.getOrCreateMonthAttendance(ym);
+    if (!Array.isArray(monthObj.leaveForms)) monthObj.leaveForms = [];
+    const [yearStr, monthStr] = ym.split('-');
+    const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
+
+    document.getElementById('off-leave-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'off-leave-modal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 720px; width: 94vw; max-height: 88vh; display: flex; flex-direction: column;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <h3 style="margin: 0; font-size: 1rem;"><i class="fa-solid fa-file-medical" style="color: #7c3aed;"></i> Đơn xin nghỉ phép — Tháng ${monthStr}/${yearStr}</h3>
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">Upload ảnh/PDF đơn xin nghỉ phép lên Drive (<code>MAIO_Data/02_QuanLy_VanPhong/DonXinNghiPhep/${ym}</code>)</div>
+          </div>
+          <button type="button" class="btn-close-leave-modal" style="background: none; border: none; font-size: 1.4rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div class="modal-body" style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+          <form id="form-off-add-leave" style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+            <div class="office-grid-3">
+              <div class="office-field-group">
+                <label>Nhân viên *</label>
+                <select id="sel-leave-emp" required>
+                  ${employees.map((e) => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="office-field-group">
+                <label>Từ ngày *</label>
+                <input type="date" id="inp-leave-from" value="${ym}-01" required>
+              </div>
+              <div class="office-field-group">
+                <label>Đến ngày *</label>
+                <input type="date" id="inp-leave-to" value="${ym}-01" required>
+              </div>
+            </div>
+            <div class="office-grid-2">
+              <div class="office-field-group">
+                <label>Lý do / Ghi chú</label>
+                <input type="text" id="inp-leave-note" placeholder="VD: Nghỉ phép năm...">
+              </div>
+              <div class="office-field-group">
+                <label>File đơn xin nghỉ phép (Ảnh / PDF)</label>
+                <input type="file" id="inp-leave-file" accept="image/*,.pdf" required style="padding: 4px;">
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; cursor: pointer;">
+                <input type="checkbox" id="chk-leave-auto-p" checked>
+                <span>Tự động đánh dấu <strong>P</strong> trên Bảng Chấm công & Ăn ca</span>
+              </label>
+              <button type="submit" id="btn-submit-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn
+              </button>
+            </div>
+          </form>
+
+          <div id="off-leave-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+          <button type="button" class="button button-outline btn-close-leave-modal">Đóng</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const listEl = modal.querySelector('#off-leave-list');
+    const renderList = () => {
+      const items = monthObj.leaveForms || [];
+      if (items.length === 0) {
+        listEl.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-color); border-radius: 8px;">Chưa có đơn xin nghỉ phép nào trong tháng ${monthStr}/${yearStr}.</div>`;
+        return;
+      }
+      listEl.innerHTML = items.map((item) => `
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
+          <div>
+            <div style="font-weight: 700; font-size: 0.85rem;">${escapeHtml(item.empName)} <span style="font-weight: 500; color: var(--text-muted);">(${formatDateVN(item.fromDate)} → ${formatDateVN(item.toDate)})</span></div>
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(item.note || '')} • <i class="fa-regular fa-file"></i> ${escapeHtml(item.fileName || '')}</div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            ${item.webViewLink ? `<a href="${escapeHtml(item.webViewLink)}" target="_blank" rel="noopener noreferrer" class="button button-outline button-sm"><i class="fa-brands fa-google-drive"></i> Xem Drive</a>` : ''}
+            ${item.localDataUrl ? `<button type="button" class="button button-outline button-sm btn-preview-leave" data-lid="${item.id}"><i class="fa-solid fa-eye"></i> Xem</button>` : ''}
+            <button type="button" class="button button-outline button-sm btn-del-leave" data-lid="${item.id}" style="color: var(--danger); border-color: #fecaca;"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('.btn-preview-leave').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items.find((i) => i.id === btn.getAttribute('data-lid'));
+          if (item?.localDataUrl) window.open(item.localDataUrl, '_blank');
+        });
+      });
+
+      listEl.querySelectorAll('.btn-del-leave').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const lid = btn.getAttribute('data-lid');
+          if (!confirm('Xóa đơn xin nghỉ phép này?')) return;
+          monthObj.leaveForms = monthObj.leaveForms.filter((i) => i.id !== lid);
+          this.saveLocal();
+          renderList();
+        });
+      });
+    };
+
+    modal.querySelector('#form-off-add-leave')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const empId = modal.querySelector('#sel-leave-emp')?.value;
+      const emp = employees.find((x) => x.id === empId);
+      const fromDate = modal.querySelector('#inp-leave-from')?.value;
+      const toDate = modal.querySelector('#inp-leave-to')?.value;
+      const note = modal.querySelector('#inp-leave-note')?.value?.trim() || '';
+      const file = modal.querySelector('#inp-leave-file')?.files?.[0];
+      const autoP = modal.querySelector('#chk-leave-auto-p')?.checked;
+      if (!emp || !file) return;
+
+      const submitBtn = modal.querySelector('#btn-submit-leave');
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải lên...';
+
+      try {
+        let driveFileId = '';
+        let webViewLink = '';
+        if (gdrive && gdrive.isSignedIn() && !gdrive.currentUser?.isOffline) {
+          const folderId = await gdrive.ensureFolderPath(['02_QuanLy_VanPhong', 'DonXinNghiPhep', ym]);
+          const preloaded = await gdrive.listProjectFiles(folderId);
+          const safeName = `${emp.name.replace(/[^\w.\-() ]+/g, '_')}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
+          const res = await gdrive.uploadBinaryFile(safeName, file, file.type || 'application/octet-stream', folderId, preloaded);
+          if (res?.id) {
+            driveFileId = res.id;
+            webViewLink = res.webViewLink || `https://drive.google.com/file/d/${res.id}/view`;
+          }
+        }
+
+        let localDataUrl = '';
+        if (!driveFileId && file.type.startsWith('image/')) {
+          localDataUrl = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.readAsDataURL(file);
+          });
+        }
+
+        monthObj.leaveForms.push({
+          id: `LEAVE-${Date.now()}`,
+          empId: emp.id,
+          empName: emp.name,
+          fromDate,
+          toDate,
+          note,
+          fileName: file.name,
+          mimeType: file.type,
+          driveFileId,
+          webViewLink,
+          localDataUrl,
+          uploadedAt: new Date().toISOString(),
+        });
+
+        if (autoP && fromDate && toDate) {
+          const rec = monthObj.records[emp.id] || (monthObj.records[emp.id] = { workDays: {}, mealDays: {} });
+          const daysCount = getDaysInMonth(ym);
+          for (let d = 1; d <= daysCount; d++) {
+            const iso = `${ym}-${pad2(d)}`;
+            if (iso >= fromDate && iso <= toDate) {
+              const { isSunday } = getDayOfWeekLabel(ym, d);
+              rec.workDays[pad2(d)] = isSunday ? '' : 'P';
+              rec.mealDays[pad2(d)] = 'P';
+            }
+          }
+        }
+
+        monthObj.updatedAt = new Date().toISOString();
+        this.saveLocal();
+        renderList();
+        this.showToast(`Đã lưu đơn xin nghỉ phép của ${emp.name}!`, 'success');
+      } catch (err) {
+        alert(`Lỗi tải đơn xin nghỉ phép: ${err.message}`);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn';
+      }
+    });
+
+    const closeModal = () => {
+      modal.remove();
+      this.renderAttendanceTab(tabContainer);
+    };
+    modal.querySelectorAll('.btn-close-leave-modal').forEach((b) => b.addEventListener('click', closeModal));
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    renderList();
   }
 
   async exportAttendanceExcel(ym) {
@@ -1056,6 +1367,15 @@ export class OfficeManager {
       } else {
         ws.getColumn(3 + daysCount).width = 13;
       }
+
+      ws.pageSetup = {
+        paperSize: 9,
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
+      };
     };
 
     buildSheet('Cham Cong', false);
@@ -1644,35 +1964,44 @@ export class OfficeManager {
       top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' },
     };
     const [y, m] = ym.split('-');
+    const daysCount = getDaysInMonth(ym);
     const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
     const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
 
     const ws = wb.addWorksheet('Tong hop danh gia');
-    ws.mergeCells('A1:E1');
-    ws.getCell('A1').value = 'BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG';
-    ws.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws.getCell('A1').value = this.data.settings.companyName;
+    ws.getCell('A1').font = { name: 'Times New Roman', size: 10, bold: true };
     ws.getCell('A2').value = `Đơn vị: ${this.data.settings.projectName} - ${this.data.settings.location}`;
-    ws.getCell('A3').value = `Kỳ đánh giá: Tháng ${m}/${y}`;
+    ws.getCell('A2').font = { name: 'Times New Roman', size: 10 };
+    ws.mergeCells('A3:E3');
+    ws.getCell('A3').value = 'BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG CỦA ĐƠN VỊ';
+    ws.getCell('A3').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws.getCell('A3').alignment = { horizontal: 'center', wrapText: true };
+    ws.getRow(3).height = 28;
+    ws.mergeCells('A4:E4');
+    ws.getCell('A4').value = `Từ ngày 01 tháng ${m} năm ${y} đến ngày ${pad2(daysCount)} tháng ${m} năm ${y}`;
+    ws.getCell('A4').font = { name: 'Times New Roman', size: 10, italic: true };
+    ws.getCell('A4').alignment = { horizontal: 'center' };
 
     ['STT', 'Họ và tên', 'Chức danh', 'Tổng điểm hoàn thành CV', 'Xếp loại'].forEach((h, i) => {
-      const c = ws.getCell(5, i + 1);
+      const c = ws.getCell(6, i + 1);
       c.value = h;
       c.font = { name: 'Times New Roman', size: 10, bold: true };
       c.border = borderThin;
-      c.alignment = { horizontal: 'center' };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     });
 
     const empSheets = [];
     employees.forEach((emp, idx) => {
-      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', getDaysInMonth(ym));
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const safeName = `${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
-      const totalRow = this.writeKpiEvalSheet(wb, safeName, `(Tháng ${m}/${y})`, emp, ev, borderThin);
+      const totalRow = this.writeKpiEvalSheet(wb, safeName, `Từ ngày 01/${m}/${y} đến ngày ${pad2(daysCount)}/${m}/${y}`, emp, ev, borderThin);
       empSheets.push({ emp, ev, safeName, totalRow });
     });
 
     empSheets.forEach(({ emp, ev, safeName, totalRow }, idx) => {
       const total = this.computeKpiScores(ev).totalScore;
-      const r = 6 + idx;
+      const r = 7 + idx;
       ws.getCell(r, 1).value = idx + 1;
       ws.getCell(r, 2).value = emp.name;
       ws.getCell(r, 3).value = emp.role || '';
@@ -1689,15 +2018,27 @@ export class OfficeManager {
         const c = ws.getCell(r, i);
         c.border = borderThin;
         c.font = { name: 'Times New Roman', size: 10 };
-        c.alignment = { horizontal: i === 2 || i === 3 ? 'left' : 'center' };
+        c.alignment = { horizontal: i === 2 || i === 3 ? 'left' : 'center', vertical: 'middle' };
       }
     });
+
+    const sigRowSum = 9 + empSheets.length;
+    ws.getCell(sigRowSum, 2).value = 'Trưởng Ban ĐHDA';
+    ws.getCell(sigRowSum, 2).font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell(sigRowSum, 2).alignment = { horizontal: 'center' };
+    ws.getCell(sigRowSum, 4).value = 'Ban Đầu Tư & Quản Lý Dự Án';
+    ws.getCell(sigRowSum, 4).font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell(sigRowSum, 4).alignment = { horizontal: 'center' };
+    ws.getCell(sigRowSum + 4, 2).value = this.data.settings.signatures?.directorName || 'Nguyễn Hiếu Thảo';
+    ws.getCell(sigRowSum + 4, 2).font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell(sigRowSum + 4, 2).alignment = { horizontal: 'center' };
 
     ws.getColumn(1).width = 6;
     ws.getColumn(2).width = 24;
     ws.getColumn(3).width = 22;
     ws.getColumn(4).width = 24;
     ws.getColumn(5).width = 14;
+    ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
 
     const buf = await wb.xlsx.writeBuffer();
     this.downloadBlob(buf, `KPI_Thang_${m}_${y}.xlsx`);
@@ -1728,6 +2069,29 @@ export class OfficeManager {
     });
 
     let r = 9;
+    // Mục 1: Công việc chuyên môn đảm nhiệm (theo mẫu PDF/XLSM)
+    ws.getCell(r, 1).value = 1;
+    ws.getCell(r, 2).value = 'Công việc chuyên môn đảm nhiệm';
+    for (let c = 1; c <= 8; c++) {
+      ws.getCell(r, c).font = { name: 'Times New Roman', size: 10, bold: true };
+      ws.getCell(r, c).border = borderThin;
+    }
+    r++;
+    const tasks = Array.isArray(emp.kpiTasks) && emp.kpiTasks.length
+      ? emp.kpiTasks
+      : ['Thực hiện công việc chuyên môn theo phân công của Trưởng ban'];
+    tasks.forEach((t, idx) => {
+      ws.getCell(r, 1).value = `1.${idx + 1}`;
+      ws.getCell(r, 2).value = t;
+      for (let c = 1; c <= 8; c++) {
+        const cell = ws.getCell(r, c);
+        cell.border = borderThin;
+        cell.font = { name: 'Times New Roman', size: 10 };
+        cell.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      }
+      r++;
+    });
+
     const groupRows = [];
     const writeGroup = (stt, label, score, rows, maxPts, isTextRule = false) => {
       const headerRow = r;
@@ -1814,6 +2178,23 @@ export class OfficeManager {
       ws.getCell(r, c).border = borderThin;
     }
 
+    // Khu vực chữ ký cuối trang (theo mẫu PDF)
+    const sigR = r + 2;
+    const sigCols = [
+      { col: 2, title: 'Cán bộ nhân viên', name: emp.name },
+      { col: 4, title: 'Trưởng ban ĐH dự án', name: this.data.settings.signatures?.directorName || 'Nguyễn Hiếu Thảo' },
+      { col: 6, title: 'Trưởng ban ĐT & QLDA', name: '' },
+      { col: 8, title: 'Phòng NS & QHCC', name: this.data.settings.signatures?.hrName || 'Đoàn Thu Thủy' },
+    ];
+    sigCols.forEach((sc) => {
+      ws.getCell(sigR, sc.col).value = sc.title;
+      ws.getCell(sigR, sc.col).font = { name: 'Times New Roman', size: 10, bold: true };
+      ws.getCell(sigR, sc.col).alignment = { horizontal: 'center' };
+      ws.getCell(sigR + 4, sc.col).value = sc.name;
+      ws.getCell(sigR + 4, sc.col).font = { name: 'Times New Roman', size: 10, bold: true };
+      ws.getCell(sigR + 4, sc.col).alignment = { horizontal: 'center' };
+    });
+
     ws.getColumn(1).width = 7;
     ws.getColumn(2).width = 48;
     ws.getColumn(3).width = 10;
@@ -1822,6 +2203,7 @@ export class OfficeManager {
     ws.getColumn(6).width = 10;
     ws.getColumn(7).width = 12;
     ws.getColumn(8).width = 12;
+    ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
     return totalRowIdx;
   }
 
