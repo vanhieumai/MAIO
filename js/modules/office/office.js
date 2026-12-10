@@ -2415,6 +2415,9 @@ export class OfficeManager {
             <button type="button" id="btn-kpi-open-settings" class="button button-outline button-sm" title="Thiết lập thang xếp loại KPI (AA, A, B, C, D) và quy tắc đánh giá">
               <i class="fa-solid fa-sliders"></i> Cài đặt xếp loại
             </button>
+            <button type="button" id="btn-kpi-random-a" class="button button-outline button-sm" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Chấm điểm ngẫu nhiên xếp loại A cho các thành viên đang chọn và tự chia ngược xuống bảng KPI">
+              <i class="fa-solid fa-dice"></i> Random A
+            </button>
           </div>
           <div class="office-toolbar-group">
             <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
@@ -2491,6 +2494,32 @@ export class OfficeManager {
       setTimeout(() => {
         document.getElementById('off-kpi-settings-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
+    });
+
+    container.querySelector('#btn-kpi-random-a')?.addEventListener('click', () => {
+      const scale = this.getKpiGradingScale();
+      const idxA = scale.findIndex((g) => String(g.label).trim().toUpperCase() === 'A');
+      const minA = idxA >= 0 ? Number(scale[idxA].minScore ?? 80) : 80;
+      const upperA = idxA > 0 ? Number(scale[idxA - 1].minScore ?? 95) - 0.15 : 94.5;
+      const lowBound = Math.min(upperA - 0.5, Math.max(minA + 1, upperA - 3.6));
+      const highBound = Math.max(lowBound + 0.5, upperA);
+
+      const checkedIds = Array.from(container.querySelectorAll('.chk-kpi-pdf-emp:checked')).map((c) => c.getAttribute('data-emp-id'));
+      const targetEmps = checkedIds.length > 0
+        ? employees.filter((e) => checkedIds.includes(e.id))
+        : employees;
+
+      targetEmps.forEach((emp) => {
+        const ev = monthKpi.evaluations[emp.id];
+        if (!ev) return;
+        const raw = lowBound + Math.random() * (highBound - lowBound);
+        const target = Math.round(raw * 100) / 100;
+        this.distributeKpiFromTargetScore(ev, target, daysCount);
+      });
+
+      this.saveLocal();
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã chấm ngẫu nhiên loại A (${lowBound.toFixed(1)}–${highBound.toFixed(1)} điểm) cho ${targetEmps.length} thành viên!`, 'success');
     });
 
     container.querySelectorAll('[data-kpi-emp-row]').forEach((tr) => {
