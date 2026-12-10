@@ -2383,7 +2383,9 @@ export class OfficeManager {
                     <td style="text-align: center;">${idx + 1}</td>
                     <td><strong>${escapeHtml(emp.name)}</strong></td>
                     <td>${escapeHtml(emp.role || '')}</td>
-                    <td style="text-align: center;"><strong>${total.toFixed(2)}</strong></td>
+                    <td style="text-align: center;">
+                      <input type="number" step="0.01" min="0" max="100" class="kpi-input-inline kpi-input-num" data-kpi-target-emp="${emp.id}" value="${total.toFixed(2)}" title="Nhập điểm kết tổng để tự chia ngược ra bảng KPI bên dưới" style="font-weight: 800; text-align: center; width: 92px;">
+                    </td>
                     <td style="text-align: center;"><span class="badge ${grade === 'A' ? 'badge-success' : grade === 'B' ? 'badge-primary' : 'badge-warning'}">${grade}</span></td>
                   </tr>
                 `;
@@ -2411,9 +2413,26 @@ export class OfficeManager {
     });
 
     container.querySelectorAll('[data-kpi-emp-row]').forEach((tr) => {
-      tr.addEventListener('click', () => {
+      tr.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('[data-kpi-target-emp]')) return;
         this.selectedKpiEmpId = tr.getAttribute('data-kpi-emp-row');
         this.renderKpiMonthTab(container);
+      });
+    });
+
+    container.querySelectorAll('[data-kpi-target-emp]').forEach((inp) => {
+      inp.addEventListener('click', (e) => e.stopPropagation());
+      inp.addEventListener('change', (e) => {
+        const empId = inp.getAttribute('data-kpi-target-emp');
+        const target = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+        const ev = monthKpi.evaluations[empId];
+        if (!ev) return;
+        this.distributeKpiFromTargetScore(ev, target, daysCount);
+        this.selectedKpiEmpId = empId;
+        this.saveLocal();
+        this.renderKpiMonthTab(container);
+        const empName = employees.find((x) => x.id === empId)?.name || '';
+        this.showToast(`Đã chia ngược điểm ${target.toFixed(2)} vào bảng KPI của ${empName}!`, 'success');
       });
     });
 
@@ -2452,20 +2471,117 @@ export class OfficeManager {
     }
   }
 
+  distributeKpiFromTargetScore(ev, targetScore, daysCount = 30) {
+    if (!ev) return;
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const t = clamp(Number(targetScore) || 0, 0, 100);
+    const dCount = Math.max(1, Number(daysCount) || 30);
+
+    // 1. Tính mục 6 (Tính hợp tác - 10đ) & mục 5 (Nội quy - 10đ)
+    if (t >= 85) {
+      ev.coopRow = { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' };
+      (ev.ruleRows || []).forEach((r, idx) => {
+        if (idx < 3) { r.plan = dCount; r.actual = dCount; }
+        else { r.plan = 'Tốt'; r.actual = 'Tốt'; }
+      });
+    } else if (t >= 70) {
+      ev.coopRow = { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' };
+      const ruleDays = Math.max(1, dCount - 2);
+      (ev.ruleRows || []).forEach((r, idx) => {
+        if (idx < 3) { r.plan = dCount; r.actual = ruleDays; }
+        else { r.plan = 'Tốt'; r.actual = 'Tốt'; }
+      });
+    } else {
+      const coopR = clamp(t / 100, 0.4, 1);
+      ev.coopRow = { weight: 1, unit: 'Tháng', plan: 1, actual: Number(coopR.toFixed(2)) };
+      const ruleDays = Math.max(1, Math.round(dCount * clamp(t / 100, 0.5, 1)));
+      (ev.ruleRows || []).forEach((r, idx) => {
+        if (idx < 3) { r.plan = dCount; r.actual = ruleDays; }
+        else { r.plan = 'Tốt'; r.actual = 'Tốt'; }
+      });
+    }
+
+    // 2. Tính mục 4 (Thời gian - 10đ)
+    const timeRatioTarget = t >= 90 ? 0.96 : (t >= 75 ? 0.93 : clamp(t / 100, 0.5, 0.95));
+    (ev.timeRows || []).forEach((r, idx) => {
+      r.plan = dCount;
+      const offset = (idx % 2 === 0 ? 0 : -1);
+      r.actual = clamp(Math.round(dCount * timeRatioTarget) + offset, 0, dCount);
+    });
+
+    // 3. Tính phần điểm còn lại cần phân bổ cho Mục 2 (35đ) & Mục 3 (35đ)
+    const preScores = this.computeKpiScores(ev);
+    const fixedPts = preScores.timeScore + preScores.ruleScore + preScores.coopScore;
+    let rem70 = clamp(t - fixedPts, 0, 70);
+
+    // Nếu t > 70 + fixedPts (vượt 100% ở mục 2 & 3), tăng thêm mục 4 lên tối đa dCount
+    if (t - fixedPts > 70) {
+      (ev.timeRows || []).forEach((r) => { r.actual = dCount; });
+      const s2 = this.computeKpiScores(ev);
+      rem70 = clamp(t - (s2.timeScore + s2.ruleScore + s2.coopScore), 0, 70);
+    }
+
+    const baseR = rem70 / 70;
+    const offsets = [0.01, -0.01, 0, -0.01, -0.01, 0.01, 0, 0.01];
+    const applySection = (rows, offsetStart) => {
+      (rows || []).forEach((r, i) => {
+        r.plan = 1;
+        const w = Number(r.weight) || 0;
+        if (w <= 0) { r.actual = 0; return; }
+        const val = clamp(baseR + offsets[(offsetStart + i) % offsets.length], 0, 1);
+        r.actual = Number(val.toFixed(2));
+      });
+    };
+    applySection(ev.qtyRows, 0);
+    applySection(ev.qualRows, 4);
+
+    // 4. Hiệu chỉnh sai số vào dòng có trọng số lớn nhất để tổng điểm khớp chính xác targetScore
+    const nowScores = this.computeKpiScores(ev);
+    const diff = t - nowScores.totalScore;
+    const qtyWeightSum = (ev.qtyRows || []).reduce((a, r) => a + (Number(r.weight) || 0), 0);
+    if (Math.abs(diff) > 0.0001 && qtyWeightSum > 0) {
+      let bestRow = null;
+      let bestMaxPts = 0;
+      (ev.qtyRows || []).forEach((r) => {
+        if ((Number(r.weight) || 0) > bestMaxPts) { bestMaxPts = Number(r.weight) || 0; bestRow = r; }
+      });
+      if (bestRow && bestMaxPts > 0) {
+        const deltaRatio = diff / (35 * bestMaxPts);
+        bestRow.actual = Number(clamp((Number(bestRow.actual) || 0) + deltaRatio, 0, 1).toFixed(4));
+      }
+    }
+  }
+
   buildKpiDetailCardHtml({ mode, title, week, employees, activeEmp, ev }) {
     const scores = this.computeKpiScores(ev);
     const renderSectionRows = (secKey, rows, maxPts, unitLabel) =>
       (rows || []).map((r, i) => {
         const ratio = this.calcKpiRowRatio(r.plan, r.actual);
         const pts = maxPts * (Number(r.weight) || 0) * ratio;
+        const isPctSection = secKey === 'qtyRows' || secKey === 'qualRows';
+        const fmtPctInput = (v) => {
+          const n = Number(v);
+          if (!Number.isFinite(n)) return 0;
+          return Math.round(n * 1000) / 10;
+        };
         return `
           <tr>
             <td style="text-align: center;">${secKey === 'qtyRows' ? `2.${i + 1}` : secKey === 'qualRows' ? `3.${i + 1}` : secKey === 'timeRows' ? `4.${i + 1}` : `5.${i + 1}`}</td>
             <td><input type="text" class="kpi-input-inline" data-kpi-sec="${secKey}" data-idx="${i}" data-field="title" value="${escapeHtml(r.title)}"></td>
             <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" value="${Number(r.weight || 0)}"></td>
             <td style="text-align: center;">${escapeHtml(r.unit || unitLabel)}</td>
-            <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" value="${escapeHtml(r.plan)}"></td>
-            <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" value="${escapeHtml(r.actual)}"></td>
+            <td>
+              ${isPctSection
+                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" data-is-pct="1" value="${fmtPctInput(r.plan)}" style="width:52px;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
+                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" value="${escapeHtml(r.plan)}">`
+              }
+            </td>
+            <td>
+              ${isPctSection
+                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" data-is-pct="1" value="${fmtPctInput(r.actual)}" style="width:52px;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
+                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" value="${escapeHtml(r.actual)}">`
+              }
+            </td>
             <td style="text-align: center;">${(ratio * 100).toFixed(1)}%</td>
             <td style="text-align: right;"><strong>${pts.toFixed(2)}</strong></td>
           </tr>
@@ -2601,9 +2717,16 @@ export class OfficeManager {
         const sec = inp.getAttribute('data-kpi-sec');
         const idx = Number(inp.getAttribute('data-idx'));
         const field = inp.getAttribute('data-field');
+        const isPct = inp.getAttribute('data-is-pct') === '1';
         const row = ev[sec]?.[idx];
         if (!row) return;
-        row[field] = field === 'weight' ? Number(e.target.value) || 0 : e.target.value;
+        if (field === 'weight') {
+          row[field] = Number(e.target.value) || 0;
+        } else if (isPct) {
+          row[field] = (Number(e.target.value) || 0) / 100;
+        } else {
+          row[field] = e.target.value;
+        }
         this.saveLocal();
         rerender();
       });
@@ -2878,6 +3001,7 @@ export class OfficeManager {
           const cell = ws.getCell(r, i);
           cell.border = borderThin;
           cell.font = { name: 'Times New Roman', size: 10 };
+          if ((stt === 2 || stt === 3) && (i === 5 || i === 6)) cell.numFmt = '0%';
           if (i === 7) cell.numFmt = '0.0%';
           if (i === 8) cell.numFmt = '0.00';
         }
