@@ -22,6 +22,23 @@ const ATT_CODES = [
 
 const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
+const DEFAULT_KPI_GRADING_SCALE = [
+  { label: 'AA', minScore: 95, desc: 'Xuất sắc (95 ÷ 100)' },
+  { label: 'A', minScore: 80, desc: 'Hoàn thành tốt (80 ÷ 94)' },
+  { label: 'B', minScore: 70, desc: 'Hoàn thành (70 ÷ 79)' },
+  { label: 'C', minScore: 50, desc: 'Cần cố gắng (50 ÷ 69)' },
+  { label: 'D', minScore: 0, desc: 'Không đạt (< 50)' },
+];
+
+const DEFAULT_KPI_EVAL_CONFIG = {
+  qtyMax: 35,
+  qualMax: 35,
+  timeMax: 10,
+  ruleMax: 10,
+  coopMax: 10,
+  skipGradeForDirector: false,
+};
+
 function todayIso() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -636,6 +653,8 @@ export class OfficeManager {
           deptHeadName: 'Trịnh Thái Toàn',
           deptHeadSig: '',
         },
+        kpiGradingScale: DEFAULT_KPI_GRADING_SCALE.map((g) => ({ ...g })),
+        kpiEvalConfig: { ...DEFAULT_KPI_EVAL_CONFIG },
       },
       employees: buildDefaultEmployees(),
       employeesByMonth: {
@@ -681,6 +700,13 @@ export class OfficeManager {
         signers: {
           ...def.settings.signers,
           ...(raw.settings?.signers || {}),
+        },
+        kpiGradingScale: Array.isArray(raw.settings?.kpiGradingScale) && raw.settings.kpiGradingScale.length > 0
+          ? raw.settings.kpiGradingScale.map((g) => ({ ...g }))
+          : DEFAULT_KPI_GRADING_SCALE.map((g) => ({ ...g })),
+        kpiEvalConfig: {
+          ...DEFAULT_KPI_EVAL_CONFIG,
+          ...(raw.settings?.kpiEvalConfig || {}),
         },
       },
       employees: Array.isArray(raw.employees) && raw.employees.length > 0 ? raw.employees : def.employees,
@@ -1042,26 +1068,65 @@ export class OfficeManager {
     return Math.max(0, aNum / pNum);
   }
 
+  getKpiGradingScale() {
+    const raw = this.data?.settings?.kpiGradingScale;
+    const list = Array.isArray(raw) && raw.length > 0 ? raw : DEFAULT_KPI_GRADING_SCALE;
+    return [...list].sort((a, b) => Number(b.minScore || 0) - Number(a.minScore || 0));
+  }
+
+  getKpiEvalConfig() {
+    return {
+      ...DEFAULT_KPI_EVAL_CONFIG,
+      ...(this.data?.settings?.kpiEvalConfig || {}),
+    };
+  }
+
   computeKpiScores(ev) {
     if (!ev) return { qtyScore: 0, qualScore: 0, timeScore: 0, ruleScore: 0, coopScore: 0, totalScore: 0 };
+    const cfg = this.getKpiEvalConfig();
     const sumSection = (rows, maxPts) =>
       (rows || []).reduce((acc, r) => acc + maxPts * (Number(r.weight) || 0) * this.calcKpiRowRatio(r.plan, r.actual), 0);
 
-    const qtyScore = sumSection(ev.qtyRows, 35);
-    const qualScore = sumSection(ev.qualRows, 35);
-    const timeScore = sumSection(ev.timeRows, 10);
-    const ruleScore = sumSection(ev.ruleRows, 10);
-    const coopScore = 10 * (Number(ev.coopRow?.weight) || 1) * this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+    const qtyScore = sumSection(ev.qtyRows, Number(cfg.qtyMax) || 35);
+    const qualScore = sumSection(ev.qualRows, Number(cfg.qualMax) || 35);
+    const timeScore = sumSection(ev.timeRows, Number(cfg.timeMax) || 10);
+    const ruleScore = sumSection(ev.ruleRows, Number(cfg.ruleMax) || 10);
+    const coopScore = (Number(cfg.coopMax) || 10) * (Number(ev.coopRow?.weight) || 1) * this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
     const totalScore = qtyScore + qualScore + timeScore + ruleScore + coopScore;
     return { qtyScore, qualScore, timeScore, ruleScore, coopScore, totalScore };
   }
 
-  getGradeFromScore(score) {
-    const n = Number(score) || 0;
-    if (n >= 90) return 'A';
-    if (n >= 75) return 'B';
-    if (n >= 60) return 'C';
-    return 'D';
+  getGradeFromScore(score, emp = null) {
+    const cfg = this.getKpiEvalConfig();
+    if (cfg.skipGradeForDirector && emp && (emp.id === 'EMP-01' || String(emp.role || '').toLowerCase().includes('trưởng ban'))) {
+      return '';
+    }
+    const n = Math.round((Number(score) || 0) * 100) / 100;
+    const scale = this.getKpiGradingScale();
+    for (const item of scale) {
+      if (n >= Number(item.minScore ?? 0)) return item.label;
+    }
+    return scale[scale.length - 1]?.label || 'D';
+  }
+
+  getGradeBadgeStyle(grade) {
+    if (grade === 'AA') return 'background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-weight:800;';
+    if (grade === 'A') return 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; font-weight:700;';
+    if (grade === 'B') return 'background:#dbeafe; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:700;';
+    if (grade === 'C') return 'background:#fef3c7; color:#b45309; border:1px solid #fde68a; font-weight:700;';
+    if (grade === 'D') return 'background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; font-weight:700;';
+    return '';
+  }
+
+  buildExcelGradeFormula(colLetter, rowIdx) {
+    const scale = this.getKpiGradingScale();
+    if (scale.length === 0) return '""';
+    let expr = `"${scale[scale.length - 1].label}"`;
+    for (let i = scale.length - 2; i >= 0; i--) {
+      const item = scale[i];
+      expr = `IF(${colLetter}${rowIdx}>=${Number(item.minScore || 0)},"${item.label}",${expr})`;
+    }
+    return expr;
   }
 
   // ==================== RENDER CHÍNH ====================
@@ -2347,6 +2412,9 @@ export class OfficeManager {
           <div class="office-toolbar-group">
             <label style="font-size: 0.82rem; font-weight: 600;">Tháng KPI:</label>
             <input type="month" id="inp-kpi-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            <button type="button" id="btn-kpi-open-settings" class="button button-outline button-sm" title="Thiết lập thang xếp loại KPI (AA, A, B, C, D) và quy tắc đánh giá">
+              <i class="fa-solid fa-sliders"></i> Cài đặt xếp loại
+            </button>
           </div>
           <div class="office-toolbar-group">
             <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
@@ -2379,7 +2447,7 @@ export class OfficeManager {
               ${employees.map((emp, idx) => {
                 const ev = monthKpi.evaluations[emp.id];
                 const total = this.computeKpiScores(ev).totalScore;
-                const grade = this.getGradeFromScore(total);
+                const grade = this.getGradeFromScore(total, emp);
                 const isSel = emp.id === activeEmp?.id;
                 const isChecked = !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(emp.id);
                 return `
@@ -2391,7 +2459,7 @@ export class OfficeManager {
                     <td style="text-align: center;">
                       <input type="number" step="0.01" min="0" max="100" class="kpi-input-inline kpi-input-num" data-kpi-target-emp="${emp.id}" value="${total.toFixed(2)}" title="Nhập điểm kết tổng để tự chia ngược ra bảng KPI bên dưới" style="font-weight: 800; text-align: center; width: 92px;">
                     </td>
-                    <td style="text-align: center;"><span class="badge ${grade === 'A' ? 'badge-success' : grade === 'B' ? 'badge-primary' : 'badge-warning'}">${grade}</span></td>
+                    <td style="text-align: center;">${grade ? `<span class="badge" style="${this.getGradeBadgeStyle(grade)}">${grade}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
                   </tr>
                 `;
               }).join('')}
@@ -2415,6 +2483,14 @@ export class OfficeManager {
         this.selectedKpiMonth = e.target.value;
         this.renderKpiMonthTab(container);
       }
+    });
+
+    container.querySelector('#btn-kpi-open-settings')?.addEventListener('click', () => {
+      this.currentTab = 'setup';
+      this.render();
+      setTimeout(() => {
+        document.getElementById('off-kpi-settings-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     });
 
     container.querySelectorAll('[data-kpi-emp-row]').forEach((tr) => {
@@ -2891,10 +2967,10 @@ export class OfficeManager {
         result: Number(total.toFixed(2)),
       };
       ws.getCell(r, 4).numFmt = '0.00';
-      ws.getCell(r, 5).value = {
-        formula: `IF(D${r}>=90,"A",IF(D${r}>=75,"B",IF(D${r}>=60,"C","D")))`,
-        result: this.getGradeFromScore(total),
-      };
+      const gradeRes = this.getGradeFromScore(total, emp);
+      ws.getCell(r, 5).value = gradeRes
+        ? { formula: this.buildExcelGradeFormula('D', r), result: gradeRes }
+        : '';
       for (let i = 1; i <= 5; i++) {
         const c = ws.getCell(r, i);
         c.border = borderThin;
@@ -3118,7 +3194,7 @@ export class OfficeManager {
     const sumRowsHtml = employees.map((emp, idx) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const total = this.computeKpiScores(ev).totalScore;
-      const grade = idx === 0 && emp.id === 'EMP-01' ? '' : this.getGradeFromScore(total);
+      const grade = this.getGradeFromScore(total, emp);
       return `
         <tr>
           <td class="tc">${idx + 1}</td>
@@ -3451,6 +3527,72 @@ export class OfficeManager {
         </div>
       </div>
 
+      <div class="office-card" style="margin-bottom: 12px;" id="off-kpi-settings-card">
+        <div class="office-toolbar" style="margin-bottom: 10px;">
+          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-award" style="color: var(--primary);"></i> Cài đặt Xếp loại KPI &amp; Đánh giá KPI</h3>
+          <button type="button" id="btn-kpi-reset-settings" class="button button-outline button-sm" title="Khôi phục thang xếp loại & điểm tối đa mặc định theo quy chuẩn công ty">
+            <i class="fa-solid fa-rotate-left"></i> Khôi phục mặc định
+          </button>
+        </div>
+        <div class="office-grid-2" style="gap: 16px;">
+          <div>
+            <div style="font-weight: 700; font-size: 0.84rem; margin-bottom: 6px;">1. Thang xếp loại KPI (AA, A, B, C, D)</div>
+            <div class="att-table-wrap">
+              <table class="kpi-table">
+                <thead>
+                  <tr>
+                    <th style="width: 76px;">Xếp loại</th>
+                    <th style="width: 110px;">Điểm từ (≥)</th>
+                    <th>Ghi chú / Mức hoàn thành</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${(Array.isArray(s.kpiGradingScale) && s.kpiGradingScale.length ? s.kpiGradingScale : DEFAULT_KPI_GRADING_SCALE).map((g, gi) => `
+                    <tr>
+                      <td><input type="text" class="kpi-input-inline" data-grade-idx="${gi}" data-grade-field="label" value="${escapeHtml(g.label)}" style="text-align: center; font-weight: 800;"></td>
+                      <td><input type="number" step="0.5" min="0" max="100" class="kpi-input-inline kpi-input-num" data-grade-idx="${gi}" data-grade-field="minScore" value="${Number(g.minScore ?? 0)}"></td>
+                      <td><input type="text" class="kpi-input-inline" data-grade-idx="${gi}" data-grade-field="desc" value="${escapeHtml(g.desc || '')}"></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-weight: 700; font-size: 0.84rem; margin-bottom: 6px;">2. Cơ cấu điểm đánh giá KPI (Tổng: ${(Number(s.kpiEvalConfig?.qtyMax ?? 35) + Number(s.kpiEvalConfig?.qualMax ?? 35) + Number(s.kpiEvalConfig?.timeMax ?? 10) + Number(s.kpiEvalConfig?.ruleMax ?? 10) + Number(s.kpiEvalConfig?.coopMax ?? 10))} điểm)</div>
+            <div class="office-grid-2" style="gap: 8px;">
+              <div class="office-field-group">
+                <label>Khối lượng công việc (tối đa)</label>
+                <input type="number" min="0" max="100" data-kpi-cfg="qtyMax" value="${Number(s.kpiEvalConfig?.qtyMax ?? 35)}">
+              </div>
+              <div class="office-field-group">
+                <label>Chất lượng công việc (tối đa)</label>
+                <input type="number" min="0" max="100" data-kpi-cfg="qualMax" value="${Number(s.kpiEvalConfig?.qualMax ?? 35)}">
+              </div>
+              <div class="office-field-group">
+                <label>Thời gian hoàn thành (tối đa)</label>
+                <input type="number" min="0" max="100" data-kpi-cfg="timeMax" value="${Number(s.kpiEvalConfig?.timeMax ?? 10)}">
+              </div>
+              <div class="office-field-group">
+                <label>Tuân thủ nội quy (tối đa)</label>
+                <input type="number" min="0" max="100" data-kpi-cfg="ruleMax" value="${Number(s.kpiEvalConfig?.ruleMax ?? 10)}">
+              </div>
+              <div class="office-field-group">
+                <label>Tính hợp tác (tối đa)</label>
+                <input type="number" min="0" max="100" data-kpi-cfg="coopMax" value="${Number(s.kpiEvalConfig?.coopMax ?? 10)}">
+              </div>
+              <div class="office-field-group" style="display:flex; align-items:flex-end; padding-bottom: 6px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
+                  <input type="checkbox" id="chk-kpi-skip-director-grade" ${s.kpiEvalConfig?.skipGradeForDirector ? 'checked' : ''}>
+                  Không xếp loại Trưởng ban ĐHDA
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="office-card" style="margin-bottom: 12px;">
         <h3 style="margin: 0 0 12px 0; font-size: 0.96rem;"><i class="fa-solid fa-pen-nib" style="color: var(--primary);"></i> Người lập & Ảnh chữ ký (nhúng trực tiếp khi xuất Excel)</h3>
         <div class="office-grid-3">
@@ -3559,6 +3701,51 @@ export class OfficeManager {
     bindSetting('#inp-off-location', 'location');
     bindSetting('#inp-off-meal-price', 'mealPrice', true);
     bindSetting('#inp-off-meal-note', 'mealNote');
+
+    container.querySelectorAll('[data-grade-idx]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const gi = Number(inp.getAttribute('data-grade-idx'));
+        const field = inp.getAttribute('data-grade-field');
+        if (!Array.isArray(s.kpiGradingScale)) {
+          s.kpiGradingScale = DEFAULT_KPI_GRADING_SCALE.map((g) => ({ ...g }));
+        }
+        const row = s.kpiGradingScale[gi];
+        if (!row) return;
+        row[field] = field === 'minScore' ? Number(e.target.value) || 0 : e.target.value;
+        this.saveLocal();
+        this.showToast('Đã lưu thang xếp loại KPI!', 'success');
+      });
+    });
+
+    container.querySelectorAll('[data-kpi-cfg]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const field = inp.getAttribute('data-kpi-cfg');
+        if (!s.kpiEvalConfig || typeof s.kpiEvalConfig !== 'object') {
+          s.kpiEvalConfig = { ...DEFAULT_KPI_EVAL_CONFIG };
+        }
+        s.kpiEvalConfig[field] = Number(e.target.value) || 0;
+        this.saveLocal();
+        this.renderSetupTab(container);
+        this.showToast('Đã lưu cơ cấu điểm đánh giá KPI!', 'success');
+      });
+    });
+
+    container.querySelector('#chk-kpi-skip-director-grade')?.addEventListener('change', (e) => {
+      if (!s.kpiEvalConfig || typeof s.kpiEvalConfig !== 'object') {
+        s.kpiEvalConfig = { ...DEFAULT_KPI_EVAL_CONFIG };
+      }
+      s.kpiEvalConfig.skipGradeForDirector = Boolean(e.target.checked);
+      this.saveLocal();
+      this.showToast('Đã cập nhật quy tắc xếp loại Trưởng ban ĐHDA!', 'success');
+    });
+
+    container.querySelector('#btn-kpi-reset-settings')?.addEventListener('click', () => {
+      s.kpiGradingScale = DEFAULT_KPI_GRADING_SCALE.map((g) => ({ ...g }));
+      s.kpiEvalConfig = { ...DEFAULT_KPI_EVAL_CONFIG };
+      this.saveLocal();
+      this.renderSetupTab(container);
+      this.showToast('Đã khôi phục thang xếp loại & đánh giá KPI mặc định (AA/A/B/C/D)!', 'success');
+    });
 
     container.querySelectorAll('[data-sig-field]').forEach((inp) => {
       inp.addEventListener('change', (e) => {
