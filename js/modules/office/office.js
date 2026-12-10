@@ -937,7 +937,7 @@ export class OfficeManager {
   }
 
   // ==================== CHẤM CÔNG & ĂN CA ====================
-  getOrCreateMonthAttendance(ym) {
+  getOrCreateMonthAttendance(ym, opts = {}) {
     if (!this.data.attendanceByMonth[ym]) {
       const daysCount = getDaysInMonth(ym);
       const records = {};
@@ -956,6 +956,8 @@ export class OfficeManager {
         month: ym,
         mealPrice: Number(this.data.settings.mealPrice || 50000),
         records,
+        leaveForms: [],
+        status: opts.status || 'draft',
         updatedAt: new Date().toISOString(),
       };
       this.saveLocal();
@@ -1106,13 +1108,16 @@ export class OfficeManager {
   // ==================== TAB 1: CHẤM CÔNG & ĂN CA ====================
   renderAttendanceTab(container) {
     const ym = this.selectedMonth || currentMonthIso();
-    const monthObj = this.getOrCreateMonthAttendance(ym);
+    const monthObj = this.data.attendanceByMonth?.[ym] || null;
     const daysCount = getDaysInMonth(ym);
     const [yearStr, monthStr] = ym.split('-');
     const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
-    const savedMonths = Object.keys(this.data.attendanceByMonth || {}).sort().reverse();
+    const allMonthKeys = Object.keys(this.data.attendanceByMonth || {}).sort().reverse();
+    const savedMonths = allMonthKeys.filter((m) => this.data.attendanceByMonth[m]?.status !== 'draft');
+    const draftMonths = allMonthKeys.filter((m) => this.data.attendanceByMonth[m]?.status === 'draft');
+    const isDraft = monthObj?.status === 'draft';
     const isMeal = this.attMode === 'meal';
-    const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
+    const mealPrice = Number(monthObj?.mealPrice ?? this.data.settings.mealPrice ?? 50000);
     const sig = this.data.settings.signers || {};
 
     const dayHeaders = [];
@@ -1129,44 +1134,83 @@ export class OfficeManager {
           <div class="office-toolbar-group">
             <label style="font-size: 0.82rem; font-weight: 600;">Tháng chấm:</label>
             <input type="month" id="inp-att-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
-            <div class="office-mode-pills">
-              <button type="button" class="office-mode-pill ${!isMeal ? 'active' : ''}" data-att-mode="work">
-                <i class="fa-solid fa-user-check"></i> Bảng Chấm Công
-              </button>
-              <button type="button" class="office-mode-pill ${isMeal ? 'active' : ''}" data-att-mode="meal">
-                <i class="fa-solid fa-utensils"></i> Bảng Chấm Ăn Ca
-              </button>
-            </div>
+            ${monthObj ? `
+              <span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:0.74rem; font-weight:700; ${isDraft ? 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;' : 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;'}">
+                <i class="fa-solid ${isDraft ? 'fa-pen-to-square' : 'fa-circle-check'}"></i>
+                ${isDraft ? 'Bản nháp (chưa chốt)' : 'Đã lưu lịch sử'}
+              </span>
+              <div class="office-mode-pills">
+                <button type="button" class="office-mode-pill ${!isMeal ? 'active' : ''}" data-att-mode="work">
+                  <i class="fa-solid fa-user-check"></i> Bảng Chấm Công
+                </button>
+                <button type="button" class="office-mode-pill ${isMeal ? 'active' : ''}" data-att-mode="meal">
+                  <i class="fa-solid fa-utensils"></i> Bảng Chấm Ăn Ca
+                </button>
+              </div>
+            ` : ''}
           </div>
 
-          <div class="office-toolbar-group">
-            <button type="button" id="btn-att-leave-forms" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; background: #f5f3ff;" title="Quản lý & upload đơn xin nghỉ phép của nhân viên lên Drive">
-              <i class="fa-solid fa-file-medical"></i> Đơn xin nghỉ phép (${Array.isArray(monthObj.leaveForms) ? monthObj.leaveForms.length : 0})
-            </button>
-            <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định X cho các ngày làm việc trong tháng">
-              <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
-            </button>
-            <button type="button" id="btn-att-sync-work-meal" class="button button-outline button-sm" title="Sao chép trạng thái nghỉ (P, N, /) từ Chấm công sang Ăn ca">
-              <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ Công → Ăn ca
-            </button>
-            <button type="button" id="btn-att-export-excel" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
-              <i class="fa-solid fa-file-excel"></i> Xuất Excel theo mẫu
-            </button>
-          </div>
+          ${monthObj ? `
+            <div class="office-toolbar-group">
+              <button type="button" id="btn-att-leave-forms" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; background: #f5f3ff;" title="Quản lý & upload đơn xin nghỉ phép của nhân viên lên Drive">
+                <i class="fa-solid fa-file-medical"></i> Đơn xin nghỉ phép (${Array.isArray(monthObj.leaveForms) ? monthObj.leaveForms.length : 0})
+              </button>
+              <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định X cho các ngày làm việc trong tháng">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
+              </button>
+              <button type="button" id="btn-att-sync-work-meal" class="button button-outline button-sm" title="Sao chép trạng thái nghỉ (P, N, /) từ Chấm công sang Ăn ca">
+                <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ Công → Ăn ca
+              </button>
+              <button type="button" id="btn-att-save-history" class="button button-primary button-sm" style="background: ${isDraft ? '#2563eb' : '#0284c7'}; border-color: ${isDraft ? '#2563eb' : '#0284c7'};" title="Lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử">
+                <i class="fa-solid fa-floppy-disk"></i> ${isDraft ? 'Lưu & Chốt lịch sử' : 'Cập nhật lịch sử'}
+              </button>
+              <button type="button" id="btn-att-export-excel" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
+                <i class="fa-solid fa-file-excel"></i> Xuất Excel
+              </button>
+              <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu (Bảng chấm công + Bảng chấm ăn ca)">
+                <i class="fa-solid fa-file-pdf"></i> Xuất PDF
+              </button>
+            </div>
+          ` : ''}
         </div>
 
         ${savedMonths.length > 0 ? `
           <div class="office-history-pills">
-            <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-clock-rotate-left"></i> Lịch sử các tháng:</span>
+            <span style="font-size: 0.76rem; color: #15803d; font-weight: 700;"><i class="fa-solid fa-box-archive"></i> Lịch sử đã lưu (${savedMonths.length}):</span>
             ${savedMonths.map((m) => `
               <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-hist-month="${m}">
-                Tháng ${m.split('-')[1]}/${m.split('-')[0]}
+                <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i> Tháng ${m.split('-')[1]}/${m.split('-')[0]}
               </button>
             `).join('')}
           </div>
         ` : ''}
 
-        <div class="att-palette">
+        ${draftMonths.length > 0 ? `
+          <div class="office-history-pills" style="margin-top: 6px;">
+            <span style="font-size: 0.76rem; color: #b45309; font-weight: 700;"><i class="fa-solid fa-pen-ruler"></i> Bản nháp chưa chốt (${draftMonths.length}):</span>
+            ${draftMonths.map((m) => `
+              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-hist-month="${m}" style="border-color: #fcd34d; background: ${m === ym ? '#d97706' : '#fffbeb'}; color: ${m === ym ? '#fff' : '#b45309'};">
+                Tháng ${m.split('-')[1]}/${m.split('-')[0]} (Nháp)
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${!monthObj ? `
+          <div style="margin-top: 18px; padding: 42px 24px; text-align: center; border: 2px dashed var(--border-color); border-radius: 14px; background: var(--bg-main);">
+            <div style="font-size: 2.2rem; color: #94a3b8; margin-bottom: 10px;"><i class="fa-regular fa-calendar-plus"></i></div>
+            <div style="font-size: 1rem; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">
+              Tháng ${monthStr}/${yearStr} chưa có bảng chấm công &amp; ăn ca
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 18px;">
+              Nhấn nút bên dưới để khởi tạo bảng chấm công mới cho tháng ${monthStr}/${yearStr} (${employees.length} nhân sự), sau đó chấm công và bấm <strong>Lưu &amp; Chốt lịch sử</strong> khi hoàn tất.
+            </div>
+            <button type="button" id="btn-att-create-month" class="button button-primary" style="padding: 9px 20px; font-weight: 700;">
+              <i class="fa-solid fa-plus"></i> Tạo bảng chấm công tháng ${monthStr}/${yearStr}
+            </button>
+          </div>
+        ` : `
+          <div class="att-palette">
           <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Chọn ký hiệu rồi bấm vào ô ngày:</span>
           ${ATT_CODES.map((c) => `
             <button type="button" class="att-code-chip ${this.activeAttCode === c.code ? 'active' : ''}" data-pick-code="${c.code}">
@@ -1275,6 +1319,7 @@ export class OfficeManager {
             <div class="att-sign-name">${escapeHtml(sig.hrName || '')}</div>
           </div>
         </div>
+        `}
       </div>
     `;
 
@@ -1291,6 +1336,14 @@ export class OfficeManager {
         this.renderAttendanceTab(container);
       });
     });
+
+    container.querySelector('#btn-att-create-month')?.addEventListener('click', () => {
+      this.getOrCreateMonthAttendance(ym, { status: 'draft' });
+      this.renderAttendanceTab(container);
+      this.showToast(`Đã tạo bảng chấm công nháp cho tháng ${monthStr}/${yearStr}. Nhớ bấm "Lưu & Chốt lịch sử" sau khi chấm xong!`, 'info');
+    });
+
+    if (!monthObj) return;
 
     container.querySelectorAll('[data-att-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1361,8 +1414,21 @@ export class OfficeManager {
       this.openLeaveFormsModal(ym, container);
     });
 
+    container.querySelector('#btn-att-save-history')?.addEventListener('click', () => {
+      monthObj.status = 'saved';
+      monthObj.savedAt = new Date().toISOString();
+      monthObj.updatedAt = new Date().toISOString();
+      this.saveLocal(false);
+      this.renderAttendanceTab(container);
+      this.showToast(`Đã lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử!`, 'success');
+    });
+
     container.querySelector('#btn-att-export-excel')?.addEventListener('click', () => {
       this.exportAttendanceExcel(ym);
+    });
+
+    container.querySelector('#btn-att-export-pdf')?.addEventListener('click', () => {
+      this.exportAttendancePdf(ym);
     });
   }
 
@@ -1559,6 +1625,205 @@ export class OfficeManager {
     modal.querySelectorAll('.btn-close-leave-modal').forEach((b) => b.addEventListener('click', closeModal));
     modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
     renderList();
+  }
+
+  exportAttendancePdf(ym) {
+    const monthObj = this.data.attendanceByMonth?.[ym];
+    if (!monthObj) {
+      alert('Tháng này chưa được tạo bảng chấm công.');
+      return;
+    }
+    const daysCount = getDaysInMonth(ym);
+    const [yearStr, monthStr] = ym.split('-');
+    const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
+    const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
+    const sig = this.data.settings.signers || {};
+
+    const dayHeaders = [];
+    for (let d = 1; d <= daysCount; d++) {
+      dayHeaders.push({ d, key: pad2(d), ...getDayOfWeekLabel(ym, d) });
+    }
+
+    const buildPageHtml = (isMeal) => {
+      let grandMealDays = 0;
+      let grandMealMoney = 0;
+      const rowsHtml = employees.map((emp, idx) => {
+        const rec = monthObj.records[emp.id] || {};
+        const dayMap = isMeal ? (rec.mealDays || {}) : (rec.workDays || {});
+        const totalDays = isMeal
+          ? this.calcMealDaysTotal(dayMap, daysCount)
+          : this.calcWorkDaysTotal(dayMap, daysCount);
+        const money = totalDays * mealPrice;
+        if (isMeal) {
+          grandMealDays += totalDays;
+          grandMealMoney += money;
+        }
+        return `
+          <tr>
+            <td class="c-stt">${idx + 1}</td>
+            <td class="c-name">${escapeHtml(emp.name)}</td>
+            ${dayHeaders.map((h) => `<td class="c-day ${h.isSunday ? 'sun' : ''}">${escapeHtml(dayMap[h.key] ?? '')}</td>`).join('')}
+            ${isMeal ? `
+              <td class="c-tot">${totalDays}</td>
+              <td class="c-money">${Math.round(money).toLocaleString('vi-VN')}</td>
+              <td class="c-stk">${escapeHtml(emp.bankAccount || '')}</td>
+              <td class="c-bank">${escapeHtml(emp.bankName || '')}</td>
+            ` : `
+              <td class="c-tot">${totalDays}</td>
+            `}
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="pdf-page ${isMeal ? 'page-break' : ''}">
+          <div class="hdr-company">${escapeHtml(this.data.settings.companyName || '')}</div>
+          <div class="hdr-project">${escapeHtml(this.data.settings.projectName || '')}${this.data.settings.location ? ` - ${escapeHtml(this.data.settings.location)}` : ''}</div>
+          <div class="hdr-title">${isMeal ? 'BẢNG CHẤM ĂN CA' : 'BẢNG CHẤM CÔNG'}</div>
+          <div class="hdr-month">Tháng ${monthStr}/${yearStr}</div>
+
+          <table>
+            <thead>
+              <tr>
+                <th rowspan="3" class="c-stt">TT</th>
+                <th rowspan="3" class="c-name-th">Họ và tên</th>
+                <th colspan="${daysCount}">Ngày trong tháng ${monthStr}/${yearStr}</th>
+                ${isMeal ? `
+                  <th rowspan="3" class="c-tot">Ngày ở CT</th>
+                  <th rowspan="3" class="c-money-th">Thành tiền</th>
+                  <th rowspan="3" class="c-stk">STK</th>
+                  <th rowspan="3" class="c-bank">Ngân hàng</th>
+                ` : `
+                  <th rowspan="3" class="c-tot-wide">Tổng số công</th>
+                `}
+              </tr>
+              <tr>
+                ${dayHeaders.map((h) => `<th class="c-day ${h.isSunday ? 'sun' : ''}">${h.label}</th>`).join('')}
+              </tr>
+              <tr>
+                ${dayHeaders.map((h) => `<th class="c-day ${h.isSunday ? 'sun' : ''}">${h.key}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+              ${isMeal ? `
+                <tr class="row-sum">
+                  <td colspan="${2 + daysCount}" style="text-align:center; font-weight:bold;">Tổng số (a)</td>
+                  <td class="c-tot"><strong>${grandMealDays} (a)</strong></td>
+                  <td class="c-money"><strong>${Math.round(grandMealMoney).toLocaleString('vi-VN')}</strong></td>
+                  <td colspan="2"></td>
+                </tr>
+              ` : ''}
+            </tbody>
+          </table>
+
+          <div class="footer-wrap">
+            <div class="legend-box">
+              <div class="legend-title">Chú thích:</div>
+              <table>
+                <tr><td class="lg-k">NL</td><td>Nghỉ lễ, tết</td></tr>
+                <tr><td class="lg-k">CN</td><td>Chủ nhật</td></tr>
+                <tr><td class="lg-k">X</td><td>Đi làm</td></tr>
+                <tr><td class="lg-k">/</td><td>Làm nửa ngày</td></tr>
+                <tr><td class="lg-k">N</td><td>Nghỉ cả ngày</td></tr>
+                <tr><td class="lg-k">NH</td><td>Nghỉ hè cùng công ty</td></tr>
+                <tr><td class="lg-k">P</td><td>Nghỉ có phép</td></tr>
+              </table>
+            </div>
+            <div class="right-footer">
+              ${isMeal ? `
+                <div class="meal-summary">
+                  <div>- &nbsp; Tiền ăn ca cho các cán bộ/ nhân viên là: ${mealPrice.toLocaleString('vi-VN')} đồng/người/ngày (b)</div>
+                  <div>- &nbsp; Thành tiền (axb): &nbsp;&nbsp; <strong>${Math.round(grandMealMoney).toLocaleString('vi-VN')} &nbsp; VNĐ</strong></div>
+                </div>
+              ` : '<div style="height: 16px;"></div>'}
+              <div class="sig-grid">
+                <div class="sig-col">
+                  <div class="sig-role">${escapeHtml(sig.preparerRole || 'Người chấm công')}</div>
+                  <div class="sig-img-wrap">${sig.preparerSig ? `<img src="${sig.preparerSig}" alt="">` : ''}</div>
+                  <div class="sig-name">${escapeHtml(sig.preparerName || '')}</div>
+                </div>
+                <div class="sig-col">
+                  <div class="sig-role">${escapeHtml(sig.directorRole || 'Trưởng BĐH Dự Án')}</div>
+                  <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+                  <div class="sig-name">${escapeHtml(sig.directorName || '')}</div>
+                </div>
+                <div class="sig-col">
+                  <div class="sig-role">${escapeHtml(sig.hrRole || 'Phòng Nhân sự & QHCC')}</div>
+                  <div class="sig-img-wrap">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+                  <div class="sig-name">${escapeHtml(sig.hrName || '')}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Bang_Cham_Cong_An_Ca_${monthStr}_${yearStr}</title>
+  <style>
+    @page { size: A4 landscape; margin: 7mm 8mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pdf-page { width: 100%; padding: 2mm 0; }
+    .page-break { page-break-before: always; }
+    .hdr-company { font-size: 9.5pt; text-transform: uppercase; line-height: 1.3; }
+    .hdr-project { font-size: 9.5pt; font-weight: bold; line-height: 1.3; margin-bottom: 4px; }
+    .hdr-title { text-align: center; font-size: 13pt; font-weight: bold; margin-top: 2px; }
+    .hdr-month { text-align: center; font-size: 10.5pt; font-style: italic; color: #b91c1c; margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 8.5pt; table-layout: fixed; }
+    th, td { border: 1px solid #000; padding: 2px 2px; text-align: center; vertical-align: middle; line-height: 1.25; }
+    thead th { font-weight: bold; }
+    .c-stt { width: 22px; }
+    .c-name-th { width: 118px; text-align: center; }
+    .c-name { width: 118px; text-align: left; padding-left: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-day { width: 18px; font-size: 8pt; }
+    .c-tot { width: 44px; }
+    .c-tot-wide { width: 64px; }
+    .c-money-th { width: 62px; }
+    .c-money { width: 62px; text-align: right; padding-right: 4px; }
+    .c-stk { width: 66px; font-size: 8pt; }
+    .c-bank { width: 38px; font-size: 8pt; }
+    .sun { background: #ffff00 !important; }
+    .row-sum td { height: 22px; }
+    .footer-wrap { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 10px; gap: 16px; }
+    .legend-box { width: 175px; font-size: 8.5pt; }
+    .legend-title { font-weight: bold; font-style: italic; margin-bottom: 3px; }
+    .legend-box table { width: 100%; border: none; font-size: 8.5pt; }
+    .legend-box td { border: none; text-align: left; padding: 1px 2px; }
+    .lg-k { width: 26px; font-weight: normal; }
+    .right-footer { flex: 1; }
+    .meal-summary { font-size: 9pt; line-height: 1.45; margin-bottom: 10px; padding-left: 24px; }
+    .sig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; margin-top: 6px; }
+    .sig-role { font-size: 9.5pt; font-weight: bold; }
+    .sig-img-wrap { height: 54px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
+    .sig-img-wrap img { max-height: 50px; max-width: 130px; object-fit: contain; }
+    .sig-name { font-size: 9.5pt; font-weight: bold; }
+  </style>
+</head>
+<body>
+  ${buildPageHtml(false)}
+  ${buildPageHtml(true)}
+  <script>
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 250);
+    };
+  <\/script>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=1200,height=820');
+    if (!win) {
+      alert('Trình duyệt đang chặn cửa sổ bật lên (pop-up). Vui lòng cho phép pop-up để xuất PDF.');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   }
 
   async exportAttendanceExcel(ym) {
