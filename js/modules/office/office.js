@@ -2347,16 +2347,13 @@ export class OfficeManager {
           <div class="office-toolbar-group">
             <label style="font-size: 0.82rem; font-weight: 600;">Tháng KPI:</label>
             <input type="month" id="inp-kpi-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
-            <button type="button" id="btn-kpi-sync-from-weeks" class="button button-outline button-sm" title="Tính điểm trung bình KPI tháng từ các tuần trong tháng ${monthStr}/${yearStr}">
-              <i class="fa-solid fa-wand-magic-sparkles"></i> Tổng hợp từ KPI Tuần
-            </button>
           </div>
           <div class="office-toolbar-group">
             <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
               <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tháng
             </button>
-            <button type="button" id="btn-kpi-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF Bảng tổng hợp & Bảng đánh giá KPI từng người kèm chữ ký">
-              <i class="fa-solid fa-file-pdf"></i> Xuất PDF KPI Tháng
+            <button type="button" id="btn-kpi-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF Bảng tổng hợp & Bảng đánh giá KPI của các thành viên được chọn">
+              <i class="fa-solid fa-file-pdf"></i> Xuất PDF (<span id="kpi-pdf-count">${employees.filter((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)).length}</span>)
             </button>
           </div>
         </div>
@@ -2370,6 +2367,7 @@ export class OfficeManager {
           <table class="kpi-table">
             <thead>
               <tr>
+                <th style="width: 38px;"><input type="checkbox" id="chk-kpi-pdf-all" title="Chọn / bỏ chọn tất cả thành viên khi xuất PDF" ${employees.every((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)) ? 'checked' : ''}></th>
                 <th style="width: 48px;">STT</th>
                 <th>Họ và tên</th>
                 <th>Chức danh</th>
@@ -2383,8 +2381,10 @@ export class OfficeManager {
                 const total = this.computeKpiScores(ev).totalScore;
                 const grade = this.getGradeFromScore(total);
                 const isSel = emp.id === activeEmp?.id;
+                const isChecked = !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(emp.id);
                 return `
                   <tr data-kpi-emp-row="${emp.id}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.08);' : ''}">
+                    <td style="text-align: center;"><input type="checkbox" class="chk-kpi-pdf-emp" data-emp-id="${emp.id}" ${isChecked ? 'checked' : ''}></td>
                     <td style="text-align: center;">${idx + 1}</td>
                     <td><strong>${escapeHtml(emp.name)}</strong></td>
                     <td>${escapeHtml(emp.role || '')}</td>
@@ -2419,10 +2419,30 @@ export class OfficeManager {
 
     container.querySelectorAll('[data-kpi-emp-row]').forEach((tr) => {
       tr.addEventListener('click', (e) => {
-        if (e.target && e.target.closest('[data-kpi-target-emp]')) return;
+        if (e.target && (e.target.closest('[data-kpi-target-emp]') || e.target.closest('.chk-kpi-pdf-emp'))) return;
         this.selectedKpiEmpId = tr.getAttribute('data-kpi-emp-row');
         this.renderKpiMonthTab(container);
       });
+    });
+
+    const updatePdfSelectionState = () => {
+      const checkedIds = Array.from(container.querySelectorAll('.chk-kpi-pdf-emp:checked')).map((c) => c.getAttribute('data-emp-id'));
+      this.selectedKpiPdfEmpIds = new Set(checkedIds);
+      const countEl = container.querySelector('#kpi-pdf-count');
+      if (countEl) countEl.textContent = String(checkedIds.length);
+      const allChk = container.querySelector('#chk-kpi-pdf-all');
+      if (allChk) allChk.checked = checkedIds.length === employees.length && employees.length > 0;
+    };
+
+    container.querySelector('#chk-kpi-pdf-all')?.addEventListener('change', (e) => {
+      const checked = Boolean(e.target.checked);
+      container.querySelectorAll('.chk-kpi-pdf-emp').forEach((c) => { c.checked = checked; });
+      updatePdfSelectionState();
+    });
+
+    container.querySelectorAll('.chk-kpi-pdf-emp').forEach((chk) => {
+      chk.addEventListener('click', (e) => e.stopPropagation());
+      chk.addEventListener('change', updatePdfSelectionState);
     });
 
     container.querySelectorAll('[data-kpi-target-emp]').forEach((inp) => {
@@ -2441,34 +2461,17 @@ export class OfficeManager {
       });
     });
 
-    container.querySelector('#btn-kpi-sync-from-weeks')?.addEventListener('click', () => {
-      const monthWeeks = (this.data.weeklyKpis || []).filter((w) => String(w.startDate || '').startsWith(ym));
-      if (monthWeeks.length === 0) {
-        this.showToast(`Chưa có dữ liệu KPI Tuần nào trong tháng ${monthStr}/${yearStr}.`, 'warning');
-        return;
-      }
-      employees.forEach((emp) => {
-        const weekEvals = monthWeeks.map((w) => w.evaluations?.[emp.id]).filter(Boolean);
-        if (weekEvals.length === 0) return;
-        const mEv = monthKpi.evaluations[emp.id];
-        [0, 1, 2, 3].forEach((i) => {
-          const avgQty = weekEvals.reduce((a, e) => a + (Number(e.qtyRows?.[i]?.actual) || 0), 0) / weekEvals.length;
-          const avgQual = weekEvals.reduce((a, e) => a + (Number(e.qualRows?.[i]?.actual) || 0), 0) / weekEvals.length;
-          if (mEv.qtyRows[i]) mEv.qtyRows[i].actual = Number(avgQty.toFixed(2));
-          if (mEv.qualRows[i]) mEv.qualRows[i].actual = Number(avgQual.toFixed(2));
-        });
-      });
-      this.saveLocal();
-      this.renderKpiMonthTab(container);
-      this.showToast(`Đã tổng hợp điểm từ ${monthWeeks.length} tuần vào KPI tháng ${monthStr}/${yearStr}!`, 'success');
-    });
-
     container.querySelector('#btn-kpi-export-month')?.addEventListener('click', () => {
       this.exportKpiMonthExcel(ym);
     });
 
     container.querySelector('#btn-kpi-export-pdf')?.addEventListener('click', () => {
-      this.exportKpiMonthPdf(ym);
+      const selectedIds = Array.from(container.querySelectorAll('.chk-kpi-pdf-emp:checked')).map((c) => c.getAttribute('data-emp-id'));
+      if (selectedIds.length === 0) {
+        this.showToast('Vui lòng chọn ít nhất 1 thành viên để xuất PDF!', 'warning');
+        return;
+      }
+      this.exportKpiMonthPdf(ym, selectedIds);
     });
 
     if (activeEmp && activeEval) {
@@ -3102,11 +3105,14 @@ export class OfficeManager {
     return emp.signature || this.data?.empSignatures?.[emp.id] || '';
   }
 
-  exportKpiMonthPdf(ym) {
+  exportKpiMonthPdf(ym, selectedIds = null) {
     const [y, m] = ym.split('-');
     const daysCount = getDaysInMonth(ym);
     const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
-    const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
+    const allEmployees = this.getEmployeesForMonth(ym, { activeOnly: true });
+    const employees = Array.isArray(selectedIds) && selectedIds.length > 0
+      ? allEmployees.filter((e) => selectedIds.includes(e.id))
+      : allEmployees;
     const sig = this.data.settings.signers || {};
 
     const sumRowsHtml = employees.map((emp, idx) => {
