@@ -277,6 +277,7 @@ export class OfficeManager {
       monthlyKpis: {
         '2026-11': buildNov2026MonthlyKpiSeed(),
       },
+      nov2026SeedApplied: true,
     };
   }
 
@@ -298,6 +299,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
     };
   }
 
@@ -315,20 +317,37 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
-    if (!this.data.employeesByMonth['2026-11']) {
-      this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
-      changed = true;
-    }
-    if (!this.data.attendanceByMonth['2026-11']) {
-      this.data.attendanceByMonth['2026-11'] = buildNov2026AttendanceSeed();
-      changed = true;
-    }
-    if (!this.data.monthlyKpis['2026-11']) {
+    if (!this.data.nov2026SeedApplied) {
+      if (!Array.isArray(this.data.employeesByMonth['2026-11']) || this.data.employeesByMonth['2026-11'].length === 0) {
+        this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
+      }
+      const existingLeaves = Array.isArray(this.data.attendanceByMonth['2026-11']?.leaveForms)
+        ? this.data.attendanceByMonth['2026-11'].leaveForms
+        : [];
+      const novAtt = buildNov2026AttendanceSeed();
+      if (existingLeaves.length > 0) {
+        novAtt.leaveForms = existingLeaves;
+      }
+      this.data.attendanceByMonth['2026-11'] = novAtt;
       this.data.monthlyKpis['2026-11'] = buildNov2026MonthlyKpiSeed();
+      this.data.nov2026SeedApplied = true;
       changed = true;
+    } else {
+      if (!this.data.employeesByMonth['2026-11']) {
+        this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
+        changed = true;
+      }
+      if (!this.data.attendanceByMonth['2026-11']) {
+        this.data.attendanceByMonth['2026-11'] = buildNov2026AttendanceSeed();
+        changed = true;
+      }
+      if (!this.data.monthlyKpis['2026-11']) {
+        this.data.monthlyKpis['2026-11'] = buildNov2026MonthlyKpiSeed();
+        changed = true;
+      }
     }
     if (changed) {
-      this.saveLocal(true);
+      this.saveLocal(false);
     }
   }
 
@@ -411,6 +430,7 @@ export class OfficeManager {
         await this.syncToDrive({ silent: true });
       } else if (remoteJson) {
         this.data = this.normalizeData(remoteJson);
+        this.ensureNov2026Seed();
         this.saveLocal(true);
         if (this.isInitialized) this.render();
       }
@@ -2029,7 +2049,7 @@ export class OfficeManager {
     ws.getCell(sigRowSum, 4).value = 'Ban Đầu Tư & Quản Lý Dự Án';
     ws.getCell(sigRowSum, 4).font = { name: 'Times New Roman', size: 10, bold: true };
     ws.getCell(sigRowSum, 4).alignment = { horizontal: 'center' };
-    ws.getCell(sigRowSum + 4, 2).value = this.data.settings.signatures?.directorName || 'Nguyễn Hiếu Thảo';
+    ws.getCell(sigRowSum + 4, 2).value = this.data.settings.signers?.directorName || 'Nguyễn Hiếu Thảo';
     ws.getCell(sigRowSum + 4, 2).font = { name: 'Times New Roman', size: 10, bold: true };
     ws.getCell(sigRowSum + 4, 2).alignment = { horizontal: 'center' };
 
@@ -2182,9 +2202,9 @@ export class OfficeManager {
     const sigR = r + 2;
     const sigCols = [
       { col: 2, title: 'Cán bộ nhân viên', name: emp.name },
-      { col: 4, title: 'Trưởng ban ĐH dự án', name: this.data.settings.signatures?.directorName || 'Nguyễn Hiếu Thảo' },
+      { col: 4, title: 'Trưởng ban ĐH dự án', name: this.data.settings.signers?.directorName || 'Nguyễn Hiếu Thảo' },
       { col: 6, title: 'Trưởng ban ĐT & QLDA', name: '' },
-      { col: 8, title: 'Phòng NS & QHCC', name: this.data.settings.signatures?.hrName || 'Đoàn Thu Thủy' },
+      { col: 8, title: 'Phòng NS & QHCC', name: this.data.settings.signers?.hrName || 'Đoàn Thu Thủy' },
     ];
     sigCols.forEach((sc) => {
       ws.getCell(sigR, sc.col).value = sc.title;
