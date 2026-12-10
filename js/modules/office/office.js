@@ -665,6 +665,7 @@ export class OfficeManager {
       sep2026SeedApplied: true,
       oct2026SeedApplied: true,
       nov2026SeedApplied: true,
+      dec2026CleanupApplied: true,
     };
   }
 
@@ -691,6 +692,7 @@ export class OfficeManager {
       sep2026SeedApplied: Boolean(raw.sep2026SeedApplied),
       oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
       nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
+      dec2026CleanupApplied: Boolean(raw.dec2026CleanupApplied),
     };
   }
 
@@ -708,6 +710,13 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
+    if (!this.data.dec2026CleanupApplied) {
+      if (this.data.attendanceByMonth['2026-12']) {
+        delete this.data.attendanceByMonth['2026-12'];
+      }
+      this.data.dec2026CleanupApplied = true;
+      changed = true;
+    }
     if (!this.data.jul2026SeedApplied) {
       this.data.employeesByMonth['2026-07'] = buildJul2026EmployeesSeed();
       const existingJulLeaves = Array.isArray(this.data.attendanceByMonth['2026-07']?.leaveForms)
@@ -1170,6 +1179,9 @@ export class OfficeManager {
               <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu (Bảng chấm công + Bảng chấm ăn ca)">
                 <i class="fa-solid fa-file-pdf"></i> Xuất PDF
               </button>
+              <button type="button" id="btn-att-delete-month" class="button button-outline button-sm" style="color: #dc2626; border-color: #fecaca;" title="Xóa bảng chấm công tháng ${monthStr}/${yearStr}">
+                <i class="fa-solid fa-trash"></i>
+              </button>
             </div>
           ` : ''}
         </div>
@@ -1429,6 +1441,14 @@ export class OfficeManager {
 
     container.querySelector('#btn-att-export-pdf')?.addEventListener('click', () => {
       this.exportAttendancePdf(ym);
+    });
+
+    container.querySelector('#btn-att-delete-month')?.addEventListener('click', () => {
+      if (!confirm(`Xóa bảng chấm công tháng ${monthStr}/${yearStr}?`)) return;
+      delete this.data.attendanceByMonth[ym];
+      this.saveLocal(false);
+      this.renderAttendanceTab(container);
+      this.showToast(`Đã xóa bảng chấm công tháng ${monthStr}/${yearStr}.`, 'info');
     });
   }
 
