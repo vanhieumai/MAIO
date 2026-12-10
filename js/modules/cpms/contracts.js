@@ -12878,7 +12878,7 @@ export class ContractsManager {
     const stepMap = new Map(steps.map((s) => [s.key, s]));
     const history = Array.isArray(doc?.process_history) ? [...doc.process_history] : [];
     history.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
-    const doneKeys = new Set(history.map((h) => h.key));
+    const latestKey = history[0]?.key || '';
 
     return `
       <div class="reminder-history-card" id="reminder-history-card">
@@ -12892,16 +12892,16 @@ export class ContractsManager {
 
         <div class="reminder-step-grid">
           ${steps.map((step) => {
-            const isDone = doneKeys.has(step.key);
+            const isCurrent = step.key === latestKey;
             return `
               <button
                 type="button"
-                class="reminder-step-btn ${isDone ? 'is-done' : ''}"
+                class="reminder-step-btn ${isCurrent ? 'is-done' : ''}"
                 data-step-key="${step.key}"
                 style="--step-color: ${step.color};"
                 title="Ghi nhận mốc: ${step.label}"
               >
-                <i class="fa-solid ${isDone ? 'fa-check' : step.icon}"></i>
+                <i class="fa-solid ${isCurrent ? 'fa-check' : step.icon}"></i>
                 <span>${step.label}</span>
               </button>
             `;

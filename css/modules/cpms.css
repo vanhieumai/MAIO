@@ -3248,7 +3248,7 @@ html[data-theme="dark"] .reminder-party-name {
 
 .reminder-step-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
 }
 
