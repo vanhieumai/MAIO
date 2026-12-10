@@ -133,6 +133,7 @@ export class OfficeManager {
     this.attMode = 'work'; // work | meal
     this.selectedMonth = currentMonthIso();
     this.selectedKpiMonth = currentMonthIso();
+    this.selectedSetupEmpMonth = currentMonthIso();
     this.selectedWeekId = '';
     this.selectedKpiEmpId = 'EMP-01';
     this.activeAttCode = 'X';
@@ -173,6 +174,7 @@ export class OfficeManager {
         },
       },
       employees: buildDefaultEmployees(),
+      employeesByMonth: {},
       attendanceByMonth: {},
       weeklyKpis: [],
       monthlyKpis: {},
@@ -193,6 +195,7 @@ export class OfficeManager {
         },
       },
       employees: Array.isArray(raw.employees) && raw.employees.length > 0 ? raw.employees : def.employees,
+      employeesByMonth: raw.employeesByMonth && typeof raw.employeesByMonth === 'object' ? raw.employeesByMonth : {},
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
@@ -320,13 +323,44 @@ export class OfficeManager {
     setTimeout(() => div.remove(), 3000);
   }
 
+  // ==================== NHÂN SỰ THEO THÁNG ====================
+  cloneEmployeesList(list) {
+    return (list || []).map((e) => ({
+      ...e,
+      kpiTasks: Array.isArray(e.kpiTasks) ? e.kpiTasks.map((t) => ({ ...t })) : [],
+    }));
+  }
+
+  getEmployeesForMonth(ym, { attendanceOnly = false, activeOnly = true } = {}) {
+    const map = this.data.employeesByMonth || (this.data.employeesByMonth = {});
+    let list = map[ym];
+    if (!Array.isArray(list)) {
+      // Tìm tháng gần nhất trước đó để kế thừa nhân sự nếu tháng mới chưa cấu hình riêng
+      const prevKeys = Object.keys(map).filter((k) => k < ym && Array.isArray(map[k]) && map[k].length > 0).sort();
+      const sourceList = prevKeys.length > 0 ? map[prevKeys[prevKeys.length - 1]] : (this.data.employees || []);
+      list = this.cloneEmployeesList(sourceList);
+    }
+    return list.filter((e) => {
+      if (activeOnly && e.active === false) return false;
+      if (attendanceOnly && e.includeAttendance === false) return false;
+      return true;
+    });
+  }
+
+  ensureMonthEmployeesWritable(ym) {
+    const map = this.data.employeesByMonth || (this.data.employeesByMonth = {});
+    if (!Array.isArray(map[ym])) {
+      map[ym] = this.cloneEmployeesList(this.getEmployeesForMonth(ym, { activeOnly: false }));
+    }
+    return map[ym];
+  }
+
   // ==================== CHẤM CÔNG & ĂN CA ====================
   getOrCreateMonthAttendance(ym) {
     if (!this.data.attendanceByMonth[ym]) {
       const daysCount = getDaysInMonth(ym);
       const records = {};
-      (this.data.employees || []).forEach((emp) => {
-        if (!emp.active || emp.includeAttendance === false) return;
+      this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true }).forEach((emp) => {
         const workDays = {};
         const mealDays = {};
         for (let d = 1; d <= daysCount; d++) {
@@ -494,7 +528,7 @@ export class OfficeManager {
     const monthObj = this.getOrCreateMonthAttendance(ym);
     const daysCount = getDaysInMonth(ym);
     const [yearStr, monthStr] = ym.split('-');
-    const employees = (this.data.employees || []).filter((e) => e.active && e.includeAttendance !== false);
+    const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
     const savedMonths = Object.keys(this.data.attendanceByMonth || {}).sort().reverse();
     const isMeal = this.attMode === 'meal';
     const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
@@ -753,7 +787,7 @@ export class OfficeManager {
     const monthObj = this.getOrCreateMonthAttendance(ym);
     const daysCount = getDaysInMonth(ym);
     const [yearStr, monthStr] = ym.split('-');
-    const employees = (this.data.employees || []).filter((e) => e.active && e.includeAttendance !== false);
+    const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
     const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
     const sig = this.data.settings.signers || {};
 
@@ -997,7 +1031,8 @@ export class OfficeManager {
       this.selectedWeekId = weeks[weeks.length - 1].id;
     }
     const activeWeek = weeks.find((w) => w.id === this.selectedWeekId) || null;
-    const employees = (this.data.employees || []).filter((e) => e.active);
+    const weekYm = activeWeek?.month || activeWeek?.startDate?.slice(0, 7) || currentMonthIso();
+    const employees = this.getEmployeesForMonth(weekYm, { activeOnly: true });
     if (!employees.some((e) => e.id === this.selectedKpiEmpId) && employees[0]) {
       this.selectedKpiEmpId = employees[0].id;
     }
@@ -1174,7 +1209,7 @@ export class OfficeManager {
       };
     }
     const monthKpi = this.data.monthlyKpis[ym];
-    const employees = (this.data.employees || []).filter((e) => e.active);
+    const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
     if (!employees.some((e) => e.id === this.selectedKpiEmpId) && employees[0]) {
       this.selectedKpiEmpId = employees[0].id;
     }
@@ -1523,7 +1558,8 @@ export class OfficeManager {
 
     const activeWeek = (this.data.weeklyKpis || []).find((w) => w.id === this.selectedWeekId);
     if (activeWeek) {
-      const emp = (this.data.employees || []).find((e) => e.id === this.selectedKpiEmpId);
+      const weekYm = activeWeek.month || activeWeek.startDate?.slice(0, 7) || currentMonthIso();
+      const emp = this.getEmployeesForMonth(weekYm, { activeOnly: true }).find((e) => e.id === this.selectedKpiEmpId);
       const ev = activeWeek.evaluations?.[emp?.id];
       if (emp && ev) {
         this.writeKpiEvalSheet(wb, `DG ${activeWeek.weekCode}`, `Tuần: ${formatDateVN(activeWeek.startDate)} - ${formatDateVN(activeWeek.endDate)}`, emp, ev, borderThin);
@@ -1542,7 +1578,7 @@ export class OfficeManager {
     };
     const [y, m] = ym.split('-');
     const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
-    const employees = (this.data.employees || []).filter((e) => e.active);
+    const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
 
     const ws = wb.addWorksheet('Tong hop danh gia');
     ws.mergeCells('A1:E1');
@@ -1698,7 +1734,11 @@ export class OfficeManager {
   renderSetupTab(container) {
     const s = this.data.settings;
     const sig = s.signers || {};
-    const employees = this.data.employees || [];
+    const empYm = this.selectedSetupEmpMonth || currentMonthIso();
+    const [empYear, empMon] = empYm.split('-');
+    const employees = this.getEmployeesForMonth(empYm, { activeOnly: false });
+    const configuredMonths = Object.keys(this.data.employeesByMonth || {}).sort().reverse();
+    const isCustomMonth = Array.isArray(this.data.employeesByMonth?.[empYm]);
 
     const sigBlock = (keyPrefix, title, roleVal, nameVal, sigVal) => `
       <div class="office-card" style="padding: 12px;">
@@ -1768,11 +1808,34 @@ export class OfficeManager {
 
       <div class="office-card">
         <div class="office-toolbar">
-          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-users" style="color: var(--primary);"></i> Danh sách Nhân sự (${employees.length})</h3>
-          <button type="button" id="btn-off-add-emp" class="button button-primary button-sm">
-            <i class="fa-solid fa-plus"></i> Thêm nhân viên
-          </button>
+          <div>
+            <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-users" style="color: var(--primary);"></i> Danh sách Nhân sự — Tháng ${empMon}/${empYear} (${employees.length} người)</h3>
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">
+              ${isCustomMonth ? 'Đang dùng danh sách riêng của tháng này.' : 'Đang kế thừa danh sách mặc định / tháng trước (chỉnh sửa sẽ tự lưu riêng cho tháng này).'}
+            </div>
+          </div>
+          <div class="office-toolbar-group">
+            <label style="font-size: 0.78rem; font-weight: 600;">Tháng/Năm:</label>
+            <input type="month" id="inp-setup-emp-month" value="${empYm}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            <button type="button" id="btn-off-copy-prev-emp" class="button button-outline button-sm" title="Sao chép danh sách nhân sự từ tháng gần nhất trước đó">
+              <i class="fa-solid fa-copy"></i> Sao chép tháng trước
+            </button>
+            <button type="button" id="btn-off-add-emp" class="button button-primary button-sm">
+              <i class="fa-solid fa-plus"></i> Thêm nhân viên
+            </button>
+          </div>
         </div>
+
+        ${configuredMonths.length > 0 ? `
+          <div class="office-history-pills">
+            <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-calendar-days"></i> Các tháng đã lưu riêng:</span>
+            ${configuredMonths.map((m) => `
+              <button type="button" class="office-history-pill ${m === empYm ? 'active' : ''}" data-setup-emp-month="${m}">
+                Tháng ${m.split('-')[1]}/${m.split('-')[0]} (${(this.data.employeesByMonth[m] || []).length})
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
 
         <div class="att-table-wrap">
           <table class="kpi-table">
@@ -1869,11 +1932,36 @@ export class OfficeManager {
       });
     });
 
+    container.querySelector('#inp-setup-emp-month')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        this.selectedSetupEmpMonth = e.target.value;
+        this.renderSetupTab(container);
+      }
+    });
+
+    container.querySelectorAll('[data-setup-emp-month]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedSetupEmpMonth = btn.getAttribute('data-setup-emp-month');
+        this.renderSetupTab(container);
+      });
+    });
+
+    container.querySelector('#btn-off-copy-prev-emp')?.addEventListener('click', () => {
+      const map = this.data.employeesByMonth || (this.data.employeesByMonth = {});
+      const prevKeys = Object.keys(map).filter((k) => k < empYm && Array.isArray(map[k]) && map[k].length > 0).sort();
+      const sourceList = prevKeys.length > 0 ? map[prevKeys[prevKeys.length - 1]] : (this.data.employees || []);
+      map[empYm] = this.cloneEmployeesList(sourceList);
+      this.saveLocal();
+      this.renderSetupTab(container);
+      this.showToast(`Đã sao chép ${map[empYm].length} nhân sự sang tháng ${empMon}/${empYear}!`, 'success');
+    });
+
     container.querySelectorAll('[data-emp-idx]').forEach((el) => {
       el.addEventListener('change', (e) => {
         const idx = Number(el.getAttribute('data-emp-idx'));
         const field = el.getAttribute('data-emp-field');
-        const emp = this.data.employees[idx];
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
         if (!emp) return;
         emp[field] = el.type === 'checkbox' ? Boolean(e.target.checked) : e.target.value;
         this.saveLocal();
@@ -1881,7 +1969,8 @@ export class OfficeManager {
     });
 
     container.querySelector('#btn-off-add-emp')?.addEventListener('click', () => {
-      this.data.employees.push({
+      const monthList = this.ensureMonthEmployeesWritable(empYm);
+      monthList.push({
         id: `EMP-${Date.now()}`,
         name: 'Nhân viên mới',
         role: 'Kỹ sư hiện trường',
@@ -1898,9 +1987,10 @@ export class OfficeManager {
     container.querySelectorAll('.btn-del-emp').forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-emp-idx'));
-        const emp = this.data.employees[idx];
-        if (!emp || !confirm(`Xóa nhân viên "${emp.name}"?`)) return;
-        this.data.employees.splice(idx, 1);
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
+        if (!emp || !confirm(`Xóa nhân viên "${emp.name}" khỏi danh sách tháng ${empMon}/${empYear}?`)) return;
+        monthList.splice(idx, 1);
         this.saveLocal();
         this.renderSetupTab(container);
       });
