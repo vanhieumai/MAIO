@@ -1853,10 +1853,10 @@ export class OfficeManager {
   <meta charset="UTF-8">
   <title>Bang_Cham_Cong_An_Ca_${monthStr}_${yearStr}</title>
   <style>
-    @page { size: A4 landscape; margin: 7mm 8mm; }
+    @page { size: A4 landscape; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .pdf-page { width: 100%; padding: 2mm 0; }
+    .pdf-page { width: 100%; padding: 8mm 9mm; }
     .page-break { page-break-before: always; }
     .hdr-company { font-size: 9.5pt; text-transform: uppercase; line-height: 1.3; }
     .hdr-project { font-size: 9.5pt; font-weight: bold; line-height: 1.3; margin-bottom: 4px; }
@@ -3407,10 +3407,10 @@ export class OfficeManager {
   <meta charset="UTF-8">
   <title>Danh_gia_KPI_thang_${m}_${y}</title>
   <style>
-    @page { size: A4 portrait; margin: 9mm 10mm; }
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .pdf-page { width: 100%; }
+    .pdf-page { width: 100%; padding: 10mm 11mm; }
     .page-break { page-break-before: always; }
     .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
     .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
