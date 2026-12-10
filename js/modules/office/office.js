@@ -401,6 +401,79 @@ function buildSep2026MonthlyKpiSeed() {
   };
 }
 
+function buildAug2026EmployeesSeed() {
+  return buildDefaultEmployees().slice(0, 5);
+}
+
+function buildAug2026AttendanceSeed() {
+  const ym = '2026-08';
+  const daysCount = 31;
+  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05'];
+  const records = {};
+  empIds.forEach((empId) => {
+    const workDays = {};
+    const mealDays = {};
+    for (let d = 1; d <= daysCount; d++) {
+      const k = pad2(d);
+      const { isSunday } = getDayOfWeekLabel(ym, d);
+      workDays[k] = isSunday ? '' : 'x';
+      mealDays[k] = 'x';
+    }
+    records[empId] = { workDays, mealDays };
+  });
+  return {
+    month: ym,
+    mealPrice: 50000,
+    records,
+    leaveForms: [],
+    updatedAt: '2026-08-31T10:00:00.000Z',
+  };
+}
+
+function buildAug2026MonthlyKpiSeed() {
+  const emps = buildAug2026EmployeesSeed();
+  const cfgByEmp = {
+    'EMP-01': { qty: [0.91, 0.93, 0.93, 0.90], qual: [0.92, 0.92, 0.91, 0.91], timePlan: 31, time: [30, 31, 30, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-02': { qty: [0.91, 0.92, 0.91, 0.91], qual: [0.92, 0.93, 0.92, 0.90], timePlan: 31, time: [29, 30, 30, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-03': {
+      customTasks: [
+        { title: 'Kiểm tra ký duyệt hồ sơ khối lượng, hồ sơ thanh toán tháng, theo dõi thanh toán với nhà thầu và với CĐT', weight: 0.90 },
+        { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.10 },
+      ],
+      qty: [0.91, 0.92],
+      qual: [0.93, 0.90],
+      timePlan: 31,
+      time: [30, 29],
+      rule: [31, 31, 31, 'tốt'],
+    },
+    'EMP-04': { qty: [0.92, 0.93, 0.92, 0.92], qual: [0.92, 0.91, 0.91, 0.90], timePlan: 31, time: [30, 29, 29, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-05': { weights: [0.20, 0.55, 0.20, 0.05], qty: [0.91, 0.93, 0.90, 0.91], qual: [0.90, 0.91, 0.92, 0.93], timePlan: 31, time: [30, 29, 30, 29], rule: [31, 31, 31, 'tốt'] },
+  };
+  const evaluations = {};
+  emps.forEach((emp) => {
+    const sc = cfgByEmp[emp.id];
+    const tasks = sc.customTasks || emp.kpiTasks || [];
+    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
+    evaluations[emp.id] = {
+      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
+      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
+      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
+      ],
+      coopRow: { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
+    };
+  });
+  return {
+    month: '2026-08',
+    evalDate: '2026-08-31',
+    evaluations,
+  };
+}
+
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
@@ -450,21 +523,25 @@ export class OfficeManager {
       },
       employees: buildDefaultEmployees(),
       employeesByMonth: {
+        '2026-08': buildAug2026EmployeesSeed(),
         '2026-09': buildSep2026EmployeesSeed(),
         '2026-10': buildDefaultEmployees(),
         '2026-11': buildDefaultEmployees(),
       },
       attendanceByMonth: {
+        '2026-08': buildAug2026AttendanceSeed(),
         '2026-09': buildSep2026AttendanceSeed(),
         '2026-10': buildOct2026AttendanceSeed(),
         '2026-11': buildNov2026AttendanceSeed(),
       },
       weeklyKpis: [],
       monthlyKpis: {
+        '2026-08': buildAug2026MonthlyKpiSeed(),
         '2026-09': buildSep2026MonthlyKpiSeed(),
         '2026-10': buildOct2026MonthlyKpiSeed(),
         '2026-11': buildNov2026MonthlyKpiSeed(),
       },
+      aug2026SeedApplied: true,
       sep2026SeedApplied: true,
       oct2026SeedApplied: true,
       nov2026SeedApplied: true,
@@ -489,6 +566,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      aug2026SeedApplied: Boolean(raw.aug2026SeedApplied),
       sep2026SeedApplied: Boolean(raw.sep2026SeedApplied),
       oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
       nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
@@ -509,6 +587,18 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
+    if (!this.data.aug2026SeedApplied) {
+      this.data.employeesByMonth['2026-08'] = buildAug2026EmployeesSeed();
+      const existingAugLeaves = Array.isArray(this.data.attendanceByMonth['2026-08']?.leaveForms)
+        ? this.data.attendanceByMonth['2026-08'].leaveForms
+        : [];
+      const augAtt = buildAug2026AttendanceSeed();
+      if (existingAugLeaves.length > 0) augAtt.leaveForms = existingAugLeaves;
+      this.data.attendanceByMonth['2026-08'] = augAtt;
+      this.data.monthlyKpis['2026-08'] = buildAug2026MonthlyKpiSeed();
+      this.data.aug2026SeedApplied = true;
+      changed = true;
+    }
     if (!this.data.sep2026SeedApplied) {
       this.data.employeesByMonth['2026-09'] = buildSep2026EmployeesSeed();
       const existingSepLeaves = Array.isArray(this.data.attendanceByMonth['2026-09']?.leaveForms)
