@@ -12635,6 +12635,7 @@ export class ContractsManager {
             `
             }
           </div>
+          ${selectedDoc ? this.buildReminderHistoryCardHtml(selectedDoc) : ''}
         </div>
       </div>
     `;
