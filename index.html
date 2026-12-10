@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/main.css?v=5.9">
   <link rel="stylesheet" href="css/modules/cpms.css?v=10.9">
   <link rel="stylesheet" href="css/modules/finance.css?v=1.3">
+  <link rel="stylesheet" href="css/modules/office.css?v=1.0">
   <script>
     (function () {
       try {
@@ -532,23 +533,11 @@
           </button>
           <div>
             <h1 class="page-title">Quản lý Văn phòng</h1>
-            <p class="page-subtitle">Quản lý tài sản thiết bị, kho tài liệu mẫu và văn phòng phẩm</p>
+            <p class="page-subtitle">Chấm công, chấm ăn ca, theo dõi KPI tuần/tháng & xuất biểu mẫu chuẩn Excel</p>
           </div>
         </div>
 
-        <div class="tab-nav">
-          <button class="tab-btn active"><i class="fa-solid fa-desktop"></i> 01. Tài sản & Thiết bị</button>
-          <button class="tab-btn"><i class="fa-solid fa-folder-closed"></i> 02. Tài liệu & Biểu mẫu</button>
-          <button class="tab-btn"><i class="fa-solid fa-boxes-packing"></i> 03. Văn phòng phẩm</button>
-        </div>
-
-        <div class="card" style="text-align: center; padding: 48px;">
-          <i class="fa-solid fa-laptop-file" style="font-size: 3rem; color: var(--primary); margin-bottom: 16px;"></i>
-          <h2 style="font-size: 1.3rem; font-weight: 700; margin-bottom: 8px;">Phân hệ Quản lý Văn phòng đang sẵn sàng</h2>
-          <p style="color: var(--text-muted); max-width: 600px; margin: 0 auto 20px;">
-            Đã chuẩn bị sẵn schema và thư mục lưu trữ độc lập tại <code>MAIO_Data/02_QuanLy_VanPhong/</code>. Sẽ tổ chức phát triển chuyên sâu sau khi hoàn thiện phần Hợp đồng & IPC.
-          </p>
-        </div>
+        <div id="office-module-root"></div>
       </div>
 
       <!-- 4. PHÂN HỆ QUẢN LÝ TÀI CHÍNH & SỔ QUỸ -->
@@ -743,6 +732,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=35.1"></script>
+  <script type="module" src="js/app.js?v=35.2"></script>
 </body>
 </html>

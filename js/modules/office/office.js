@@ -1,0 +1,1912 @@
+/**
+ * MAIO — Phân hệ Quản lý Văn phòng
+ * Chức năng:
+ *  - 01. Chấm công & Chấm ăn ca theo tháng (lưu lịch sử & xuất Excel theo mẫu kèm ảnh chữ ký)
+ *  - 02. KPI Tuần (Bảng tổng hợp + Đánh giá chi tiết từng nhân sự & xuất Excel theo mẫu)
+ *  - 03. KPI Tháng (Bảng tổng hợp xếp loại + Bảng đánh giá chi tiết từng nhân sự & xuất Excel)
+ *  - 04. Thiết lập & Dữ liệu đầu vào (Công ty, Dự án, Địa điểm, Nhân sự, STK, Ngân hàng, Người ký & Chữ ký)
+ *  - Tự động lưu LocalStorage theo tài khoản & đồng bộ lên MAIO_Data/02_QuanLy_VanPhong/office_data.json
+ */
+
+import { gdrive } from '../../core/gdrive.js?v=6.9';
+
+const ATT_CODES = [
+  { code: 'X', label: 'X — Đi làm (1 công)', short: 'X' },
+  { code: '/', label: '/ — Làm nửa ngày (0.5)', short: '/' },
+  { code: 'P', label: 'P — Nghỉ có phép', short: 'P' },
+  { code: 'N', label: 'N — Nghỉ cả ngày', short: 'N' },
+  { code: 'NL', label: 'NL — Nghỉ lễ, tết', short: 'NL' },
+  { code: 'NH', label: 'NH — Nghỉ hè công ty', short: 'NH' },
+  { code: '', label: 'Trống — CN / Không ăn ca', short: 'Xóa' },
+];
+
+const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function currentMonthIso() {
+  return todayIso().slice(0, 7);
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getDaysInMonth(ym) {
+  const [y, m] = String(ym || currentMonthIso()).split('-').map(Number);
+  if (!y || !m) return 30;
+  return new Date(y, m, 0).getDate();
+}
+
+function getDayOfWeekLabel(ym, day) {
+  const [y, m] = String(ym).split('-').map(Number);
+  const dow = new Date(y, m - 1, day).getDay();
+  return { dow, label: WEEKDAY_LABELS[dow], isSunday: dow === 0 };
+}
+
+function formatDateVN(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = String(iso).slice(0, 10).split('-');
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+function formatMoney(val) {
+  return `${Math.round(Number(val) || 0).toLocaleString('vi-VN')} đ`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildDefaultEmployees() {
+  const baseFieldTasks = [
+    { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.6 },
+    { title: 'Kiểm tra các hồ sơ đệ trình phê duyệt, Kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.1 },
+    { title: 'Kiểm tra ký duyệt hồ sơ chất lượng, Hồ sơ vật liệu đầu vào.', weight: 0.25 },
+    { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng.', weight: 0.05 },
+  ];
+  return [
+    {
+      id: 'EMP-01',
+      name: 'Nguyễn Hiếu Thảo',
+      role: 'Trưởng ban ĐHDA',
+      bankAccount: '',
+      bankName: 'BIDV',
+      includeAttendance: false,
+      active: true,
+      kpiTasks: [
+        { title: 'Điều hành, kiểm soát biện pháp thi công - tiến độ - chất lượng - khối lượng - thanh toán…vv toàn bộ dự án', weight: 0.7 },
+        { title: 'Họp điều phối với CĐT/ TVGS/ TVQLDA về công tác thi công dự án', weight: 0.1 },
+        { title: 'Tham gia kiểm tra giám sát chất lượng thi công hiện trường', weight: 0.15 },
+        { title: 'Báo cáo tuần/ tháng/ sản lượng..vv', weight: 0.05 },
+      ],
+    },
+    { id: 'EMP-02', name: 'Nguyễn Sỹ Minh', role: 'Kỹ sư cơ điện', bankAccount: '8813837629', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
+      { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.25 },
+      { title: 'Lập các hồ sơ đệ trình phê duyệt vật tư; kiểm tra các đệ trình phê duyệt của nhà thầu; kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.5 },
+      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng; Kiểm tra khối lượng, hồ sơ thanh toán tháng.', weight: 0.2 },
+      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.05 },
+    ] },
+    { id: 'EMP-03', name: 'Mai Văn Hiếu', role: 'Kỹ sư QS', bankAccount: '2206977187', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
+      { title: 'Kiểm tra, xác nhận khối lượng hoàn thành, phát sinh của các nhà thầu.', weight: 0.4 },
+      { title: 'Kiểm tra, xác nhận hồ sơ thanh toán của các nhà thầu. Lập hồ sơ thanh toán với CĐT.', weight: 0.3 },
+      { title: 'Theo dõi, lập báo cáo sản lượng, thanh toán với nhà thầu và với CĐT.', weight: 0.25 },
+      { title: 'Các công việc khác theo phân công từ chỉ huy trưởng.', weight: 0.05 },
+    ] },
+    { id: 'EMP-04', name: 'Nguyễn Đức Thành', role: 'Kỹ sư hiện trường', bankAccount: '2111438355', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
+    { id: 'EMP-05', name: 'Nguyễn Trung Kiên', role: 'Kỹ sư cơ điện', bankAccount: '8853836847', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
+      { title: 'Kiểm tra, nghiệm thu các công tác thi công trên công trường. Phối hợp tiến độ các hạng mục XLNT, điện lực,…', weight: 0.25 },
+      { title: 'Kiểm tra hệ thống bản vẽ shop drawing tuyến, khối lượng (tuyến ống, thang máng cáp, điện, xử lý nước thải...)', weight: 0.5 },
+      { title: 'Kiểm tra hồ sơ chất lượng, khối lượng dự án CHC1.', weight: 0.2 },
+      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.05 },
+    ] },
+    { id: 'EMP-06', name: 'Nguyễn Việt Tuấn', role: 'Kỹ sư hiện trường', bankAccount: '8863839549', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
+      { title: 'Triển khai bản vẽ Shopdrawing hoàn thiện', weight: 0.8 },
+      { title: 'Tập hợp hồ sơ, giám sát kiểm tra công tác an toàn và vệ sinh công trường', weight: 0.2 },
+      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng, Hồ sơ vật liệu đầu vào.', weight: 0 },
+      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0 },
+    ] },
+    { id: 'EMP-07', name: 'Vi Hồng Sơn', role: 'Kỹ sư hiện trường', bankAccount: '8823839547', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
+      { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.74 },
+      { title: 'Kiểm tra các hồ sơ đệ trình phê duyệt, Kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.1 },
+      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng; Kiểm tra khối lượng, hồ sơ thanh toán tháng.', weight: 0.12 },
+      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.04 },
+    ] },
+    { id: 'EMP-08', name: 'Nguyễn Ngọc Tú', role: 'Kỹ sư hiện trường', bankAccount: '1252301665', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
+    { id: 'EMP-09', name: 'Đỗ Quang Hưng', role: 'Kỹ sư hiện trường', bankAccount: '8803836148', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
+    { id: 'EMP-10', name: 'Nguyễn Xuân Tùng', role: 'Kỹ sư hiện trường', bankAccount: '8834240365', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
+  ];
+}
+
+export class OfficeManager {
+  constructor() {
+    this.isInitialized = false;
+    this.currentTab = 'attendance'; // attendance | kpi-week | kpi-month | setup
+    this.attMode = 'work'; // work | meal
+    this.selectedMonth = currentMonthIso();
+    this.selectedKpiMonth = currentMonthIso();
+    this.selectedWeekId = '';
+    this.selectedKpiEmpId = 'EMP-01';
+    this.activeAttCode = 'X';
+    this.data = null;
+    this._autoSyncTimer = null;
+  }
+
+  getStorageKeys() {
+    const email = (gdrive?.currentUser?.email || 'local').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    return {
+      data: `maio_office_data_${email}`,
+      pendingSync: `maio_office_pending_sync_${email}`,
+    };
+  }
+
+  createDefaultData() {
+    return {
+      updatedAt: '',
+      settings: {
+        companyName: 'CÔNG TY CỔ PHẦN ĐẦU TƯ XÂY DỰNG VÀ KỸ THUẬT VNCN E&C',
+        projectName: 'Ban ĐHDA Westlake Residential',
+        location: 'Khu D6, phường Tây Hồ, Hà Nội',
+        mealPrice: 50000,
+        mealNote: 'Không có bếp ăn',
+        signers: {
+          preparerRole: 'Người chấm công',
+          preparerName: 'Mai Văn Hiếu',
+          preparerSig: '',
+          directorRole: 'Trưởng BĐH Dự Án',
+          directorName: 'Nguyễn Hiếu Thảo',
+          directorSig: '',
+          hrRole: 'Phòng Nhân sự & QHCC',
+          hrName: 'Đoàn Thu Thủy',
+          hrSig: '',
+          deptHeadRole: 'Trưởng ban Đầu tư và Quản lý dự án',
+          deptHeadName: 'Trịnh Thái Toàn',
+          deptHeadSig: '',
+        },
+      },
+      employees: buildDefaultEmployees(),
+      attendanceByMonth: {},
+      weeklyKpis: [],
+      monthlyKpis: {},
+    };
+  }
+
+  normalizeData(raw) {
+    const def = this.createDefaultData();
+    if (!raw || typeof raw !== 'object') return def;
+    return {
+      updatedAt: raw.updatedAt || '',
+      settings: {
+        ...def.settings,
+        ...(raw.settings || {}),
+        signers: {
+          ...def.settings.signers,
+          ...(raw.settings?.signers || {}),
+        },
+      },
+      employees: Array.isArray(raw.employees) && raw.employees.length > 0 ? raw.employees : def.employees,
+      attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
+      weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
+      monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+    };
+  }
+
+  loadFromLocal() {
+    const keys = this.getStorageKeys();
+    try {
+      const raw = localStorage.getItem(keys.data);
+      this.data = raw ? this.normalizeData(JSON.parse(raw)) : this.createDefaultData();
+    } catch (_) {
+      this.data = this.createDefaultData();
+    }
+  }
+
+  saveLocal(skipAutoSync = false) {
+    if (!this.data) return;
+    const keys = this.getStorageKeys();
+    if (!skipAutoSync) {
+      this.data.updatedAt = new Date().toISOString();
+    }
+    try {
+      localStorage.setItem(keys.data, JSON.stringify(this.data));
+      if (!skipAutoSync) localStorage.setItem(keys.pendingSync, '1');
+    } catch (err) {
+      console.warn('Office saveLocal error:', err);
+    }
+    if (!skipAutoSync) this.scheduleAutoDriveSync();
+  }
+
+  scheduleAutoDriveSync() {
+    if (!gdrive || !gdrive.currentUser || gdrive.currentUser.isOffline) return;
+    clearTimeout(this._autoSyncTimer);
+    this._autoSyncTimer = setTimeout(() => {
+      this.syncToDrive({ silent: true }).catch((e) => console.warn('Office auto sync warning:', e));
+    }, 1500);
+  }
+
+  async syncToDrive(opts = {}) {
+    const silent = Boolean(opts.silent);
+    if (!gdrive || gdrive.currentUser?.isOffline) return false;
+    if (!gdrive.isSignedIn()) {
+      const refreshed = await gdrive.trySilentRefreshToken();
+      if (!refreshed || !gdrive.isSignedIn()) {
+        if (!silent) this.showToast('Phiên Google Drive đã hết hạn — vui lòng đăng nhập lại để đồng bộ.', 'warning');
+        return false;
+      }
+    }
+    try {
+      const folderId = await gdrive.ensureFolderPath(['02_QuanLy_VanPhong']);
+      const nowIso = new Date().toISOString();
+      this.data.updatedAt = nowIso;
+      await gdrive.saveJsonFile(
+        'office_data.json',
+        { schema: 'maio_office_v1', ...this.data },
+        folderId
+      );
+      const keys = this.getStorageKeys();
+      localStorage.setItem(keys.data, JSON.stringify(this.data));
+      localStorage.removeItem(keys.pendingSync);
+      if (!silent) this.showToast('Đã đồng bộ dữ liệu Văn phòng lên Drive!', 'success');
+      return true;
+    } catch (err) {
+      console.warn('Office Drive sync error:', err);
+      if (!silent) this.showToast(`Lỗi đồng bộ Drive: ${err.message}`, 'error');
+      return false;
+    }
+  }
+
+  async loadFromDrive(opts = {}) {
+    const silent = Boolean(opts.silent);
+    if (!gdrive || !gdrive.isSignedIn() || gdrive.currentUser?.isOffline) return;
+    try {
+      const folderId = await gdrive.ensureFolderPath(['02_QuanLy_VanPhong']);
+      const files = await gdrive.listProjectFiles(folderId);
+      const file = (files || []).find((f) => f.name === 'office_data.json');
+      const keys = this.getStorageKeys();
+      const hasPending = localStorage.getItem(keys.pendingSync) === '1';
+
+      if (!file) {
+        if (hasPending || (this.data && (Object.keys(this.data.attendanceByMonth || {}).length > 0 || (this.data.weeklyKpis || []).length > 0))) {
+          await this.syncToDrive({ silent: true });
+        }
+        return;
+      }
+
+      const remoteJson = await gdrive.readJsonFile(file.id);
+      const localMs = Date.parse(this.data?.updatedAt || '') || 0;
+      const remoteMs = Date.parse(remoteJson?.updatedAt || file.modifiedTime || '') || 0;
+
+      if (hasPending || localMs > remoteMs + 2000) {
+        await this.syncToDrive({ silent: true });
+      } else if (remoteJson) {
+        this.data = this.normalizeData(remoteJson);
+        this.saveLocal(true);
+        if (this.isInitialized) this.render();
+      }
+      if (!silent) this.showToast('Đã tải dữ liệu Văn phòng từ Drive!', 'success');
+    } catch (err) {
+      console.warn('Office Drive load warning:', err);
+    }
+  }
+
+  async init() {
+    this.loadFromLocal();
+    this.isInitialized = true;
+    this.render();
+    this.loadFromDrive({ silent: true }).catch(() => {});
+  }
+
+  showToast(msg, type = 'info') {
+    if (typeof window.showToast === 'function') {
+      window.showToast(msg, type);
+      return;
+    }
+    const existing = document.getElementById('maio-office-toast');
+    if (existing) existing.remove();
+    const div = document.createElement('div');
+    div.id = 'maio-office-toast';
+    const bg = type === 'success' ? '#059669' : type === 'error' ? '#dc2626' : type === 'warning' ? '#d97706' : '#0284c7';
+    div.style.cssText = `position:fixed;bottom:24px;right:24px;z-index:99999;background:${bg};color:#fff;padding:10px 16px;border-radius:8px;font-size:0.84rem;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,0.2);`;
+    div.textContent = msg;
+    document.body.appendChild(div);
+    setTimeout(() => div.remove(), 3000);
+  }
+
+  // ==================== CHẤM CÔNG & ĂN CA ====================
+  getOrCreateMonthAttendance(ym) {
+    if (!this.data.attendanceByMonth[ym]) {
+      const daysCount = getDaysInMonth(ym);
+      const records = {};
+      (this.data.employees || []).forEach((emp) => {
+        if (!emp.active || emp.includeAttendance === false) return;
+        const workDays = {};
+        const mealDays = {};
+        for (let d = 1; d <= daysCount; d++) {
+          const k = pad2(d);
+          const { isSunday } = getDayOfWeekLabel(ym, d);
+          workDays[k] = isSunday ? '' : 'X';
+          mealDays[k] = 'X';
+        }
+        records[emp.id] = { workDays, mealDays };
+      });
+      this.data.attendanceByMonth[ym] = {
+        month: ym,
+        mealPrice: Number(this.data.settings.mealPrice || 50000),
+        records,
+        updatedAt: new Date().toISOString(),
+      };
+      this.saveLocal();
+    }
+    return this.data.attendanceByMonth[ym];
+  }
+
+  calcWorkDaysTotal(daysObj = {}, daysCount = 30) {
+    let total = 0;
+    for (let d = 1; d <= daysCount; d++) {
+      const code = String(daysObj[pad2(d)] || '').trim().toUpperCase();
+      if (code === 'X' || code === 'NL' || code === 'NH') total += 1;
+      else if (code === '/') total += 0.5;
+    }
+    return total;
+  }
+
+  calcMealDaysTotal(daysObj = {}, daysCount = 30) {
+    let total = 0;
+    for (let d = 1; d <= daysCount; d++) {
+      const code = String(daysObj[pad2(d)] || '').trim().toUpperCase();
+      if (code === 'X') total += 1;
+      else if (code === '/') total += 0.5;
+    }
+    return total;
+  }
+
+  // ==================== KPI CALCULATION ====================
+  getDefaultKpiEvalForEmp(emp, periodUnit = 'Ngày', periodTarget = 7) {
+    const tasks = Array.isArray(emp?.kpiTasks) && emp.kpiTasks.length > 0
+      ? emp.kpiTasks
+      : buildDefaultEmployees()[3].kpiTasks;
+
+    const makeRows = (defaultVal) =>
+      tasks.slice(0, 4).map((t, i) => ({
+        title: t.title || `Công việc ${i + 1}`,
+        weight: Number(t.weight ?? 0),
+        plan: defaultVal,
+        actual: defaultVal,
+      }));
+
+    return {
+      outputPlan: 0,
+      outputActual: 0,
+      ipcPlan: 0,
+      ipcActual: 0,
+      qtyRows: makeRows(1),
+      qualRows: makeRows(1),
+      timeRows: makeRows(periodTarget),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: periodTarget, actual: periodTarget },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: periodTarget, actual: periodTarget },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: periodTarget, actual: periodTarget },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: periodUnit, plan: 'Tốt', actual: 'Tốt' },
+      ],
+      coopRow: { weight: 1, unit: periodUnit, plan: 'Tốt', actual: 'Tốt' },
+    };
+  }
+
+  calcKpiRowRatio(plan, actual) {
+    const pStr = String(plan ?? '').trim().toLowerCase();
+    const aStr = String(actual ?? '').trim().toLowerCase();
+    if (aStr === 'tốt' || aStr === 'tot') return 1;
+    if (pStr === 'tốt' || pStr === 'tot') {
+      const n = Number(actual);
+      return Number.isFinite(n) && n > 0 ? Math.min(1.2, n) : 0;
+    }
+    const pNum = Number(plan);
+    const aNum = Number(actual);
+    if (!pNum || Number.isNaN(pNum) || Number.isNaN(aNum)) return 0;
+    return Math.max(0, aNum / pNum);
+  }
+
+  computeKpiScores(ev) {
+    if (!ev) return { qtyScore: 0, qualScore: 0, timeScore: 0, ruleScore: 0, coopScore: 0, totalScore: 0 };
+    const sumSection = (rows, maxPts) =>
+      (rows || []).reduce((acc, r) => acc + maxPts * (Number(r.weight) || 0) * this.calcKpiRowRatio(r.plan, r.actual), 0);
+
+    const qtyScore = sumSection(ev.qtyRows, 35);
+    const qualScore = sumSection(ev.qualRows, 35);
+    const timeScore = sumSection(ev.timeRows, 10);
+    const ruleScore = sumSection(ev.ruleRows, 10);
+    const coopScore = 10 * (Number(ev.coopRow?.weight) || 1) * this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+    const totalScore = qtyScore + qualScore + timeScore + ruleScore + coopScore;
+    return { qtyScore, qualScore, timeScore, ruleScore, coopScore, totalScore };
+  }
+
+  getGradeFromScore(score) {
+    const n = Number(score) || 0;
+    if (n >= 90) return 'A';
+    if (n >= 75) return 'B';
+    if (n >= 60) return 'C';
+    return 'D';
+  }
+
+  // ==================== RENDER CHÍNH ====================
+  render() {
+    const root = document.getElementById('office-module-root');
+    if (!root) return;
+    if (!this.data) this.loadFromLocal();
+
+    root.innerHTML = `
+      <div class="office-shell">
+        <div class="office-topbar">
+          <div class="office-tabs">
+            <button type="button" class="office-tab-btn ${this.currentTab === 'attendance' ? 'active' : ''}" data-otab="attendance">
+              <i class="fa-solid fa-calendar-check"></i> 01. Chấm công & Ăn ca
+            </button>
+            <button type="button" class="office-tab-btn ${this.currentTab === 'kpi-week' ? 'active' : ''}" data-otab="kpi-week">
+              <i class="fa-solid fa-chart-line"></i> 02. KPI Tuần
+            </button>
+            <button type="button" class="office-tab-btn ${this.currentTab === 'kpi-month' ? 'active' : ''}" data-otab="kpi-month">
+              <i class="fa-solid fa-award"></i> 03. KPI Tháng
+            </button>
+            <button type="button" class="office-tab-btn ${this.currentTab === 'setup' ? 'active' : ''}" data-otab="setup">
+              <i class="fa-solid fa-sliders"></i> 04. Dữ liệu đầu vào & Chữ ký
+            </button>
+          </div>
+          <div class="office-toolbar-group">
+            <button type="button" id="btn-office-sync-drive" class="button button-outline button-sm" title="Đồng bộ dữ liệu Văn phòng lên Google Drive">
+              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Đồng bộ Drive
+            </button>
+          </div>
+        </div>
+
+        <div id="office-tab-body"></div>
+      </div>
+    `;
+
+    root.querySelectorAll('.office-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.currentTab = btn.getAttribute('data-otab') || 'attendance';
+        this.render();
+      });
+    });
+
+    root.querySelector('#btn-office-sync-drive')?.addEventListener('click', () => {
+      this.syncToDrive({ silent: false });
+    });
+
+    const body = root.querySelector('#office-tab-body');
+    if (this.currentTab === 'attendance') this.renderAttendanceTab(body);
+    else if (this.currentTab === 'kpi-week') this.renderKpiWeekTab(body);
+    else if (this.currentTab === 'kpi-month') this.renderKpiMonthTab(body);
+    else if (this.currentTab === 'setup') this.renderSetupTab(body);
+  }
+
+  // ==================== TAB 1: CHẤM CÔNG & ĂN CA ====================
+  renderAttendanceTab(container) {
+    const ym = this.selectedMonth || currentMonthIso();
+    const monthObj = this.getOrCreateMonthAttendance(ym);
+    const daysCount = getDaysInMonth(ym);
+    const [yearStr, monthStr] = ym.split('-');
+    const employees = (this.data.employees || []).filter((e) => e.active && e.includeAttendance !== false);
+    const savedMonths = Object.keys(this.data.attendanceByMonth || {}).sort().reverse();
+    const isMeal = this.attMode === 'meal';
+    const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
+    const sig = this.data.settings.signers || {};
+
+    const dayHeaders = [];
+    for (let d = 1; d <= daysCount; d++) {
+      dayHeaders.push({ d, key: pad2(d), ...getDayOfWeekLabel(ym, d) });
+    }
+
+    let grandMealDays = 0;
+    let grandMealMoney = 0;
+
+    container.innerHTML = `
+      <div class="office-card">
+        <div class="office-toolbar">
+          <div class="office-toolbar-group">
+            <label style="font-size: 0.82rem; font-weight: 600;">Tháng chấm:</label>
+            <input type="month" id="inp-att-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            <div class="office-mode-pills">
+              <button type="button" class="office-mode-pill ${!isMeal ? 'active' : ''}" data-att-mode="work">
+                <i class="fa-solid fa-user-check"></i> Bảng Chấm Công
+              </button>
+              <button type="button" class="office-mode-pill ${isMeal ? 'active' : ''}" data-att-mode="meal">
+                <i class="fa-solid fa-utensils"></i> Bảng Chấm Ăn Ca
+              </button>
+            </div>
+          </div>
+
+          <div class="office-toolbar-group">
+            <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định X cho các ngày làm việc trong tháng">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
+            </button>
+            <button type="button" id="btn-att-sync-work-meal" class="button button-outline button-sm" title="Sao chép trạng thái nghỉ (P, N, /) từ Chấm công sang Ăn ca">
+              <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ Công → Ăn ca
+            </button>
+            <button type="button" id="btn-att-export-excel" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
+              <i class="fa-solid fa-file-excel"></i> Xuất Excel theo mẫu
+            </button>
+          </div>
+        </div>
+
+        ${savedMonths.length > 0 ? `
+          <div class="office-history-pills">
+            <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;"><i class="fa-solid fa-clock-rotate-left"></i> Lịch sử các tháng:</span>
+            ${savedMonths.map((m) => `
+              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-hist-month="${m}">
+                Tháng ${m.split('-')[1]}/${m.split('-')[0]}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div class="att-palette">
+          <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Chọn ký hiệu rồi bấm vào ô ngày:</span>
+          ${ATT_CODES.map((c) => `
+            <button type="button" class="att-code-chip ${this.activeAttCode === c.code ? 'active' : ''}" data-pick-code="${c.code}">
+              <strong>${c.short}</strong> <span>${c.label.includes('—') ? c.label.split('—')[1].trim() : ''}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="att-sheet-header">
+          <div class="att-sheet-company">${escapeHtml(this.data.settings.companyName)}</div>
+          <div class="att-sheet-project">${escapeHtml(this.data.settings.projectName)}${this.data.settings.location ? ` - ${escapeHtml(this.data.settings.location)}` : ''}</div>
+          <div class="att-sheet-title">${isMeal ? 'BẢNG CHẤM ĂN CA' : 'BẢNG CHẤM CÔNG'}</div>
+          <div class="att-sheet-month">Tháng ${monthStr}/${yearStr}</div>
+        </div>
+
+        <div class="att-table-wrap">
+          <table class="att-table">
+            <thead>
+              <tr>
+                <th rowspan="3" class="sticky-col-1">TT</th>
+                <th rowspan="3" class="sticky-col-2">Họ và tên</th>
+                <th colspan="${daysCount}">Ngày trong tháng ${monthStr}/${yearStr}</th>
+                ${isMeal ? `
+                  <th rowspan="3">Ngày ở CT</th>
+                  <th rowspan="3">Thành tiền</th>
+                  <th rowspan="3">STK</th>
+                  <th rowspan="3">Ngân hàng</th>
+                ` : `
+                  <th rowspan="3">Tổng số công</th>
+                `}
+              </tr>
+              <tr>
+                ${dayHeaders.map((h) => `<th class="${h.isSunday ? 'is-sunday' : ''}">${h.label}</th>`).join('')}
+              </tr>
+              <tr>
+                ${dayHeaders.map((h) => `<th class="${h.isSunday ? 'is-sunday' : ''}">${h.key}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${employees.map((emp, idx) => {
+                if (!monthObj.records[emp.id]) {
+                  monthObj.records[emp.id] = { workDays: {}, mealDays: {} };
+                }
+                const rec = monthObj.records[emp.id];
+                const dayMap = isMeal ? (rec.mealDays || {}) : (rec.workDays || {});
+                const totalDays = isMeal
+                  ? this.calcMealDaysTotal(dayMap, daysCount)
+                  : this.calcWorkDaysTotal(dayMap, daysCount);
+                const money = totalDays * mealPrice;
+                if (isMeal) {
+                  grandMealDays += totalDays;
+                  grandMealMoney += money;
+                }
+                return `
+                  <tr>
+                    <td class="sticky-col-1">${idx + 1}</td>
+                    <td class="sticky-col-2">${escapeHtml(emp.name)}</td>
+                    ${dayHeaders.map((h) => {
+                      const val = dayMap[h.key] ?? '';
+                      return `<td class="att-day-cell ${h.isSunday ? 'is-sunday' : ''}" data-emp-id="${emp.id}" data-day="${h.key}" data-code="${escapeHtml(val)}" title="${escapeHtml(emp.name)} — Ngày ${h.key}/${monthStr}">${escapeHtml(val)}</td>`;
+                    }).join('')}
+                    ${isMeal ? `
+                      <td><strong>${totalDays}</strong></td>
+                      <td style="text-align: right; padding: 4px 6px;"><strong>${Math.round(money).toLocaleString('vi-VN')}</strong></td>
+                      <td>${escapeHtml(emp.bankAccount || '')}</td>
+                      <td>${escapeHtml(emp.bankName || '')}</td>
+                    ` : `
+                      <td><strong>${totalDays}</strong></td>
+                    `}
+                  </tr>
+                `;
+              }).join('')}
+              ${isMeal ? `
+                <tr>
+                  <td colspan="${2 + daysCount}" style="font-weight: 800; text-align: center;">Tổng số (a)</td>
+                  <td><strong>${grandMealDays} (a)</strong></td>
+                  <td style="text-align: right; padding: 4px 6px;"><strong>${Math.round(grandMealMoney).toLocaleString('vi-VN')}</strong></td>
+                  <td colspan="2"></td>
+                </tr>
+              ` : ''}
+            </tbody>
+          </table>
+        </div>
+
+        ${isMeal ? `
+          <div style="margin-top: 10px; font-size: 0.8rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 18px;">
+            <div>- Tiền ăn ca cho các cán bộ/ nhân viên là: <strong>${mealPrice.toLocaleString('vi-VN')} đồng/người/ngày (b)</strong></div>
+            <div>- Thành tiền (axb): <strong>${Math.round(grandMealMoney).toLocaleString('vi-VN')} VNĐ</strong></div>
+            <div>- ${escapeHtml(this.data.settings.mealNote || 'Không có bếp ăn')}</div>
+          </div>
+        ` : ''}
+
+        <div class="att-sign-grid">
+          <div class="att-sign-box">
+            <div class="att-sign-role">${escapeHtml(sig.preparerRole || 'Người chấm công')}</div>
+            ${sig.preparerSig ? `<img src="${sig.preparerSig}" class="att-sign-img" alt="Chữ ký người lập">` : '<div style="height:54px; display:flex; align-items:center; color:var(--text-muted); font-size:0.75rem;">(Chưa tải ảnh chữ ký)</div>'}
+            <div class="att-sign-name">${escapeHtml(sig.preparerName || '')}</div>
+          </div>
+          <div class="att-sign-box">
+            <div class="att-sign-role">${escapeHtml(sig.directorRole || 'Trưởng BĐH Dự Án')}</div>
+            ${sig.directorSig ? `<img src="${sig.directorSig}" class="att-sign-img" alt="Chữ ký trưởng BĐH">` : '<div style="height:54px; display:flex; align-items:center; color:var(--text-muted); font-size:0.75rem;">(Chưa tải ảnh chữ ký)</div>'}
+            <div class="att-sign-name">${escapeHtml(sig.directorName || '')}</div>
+          </div>
+          <div class="att-sign-box">
+            <div class="att-sign-role">${escapeHtml(sig.hrRole || 'Phòng Nhân sự & QHCC')}</div>
+            ${sig.hrSig ? `<img src="${sig.hrSig}" class="att-sign-img" alt="Chữ ký NS">` : '<div style="height:54px;"></div>'}
+            <div class="att-sign-name">${escapeHtml(sig.hrName || '')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#inp-att-month')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        this.selectedMonth = e.target.value;
+        this.renderAttendanceTab(container);
+      }
+    });
+
+    container.querySelectorAll('[data-hist-month]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedMonth = btn.getAttribute('data-hist-month');
+        this.renderAttendanceTab(container);
+      });
+    });
+
+    container.querySelectorAll('[data-att-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.attMode = btn.getAttribute('data-att-mode') || 'work';
+        this.renderAttendanceTab(container);
+      });
+    });
+
+    container.querySelectorAll('[data-pick-code]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeAttCode = btn.getAttribute('data-pick-code') ?? '';
+        container.querySelectorAll('[data-pick-code]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    container.querySelectorAll('.att-day-cell').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        const empId = cell.getAttribute('data-emp-id');
+        const dayKey = cell.getAttribute('data-day');
+        if (!empId || !dayKey) return;
+        const rec = monthObj.records[empId] || (monthObj.records[empId] = { workDays: {}, mealDays: {} });
+        const targetMap = isMeal ? (rec.mealDays || (rec.mealDays = {})) : (rec.workDays || (rec.workDays = {}));
+        targetMap[dayKey] = this.activeAttCode;
+        monthObj.updatedAt = new Date().toISOString();
+        this.saveLocal();
+        this.renderAttendanceTab(container);
+      });
+    });
+
+    container.querySelector('#btn-att-fill-defaults')?.addEventListener('click', () => {
+      employees.forEach((emp) => {
+        const rec = monthObj.records[emp.id] || (monthObj.records[emp.id] = { workDays: {}, mealDays: {} });
+        for (let d = 1; d <= daysCount; d++) {
+          const k = pad2(d);
+          const { isSunday } = getDayOfWeekLabel(ym, d);
+          if (isMeal) rec.mealDays[k] = 'X';
+          else rec.workDays[k] = isSunday ? '' : 'X';
+        }
+      });
+      monthObj.updatedAt = new Date().toISOString();
+      this.saveLocal();
+      this.renderAttendanceTab(container);
+      this.showToast(`Đã điền mặc định cho tháng ${monthStr}/${yearStr}`, 'success');
+    });
+
+    container.querySelector('#btn-att-sync-work-meal')?.addEventListener('click', () => {
+      employees.forEach((emp) => {
+        const rec = monthObj.records[emp.id] || (monthObj.records[emp.id] = { workDays: {}, mealDays: {} });
+        for (let d = 1; d <= daysCount; d++) {
+          const k = pad2(d);
+          const { isSunday } = getDayOfWeekLabel(ym, d);
+          const w = String(rec.workDays[k] || '').trim().toUpperCase();
+          if (isSunday) {
+            rec.mealDays[k] = w || 'X';
+          } else {
+            rec.mealDays[k] = w === 'P' || w === 'N' || w === 'NL' || w === 'NH' ? w : (w || 'X');
+          }
+        }
+      });
+      monthObj.updatedAt = new Date().toISOString();
+      this.saveLocal();
+      this.renderAttendanceTab(container);
+      this.showToast('Đã đồng bộ ký hiệu từ Bảng Chấm Công sang Bảng Ăn Ca!', 'success');
+    });
+
+    container.querySelector('#btn-att-export-excel')?.addEventListener('click', () => {
+      this.exportAttendanceExcel(ym);
+    });
+  }
+
+  async exportAttendanceExcel(ym) {
+    if (!window.ExcelJS) {
+      alert('Thư viện ExcelJS chưa sẵn sàng. Vui lòng tải lại trang.');
+      return;
+    }
+    const monthObj = this.getOrCreateMonthAttendance(ym);
+    const daysCount = getDaysInMonth(ym);
+    const [yearStr, monthStr] = ym.split('-');
+    const employees = (this.data.employees || []).filter((e) => e.active && e.includeAttendance !== false);
+    const mealPrice = Number(monthObj.mealPrice ?? this.data.settings.mealPrice ?? 50000);
+    const sig = this.data.settings.signers || {};
+
+    const wb = new window.ExcelJS.Workbook();
+    const borderThin = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } },
+    };
+    const yellowFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+
+    const addSigImage = (ws, dataUrl, colStart, rowStart) => {
+      if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return;
+      const extMatch = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp)/i);
+      const ext = extMatch ? (extMatch[1].toLowerCase() === 'jpg' ? 'jpeg' : extMatch[1].toLowerCase()) : 'png';
+      if (ext === 'webp') return;
+      try {
+        const imgId = wb.addImage({ base64: dataUrl, extension: ext });
+        ws.addImage(imgId, {
+          tl: { col: colStart, row: rowStart },
+          ext: { width: 120, height: 48 },
+        });
+      } catch (_) {}
+    };
+
+    const buildSheet = (sheetName, isMeal) => {
+      const ws = wb.addWorksheet(sheetName);
+      const totalCols = 2 + daysCount + (isMeal ? 4 : 1);
+
+      ws.getCell('A1').value = this.data.settings.companyName;
+      ws.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+      ws.getCell('A2').value = `${this.data.settings.projectName}${this.data.settings.location ? ` - ${this.data.settings.location}` : ''}`;
+      ws.getCell('A2').font = { name: 'Times New Roman', size: 11, bold: true };
+
+      ws.mergeCells(4, 1, 4, totalCols);
+      const titleCell = ws.getCell(4, 1);
+      titleCell.value = isMeal ? 'BẢNG CHẤM ĂN CA' : 'BẢNG CHẤM CÔNG';
+      titleCell.font = { name: 'Times New Roman', size: 14, bold: true };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+      ws.mergeCells(5, 1, 5, totalCols);
+      const subCell = ws.getCell(5, 1);
+      subCell.value = `Tháng ${monthStr}/${yearStr}`;
+      subCell.font = { name: 'Times New Roman', size: 11, italic: true, color: { argb: 'FFDC2626' } };
+      subCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const hRow1 = 7;
+      const hRow2 = 8;
+      const hRow3 = 9;
+
+      ws.mergeCells(hRow1, 1, hRow3, 1);
+      ws.getCell(hRow1, 1).value = 'TT';
+      ws.mergeCells(hRow1, 2, hRow3, 2);
+      ws.getCell(hRow1, 2).value = 'Họ và tên';
+      ws.mergeCells(hRow1, 3, hRow1, 2 + daysCount);
+      ws.getCell(hRow1, 3).value = `Ngày trong tháng ${monthStr}/${yearStr}`;
+
+      if (isMeal) {
+        const extraLabels = ['Ngày ở CT', 'Thành tiền', 'STK', 'Ngân hàng'];
+        extraLabels.forEach((lbl, i) => {
+          const col = 3 + daysCount + i;
+          ws.mergeCells(hRow1, col, hRow3, col);
+          ws.getCell(hRow1, col).value = lbl;
+        });
+      } else {
+        const col = 3 + daysCount;
+        ws.mergeCells(hRow1, col, hRow3, col);
+        ws.getCell(hRow1, col).value = 'Tổng số công';
+      }
+
+      for (let d = 1; d <= daysCount; d++) {
+        const col = 2 + d;
+        const { label, isSunday } = getDayOfWeekLabel(ym, d);
+        ws.getCell(hRow2, col).value = label;
+        ws.getCell(hRow3, col).value = pad2(d);
+        if (isSunday) {
+          ws.getCell(hRow2, col).fill = yellowFill;
+          ws.getCell(hRow3, col).fill = yellowFill;
+        }
+      }
+
+      for (let r = hRow1; r <= hRow3; r++) {
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(r, c);
+          cell.font = { name: 'Times New Roman', size: 10, bold: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+          cell.border = borderThin;
+        }
+      }
+
+      let rowIdx = hRow3 + 1;
+      let sumMealDays = 0;
+      let sumMealMoney = 0;
+
+      employees.forEach((emp, idx) => {
+        const rec = monthObj.records[emp.id] || {};
+        const dayMap = isMeal ? (rec.mealDays || {}) : (rec.workDays || {});
+        const totalDays = isMeal
+          ? this.calcMealDaysTotal(dayMap, daysCount)
+          : this.calcWorkDaysTotal(dayMap, daysCount);
+        const money = totalDays * mealPrice;
+        sumMealDays += totalDays;
+        sumMealMoney += money;
+
+        ws.getCell(rowIdx, 1).value = idx + 1;
+        ws.getCell(rowIdx, 2).value = emp.name;
+        for (let d = 1; d <= daysCount; d++) {
+          const col = 2 + d;
+          const { isSunday } = getDayOfWeekLabel(ym, d);
+          const cell = ws.getCell(rowIdx, col);
+          cell.value = dayMap[pad2(d)] || '';
+          if (isSunday) cell.fill = yellowFill;
+        }
+
+        if (isMeal) {
+          ws.getCell(rowIdx, 3 + daysCount).value = totalDays;
+          const mCell = ws.getCell(rowIdx, 4 + daysCount);
+          mCell.value = Math.round(money);
+          mCell.numFmt = '#,##0';
+          ws.getCell(rowIdx, 5 + daysCount).value = emp.bankAccount || '';
+          ws.getCell(rowIdx, 6 + daysCount).value = emp.bankName || '';
+        } else {
+          ws.getCell(rowIdx, 3 + daysCount).value = totalDays;
+        }
+
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(rowIdx, c);
+          cell.font = { name: 'Times New Roman', size: 10 };
+          cell.border = borderThin;
+          cell.alignment = {
+            horizontal: c === 2 ? 'left' : (isMeal && c === 4 + daysCount ? 'right' : 'center'),
+            vertical: 'middle',
+          };
+        }
+        ws.getRow(rowIdx).height = 20;
+        rowIdx++;
+      });
+
+      if (isMeal) {
+        ws.mergeCells(rowIdx, 1, rowIdx, 2 + daysCount);
+        ws.getCell(rowIdx, 1).value = 'Tổng số (a)';
+        ws.getCell(rowIdx, 3 + daysCount).value = `${sumMealDays} (a)`;
+        const totMoneyCell = ws.getCell(rowIdx, 4 + daysCount);
+        totMoneyCell.value = Math.round(sumMealMoney);
+        totMoneyCell.numFmt = '#,##0';
+        for (let c = 1; c <= totalCols; c++) {
+          const cell = ws.getCell(rowIdx, c);
+          cell.font = { name: 'Times New Roman', size: 10, bold: true };
+          cell.border = borderThin;
+          cell.alignment = { horizontal: c === 4 + daysCount ? 'right' : 'center', vertical: 'middle' };
+        }
+        rowIdx += 2;
+
+        ws.getCell(rowIdx, 6).value = `- Tiền ăn ca cho các cán bộ/ nhân viên là: ${mealPrice.toLocaleString('vi-VN')} đồng/người/ngày (b)`;
+        ws.getCell(rowIdx + 1, 6).value = `- Thành tiền (axb): ${Math.round(sumMealMoney).toLocaleString('vi-VN')} VNĐ`;
+        ws.getCell(rowIdx + 2, 6).value = `- ${this.data.settings.mealNote || 'Không có bếp ăn'}`;
+      } else {
+        rowIdx += 1;
+      }
+
+      // Bảng chú thích bên trái
+      const legendStart = rowIdx;
+      const legends = [
+        ['Chú thích:', ''],
+        ['NL', 'Nghỉ lễ, tết'],
+        ['CN', 'Chủ nhật'],
+        ['X', 'Đi làm'],
+        ['/', 'Làm nửa ngày'],
+        ['N', 'Nghỉ cả ngày'],
+        ['NH', 'Nghỉ hè cùng công ty'],
+        ['P', 'Nghỉ có phép'],
+      ];
+      legends.forEach(([k, v], i) => {
+        ws.getCell(legendStart + i, 1).value = k;
+        ws.getCell(legendStart + i, 2).value = v;
+        ws.getCell(legendStart + i, 1).font = { name: 'Times New Roman', size: 9, bold: i === 0 };
+        ws.getCell(legendStart + i, 2).font = { name: 'Times New Roman', size: 9, bold: i === 0 };
+      });
+
+      // Khu vực chữ ký
+      const sigRow = isMeal ? legendStart + 3 : legendStart + 1;
+      const colPrep = 7;
+      const colDir = Math.max(15, Math.floor(daysCount / 2) + 2);
+      const colHr = Math.max(24, daysCount - 2);
+
+      ws.getCell(sigRow, colPrep).value = sig.preparerRole || 'Người chấm công';
+      ws.getCell(sigRow, colDir).value = sig.directorRole || 'Trưởng BĐH Dự Án';
+      ws.getCell(sigRow, colHr).value = sig.hrRole || 'Phòng Nhân sự & QHCC';
+      [colPrep, colDir, colHr].forEach((c) => {
+        ws.getCell(sigRow, c).font = { name: 'Times New Roman', size: 10, bold: true };
+        ws.getCell(sigRow, c).alignment = { horizontal: 'center' };
+      });
+
+      addSigImage(ws, sig.preparerSig, colPrep - 1, sigRow);
+      addSigImage(ws, sig.directorSig, colDir - 1, sigRow);
+      addSigImage(ws, sig.hrSig, colHr - 1, sigRow);
+
+      const nameRow = sigRow + 4;
+      ws.getCell(nameRow, colPrep).value = sig.preparerName || '';
+      ws.getCell(nameRow, colDir).value = sig.directorName || '';
+      ws.getCell(nameRow, colHr).value = sig.hrName || '';
+      [colPrep, colDir, colHr].forEach((c) => {
+        ws.getCell(nameRow, c).font = { name: 'Times New Roman', size: 10, bold: true };
+        ws.getCell(nameRow, c).alignment = { horizontal: 'center' };
+      });
+
+      ws.getColumn(1).width = 5;
+      ws.getColumn(2).width = 24;
+      for (let d = 1; d <= daysCount; d++) ws.getColumn(2 + d).width = 3.6;
+      if (isMeal) {
+        ws.getColumn(3 + daysCount).width = 11;
+        ws.getColumn(4 + daysCount).width = 14;
+        ws.getColumn(5 + daysCount).width = 15;
+        ws.getColumn(6 + daysCount).width = 11;
+      } else {
+        ws.getColumn(3 + daysCount).width = 13;
+      }
+    };
+
+    buildSheet('Cham Cong', false);
+    buildSheet('Cham An Ca', true);
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Bang_Cham_Cong_An_Ca_${monthStr}_${yearStr}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất file Excel Chấm công & Ăn ca tháng ${monthStr}/${yearStr}!`, 'success');
+  }
+
+  // ==================== TAB 2: KPI TUẦN ====================
+  renderKpiWeekTab(container) {
+    const weeks = this.data.weeklyKpis || [];
+    if (!this.selectedWeekId && weeks.length > 0) {
+      this.selectedWeekId = weeks[weeks.length - 1].id;
+    }
+    const activeWeek = weeks.find((w) => w.id === this.selectedWeekId) || null;
+    const employees = (this.data.employees || []).filter((e) => e.active);
+    if (!employees.some((e) => e.id === this.selectedKpiEmpId) && employees[0]) {
+      this.selectedKpiEmpId = employees[0].id;
+    }
+    const activeEmp = employees.find((e) => e.id === this.selectedKpiEmpId) || employees[0];
+
+    let activeEval = null;
+    if (activeWeek && activeEmp) {
+      if (!activeWeek.evaluations) activeWeek.evaluations = {};
+      if (!activeWeek.evaluations[activeEmp.id]) {
+        activeWeek.evaluations[activeEmp.id] = this.getDefaultKpiEvalForEmp(activeEmp, 'Tuần', 7);
+      }
+      activeEval = activeWeek.evaluations[activeEmp.id];
+    }
+
+    container.innerHTML = `
+      <div class="office-card" style="margin-bottom: 12px;">
+        <div class="office-toolbar">
+          <div>
+            <h3 style="margin: 0; font-size: 0.98rem;"><i class="fa-solid fa-table-list" style="color: var(--primary);"></i> BẢNG TỔNG HỢP KPI TUẦN</h3>
+            <div style="font-size: 0.78rem; color: var(--text-muted);">${escapeHtml(this.data.settings.projectName)} • ${escapeHtml(this.data.settings.location)}</div>
+          </div>
+          <div class="office-toolbar-group">
+            <button type="button" id="btn-kpi-add-week" class="button button-primary button-sm">
+              <i class="fa-solid fa-plus"></i> Thêm tuần mới
+            </button>
+            <button type="button" id="btn-kpi-export-week" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" ${weeks.length === 0 ? 'disabled' : ''}>
+              <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tuần
+            </button>
+          </div>
+        </div>
+
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th rowspan="2">TT</th>
+                <th rowspan="2">Tuần</th>
+                <th rowspan="2">Từ ngày</th>
+                <th rowspan="2">Đến ngày</th>
+                <th colspan="3">Sản lượng (Triệu đồng)</th>
+                <th colspan="3">IPC (Triệu đồng)</th>
+                <th rowspan="2">Điểm KPI TB</th>
+                <th rowspan="2">Thao tác</th>
+              </tr>
+              <tr>
+                <th>Kế hoạch</th>
+                <th>Kết quả</th>
+                <th>Tỷ lệ</th>
+                <th>Kế hoạch</th>
+                <th>Kết quả</th>
+                <th>Tỷ lệ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${weeks.length === 0 ? `
+                <tr><td colspan="12" style="text-align: center; padding: 24px; color: var(--text-muted);">Chưa có tuần KPI nào. Bấm <strong>+ Thêm tuần mới</strong> để bắt đầu theo dõi.</td></tr>
+              ` : weeks.map((w, idx) => {
+                const outRatio = w.outputPlan > 0 ? `${((w.outputActual / w.outputPlan) * 100).toFixed(1)}%` : '—';
+                const ipcRatio = w.ipcPlan > 0 ? `${((w.ipcActual / w.ipcPlan) * 100).toFixed(1)}%` : '—';
+                const evalList = Object.values(w.evaluations || {});
+                const avgKpi = evalList.length > 0
+                  ? (evalList.reduce((acc, ev) => acc + this.computeKpiScores(ev).totalScore, 0) / evalList.length).toFixed(2)
+                  : '—';
+                const isSel = w.id === this.selectedWeekId;
+                return `
+                  <tr data-week-row="${w.id}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.08);' : ''}">
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td style="text-align: center;"><strong>${escapeHtml(w.weekCode)}</strong></td>
+                    <td style="text-align: center;">${formatDateVN(w.startDate)}</td>
+                    <td style="text-align: center;">${formatDateVN(w.endDate)}</td>
+                    <td style="text-align: right;">${Number(w.outputPlan || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td style="text-align: right;">${Number(w.outputActual || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td style="text-align: center;">${outRatio}</td>
+                    <td style="text-align: right;">${Number(w.ipcPlan || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td style="text-align: right;">${Number(w.ipcActual || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+                    <td style="text-align: center;">${ipcRatio}</td>
+                    <td style="text-align: center;"><strong>${avgKpi}</strong></td>
+                    <td style="text-align: center;">
+                      <button type="button" class="button button-outline button-sm btn-del-kpi-week" data-week-id="${w.id}" style="color: var(--danger); border-color: #fecaca; padding: 2px 7px;" title="Xóa tuần">
+                        <i class="fa-solid fa-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${activeWeek && activeEmp && activeEval ? this.buildKpiDetailCardHtml({
+        mode: 'week',
+        title: `BẢNG ĐÁNH GIÁ KPI TUẦN (${formatDateVN(activeWeek.startDate)} - ${formatDateVN(activeWeek.endDate)})`,
+        week: activeWeek,
+        employees,
+        activeEmp,
+        ev: activeEval,
+      }) : ''}
+    `;
+
+    container.querySelector('#btn-kpi-add-week')?.addEventListener('click', () => {
+      const lastWeek = weeks[weeks.length - 1];
+      let startIso = todayIso();
+      if (lastWeek?.endDate) {
+        const d = new Date(lastWeek.endDate);
+        d.setDate(d.getDate() + 1);
+        startIso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      }
+      const endD = new Date(startIso);
+      endD.setDate(endD.getDate() + 6);
+      const endIso = `${endD.getFullYear()}-${pad2(endD.getMonth() + 1)}-${pad2(endD.getDate())}`;
+      const weekCode = `${startIso.slice(8, 10)}${startIso.slice(5, 7)}`;
+      const newW = {
+        id: `W-${Date.now()}`,
+        month: startIso.slice(0, 7),
+        weekCode,
+        startDate: startIso,
+        endDate: endIso,
+        outputPlan: 0,
+        outputActual: 0,
+        ipcPlan: 0,
+        ipcActual: 0,
+        evaluations: {},
+      };
+      this.data.weeklyKpis.push(newW);
+      this.selectedWeekId = newW.id;
+      this.saveLocal();
+      this.renderKpiWeekTab(container);
+    });
+
+    container.querySelectorAll('[data-week-row]').forEach((tr) => {
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('.btn-del-kpi-week')) return;
+        this.selectedWeekId = tr.getAttribute('data-week-row');
+        this.renderKpiWeekTab(container);
+      });
+    });
+
+    container.querySelectorAll('.btn-del-kpi-week').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.getAttribute('data-week-id');
+        if (!confirm('Xóa tuần KPI này?')) return;
+        this.data.weeklyKpis = (this.data.weeklyKpis || []).filter((w) => w.id !== wid);
+        if (this.selectedWeekId === wid) this.selectedWeekId = this.data.weeklyKpis[0]?.id || '';
+        this.saveLocal();
+        this.renderKpiWeekTab(container);
+      });
+    });
+
+    container.querySelector('#btn-kpi-export-week')?.addEventListener('click', () => {
+      this.exportKpiWeekExcel();
+    });
+
+    if (activeWeek && activeEmp && activeEval) {
+      this.bindKpiDetailEvents(container, {
+        mode: 'week',
+        week: activeWeek,
+        ev: activeEval,
+        rerender: () => this.renderKpiWeekTab(container),
+      });
+    }
+  }
+
+  // ==================== TAB 3: KPI THÁNG ====================
+  renderKpiMonthTab(container) {
+    const ym = this.selectedKpiMonth || currentMonthIso();
+    const [yearStr, monthStr] = ym.split('-');
+    const daysCount = getDaysInMonth(ym);
+    if (!this.data.monthlyKpis[ym]) {
+      this.data.monthlyKpis[ym] = {
+        month: ym,
+        evalDate: `${ym}-${pad2(daysCount)}`,
+        evaluations: {},
+      };
+    }
+    const monthKpi = this.data.monthlyKpis[ym];
+    const employees = (this.data.employees || []).filter((e) => e.active);
+    if (!employees.some((e) => e.id === this.selectedKpiEmpId) && employees[0]) {
+      this.selectedKpiEmpId = employees[0].id;
+    }
+
+    employees.forEach((emp) => {
+      if (!monthKpi.evaluations[emp.id]) {
+        monthKpi.evaluations[emp.id] = this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      }
+    });
+
+    const activeEmp = employees.find((e) => e.id === this.selectedKpiEmpId) || employees[0];
+    const activeEval = activeEmp ? monthKpi.evaluations[activeEmp.id] : null;
+
+    container.innerHTML = `
+      <div class="office-card" style="margin-bottom: 12px;">
+        <div class="office-toolbar">
+          <div class="office-toolbar-group">
+            <label style="font-size: 0.82rem; font-weight: 600;">Tháng KPI:</label>
+            <input type="month" id="inp-kpi-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            <button type="button" id="btn-kpi-sync-from-weeks" class="button button-outline button-sm" title="Tính điểm trung bình KPI tháng từ các tuần trong tháng ${monthStr}/${yearStr}">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Tổng hợp từ KPI Tuần
+            </button>
+          </div>
+          <div class="office-toolbar-group">
+            <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
+              <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tháng
+            </button>
+          </div>
+        </div>
+
+        <div style="text-align: center; margin-bottom: 10px;">
+          <div style="font-weight: 800; font-size: 0.96rem;">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG</div>
+          <div style="font-size: 0.8rem; color: var(--text-muted);">Kỳ đánh giá: Từ ngày 01/${monthStr}/${yearStr} đến ngày ${pad2(daysCount)}/${monthStr}/${yearStr}</div>
+        </div>
+
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width: 48px;">STT</th>
+                <th>Họ và tên</th>
+                <th>Chức danh</th>
+                <th style="width: 170px;">Tổng điểm hoàn thành CV</th>
+                <th style="width: 140px;">Xếp loại</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${employees.map((emp, idx) => {
+                const ev = monthKpi.evaluations[emp.id];
+                const total = this.computeKpiScores(ev).totalScore;
+                const grade = this.getGradeFromScore(total);
+                const isSel = emp.id === activeEmp?.id;
+                return `
+                  <tr data-kpi-emp-row="${emp.id}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.08);' : ''}">
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td><strong>${escapeHtml(emp.name)}</strong></td>
+                    <td>${escapeHtml(emp.role || '')}</td>
+                    <td style="text-align: center;"><strong>${total.toFixed(2)}</strong></td>
+                    <td style="text-align: center;"><span class="badge ${grade === 'A' ? 'badge-success' : grade === 'B' ? 'badge-primary' : 'badge-warning'}">${grade}</span></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${activeEmp && activeEval ? this.buildKpiDetailCardHtml({
+        mode: 'month',
+        title: `BẢNG ĐÁNH GIÁ KPI THÁNG (${monthStr}/${yearStr})`,
+        monthYm: ym,
+        employees,
+        activeEmp,
+        ev: activeEval,
+      }) : ''}
+    `;
+
+    container.querySelector('#inp-kpi-month')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        this.selectedKpiMonth = e.target.value;
+        this.renderKpiMonthTab(container);
+      }
+    });
+
+    container.querySelectorAll('[data-kpi-emp-row]').forEach((tr) => {
+      tr.addEventListener('click', () => {
+        this.selectedKpiEmpId = tr.getAttribute('data-kpi-emp-row');
+        this.renderKpiMonthTab(container);
+      });
+    });
+
+    container.querySelector('#btn-kpi-sync-from-weeks')?.addEventListener('click', () => {
+      const monthWeeks = (this.data.weeklyKpis || []).filter((w) => String(w.startDate || '').startsWith(ym));
+      if (monthWeeks.length === 0) {
+        this.showToast(`Chưa có dữ liệu KPI Tuần nào trong tháng ${monthStr}/${yearStr}.`, 'warning');
+        return;
+      }
+      employees.forEach((emp) => {
+        const weekEvals = monthWeeks.map((w) => w.evaluations?.[emp.id]).filter(Boolean);
+        if (weekEvals.length === 0) return;
+        const mEv = monthKpi.evaluations[emp.id];
+        [0, 1, 2, 3].forEach((i) => {
+          const avgQty = weekEvals.reduce((a, e) => a + (Number(e.qtyRows?.[i]?.actual) || 0), 0) / weekEvals.length;
+          const avgQual = weekEvals.reduce((a, e) => a + (Number(e.qualRows?.[i]?.actual) || 0), 0) / weekEvals.length;
+          if (mEv.qtyRows[i]) mEv.qtyRows[i].actual = Number(avgQty.toFixed(2));
+          if (mEv.qualRows[i]) mEv.qualRows[i].actual = Number(avgQual.toFixed(2));
+        });
+      });
+      this.saveLocal();
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã tổng hợp điểm từ ${monthWeeks.length} tuần vào KPI tháng ${monthStr}/${yearStr}!`, 'success');
+    });
+
+    container.querySelector('#btn-kpi-export-month')?.addEventListener('click', () => {
+      this.exportKpiMonthExcel(ym);
+    });
+
+    if (activeEmp && activeEval) {
+      this.bindKpiDetailEvents(container, {
+        mode: 'month',
+        ev: activeEval,
+        rerender: () => this.renderKpiMonthTab(container),
+      });
+    }
+  }
+
+  buildKpiDetailCardHtml({ mode, title, week, employees, activeEmp, ev }) {
+    const scores = this.computeKpiScores(ev);
+    const renderSectionRows = (secKey, rows, maxPts, unitLabel) =>
+      (rows || []).map((r, i) => {
+        const ratio = this.calcKpiRowRatio(r.plan, r.actual);
+        const pts = maxPts * (Number(r.weight) || 0) * ratio;
+        return `
+          <tr>
+            <td style="text-align: center;">${secKey === 'qtyRows' ? `2.${i + 1}` : secKey === 'qualRows' ? `3.${i + 1}` : secKey === 'timeRows' ? `4.${i + 1}` : `5.${i + 1}`}</td>
+            <td><input type="text" class="kpi-input-inline" data-kpi-sec="${secKey}" data-idx="${i}" data-field="title" value="${escapeHtml(r.title)}"></td>
+            <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" value="${Number(r.weight || 0)}"></td>
+            <td style="text-align: center;">${escapeHtml(r.unit || unitLabel)}</td>
+            <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" value="${escapeHtml(r.plan)}"></td>
+            <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" value="${escapeHtml(r.actual)}"></td>
+            <td style="text-align: center;">${(ratio * 100).toFixed(1)}%</td>
+            <td style="text-align: right;"><strong>${pts.toFixed(2)}</strong></td>
+          </tr>
+        `;
+      }).join('');
+
+    return `
+      <div class="office-card">
+        <div class="office-toolbar">
+          <div>
+            <h3 style="margin: 0; font-size: 0.96rem;">${escapeHtml(title)}</h3>
+            <div style="font-size: 0.78rem; color: var(--text-muted);">Nhân sự: <strong>${escapeHtml(activeEmp.name)}</strong> — ${escapeHtml(activeEmp.role || '')}</div>
+          </div>
+          <div class="office-toolbar-group">
+            <label style="font-size: 0.78rem; font-weight: 600;">Chọn nhân sự:</label>
+            <select id="sel-kpi-employee" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+              ${employees.map((e) => `<option value="${e.id}" ${e.id === activeEmp.id ? 'selected' : ''}>${escapeHtml(e.name)} (${escapeHtml(e.role || '')})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        ${mode === 'week' && week ? `
+          <div class="office-grid-2" style="margin-bottom: 12px; padding: 10px; background: var(--bg-card-subtle); border-radius: 8px;">
+            <div class="office-field-group">
+              <label>Sản lượng tuần (Triệu đồng) — Kế hoạch / Kết quả</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                <input type="number" step="0.01" id="inp-week-out-plan" value="${Number(week.outputPlan || 0)}" placeholder="Kế hoạch">
+                <input type="number" step="0.01" id="inp-week-out-actual" value="${Number(week.outputActual || 0)}" placeholder="Kết quả">
+              </div>
+            </div>
+            <div class="office-field-group">
+              <label>IPC tuần (Triệu đồng) — Kế hoạch / Kết quả</label>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                <input type="number" step="0.01" id="inp-week-ipc-plan" value="${Number(week.ipcPlan || 0)}" placeholder="Kế hoạch">
+                <input type="number" step="0.01" id="inp-week-ipc-actual" value="${Number(week.ipcActual || 0)}" placeholder="Kết quả">
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width: 52px;">STT</th>
+                <th>Nội dung</th>
+                <th style="width: 82px;">Trọng số</th>
+                <th style="width: 105px;">Đơn vị tính</th>
+                <th style="width: 82px;">Đầu kỳ</th>
+                <th style="width: 82px;">Cuối kỳ</th>
+                <th style="width: 82px;">% TH</th>
+                <th style="width: 86px;">Điểm KPI</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="kpi-group-row">
+                <td style="text-align: center;">2</td>
+                <td colspan="6">Khối lượng công việc hoàn thành (35 điểm)</td>
+                <td style="text-align: right;">${scores.qtyScore.toFixed(2)}</td>
+              </tr>
+              ${renderSectionRows('qtyRows', ev.qtyRows, 35, '% (Hoàn thành)')}
+
+              <tr class="kpi-group-row">
+                <td style="text-align: center;">3</td>
+                <td colspan="6">Chất lượng công việc hoàn thành (35 điểm)</td>
+                <td style="text-align: right;">${scores.qualScore.toFixed(2)}</td>
+              </tr>
+              ${renderSectionRows('qualRows', ev.qualRows, 35, '% (Đạt yêu cầu)')}
+
+              <tr class="kpi-group-row">
+                <td style="text-align: center;">4</td>
+                <td colspan="6">Thời gian hoàn thành công việc (10 điểm)</td>
+                <td style="text-align: right;">${scores.timeScore.toFixed(2)}</td>
+              </tr>
+              ${renderSectionRows('timeRows', ev.timeRows, 10, 'Ngày')}
+
+              <tr class="kpi-group-row">
+                <td style="text-align: center;">5</td>
+                <td colspan="6">Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)</td>
+                <td style="text-align: right;">${scores.ruleScore.toFixed(2)}</td>
+              </tr>
+              ${renderSectionRows('ruleRows', ev.ruleRows, 10, 'Ngày')}
+
+              <tr class="kpi-group-row">
+                <td style="text-align: center;">6</td>
+                <td colspan="6">Tính hợp tác trong công việc (10 điểm)</td>
+                <td style="text-align: right;">${scores.coopScore.toFixed(2)}</td>
+              </tr>
+              <tr>
+                <td style="text-align: center;">6.1</td>
+                <td>Đánh giá mức độ hợp tác phối hợp công việc</td>
+                <td><input type="number" step="0.1" class="kpi-input-inline kpi-input-num" data-kpi-coop="weight" value="${Number(ev.coopRow?.weight ?? 1)}"></td>
+                <td style="text-align: center;">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
+                <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="plan" value="${escapeHtml(ev.coopRow?.plan || 'Tốt')}"></td>
+                <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="actual" value="${escapeHtml(ev.coopRow?.actual || 'Tốt')}"></td>
+                <td style="text-align: center;">${(this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual) * 100).toFixed(0)}%</td>
+                <td style="text-align: right;"><strong>${scores.coopScore.toFixed(2)}</strong></td>
+              </tr>
+
+              <tr class="kpi-total-row">
+                <td colspan="7" style="text-align: right;">TỔNG CỘNG ĐIỂM KPI (Tối đa 100 điểm) — Xếp loại ${this.getGradeFromScore(scores.totalScore)}:</td>
+                <td style="text-align: right;">${scores.totalScore.toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  bindKpiDetailEvents(container, { mode, week, ev, rerender }) {
+    container.querySelector('#sel-kpi-employee')?.addEventListener('change', (e) => {
+      this.selectedKpiEmpId = e.target.value;
+      rerender();
+    });
+
+    if (mode === 'week' && week) {
+      const bindW = (sel, field) => {
+        container.querySelector(sel)?.addEventListener('change', (e) => {
+          week[field] = Number(e.target.value) || 0;
+          this.saveLocal();
+          rerender();
+        });
+      };
+      bindW('#inp-week-out-plan', 'outputPlan');
+      bindW('#inp-week-out-actual', 'outputActual');
+      bindW('#inp-week-ipc-plan', 'ipcPlan');
+      bindW('#inp-week-ipc-actual', 'ipcActual');
+    }
+
+    container.querySelectorAll('[data-kpi-sec]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const sec = inp.getAttribute('data-kpi-sec');
+        const idx = Number(inp.getAttribute('data-idx'));
+        const field = inp.getAttribute('data-field');
+        const row = ev[sec]?.[idx];
+        if (!row) return;
+        row[field] = field === 'weight' ? Number(e.target.value) || 0 : e.target.value;
+        this.saveLocal();
+        rerender();
+      });
+    });
+
+    container.querySelectorAll('[data-kpi-coop]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const field = inp.getAttribute('data-kpi-coop');
+        if (!ev.coopRow) ev.coopRow = { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' };
+        ev.coopRow[field] = field === 'weight' ? Number(e.target.value) || 0 : e.target.value;
+        this.saveLocal();
+        rerender();
+      });
+    });
+  }
+
+  async exportKpiWeekExcel() {
+    if (!window.ExcelJS) { alert('Chưa có ExcelJS'); return; }
+    const wb = new window.ExcelJS.Workbook();
+    const borderThin = {
+      top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' },
+    };
+
+    const wsSum = wb.addWorksheet('TONG HOP');
+    wsSum.getCell('A1').value = this.data.settings.projectName;
+    wsSum.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+    wsSum.getCell('A2').value = this.data.settings.location;
+    wsSum.mergeCells('A3:L3');
+    wsSum.getCell('A3').value = 'BẢNG TỔNG HỢP KPI TUẦN';
+    wsSum.getCell('A3').font = { name: 'Times New Roman', size: 13, bold: true };
+    wsSum.getCell('A3').alignment = { horizontal: 'center' };
+
+    const headers = ['TT', 'Tháng', 'Tuần', 'Từ ngày', 'Đến ngày', 'SL Kế hoạch', 'SL Kết quả', 'Tỷ lệ SL', 'IPC Kế hoạch', 'IPC Kết quả', 'Tỷ lệ IPC', 'Điểm KPI TB'];
+    headers.forEach((h, i) => {
+      const c = wsSum.getCell(5, i + 1);
+      c.value = h;
+      c.font = { name: 'Times New Roman', size: 10, bold: true };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.border = borderThin;
+    });
+
+    (this.data.weeklyKpis || []).forEach((w, idx) => {
+      const r = 6 + idx;
+      const evs = Object.values(w.evaluations || {});
+      const avg = evs.length ? evs.reduce((a, e) => a + this.computeKpiScores(e).totalScore, 0) / evs.length : 0;
+      const vals = [
+        idx + 1,
+        w.month,
+        w.weekCode,
+        formatDateVN(w.startDate),
+        formatDateVN(w.endDate),
+        Number(w.outputPlan || 0),
+        Number(w.outputActual || 0),
+        w.outputPlan > 0 ? w.outputActual / w.outputPlan : 0,
+        Number(w.ipcPlan || 0),
+        Number(w.ipcActual || 0),
+        w.ipcPlan > 0 ? w.ipcActual / w.ipcPlan : 0,
+        Number(avg.toFixed(2)),
+      ];
+      vals.forEach((v, i) => {
+        const c = wsSum.getCell(r, i + 1);
+        c.value = v;
+        c.border = borderThin;
+        c.font = { name: 'Times New Roman', size: 10 };
+        if (i === 7 || i === 10) c.numFmt = '0.0%';
+      });
+    });
+
+    const activeWeek = (this.data.weeklyKpis || []).find((w) => w.id === this.selectedWeekId);
+    if (activeWeek) {
+      const emp = (this.data.employees || []).find((e) => e.id === this.selectedKpiEmpId);
+      const ev = activeWeek.evaluations?.[emp?.id];
+      if (emp && ev) {
+        this.writeKpiEvalSheet(wb, `DG ${activeWeek.weekCode}`, `Tuần: ${formatDateVN(activeWeek.startDate)} - ${formatDateVN(activeWeek.endDate)}`, emp, ev, borderThin);
+      }
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    this.downloadBlob(buf, `KPI_Tuan_${todayIso()}.xlsx`);
+  }
+
+  async exportKpiMonthExcel(ym) {
+    if (!window.ExcelJS) { alert('Chưa có ExcelJS'); return; }
+    const wb = new window.ExcelJS.Workbook();
+    const borderThin = {
+      top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' },
+    };
+    const [y, m] = ym.split('-');
+    const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
+    const employees = (this.data.employees || []).filter((e) => e.active);
+
+    const ws = wb.addWorksheet('Tong hop danh gia');
+    ws.mergeCells('A1:E1');
+    ws.getCell('A1').value = 'BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG';
+    ws.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws.getCell('A2').value = `Đơn vị: ${this.data.settings.projectName} - ${this.data.settings.location}`;
+    ws.getCell('A3').value = `Kỳ đánh giá: Tháng ${m}/${y}`;
+
+    ['STT', 'Họ và tên', 'Chức danh', 'Tổng điểm hoàn thành CV', 'Xếp loại'].forEach((h, i) => {
+      const c = ws.getCell(5, i + 1);
+      c.value = h;
+      c.font = { name: 'Times New Roman', size: 10, bold: true };
+      c.border = borderThin;
+      c.alignment = { horizontal: 'center' };
+    });
+
+    employees.forEach((emp, idx) => {
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', getDaysInMonth(ym));
+      const total = this.computeKpiScores(ev).totalScore;
+      const r = 6 + idx;
+      [idx + 1, emp.name, emp.role || '', Number(total.toFixed(2)), this.getGradeFromScore(total)].forEach((v, i) => {
+        const c = ws.getCell(r, i + 1);
+        c.value = v;
+        c.border = borderThin;
+        c.font = { name: 'Times New Roman', size: 10 };
+        c.alignment = { horizontal: i === 1 || i === 2 ? 'left' : 'center' };
+      });
+    });
+
+    ws.getColumn(1).width = 6;
+    ws.getColumn(2).width = 24;
+    ws.getColumn(3).width = 22;
+    ws.getColumn(4).width = 24;
+    ws.getColumn(5).width = 14;
+
+    employees.forEach((emp, idx) => {
+      const ev = monthKpi.evaluations?.[emp.id];
+      if (ev) {
+        const safeName = `${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
+        this.writeKpiEvalSheet(wb, safeName, `(Tháng ${m}/${y})`, emp, ev, borderThin);
+      }
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    this.downloadBlob(buf, `KPI_Thang_${m}_${y}.xlsx`);
+  }
+
+  writeKpiEvalSheet(wb, sheetName, periodText, emp, ev, borderThin) {
+    const ws = wb.addWorksheet(sheetName);
+    const scores = this.computeKpiScores(ev);
+    ws.getCell('A1').value = this.data.settings.companyName;
+    ws.getCell('A1').font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell('A2').value = this.data.settings.projectName;
+    ws.mergeCells('A4:H4');
+    ws.getCell('A4').value = 'BẢNG ĐÁNH GIÁ KPI';
+    ws.getCell('A4').font = { name: 'Times New Roman', size: 13, bold: true };
+    ws.getCell('A4').alignment = { horizontal: 'center' };
+    ws.mergeCells('A5:H5');
+    ws.getCell('A5').value = periodText;
+    ws.getCell('A5').alignment = { horizontal: 'center' };
+    ws.getCell('B6').value = `Họ và tên: ${emp.name}`;
+    ws.getCell('F6').value = `Chức danh: ${emp.role || ''}`;
+
+    ['STT', 'Nội dung', 'Trọng số', 'Đơn vị tính', 'Đầu kỳ', 'Cuối kỳ', '% thực hiện', 'Điểm KPI'].forEach((h, i) => {
+      const c = ws.getCell(8, i + 1);
+      c.value = h;
+      c.font = { name: 'Times New Roman', size: 10, bold: true };
+      c.border = borderThin;
+      c.alignment = { horizontal: 'center' };
+    });
+
+    let r = 9;
+    const writeGroup = (stt, label, score, rows, maxPts) => {
+      ws.getCell(r, 1).value = stt;
+      ws.getCell(r, 2).value = label;
+      ws.getCell(r, 8).value = Number(score.toFixed(2));
+      for (let c = 1; c <= 8; c++) {
+        ws.getCell(r, c).font = { name: 'Times New Roman', size: 10, bold: true };
+        ws.getCell(r, c).border = borderThin;
+      }
+      r++;
+      (rows || []).forEach((row, idx) => {
+        const ratio = this.calcKpiRowRatio(row.plan, row.actual);
+        const pts = maxPts * (Number(row.weight) || 0) * ratio;
+        [
+          `${stt}.${idx + 1}`,
+          row.title,
+          Number(row.weight || 0),
+          row.unit || '',
+          row.plan,
+          row.actual,
+          ratio,
+          Number(pts.toFixed(2)),
+        ].forEach((v, i) => {
+          const cell = ws.getCell(r, i + 1);
+          cell.value = v;
+          cell.border = borderThin;
+          cell.font = { name: 'Times New Roman', size: 10 };
+          if (i === 6) cell.numFmt = '0.0%';
+        });
+        r++;
+      });
+    };
+
+    writeGroup(2, 'Khối lượng công việc hoàn thành (35 điểm)', scores.qtyScore, ev.qtyRows, 35);
+    writeGroup(3, 'Chất lượng công việc hoàn thành (35 điểm)', scores.qualScore, ev.qualRows, 35);
+    writeGroup(4, 'Thời gian hoàn thành công việc (10 điểm)', scores.timeScore, ev.timeRows, 10);
+    writeGroup(5, 'Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)', scores.ruleScore, ev.ruleRows, 10);
+
+    ws.getCell(r, 1).value = 6;
+    ws.getCell(r, 2).value = 'Tính hợp tác trong công việc (10 điểm)';
+    ws.getCell(r, 3).value = Number(ev.coopRow?.weight ?? 1);
+    ws.getCell(r, 4).value = ev.coopRow?.unit || 'Tháng';
+    ws.getCell(r, 5).value = ev.coopRow?.plan || 'Tốt';
+    ws.getCell(r, 6).value = ev.coopRow?.actual || 'Tốt';
+    ws.getCell(r, 7).value = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+    ws.getCell(r, 7).numFmt = '0.0%';
+    ws.getCell(r, 8).value = Number(scores.coopScore.toFixed(2));
+    for (let c = 1; c <= 8; c++) ws.getCell(r, c).border = borderThin;
+    r++;
+
+    ws.getCell(r, 2).value = 'TỔNG CỘNG';
+    ws.getCell(r, 8).value = Number(scores.totalScore.toFixed(2));
+    for (let c = 1; c <= 8; c++) {
+      ws.getCell(r, c).font = { name: 'Times New Roman', size: 11, bold: true };
+      ws.getCell(r, c).border = borderThin;
+    }
+
+    ws.getColumn(1).width = 7;
+    ws.getColumn(2).width = 48;
+    ws.getColumn(3).width = 10;
+    ws.getColumn(4).width = 14;
+    ws.getColumn(5).width = 10;
+    ws.getColumn(6).width = 10;
+    ws.getColumn(7).width = 12;
+    ws.getColumn(8).width = 12;
+  }
+
+  downloadBlob(buf, fileName) {
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất file ${fileName}`, 'success');
+  }
+
+  // ==================== TAB 4: THIẾT LẬP & DỮ LIỆU ĐẦU VÀO ====================
+  renderSetupTab(container) {
+    const s = this.data.settings;
+    const sig = s.signers || {};
+    const employees = this.data.employees || [];
+
+    const sigBlock = (keyPrefix, title, roleVal, nameVal, sigVal) => `
+      <div class="office-card" style="padding: 12px;">
+        <div style="font-weight: 700; font-size: 0.85rem; margin-bottom: 8px;">${title}</div>
+        <div class="office-field-group" style="margin-bottom: 8px;">
+          <label>Chức danh hiển thị trên phiếu</label>
+          <input type="text" data-sig-field="${keyPrefix}Role" value="${escapeHtml(roleVal || '')}">
+        </div>
+        <div class="office-field-group" style="margin-bottom: 8px;">
+          <label>Họ và tên người ký</label>
+          <input type="text" data-sig-field="${keyPrefix}Name" value="${escapeHtml(nameVal || '')}">
+        </div>
+        <div class="sig-preview-box" style="margin-bottom: 8px;">
+          ${sigVal ? `<img src="${sigVal}" alt="Chữ ký">` : '<span style="font-size: 0.75rem; color: var(--text-muted);">Chưa có ảnh chữ ký</span>'}
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <input type="file" id="inp-sig-file-${keyPrefix}" accept="image/png,image/jpeg,image/jpg" style="display: none;">
+          <button type="button" class="button button-outline button-sm btn-upload-sig" data-sig-key="${keyPrefix}" style="flex: 1;">
+            <i class="fa-solid fa-signature"></i> Tải ảnh chữ ký
+          </button>
+          ${sigVal ? `
+            <button type="button" class="button button-outline button-sm btn-clear-sig" data-sig-key="${keyPrefix}" style="color: var(--danger); border-color: #fecaca;">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+
+    container.innerHTML = `
+      <div class="office-card" style="margin-bottom: 12px;">
+        <h3 style="margin: 0 0 12px 0; font-size: 0.96rem;"><i class="fa-solid fa-building" style="color: var(--primary);"></i> Thông tin Dự án & Chấm ăn ca</h3>
+        <div class="office-grid-2">
+          <div class="office-field-group">
+            <label>Tên Công ty</label>
+            <input type="text" id="inp-off-company" value="${escapeHtml(s.companyName || '')}">
+          </div>
+          <div class="office-field-group">
+            <label>Tên Dự án / Ban ĐHDA</label>
+            <input type="text" id="inp-off-project" value="${escapeHtml(s.projectName || '')}">
+          </div>
+          <div class="office-field-group">
+            <label>Địa điểm</label>
+            <input type="text" id="inp-off-location" value="${escapeHtml(s.location || '')}">
+          </div>
+          <div class="office-grid-2">
+            <div class="office-field-group">
+              <label>Đơn giá tiền ăn ca (VNĐ/ngày)</label>
+              <input type="number" id="inp-off-meal-price" value="${Number(s.mealPrice || 50000)}">
+            </div>
+            <div class="office-field-group">
+              <label>Ghi chú bếp ăn</label>
+              <input type="text" id="inp-off-meal-note" value="${escapeHtml(s.mealNote || '')}">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="office-card" style="margin-bottom: 12px;">
+        <h3 style="margin: 0 0 12px 0; font-size: 0.96rem;"><i class="fa-solid fa-pen-nib" style="color: var(--primary);"></i> Người lập & Ảnh chữ ký (nhúng trực tiếp khi xuất Excel)</h3>
+        <div class="office-grid-3">
+          ${sigBlock('preparer', '1. Người chấm công / Người lập', sig.preparerRole, sig.preparerName, sig.preparerSig)}
+          ${sigBlock('director', '2. Trưởng BĐH Dự Án', sig.directorRole, sig.directorName, sig.directorSig)}
+          ${sigBlock('hr', '3. Phòng Nhân sự & QHCC', sig.hrRole, sig.hrName, sig.hrSig)}
+        </div>
+      </div>
+
+      <div class="office-card">
+        <div class="office-toolbar">
+          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-users" style="color: var(--primary);"></i> Danh sách Nhân sự (${employees.length})</h3>
+          <button type="button" id="btn-off-add-emp" class="button button-primary button-sm">
+            <i class="fa-solid fa-plus"></i> Thêm nhân viên
+          </button>
+        </div>
+
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width: 44px;">STT</th>
+                <th>Họ và tên</th>
+                <th>Chức danh</th>
+                <th>Số TK ngân hàng</th>
+                <th style="width: 110px;">Ngân hàng</th>
+                <th style="width: 90px;">Chấm công</th>
+                <th style="width: 90px;">Hoạt động</th>
+                <th style="width: 70px;">Xóa</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${employees.map((emp, idx) => `
+                <tr>
+                  <td style="text-align: center;">${idx + 1}</td>
+                  <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="name" value="${escapeHtml(emp.name)}"></td>
+                  <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="role" value="${escapeHtml(emp.role || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="bankAccount" value="${escapeHtml(emp.bankAccount || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="bankName" value="${escapeHtml(emp.bankName || '')}"></td>
+                  <td style="text-align: center;">
+                    <input type="checkbox" data-emp-idx="${idx}" data-emp-field="includeAttendance" ${emp.includeAttendance !== false ? 'checked' : ''}>
+                  </td>
+                  <td style="text-align: center;">
+                    <input type="checkbox" data-emp-idx="${idx}" data-emp-field="active" ${emp.active !== false ? 'checked' : ''}>
+                  </td>
+                  <td style="text-align: center;">
+                    <button type="button" class="button button-outline button-sm btn-del-emp" data-emp-idx="${idx}" style="color: var(--danger); border-color: #fecaca; padding: 2px 7px;">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const bindSetting = (id, key, isNum = false) => {
+      container.querySelector(id)?.addEventListener('change', (e) => {
+        s[key] = isNum ? Number(e.target.value) || 0 : e.target.value;
+        this.saveLocal();
+        this.showToast('Đã lưu thiết lập văn phòng', 'success');
+      });
+    };
+    bindSetting('#inp-off-company', 'companyName');
+    bindSetting('#inp-off-project', 'projectName');
+    bindSetting('#inp-off-location', 'location');
+    bindSetting('#inp-off-meal-price', 'mealPrice', true);
+    bindSetting('#inp-off-meal-note', 'mealNote');
+
+    container.querySelectorAll('[data-sig-field]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const f = inp.getAttribute('data-sig-field');
+        s.signers[f] = e.target.value;
+        this.saveLocal();
+        this.showToast('Đã lưu thông tin người ký', 'success');
+      });
+    });
+
+    container.querySelectorAll('.btn-upload-sig').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-sig-key');
+        container.querySelector(`#inp-sig-file-${key}`)?.click();
+      });
+    });
+
+    container.querySelectorAll('input[id^="inp-sig-file-"]').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const key = inp.id.replace('inp-sig-file-', '');
+        const reader = new FileReader();
+        reader.onload = () => {
+          s.signers[`${key}Sig`] = reader.result;
+          this.saveLocal();
+          this.renderSetupTab(container);
+          this.showToast('Đã tải ảnh chữ ký & lưu đồng bộ!', 'success');
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    container.querySelectorAll('.btn-clear-sig').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-sig-key');
+        s.signers[`${key}Sig`] = '';
+        this.saveLocal();
+        this.renderSetupTab(container);
+      });
+    });
+
+    container.querySelectorAll('[data-emp-idx]').forEach((el) => {
+      el.addEventListener('change', (e) => {
+        const idx = Number(el.getAttribute('data-emp-idx'));
+        const field = el.getAttribute('data-emp-field');
+        const emp = this.data.employees[idx];
+        if (!emp) return;
+        emp[field] = el.type === 'checkbox' ? Boolean(e.target.checked) : e.target.value;
+        this.saveLocal();
+      });
+    });
+
+    container.querySelector('#btn-off-add-emp')?.addEventListener('click', () => {
+      this.data.employees.push({
+        id: `EMP-${Date.now()}`,
+        name: 'Nhân viên mới',
+        role: 'Kỹ sư hiện trường',
+        bankAccount: '',
+        bankName: 'BIDV',
+        includeAttendance: true,
+        active: true,
+        kpiTasks: buildDefaultEmployees()[3].kpiTasks.map((t) => ({ ...t })),
+      });
+      this.saveLocal();
+      this.renderSetupTab(container);
+    });
+
+    container.querySelectorAll('.btn-del-emp').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-emp-idx'));
+        const emp = this.data.employees[idx];
+        if (!emp || !confirm(`Xóa nhân viên "${emp.name}"?`)) return;
+        this.data.employees.splice(idx, 1);
+        this.saveLocal();
+        this.renderSetupTab(container);
+      });
+    });
+  }
+}
+
+export const officeManager = new OfficeManager();
+window.officeManager = officeManager;

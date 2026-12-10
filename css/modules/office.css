@@ -1,0 +1,456 @@
+/* =========================================================
+   MAIO — Module Quản lý Văn phòng (Chấm công, Ăn ca, KPI Tuần/Tháng)
+   ========================================================= */
+
+.office-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.office-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.office-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.office-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.office-tab-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.office-tab-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+
+.office-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.office-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.office-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.office-mode-pills {
+  display: inline-flex;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.office-mode-pill {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.office-mode-pill.active {
+  background: var(--bg-card);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* Palette ký hiệu chấm công */
+.att-palette {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.att-code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.att-code-chip.active {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* Bảng chấm công theo mẫu Excel */
+.att-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.att-sheet-header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.att-sheet-company {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+  text-align: left;
+}
+
+.att-sheet-project {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: left;
+  margin-bottom: 6px;
+}
+
+.att-sheet-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: 0.02em;
+}
+
+.att-sheet-month {
+  font-size: 0.85rem;
+  font-style: italic;
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.att-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  min-width: 1050px;
+}
+
+.att-table th,
+.att-table td {
+  border: 1px solid #cbd5e1;
+  padding: 4px 3px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.att-table thead th {
+  background: #f8fafc;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.att-table th.is-sunday,
+.att-table td.is-sunday {
+  background: #fef08a !important;
+  color: #713f12 !important;
+}
+
+.att-table th.sticky-col-1,
+.att-table td.sticky-col-1 {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg-card);
+  width: 34px;
+  min-width: 34px;
+}
+
+.att-table th.sticky-col-2,
+.att-table td.sticky-col-2 {
+  position: sticky;
+  left: 34px;
+  z-index: 2;
+  background: var(--bg-card);
+  min-width: 150px;
+  text-align: left;
+  padding: 4px 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.att-table thead th.sticky-col-1,
+.att-table thead th.sticky-col-2 {
+  z-index: 3;
+  background: #f8fafc;
+}
+
+.att-day-cell {
+  width: 26px;
+  min-width: 26px;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  transition: background-color 0.1s ease;
+}
+
+.att-day-cell:hover {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.att-day-cell[data-code="P"],
+.att-day-cell[data-code="N"] {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.att-day-cell[data-code="NL"],
+.att-day-cell[data-code="NH"] {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.att-day-cell[data-code="/"] {
+  color: #d97706;
+  font-weight: 700;
+}
+
+.att-sign-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+  text-align: center;
+}
+
+.att-sign-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.att-sign-role {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.att-sign-img {
+  height: 54px;
+  max-width: 160px;
+  object-fit: contain;
+}
+
+.att-sign-name {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* Lịch sử tháng */
+.office-history-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.office-history-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card-subtle);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.office-history-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+/* KPI Tables & Forms */
+.office-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.office-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .office-grid-2,
+  .office-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .att-sign-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kpi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.kpi-table th,
+.kpi-table td {
+  border: 1px solid var(--border-color);
+  padding: 6px 8px;
+  vertical-align: middle;
+}
+
+.kpi-table thead th {
+  background: var(--bg-card-subtle);
+  color: var(--text-main);
+  font-weight: 700;
+  text-align: center;
+}
+
+.kpi-group-row td {
+  background: rgba(37, 99, 235, 0.08);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.kpi-total-row td {
+  background: rgba(16, 185, 129, 0.12);
+  font-weight: 800;
+  color: #047857;
+  font-size: 0.88rem;
+}
+
+.kpi-input-inline {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  box-sizing: border-box;
+}
+
+.kpi-input-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.office-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.office-field-group label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.office-field-group input,
+.office-field-group select,
+.office-field-group textarea {
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.84rem;
+}
+
+.sig-preview-box {
+  height: 64px;
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 4px;
+}
+
+.sig-preview-box img {
+  max-height: 54px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+html[data-theme="dark"] .att-table th,
+html[data-theme="dark"] .att-table td {
+  border-color: #334155;
+}
+
+html[data-theme="dark"] .att-table thead th {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .att-table thead th.sticky-col-1,
+html[data-theme="dark"] .att-table thead th.sticky-col-2 {
+  background: #0f172a;
+}
+
+html[data-theme="dark"] .kpi-total-row td {
+  color: #34d399;
+}
