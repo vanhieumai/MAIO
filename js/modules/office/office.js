@@ -219,6 +219,80 @@ function buildNov2026MonthlyKpiSeed() {
   };
 }
 
+function buildOct2026AttendanceSeed() {
+  const ym = '2026-10';
+  const daysCount = 31;
+  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07', 'EMP-08', 'EMP-09', 'EMP-10'];
+  const records = {};
+  empIds.forEach((empId) => {
+    const workDays = {};
+    const mealDays = {};
+    let startDay = 1;
+    if (empId === 'EMP-08') startDay = 10; // Nguyễn Ngọc Tú bắt đầu từ 10/10
+    if (empId === 'EMP-09' || empId === 'EMP-10') startDay = 19; // Đỗ Quang Hưng, Nguyễn Xuân Tùng từ 19/10
+    for (let d = 1; d <= daysCount; d++) {
+      const k = pad2(d);
+      const { isSunday } = getDayOfWeekLabel(ym, d);
+      if (d < startDay) {
+        workDays[k] = '';
+        mealDays[k] = '';
+      } else {
+        workDays[k] = isSunday ? '' : 'x';
+        mealDays[k] = 'x';
+      }
+    }
+    records[empId] = { workDays, mealDays };
+  });
+  return {
+    month: ym,
+    mealPrice: 50000,
+    records,
+    leaveForms: [],
+    updatedAt: '2026-10-31T10:00:00.000Z',
+  };
+}
+
+function buildOct2026MonthlyKpiSeed() {
+  const emps = buildDefaultEmployees();
+  const cfgByEmp = {
+    'EMP-01': { qty: [0.92, 0.93, 0.92, 0.90], qual: [0.91, 0.92, 0.91, 0.90], timePlan: 31, time: [30, 30, 30, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-02': { qty: [0.90, 0.93, 0.90, 0.90], qual: [0.90, 0.90, 0.93, 0.90], timePlan: 31, time: [30, 29, 29, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-03': { qty: [0.91, 0.90, 0.91, 0.91], qual: [0.92, 0.90, 0.90, 0.90], timePlan: 31, time: [29, 30, 29, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-04': { qty: [0.93, 0.93, 0.91, 0.93], qual: [0.93, 0.91, 0.93, 0.90], timePlan: 31, time: [30, 29, 30, 29], rule: [31, 31, 31, 'tốt'] },
+    'EMP-05': { qty: [0.90, 0.91, 0.92, 0.91], qual: [0.90, 0.91, 0.92, 0.91], timePlan: 31, time: [30, 29, 30, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-06': { weights: [0.7, 0.3, 0, 0], qty: [0.90, 0.90, 0, 0], qual: [0.90, 0.90, 0, 0], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'] },
+    'EMP-07': { weights: [0.7, 0.12, 0.12, 0.06], qty: [0.92, 0.91, 0.91, 0.91], qual: [0.93, 0.92, 0.91, 0.92], timePlan: 31, time: [31, 18, 15, 30], rule: [31, 31, 31, 'tốt'] },
+    'EMP-08': { weights: [0.7, 0.12, 0.12, 0.06], qty: [0.91, 0.90, 0.91, 0.93], qual: [0.93, 0.93, 0.92, 0.93], timePlan: 21, time: [21, 19, 15, 21], rule: [21, 21, 21, 'tốt'] },
+    'EMP-09': { qty: [1, 1, 1, 1], qual: [1, 1, 1, 1], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'] },
+    'EMP-10': { qty: [0.92, 0.92, 0.92, 0.91], qual: [0.91, 0.91, 0.91, 0.91], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'], coopActual: 0.9 },
+  };
+  const evaluations = {};
+  emps.forEach((emp) => {
+    const sc = cfgByEmp[emp.id];
+    const tasks = emp.kpiTasks || [];
+    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
+    evaluations[emp.id] = {
+      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
+      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
+      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
+      ],
+      coopRow: sc.coopActual !== undefined
+        ? { weight: 1, unit: 'Tháng', plan: 1, actual: sc.coopActual }
+        : { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
+    };
+  });
+  return {
+    month: '2026-10',
+    evalDate: '2026-10-31',
+    evaluations,
+  };
+}
+
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
@@ -268,15 +342,19 @@ export class OfficeManager {
       },
       employees: buildDefaultEmployees(),
       employeesByMonth: {
+        '2026-10': buildDefaultEmployees(),
         '2026-11': buildDefaultEmployees(),
       },
       attendanceByMonth: {
+        '2026-10': buildOct2026AttendanceSeed(),
         '2026-11': buildNov2026AttendanceSeed(),
       },
       weeklyKpis: [],
       monthlyKpis: {
+        '2026-10': buildOct2026MonthlyKpiSeed(),
         '2026-11': buildNov2026MonthlyKpiSeed(),
       },
+      oct2026SeedApplied: true,
       nov2026SeedApplied: true,
     };
   }
@@ -299,6 +377,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
       nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
     };
   }
@@ -317,6 +396,20 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
+    if (!this.data.oct2026SeedApplied) {
+      if (!Array.isArray(this.data.employeesByMonth['2026-10']) || this.data.employeesByMonth['2026-10'].length === 0) {
+        this.data.employeesByMonth['2026-10'] = buildDefaultEmployees();
+      }
+      const existingOctLeaves = Array.isArray(this.data.attendanceByMonth['2026-10']?.leaveForms)
+        ? this.data.attendanceByMonth['2026-10'].leaveForms
+        : [];
+      const octAtt = buildOct2026AttendanceSeed();
+      if (existingOctLeaves.length > 0) octAtt.leaveForms = existingOctLeaves;
+      this.data.attendanceByMonth['2026-10'] = octAtt;
+      this.data.monthlyKpis['2026-10'] = buildOct2026MonthlyKpiSeed();
+      this.data.oct2026SeedApplied = true;
+      changed = true;
+    }
     if (!this.data.nov2026SeedApplied) {
       if (!Array.isArray(this.data.employeesByMonth['2026-11']) || this.data.employeesByMonth['2026-11'].length === 0) {
         this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
