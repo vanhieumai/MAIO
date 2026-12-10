@@ -35,6 +35,17 @@ function pad2(n) {
   return String(n).padStart(2, '0');
 }
 
+function colLetter(colNumber) {
+  let n = Number(colNumber);
+  let s = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
 function getDaysInMonth(ym) {
   const [y, m] = String(ym || currentMonthIso()).split('-').map(Number);
   if (!y || !m) return 30;
@@ -671,7 +682,6 @@ export class OfficeManager {
           <div style="margin-top: 10px; font-size: 0.8rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 18px;">
             <div>- Tiền ăn ca cho các cán bộ/ nhân viên là: <strong>${mealPrice.toLocaleString('vi-VN')} đồng/người/ngày (b)</strong></div>
             <div>- Thành tiền (axb): <strong>${Math.round(grandMealMoney).toLocaleString('vi-VN')} VNĐ</strong></div>
-            <div>- ${escapeHtml(this.data.settings.mealNote || 'Không có bếp ăn')}</div>
           </div>
         ` : ''}
 
@@ -879,7 +889,18 @@ export class OfficeManager {
         }
       }
 
-      let rowIdx = hRow3 + 1;
+      const firstEmpRow = hRow3 + 1;
+      const lastEmpRow = firstEmpRow + Math.max(0, employees.length - 1);
+      const lastDayCol = colLetter(2 + daysCount);
+      const countColIdx = 3 + daysCount;
+      const countCol = colLetter(countColIdx);
+      const moneyColIdx = 4 + daysCount;
+      const moneyCol = colLetter(moneyColIdx);
+      const sumRowIdx = lastEmpRow + 1;
+      const mealPriceRow = isMeal ? sumRowIdx + 2 : 0;
+      const mealPriceCol = 'L';
+
+      let rowIdx = firstEmpRow;
       let sumMealDays = 0;
       let sumMealMoney = 0;
 
@@ -904,14 +925,23 @@ export class OfficeManager {
         }
 
         if (isMeal) {
-          ws.getCell(rowIdx, 3 + daysCount).value = totalDays;
-          const mCell = ws.getCell(rowIdx, 4 + daysCount);
-          mCell.value = Math.round(money);
+          ws.getCell(rowIdx, countColIdx).value = {
+            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
+            result: totalDays,
+          };
+          const mCell = ws.getCell(rowIdx, moneyColIdx);
+          mCell.value = {
+            formula: `${countCol}${rowIdx}*$${mealPriceCol}$${mealPriceRow}`,
+            result: Math.round(money),
+          };
           mCell.numFmt = '#,##0';
           ws.getCell(rowIdx, 5 + daysCount).value = emp.bankAccount || '';
           ws.getCell(rowIdx, 6 + daysCount).value = emp.bankName || '';
         } else {
-          ws.getCell(rowIdx, 3 + daysCount).value = totalDays;
+          ws.getCell(rowIdx, countColIdx).value = {
+            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NL")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NH")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
+            result: totalDays,
+          };
         }
 
         for (let c = 1; c <= totalCols; c++) {
@@ -919,7 +949,7 @@ export class OfficeManager {
           cell.font = { name: 'Times New Roman', size: 10 };
           cell.border = borderThin;
           cell.alignment = {
-            horizontal: c === 2 ? 'left' : (isMeal && c === 4 + daysCount ? 'right' : 'center'),
+            horizontal: c === 2 ? 'left' : (isMeal && c === moneyColIdx ? 'right' : 'center'),
             vertical: 'middle',
           };
         }
@@ -930,21 +960,41 @@ export class OfficeManager {
       if (isMeal) {
         ws.mergeCells(rowIdx, 1, rowIdx, 2 + daysCount);
         ws.getCell(rowIdx, 1).value = 'Tổng số (a)';
-        ws.getCell(rowIdx, 3 + daysCount).value = `${sumMealDays} (a)`;
-        const totMoneyCell = ws.getCell(rowIdx, 4 + daysCount);
-        totMoneyCell.value = Math.round(sumMealMoney);
+        const totDaysCell = ws.getCell(rowIdx, countColIdx);
+        totDaysCell.value = employees.length > 0
+          ? { formula: `SUM(${countCol}${firstEmpRow}:${countCol}${lastEmpRow})`, result: sumMealDays }
+          : 0;
+        totDaysCell.numFmt = '0" (a)"';
+
+        const totMoneyCell = ws.getCell(rowIdx, moneyColIdx);
+        totMoneyCell.value = employees.length > 0
+          ? { formula: `SUM(${moneyCol}${firstEmpRow}:${moneyCol}${lastEmpRow})`, result: Math.round(sumMealMoney) }
+          : 0;
         totMoneyCell.numFmt = '#,##0';
         for (let c = 1; c <= totalCols; c++) {
           const cell = ws.getCell(rowIdx, c);
           cell.font = { name: 'Times New Roman', size: 10, bold: true };
           cell.border = borderThin;
-          cell.alignment = { horizontal: c === 4 + daysCount ? 'right' : 'center', vertical: 'middle' };
+          cell.alignment = { horizontal: c === moneyColIdx ? 'right' : 'center', vertical: 'middle' };
         }
         rowIdx += 2;
 
-        ws.getCell(rowIdx, 6).value = `- Tiền ăn ca cho các cán bộ/ nhân viên là: ${mealPrice.toLocaleString('vi-VN')} đồng/người/ngày (b)`;
-        ws.getCell(rowIdx + 1, 6).value = `- Thành tiền (axb): ${Math.round(sumMealMoney).toLocaleString('vi-VN')} VNĐ`;
-        ws.getCell(rowIdx + 2, 6).value = `- ${this.data.settings.mealNote || 'Không có bếp ăn'}`;
+        ws.getCell(rowIdx, 6).value = '- Tiền ăn ca cho các cán bộ/ nhân viên là:';
+        ws.getCell(rowIdx, 6).font = { name: 'Times New Roman', size: 10 };
+        const priceCell = ws.getCell(`${mealPriceCol}${rowIdx}`);
+        priceCell.value = mealPrice;
+        priceCell.numFmt = '#,##0" đồng/người/ngày (b)"';
+        priceCell.font = { name: 'Times New Roman', size: 10, bold: true };
+
+        ws.getCell(rowIdx + 1, 6).value = '- Thành tiền (axb):';
+        ws.getCell(rowIdx + 1, 6).font = { name: 'Times New Roman', size: 10 };
+        const axbCell = ws.getCell(`${mealPriceCol}${rowIdx + 1}`);
+        axbCell.value = {
+          formula: `${countCol}${sumRowIdx}*${mealPriceCol}${rowIdx}`,
+          result: Math.round(sumMealMoney),
+        };
+        axbCell.numFmt = '#,##0" VNĐ"';
+        axbCell.font = { name: 'Times New Roman', size: 10, bold: true };
       } else {
         rowIdx += 1;
       }
@@ -1533,27 +1583,37 @@ export class OfficeManager {
       const r = 6 + idx;
       const evs = Object.values(w.evaluations || {});
       const avg = evs.length ? evs.reduce((a, e) => a + this.computeKpiScores(e).totalScore, 0) / evs.length : 0;
-      const vals = [
-        idx + 1,
-        w.month,
-        w.weekCode,
-        formatDateVN(w.startDate),
-        formatDateVN(w.endDate),
-        Number(w.outputPlan || 0),
-        Number(w.outputActual || 0),
-        w.outputPlan > 0 ? w.outputActual / w.outputPlan : 0,
-        Number(w.ipcPlan || 0),
-        Number(w.ipcActual || 0),
-        w.ipcPlan > 0 ? w.ipcActual / w.ipcPlan : 0,
-        Number(avg.toFixed(2)),
-      ];
-      vals.forEach((v, i) => {
-        const c = wsSum.getCell(r, i + 1);
-        c.value = v;
+      const outPlan = Number(w.outputPlan || 0);
+      const outAct = Number(w.outputActual || 0);
+      const ipcPlan = Number(w.ipcPlan || 0);
+      const ipcAct = Number(w.ipcActual || 0);
+
+      wsSum.getCell(r, 1).value = idx === 0 ? 1 : { formula: `A${r - 1}+1`, result: idx + 1 };
+      wsSum.getCell(r, 2).value = w.month;
+      wsSum.getCell(r, 3).value = w.weekCode;
+      wsSum.getCell(r, 4).value = formatDateVN(w.startDate);
+      wsSum.getCell(r, 5).value = formatDateVN(w.endDate);
+      wsSum.getCell(r, 6).value = outPlan;
+      wsSum.getCell(r, 7).value = outAct;
+      wsSum.getCell(r, 8).value = {
+        formula: `IF(F${r}<>0,G${r}/F${r},0)`,
+        result: outPlan > 0 ? outAct / outPlan : 0,
+      };
+      wsSum.getCell(r, 9).value = ipcPlan;
+      wsSum.getCell(r, 10).value = ipcAct;
+      wsSum.getCell(r, 11).value = {
+        formula: `IF(I${r}<>0,J${r}/I${r},0)`,
+        result: ipcPlan > 0 ? ipcAct / ipcPlan : 0,
+      };
+      wsSum.getCell(r, 12).value = Number(avg.toFixed(2));
+
+      for (let i = 1; i <= 12; i++) {
+        const c = wsSum.getCell(r, i);
         c.border = borderThin;
         c.font = { name: 'Times New Roman', size: 10 };
-        if (i === 7 || i === 10) c.numFmt = '0.0%';
-      });
+        if (i === 8 || i === 11) c.numFmt = '0.0%';
+        if (i === 12) c.numFmt = '0.00';
+      }
     });
 
     const activeWeek = (this.data.weeklyKpis || []).find((w) => w.id === this.selectedWeekId);
@@ -1562,7 +1622,14 @@ export class OfficeManager {
       const emp = this.getEmployeesForMonth(weekYm, { activeOnly: true }).find((e) => e.id === this.selectedKpiEmpId);
       const ev = activeWeek.evaluations?.[emp?.id];
       if (emp && ev) {
-        this.writeKpiEvalSheet(wb, `DG ${activeWeek.weekCode}`, `Tuần: ${formatDateVN(activeWeek.startDate)} - ${formatDateVN(activeWeek.endDate)}`, emp, ev, borderThin);
+        const dgSheetName = `DG ${activeWeek.weekCode}`;
+        const totalRow = this.writeKpiEvalSheet(wb, dgSheetName, `Tuần: ${formatDateVN(activeWeek.startDate)} - ${formatDateVN(activeWeek.endDate)}`, emp, ev, borderThin);
+        const activeIdx = (this.data.weeklyKpis || []).findIndex((w) => w.id === activeWeek.id);
+        if (activeIdx >= 0) {
+          const rSum = 6 + activeIdx;
+          const avgRes = Number(wsSum.getCell(rSum, 12).value || 0);
+          wsSum.getCell(rSum, 12).value = { formula: `'${dgSheetName}'!H${totalRow}`, result: avgRes };
+        }
       }
     }
 
@@ -1595,17 +1662,35 @@ export class OfficeManager {
       c.alignment = { horizontal: 'center' };
     });
 
+    const empSheets = [];
     employees.forEach((emp, idx) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', getDaysInMonth(ym));
+      const safeName = `${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
+      const totalRow = this.writeKpiEvalSheet(wb, safeName, `(Tháng ${m}/${y})`, emp, ev, borderThin);
+      empSheets.push({ emp, ev, safeName, totalRow });
+    });
+
+    empSheets.forEach(({ emp, ev, safeName, totalRow }, idx) => {
       const total = this.computeKpiScores(ev).totalScore;
       const r = 6 + idx;
-      [idx + 1, emp.name, emp.role || '', Number(total.toFixed(2)), this.getGradeFromScore(total)].forEach((v, i) => {
-        const c = ws.getCell(r, i + 1);
-        c.value = v;
+      ws.getCell(r, 1).value = idx + 1;
+      ws.getCell(r, 2).value = emp.name;
+      ws.getCell(r, 3).value = emp.role || '';
+      ws.getCell(r, 4).value = {
+        formula: `'${safeName}'!H${totalRow}`,
+        result: Number(total.toFixed(2)),
+      };
+      ws.getCell(r, 4).numFmt = '0.00';
+      ws.getCell(r, 5).value = {
+        formula: `IF(D${r}>=90,"A",IF(D${r}>=75,"B",IF(D${r}>=60,"C","D")))`,
+        result: this.getGradeFromScore(total),
+      };
+      for (let i = 1; i <= 5; i++) {
+        const c = ws.getCell(r, i);
         c.border = borderThin;
         c.font = { name: 'Times New Roman', size: 10 };
-        c.alignment = { horizontal: i === 1 || i === 2 ? 'left' : 'center' };
-      });
+        c.alignment = { horizontal: i === 2 || i === 3 ? 'left' : 'center' };
+      }
     });
 
     ws.getColumn(1).width = 6;
@@ -1613,14 +1698,6 @@ export class OfficeManager {
     ws.getColumn(3).width = 22;
     ws.getColumn(4).width = 24;
     ws.getColumn(5).width = 14;
-
-    employees.forEach((emp, idx) => {
-      const ev = monthKpi.evaluations?.[emp.id];
-      if (ev) {
-        const safeName = `${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
-        this.writeKpiEvalSheet(wb, safeName, `(Tháng ${m}/${y})`, emp, ev, borderThin);
-      }
-    });
 
     const buf = await wb.xlsx.writeBuffer();
     this.downloadBlob(buf, `KPI_Thang_${m}_${y}.xlsx`);
@@ -1651,10 +1728,18 @@ export class OfficeManager {
     });
 
     let r = 9;
-    const writeGroup = (stt, label, score, rows, maxPts) => {
+    const groupRows = [];
+    const writeGroup = (stt, label, score, rows, maxPts, isTextRule = false) => {
+      const headerRow = r;
+      groupRows.push(headerRow);
       ws.getCell(r, 1).value = stt;
       ws.getCell(r, 2).value = label;
-      ws.getCell(r, 8).value = Number(score.toFixed(2));
+      const firstChild = r + 1;
+      const lastChild = r + (rows || []).length;
+      ws.getCell(r, 8).value = (rows || []).length > 0
+        ? { formula: `SUM(H${firstChild}:H${lastChild})`, result: Number(score.toFixed(2)) }
+        : 0;
+      ws.getCell(r, 8).numFmt = '0.00';
       for (let c = 1; c <= 8; c++) {
         ws.getCell(r, c).font = { name: 'Times New Roman', size: 10, bold: true };
         ws.getCell(r, c).border = borderThin;
@@ -1663,45 +1748,67 @@ export class OfficeManager {
       (rows || []).forEach((row, idx) => {
         const ratio = this.calcKpiRowRatio(row.plan, row.actual);
         const pts = maxPts * (Number(row.weight) || 0) * ratio;
-        [
-          `${stt}.${idx + 1}`,
-          row.title,
-          Number(row.weight || 0),
-          row.unit || '',
-          row.plan,
-          row.actual,
-          ratio,
-          Number(pts.toFixed(2)),
-        ].forEach((v, i) => {
-          const cell = ws.getCell(r, i + 1);
-          cell.value = v;
+        ws.getCell(r, 1).value = `${stt}.${idx + 1}`;
+        ws.getCell(r, 2).value = row.title;
+        ws.getCell(r, 3).value = Number(row.weight || 0);
+        ws.getCell(r, 4).value = row.unit || '';
+        ws.getCell(r, 5).value = Number.isFinite(Number(row.plan)) && String(row.plan).trim() !== '' ? Number(row.plan) : row.plan;
+        ws.getCell(r, 6).value = Number.isFinite(Number(row.actual)) && String(row.actual).trim() !== '' ? Number(row.actual) : row.actual;
+        ws.getCell(r, 7).value = {
+          formula: isTextRule
+            ? `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`
+            : `IF(E${r}<>0,F${r}/E${r},0)`,
+          result: ratio,
+        };
+        ws.getCell(r, 8).value = {
+          formula: `${maxPts}*C${r}*G${r}`,
+          result: Number(pts.toFixed(2)),
+        };
+        for (let i = 1; i <= 8; i++) {
+          const cell = ws.getCell(r, i);
           cell.border = borderThin;
           cell.font = { name: 'Times New Roman', size: 10 };
-          if (i === 6) cell.numFmt = '0.0%';
-        });
+          if (i === 7) cell.numFmt = '0.0%';
+          if (i === 8) cell.numFmt = '0.00';
+        }
         r++;
       });
     };
 
-    writeGroup(2, 'Khối lượng công việc hoàn thành (35 điểm)', scores.qtyScore, ev.qtyRows, 35);
-    writeGroup(3, 'Chất lượng công việc hoàn thành (35 điểm)', scores.qualScore, ev.qualRows, 35);
-    writeGroup(4, 'Thời gian hoàn thành công việc (10 điểm)', scores.timeScore, ev.timeRows, 10);
-    writeGroup(5, 'Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)', scores.ruleScore, ev.ruleRows, 10);
+    writeGroup(2, 'Khối lượng công việc hoàn thành (35 điểm)', scores.qtyScore, ev.qtyRows, 35, false);
+    writeGroup(3, 'Chất lượng công việc hoàn thành (35 điểm)', scores.qualScore, ev.qualRows, 35, false);
+    writeGroup(4, 'Thời gian hoàn thành công việc (10 điểm)', scores.timeScore, ev.timeRows, 10, false);
+    writeGroup(5, 'Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)', scores.ruleScore, ev.ruleRows, 10, true);
 
+    const coopRowIdx = r;
+    groupRows.push(coopRowIdx);
+    const coopRatio = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
     ws.getCell(r, 1).value = 6;
     ws.getCell(r, 2).value = 'Tính hợp tác trong công việc (10 điểm)';
     ws.getCell(r, 3).value = Number(ev.coopRow?.weight ?? 1);
     ws.getCell(r, 4).value = ev.coopRow?.unit || 'Tháng';
     ws.getCell(r, 5).value = ev.coopRow?.plan || 'Tốt';
     ws.getCell(r, 6).value = ev.coopRow?.actual || 'Tốt';
-    ws.getCell(r, 7).value = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+    ws.getCell(r, 7).value = {
+      formula: `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`,
+      result: coopRatio,
+    };
     ws.getCell(r, 7).numFmt = '0.0%';
-    ws.getCell(r, 8).value = Number(scores.coopScore.toFixed(2));
+    ws.getCell(r, 8).value = {
+      formula: `10*C${r}*G${r}`,
+      result: Number(scores.coopScore.toFixed(2)),
+    };
+    ws.getCell(r, 8).numFmt = '0.00';
     for (let c = 1; c <= 8; c++) ws.getCell(r, c).border = borderThin;
     r++;
 
+    const totalRowIdx = r;
     ws.getCell(r, 2).value = 'TỔNG CỘNG';
-    ws.getCell(r, 8).value = Number(scores.totalScore.toFixed(2));
+    ws.getCell(r, 8).value = {
+      formula: groupRows.map((gr) => `H${gr}`).join('+'),
+      result: Number(scores.totalScore.toFixed(2)),
+    };
+    ws.getCell(r, 8).numFmt = '0.00';
     for (let c = 1; c <= 8; c++) {
       ws.getCell(r, c).font = { name: 'Times New Roman', size: 11, bold: true };
       ws.getCell(r, c).border = borderThin;
@@ -1715,6 +1822,7 @@ export class OfficeManager {
     ws.getColumn(6).width = 10;
     ws.getColumn(7).width = 12;
     ws.getColumn(8).width = 12;
+    return totalRowIdx;
   }
 
   downloadBlob(buf, fileName) {
@@ -1784,15 +1892,9 @@ export class OfficeManager {
             <label>Địa điểm</label>
             <input type="text" id="inp-off-location" value="${escapeHtml(s.location || '')}">
           </div>
-          <div class="office-grid-2">
-            <div class="office-field-group">
-              <label>Đơn giá tiền ăn ca (VNĐ/ngày)</label>
-              <input type="number" id="inp-off-meal-price" value="${Number(s.mealPrice || 50000)}">
-            </div>
-            <div class="office-field-group">
-              <label>Ghi chú bếp ăn</label>
-              <input type="text" id="inp-off-meal-note" value="${escapeHtml(s.mealNote || '')}">
-            </div>
+          <div class="office-field-group">
+            <label>Đơn giá tiền ăn ca (VNĐ/ngày)</label>
+            <input type="number" id="inp-off-meal-price" value="${Number(s.mealPrice || 50000)}">
           </div>
         </div>
       </div>
