@@ -293,6 +293,114 @@ function buildOct2026MonthlyKpiSeed() {
   };
 }
 
+function buildSep2026EmployeesSeed() {
+  return buildDefaultEmployees().slice(0, 7);
+}
+
+function buildSep2026AttendanceSeed() {
+  const ym = '2026-09';
+  const daysCount = 30;
+  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07'];
+  const records = {};
+  empIds.forEach((empId) => {
+    const workDays = {};
+    const mealDays = {};
+    const startDay = (empId === 'EMP-06' || empId === 'EMP-07') ? 21 : 1; // Tuấn, Sơn từ 21/09
+    for (let d = 1; d <= daysCount; d++) {
+      const k = pad2(d);
+      const { isSunday } = getDayOfWeekLabel(ym, d);
+      if (d < startDay) {
+        workDays[k] = '';
+        mealDays[k] = '';
+      } else {
+        workDays[k] = isSunday ? '' : 'x';
+        mealDays[k] = 'x';
+      }
+    }
+    records[empId] = { workDays, mealDays };
+  });
+  return {
+    month: ym,
+    mealPrice: 50000,
+    records,
+    leaveForms: [],
+    updatedAt: '2026-09-30T10:00:00.000Z',
+  };
+}
+
+function buildSep2026MonthlyKpiSeed() {
+  const emps = buildSep2026EmployeesSeed();
+  const cfgByEmp = {
+    'EMP-01': { qty: [0.93, 0.90, 0.91, 0.90], qual: [0.93, 0.91, 0.93, 0.92], timePlan: 30, time: [29, 29, 29, 29], rule: [30, 30, 30, 'tốt'] },
+    'EMP-02': { qty: [0.93, 0.91, 0.90, 0.92], qual: [0.90, 0.91, 0.92, 0.93], timePlan: 30, time: [29, 30, 30, 29], rule: [30, 30, 30, 'tốt'] },
+    'EMP-03': { qty: [0.90, 0.90, 0.90, 0.93], qual: [0.93, 0.91, 0.90, 0.92], timePlan: 30, time: [29, 30, 29, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-04': { qty: [0.92, 0.90, 0.93, 0.90], qual: [0.92, 0.92, 0.93, 0.92], timePlan: 30, time: [29, 29, 30, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-05': { weights: [0.20, 0.55, 0.20, 0.05], qty: [0.92, 0.93, 0.92, 0.90], qual: [0.92, 0.91, 0.90, 0.93], timePlan: 30, time: [30, 29, 29, 30], rule: [30, 30, 30, 'tốt'] },
+    'EMP-06': {
+      customTasks: [
+        { title: 'Tính toán khối lượng công trình NOXH Yên Sở', weight: 0.20 },
+        { title: 'Lập biện pháp thi công NOXH Yên Sở', weight: 0.15 },
+        { title: 'Lập biện pháp thi công NOXH Yên Sở để trình thẩm tra', weight: 0.10 },
+        { title: 'Tham gia lập hồ sơ mời thầu NOXH Yên Sở', weight: 0.10 },
+        { title: 'Lập và điều chỉnh tiến độ thi công NOXH Yên Sở', weight: 0.10 },
+        { title: 'Kiểm tra biện pháp thi công với các đơn vị thầu phụ', weight: 0.10 },
+        { title: 'Lập shopdrawing hoàn thiện CHC1', weight: 0.25 },
+      ],
+      qty: [1, 0.9, 0.9, 1, 0.9, 0.9, 1],
+      qual: [1, 0.9, 0.9, 1, 0.9, 0.9, 1],
+      timePlan: 100,
+      time: [91, 91, 91, 91, 91, 91, 91],
+      rulePlan: 30,
+      rule: [30, 30, 30, 'tốt'],
+      coopActual: 0.9,
+    },
+    'EMP-07': {
+      customTasks: [
+        { title: 'Theo dõi nghiệm thu báo lịch thí nghiệm nén mẫu bê tông R28 các cọc Đại trà - NOXH Yên Sở', weight: 0.12 },
+        { title: 'Theo dõi nghiệm thu báo lịch chứng kiến việc thí nghiệm cơ lý vật liệu thép - NOXH Yên Sở', weight: 0.15 },
+        { title: 'Theo dõi báo lịch chứng kiến việc thí nghiệm cơ lý vật liệu ống thép sonic - NOXH Yên Sở', weight: 0.10 },
+        { title: 'Theo dõi tiến độ công tác thí nghiệm Nhà thầu thí nghiệm O-Cell - NOXH Yên Sở', weight: 0.15 },
+        { title: 'Bóc khối lượng phần tường vây; kiến trúc phần ngầm khu nhà ở xã hội C3-ODK3 & C3-ODK4 Yên Sở', weight: 0.24 },
+        { title: 'Thực hiện lập Báo cáo ngày, tuần (hỗ trợ Ban CH công trường Dự Án NOXH Yên Sở)', weight: 0.05 },
+        { title: 'Lập biện pháp thi công phần hoàn thiện hạng mục Trát CHC1', weight: 0.19 },
+      ],
+      qty: [0.82, 0.90, 0.79, 1, 1, 0.80, 1],
+      qual: [0.82, 0.90, 0.83, 1, 1, 0.80, 1],
+      timePlan: 100,
+      time: [82, 90, 83, 87, 87, 80, 93.5],
+      rulePlan: 30,
+      rule: [30, 30, 30, 'tốt'],
+      coopActual: 0.9,
+    },
+  };
+  const evaluations = {};
+  emps.forEach((emp) => {
+    const sc = cfgByEmp[emp.id];
+    const tasks = sc.customTasks || emp.kpiTasks || [];
+    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
+    const rPlan = sc.rulePlan || sc.timePlan;
+    evaluations[emp.id] = {
+      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
+      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
+      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
+      ruleRows: [
+        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[0] },
+        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[1] },
+        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[2] },
+        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
+      ],
+      coopRow: sc.coopActual !== undefined
+        ? { weight: 1, unit: 'Tháng', plan: 1, actual: sc.coopActual }
+        : { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
+    };
+  });
+  return {
+    month: '2026-09',
+    evalDate: '2026-09-30',
+    evaluations,
+  };
+}
+
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
@@ -342,18 +450,22 @@ export class OfficeManager {
       },
       employees: buildDefaultEmployees(),
       employeesByMonth: {
+        '2026-09': buildSep2026EmployeesSeed(),
         '2026-10': buildDefaultEmployees(),
         '2026-11': buildDefaultEmployees(),
       },
       attendanceByMonth: {
+        '2026-09': buildSep2026AttendanceSeed(),
         '2026-10': buildOct2026AttendanceSeed(),
         '2026-11': buildNov2026AttendanceSeed(),
       },
       weeklyKpis: [],
       monthlyKpis: {
+        '2026-09': buildSep2026MonthlyKpiSeed(),
         '2026-10': buildOct2026MonthlyKpiSeed(),
         '2026-11': buildNov2026MonthlyKpiSeed(),
       },
+      sep2026SeedApplied: true,
       oct2026SeedApplied: true,
       nov2026SeedApplied: true,
     };
@@ -377,6 +489,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      sep2026SeedApplied: Boolean(raw.sep2026SeedApplied),
       oct2026SeedApplied: Boolean(raw.oct2026SeedApplied),
       nov2026SeedApplied: Boolean(raw.nov2026SeedApplied),
     };
@@ -396,6 +509,18 @@ export class OfficeManager {
   ensureNov2026Seed() {
     if (!this.data) return;
     let changed = false;
+    if (!this.data.sep2026SeedApplied) {
+      this.data.employeesByMonth['2026-09'] = buildSep2026EmployeesSeed();
+      const existingSepLeaves = Array.isArray(this.data.attendanceByMonth['2026-09']?.leaveForms)
+        ? this.data.attendanceByMonth['2026-09'].leaveForms
+        : [];
+      const sepAtt = buildSep2026AttendanceSeed();
+      if (existingSepLeaves.length > 0) sepAtt.leaveForms = existingSepLeaves;
+      this.data.attendanceByMonth['2026-09'] = sepAtt;
+      this.data.monthlyKpis['2026-09'] = buildSep2026MonthlyKpiSeed();
+      this.data.sep2026SeedApplied = true;
+      changed = true;
+    }
     if (!this.data.oct2026SeedApplied) {
       if (!Array.isArray(this.data.employeesByMonth['2026-10']) || this.data.employeesByMonth['2026-10'].length === 0) {
         this.data.employeesByMonth['2026-10'] = buildDefaultEmployees();
