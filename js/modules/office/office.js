@@ -2948,12 +2948,25 @@ export class OfficeManager {
       c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     });
 
+    const [yyNum, mmNum] = ym.split('-').map(Number);
+    const nextDate = new Date(yyNum, mmNum, 1);
+    const nextY = String(nextDate.getFullYear());
+    const nextM = String(nextDate.getMonth() + 1).padStart(2, '0');
+    const nextDays = getDaysInMonth(`${nextY}-${nextM}`);
+
     const empSheets = [];
     employees.forEach((emp, idx) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const safeName = `${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
       const totalRow = this.writeKpiEvalSheet(wb, safeName, `Từ ngày 01/${m}/${y} đến ngày ${pad2(daysCount)}/${m}/${y}`, emp, ev, borderThin);
       empSheets.push({ emp, ev, safeName, totalRow });
+    });
+
+    // Thêm các sheet Kế hoạch KPI tháng tiếp theo
+    employees.forEach((emp, idx) => {
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      const planSheetName = `KH_${idx + 1}_${emp.name.split(' ').slice(-2).join(' ')}`.slice(0, 28);
+      this.writeKpiEvalSheet(wb, planSheetName, `(Tháng ${nextM}/${nextY})`, emp, ev, borderThin, { isPlan: true, planDays: nextDays });
     });
 
     empSheets.forEach(({ emp, ev, safeName, totalRow }, idx) => {
@@ -3001,14 +3014,16 @@ export class OfficeManager {
     this.downloadBlob(buf, `KPI_Thang_${m}_${y}.xlsx`);
   }
 
-  writeKpiEvalSheet(wb, sheetName, periodText, emp, ev, borderThin) {
+  writeKpiEvalSheet(wb, sheetName, periodText, emp, ev, borderThin, opts = {}) {
+    const isPlan = Boolean(opts.isPlan);
+    const planDays = Number(opts.planDays || 30);
     const ws = wb.addWorksheet(sheetName);
     const scores = this.computeKpiScores(ev);
     ws.getCell('A1').value = this.data.settings.companyName;
     ws.getCell('A1').font = { name: 'Times New Roman', size: 10, bold: true };
     ws.getCell('A2').value = this.data.settings.projectName;
     ws.mergeCells('A4:H4');
-    ws.getCell('A4').value = 'BẢNG ĐÁNH GIÁ KPI';
+    ws.getCell('A4').value = isPlan ? 'BẢNG KẾ HOẠCH KPI' : 'BẢNG ĐÁNH GIÁ KPI';
     ws.getCell('A4').font = { name: 'Times New Roman', size: 13, bold: true };
     ws.getCell('A4').alignment = { horizontal: 'center' };
     ws.mergeCells('A5:H5');
@@ -3039,7 +3054,7 @@ export class OfficeManager {
       : ['Thực hiện công việc chuyên môn theo phân công của Trưởng ban'];
     tasks.forEach((t, idx) => {
       ws.getCell(r, 1).value = `1.${idx + 1}`;
-      ws.getCell(r, 2).value = t;
+      ws.getCell(r, 2).value = typeof t === 'object' ? (t.title || '') : t;
       for (let c = 1; c <= 8; c++) {
         const cell = ws.getCell(r, c);
         cell.border = borderThin;
@@ -3057,10 +3072,12 @@ export class OfficeManager {
       ws.getCell(r, 2).value = label;
       const firstChild = r + 1;
       const lastChild = r + (rows || []).length;
-      ws.getCell(r, 8).value = (rows || []).length > 0
-        ? { formula: `SUM(H${firstChild}:H${lastChild})`, result: Number(score.toFixed(2)) }
-        : 0;
-      ws.getCell(r, 8).numFmt = '0.00';
+      if (!isPlan) {
+        ws.getCell(r, 8).value = (rows || []).length > 0
+          ? { formula: `SUM(H${firstChild}:H${lastChild})`, result: Number(score.toFixed(2)) }
+          : 0;
+        ws.getCell(r, 8).numFmt = '0.00';
+      }
       for (let c = 1; c <= 8; c++) {
         ws.getCell(r, c).font = { name: 'Times New Roman', size: 10, bold: true };
         ws.getCell(r, c).border = borderThin;
@@ -3073,18 +3090,23 @@ export class OfficeManager {
         ws.getCell(r, 2).value = row.title;
         ws.getCell(r, 3).value = Number(row.weight || 0);
         ws.getCell(r, 4).value = row.unit || '';
-        ws.getCell(r, 5).value = Number.isFinite(Number(row.plan)) && String(row.plan).trim() !== '' ? Number(row.plan) : row.plan;
-        ws.getCell(r, 6).value = Number.isFinite(Number(row.actual)) && String(row.actual).trim() !== '' ? Number(row.actual) : row.actual;
-        ws.getCell(r, 7).value = {
-          formula: isTextRule
-            ? `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`
-            : `IF(E${r}<>0,F${r}/E${r},0)`,
-          result: ratio,
-        };
-        ws.getCell(r, 8).value = {
-          formula: `${maxPts}*C${r}*G${r}`,
-          result: Number(pts.toFixed(2)),
-        };
+        const planVal = isPlan
+          ? ((stt === 2 || stt === 3) ? 1 : ((stt === 4 || (stt === 5 && idx < 3)) ? planDays : 'tốt'))
+          : (Number.isFinite(Number(row.plan)) && String(row.plan).trim() !== '' ? Number(row.plan) : row.plan);
+        ws.getCell(r, 5).value = planVal;
+        if (!isPlan) {
+          ws.getCell(r, 6).value = Number.isFinite(Number(row.actual)) && String(row.actual).trim() !== '' ? Number(row.actual) : row.actual;
+          ws.getCell(r, 7).value = {
+            formula: isTextRule
+              ? `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`
+              : `IF(E${r}<>0,F${r}/E${r},0)`,
+            result: ratio,
+          };
+          ws.getCell(r, 8).value = {
+            formula: `${maxPts}*C${r}*G${r}`,
+            result: Number(pts.toFixed(2)),
+          };
+        }
         for (let i = 1; i <= 8; i++) {
           const cell = ws.getCell(r, i);
           cell.border = borderThin;
@@ -3109,28 +3131,32 @@ export class OfficeManager {
     ws.getCell(r, 2).value = 'Tính hợp tác trong công việc (10 điểm)';
     ws.getCell(r, 3).value = Number(ev.coopRow?.weight ?? 1);
     ws.getCell(r, 4).value = ev.coopRow?.unit || 'Tháng';
-    ws.getCell(r, 5).value = ev.coopRow?.plan || 'Tốt';
-    ws.getCell(r, 6).value = ev.coopRow?.actual || 'Tốt';
-    ws.getCell(r, 7).value = {
-      formula: `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`,
-      result: coopRatio,
-    };
-    ws.getCell(r, 7).numFmt = '0.0%';
-    ws.getCell(r, 8).value = {
-      formula: `10*C${r}*G${r}`,
-      result: Number(scores.coopScore.toFixed(2)),
-    };
-    ws.getCell(r, 8).numFmt = '0.00';
+    ws.getCell(r, 5).value = isPlan ? 'tốt' : (ev.coopRow?.plan || 'Tốt');
+    if (!isPlan) {
+      ws.getCell(r, 6).value = ev.coopRow?.actual || 'Tốt';
+      ws.getCell(r, 7).value = {
+        formula: `IF(OR(F${r}="Tốt",F${r}="tốt"),1,IF(E${r}<>0,F${r}/E${r},0))`,
+        result: coopRatio,
+      };
+      ws.getCell(r, 7).numFmt = '0.0%';
+      ws.getCell(r, 8).value = {
+        formula: `10*C${r}*G${r}`,
+        result: Number(scores.coopScore.toFixed(2)),
+      };
+      ws.getCell(r, 8).numFmt = '0.00';
+    }
     for (let c = 1; c <= 8; c++) ws.getCell(r, c).border = borderThin;
     r++;
 
     const totalRowIdx = r;
     ws.getCell(r, 2).value = 'TỔNG CỘNG';
-    ws.getCell(r, 8).value = {
-      formula: groupRows.map((gr) => `H${gr}`).join('+'),
-      result: Number(scores.totalScore.toFixed(2)),
-    };
-    ws.getCell(r, 8).numFmt = '0.00';
+    if (!isPlan) {
+      ws.getCell(r, 8).value = {
+        formula: groupRows.map((gr) => `H${gr}`).join('+'),
+        result: Number(scores.totalScore.toFixed(2)),
+      };
+      ws.getCell(r, 8).numFmt = '0.00';
+    }
     for (let c = 1; c <= 8; c++) {
       ws.getCell(r, c).font = { name: 'Times New Roman', size: 11, bold: true };
       ws.getCell(r, c).border = borderThin;
@@ -3206,7 +3232,13 @@ export class OfficeManager {
       `;
     }).join('');
 
-    const evalPagesHtml = employees.map((emp) => {
+    const [yyNum, mmNum] = ym.split('-').map(Number);
+    const nextDate = new Date(yyNum, mmNum, 1);
+    const nextY = String(nextDate.getFullYear());
+    const nextM = String(nextDate.getMonth() + 1).padStart(2, '0');
+    const nextDays = getDaysInMonth(`${nextY}-${nextM}`);
+
+    const buildEmpKpiPageHtml = (emp, isPlan) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const scores = this.computeKpiScores(ev);
       const tasks = Array.isArray(emp.kpiTasks) && emp.kpiTasks.length
@@ -3218,11 +3250,13 @@ export class OfficeManager {
         (rows || []).map((row, idx) => {
           const ratio = this.calcKpiRowRatio(row.plan, row.actual);
           const pts = maxPts * (Number(row.weight) || 0) * ratio;
-          const fmtPlan = isPct ? `${Math.round(Number(row.plan || 0) * 100)}%` : escapeHtml(row.plan);
-          const fmtAct = isPct ? `${Math.round(Number(row.actual || 0) * 100)}%` : escapeHtml(row.actual);
-          const judgeVal = isTextRule && (String(row.actual).toLowerCase() === 'tốt' || String(row.actual).toLowerCase() === 'tot')
+          const fmtPlan = isPlan
+            ? (isPct ? '100%' : ((stt === 4 || (stt === 5 && idx < 3)) ? nextDays : 'tốt'))
+            : (isPct ? `${Math.round(Number(row.plan || 0) * 100)}%` : escapeHtml(row.plan));
+          const fmtAct = isPlan ? '' : (isPct ? `${Math.round(Number(row.actual || 0) * 100)}%` : escapeHtml(row.actual));
+          const judgeVal = isPlan ? '' : (isTextRule && (String(row.actual).toLowerCase() === 'tốt' || String(row.actual).toLowerCase() === 'tot')
             ? '100'
-            : (ratio * 100).toFixed(2).replace(/\.00$/, '').replace('.', ',');
+            : (ratio * 100).toFixed(2).replace(/\.00$/, '').replace('.', ','));
           return `
             <tr>
               <td class="tc">${stt},${idx + 1}</td>
@@ -3231,10 +3265,10 @@ export class OfficeManager {
               <td class="tc">${escapeHtml(row.unit || unitDef)}</td>
               <td class="tc">${fmtPlan}</td>
               <td class="tc">${fmtAct}</td>
-              <td class="tc">${Math.round(ratio * 100)}%</td>
+              <td class="tc">${isPlan ? '' : `${Math.round(ratio * 100)}%`}</td>
               <td class="tc">${judgeVal}</td>
               <td class="tc"></td>
-              <td class="tr">${pts.toFixed(2).replace('.', ',')}</td>
+              <td class="tr">${isPlan ? '' : pts.toFixed(2).replace('.', ',')}</td>
             </tr>
           `;
         }).join('');
@@ -3246,8 +3280,8 @@ export class OfficeManager {
             <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
             <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
           </div>
-          <div class="kpi-main-title">BẢNG ĐÁNH GIÁ KPI</div>
-          <div class="kpi-sub-month">(Tháng ${m}/${y})</div>
+          <div class="kpi-main-title">${isPlan ? 'BẢNG KẾ HOẠCH KPI' : 'BẢNG ĐÁNH GIÁ KPI'}</div>
+          <div class="kpi-sub-month">(Tháng ${isPlan ? `${nextM}/${nextY}` : `${m}/${y}`})</div>
           <div class="kpi-emp-meta">
             <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
             <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
@@ -3287,52 +3321,52 @@ export class OfficeManager {
               <tr class="grp-peach">
                 <td class="tc"><strong>2</strong></td>
                 <td colspan="8"><strong>Khối lượng công việc hoàn thành (35 điểm)</strong></td>
-                <td class="tr"><strong>${scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
               ${renderRows(2, ev.qtyRows, 35, '% (Hoàn thành)', true, false)}
 
               <tr class="grp-peach">
                 <td class="tc"><strong>3</strong></td>
                 <td colspan="8"><strong>Chất lượng công việc hoàn thành (35 điểm)</strong></td>
-                <td class="tr"><strong>${scores.qualScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.qualScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
               ${renderRows(3, ev.qualRows, 35, '% (Đạt yêu cầu)', true, false)}
 
               <tr class="grp-peach">
                 <td class="tc"><strong>4</strong></td>
                 <td colspan="8"><strong>Thời gian hoàn thành công việc (10 điểm)</strong></td>
-                <td class="tr"><strong>${scores.timeScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.timeScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
               ${renderRows(4, ev.timeRows, 10, 'Ngày', false, false)}
 
               <tr class="grp-peach">
                 <td class="tc"><strong>5</strong></td>
                 <td colspan="8"><strong>Tuân thủ nội quy lao động và thời gian làm việc (10 điểm)</strong></td>
-                <td class="tr"><strong>${scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
               ${renderRows(5, ev.ruleRows, 10, 'Ngày', false, true)}
 
               <tr class="grp-peach">
                 <td class="tc"><strong>6</strong></td>
                 <td colspan="8"><strong>Tính hợp tác trong công việc (10 điểm)</strong></td>
-                <td class="tr"><strong>${scores.coopScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
               <tr>
                 <td class="tc"></td>
                 <td class="tl"></td>
                 <td class="tc">${Math.round((Number(ev.coopRow?.weight) || 1) * 100)}%</td>
                 <td class="tc">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
-                <td class="tc">${escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
-                <td class="tc">${escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
-                <td class="tc">${Math.round(coopRatio * 100)}%</td>
-                <td class="tc">${Math.round(coopRatio * 100)}</td>
+                <td class="tc">${isPlan ? 'tốt' : escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
+                <td class="tc">${isPlan ? '' : escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
+                <td class="tc">${isPlan ? '' : `${Math.round(coopRatio * 100)}%`}</td>
+                <td class="tc">${isPlan ? '' : Math.round(coopRatio * 100)}</td>
                 <td class="tc"></td>
-                <td class="tr">${scores.coopScore.toFixed(2).replace('.', ',')}</td>
+                <td class="tr">${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</td>
               </tr>
 
               <tr>
                 <td colspan="9" class="tl"><strong>TỔNG CỘNG</strong></td>
-                <td class="tr"><strong>${scores.totalScore.toFixed(2).replace('.', ',')}</strong></td>
+                <td class="tr"><strong>${isPlan ? '' : scores.totalScore.toFixed(2).replace('.', ',')}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -3355,14 +3389,17 @@ export class OfficeManager {
               <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
             </div>
             <div class="sig-col">
-              <div class="sig-role">Cán bộ nhân viên</div>
+              <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
               <div class="sig-img-wrap">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(emp.name)}</div>
             </div>
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    const evalPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, false)).join('');
+    const planPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, true)).join('');
 
     const html = `<!DOCTYPE html>
 <html lang="vi">
@@ -3435,6 +3472,7 @@ export class OfficeManager {
     </div>
   </div>
   ${evalPagesHtml}
+  ${planPagesHtml}
   <script>
     window.onload = function () {
       setTimeout(function () { window.print(); }, 300);
