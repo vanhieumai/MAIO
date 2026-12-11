@@ -618,8 +618,121 @@ export class OfficeManager {
     this.selectedWeekId = '';
     this.selectedKpiEmpId = 'EMP-01';
     this.activeAttCode = 'x';
+    this.editingAttendanceMonth = null;
+    this.editingKpiMonth = null;
     this.data = null;
     this._autoSyncTimer = null;
+  }
+
+  renderMonthPickerHtml(pickerId, ym, savedKeys = []) {
+    const [yStr, mStr] = String(ym || currentMonthIso()).split('-');
+    const savedSet = new Set(savedKeys || []);
+    const months = Array.from({ length: 12 }, (_, i) => i + 1);
+    return `
+      <div class="maio-month-picker" id="${pickerId}" data-ym="${ym}" data-view-year="${yStr}" style="position: relative; display: inline-block;">
+        <button type="button" class="button button-outline button-sm mp-trigger" style="min-width: 142px; justify-content: space-between; font-weight: 700; background: var(--bg-card);">
+          <span><i class="fa-regular fa-calendar" style="color: var(--primary); margin-right: 5px;"></i>Tháng ${mStr}/${yStr}</span>
+          <i class="fa-solid fa-chevron-down" style="font-size: 0.68rem; color: var(--text-muted); margin-left: 6px;"></i>
+        </button>
+        <div class="mp-popover" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; z-index: 1200; width: 236px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; box-shadow: 0 12px 28px rgba(15,23,42,0.18); padding: 10px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-color);">
+            <button type="button" class="button button-outline button-sm mp-prev-year" title="Năm trước" style="padding: 3px 9px;"><i class="fa-solid fa-chevron-left"></i></button>
+            <strong class="mp-year-label" style="font-size: 0.94rem; color: var(--text-main);">${yStr}</strong>
+            <button type="button" class="button button-outline button-sm mp-next-year" title="Năm sau" style="padding: 3px 9px;"><i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+          <div class="mp-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;">
+            ${months.map((m) => {
+              const mm = pad2(m);
+              const key = `${yStr}-${mm}`;
+              const isActive = key === ym;
+              const hasData = savedSet.has(key);
+              return `
+                <button type="button" class="mp-month-btn" data-mp-month="${mm}" style="position:relative; padding: 6px 2px; border-radius: 6px; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'}; background: ${isActive ? 'var(--primary)' : 'var(--bg-main)'}; color: ${isActive ? '#fff' : 'var(--text-main)'}; font-size: 0.78rem; font-weight: ${isActive ? '700' : '600'}; cursor: pointer;">
+                  Th ${m}
+                  ${hasData && !isActive ? '<span style="position:absolute; top:2px; right:3px; width:5px; height:5px; border-radius:50%; background:#16a34a;"></span>' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <div style="display:flex; justify-content: flex-end; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border-color);">
+            <button type="button" class="mp-this-month" style="background:none; border:none; color:var(--primary); font-size:0.76rem; font-weight:700; cursor:pointer;">Tháng hiện tại</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  bindMonthPickerEvents(container, pickerId, savedKeys, onSelect) {
+    const rootEl = container.querySelector(`#${pickerId}`);
+    if (!rootEl) return;
+    const trigger = rootEl.querySelector('.mp-trigger');
+    const popover = rootEl.querySelector('.mp-popover');
+    const yearLabel = rootEl.querySelector('.mp-year-label');
+    const savedSet = new Set(savedKeys || []);
+    const activeYm = rootEl.getAttribute('data-ym') || currentMonthIso();
+    let viewYear = Number(rootEl.getAttribute('data-view-year') || activeYm.split('-')[0]);
+
+    const refreshGrid = () => {
+      if (yearLabel) yearLabel.textContent = String(viewYear);
+      rootEl.querySelectorAll('.mp-month-btn').forEach((btn) => {
+        const mm = btn.getAttribute('data-mp-month');
+        const key = `${viewYear}-${mm}`;
+        const isActive = key === activeYm;
+        const hasData = savedSet.has(key);
+        btn.style.borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
+        btn.style.background = isActive ? 'var(--primary)' : 'var(--bg-main)';
+        btn.style.color = isActive ? '#fff' : 'var(--text-main)';
+        btn.style.fontWeight = isActive ? '700' : '600';
+        const oldDot = btn.querySelector('span');
+        if (oldDot) oldDot.remove();
+        if (hasData && !isActive) {
+          btn.insertAdjacentHTML('beforeend', '<span style="position:absolute; top:2px; right:3px; width:5px; height:5px; border-radius:50%; background:#16a34a;"></span>');
+        }
+      });
+    };
+
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = popover.style.display === 'block';
+      document.querySelectorAll('.mp-popover').forEach((p) => { p.style.display = 'none'; });
+      popover.style.display = isOpen ? 'none' : 'block';
+    });
+
+    popover?.addEventListener('click', (e) => e.stopPropagation());
+
+    rootEl.querySelector('.mp-prev-year')?.addEventListener('click', () => {
+      viewYear -= 1;
+      refreshGrid();
+    });
+
+    rootEl.querySelector('.mp-next-year')?.addEventListener('click', () => {
+      viewYear += 1;
+      refreshGrid();
+    });
+
+    rootEl.querySelectorAll('.mp-month-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mm = btn.getAttribute('data-mp-month');
+        popover.style.display = 'none';
+        onSelect(`${viewYear}-${mm}`);
+      });
+    });
+
+    rootEl.querySelector('.mp-this-month')?.addEventListener('click', () => {
+      popover.style.display = 'none';
+      onSelect(currentMonthIso());
+    });
+
+    const onDocClick = (e) => {
+      if (!document.body.contains(rootEl)) {
+        document.removeEventListener('click', onDocClick);
+        return;
+      }
+      if (!rootEl.contains(e.target)) {
+        popover.style.display = 'none';
+      }
+    };
+    document.addEventListener('click', onDocClick);
   }
 
   getStorageKeys() {
@@ -1189,6 +1302,7 @@ export class OfficeManager {
     const savedMonths = allMonthKeys.filter((m) => this.data.attendanceByMonth[m]?.status !== 'draft');
     const draftMonths = allMonthKeys.filter((m) => this.data.attendanceByMonth[m]?.status === 'draft');
     const isDraft = monthObj?.status === 'draft';
+    const isAttEditable = isDraft || this.editingAttendanceMonth === ym;
     const isMeal = this.attMode === 'meal';
     const mealPrice = Number(monthObj?.mealPrice ?? this.data.settings.mealPrice ?? 50000);
     const sig = this.data.settings.signers || {};
@@ -1206,11 +1320,11 @@ export class OfficeManager {
         <div class="office-toolbar">
           <div class="office-toolbar-group">
             <label style="font-size: 0.82rem; font-weight: 600;">Tháng chấm:</label>
-            <input type="month" id="inp-att-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            ${this.renderMonthPickerHtml('att-month-picker', ym, allMonthKeys)}
             ${monthObj ? `
               <span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:0.74rem; font-weight:700; ${isDraft ? 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;' : 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;'}">
                 <i class="fa-solid ${isDraft ? 'fa-pen-to-square' : 'fa-circle-check'}"></i>
-                ${isDraft ? 'Bản nháp (chưa chốt)' : 'Đã lưu lịch sử'}
+                ${isDraft ? 'Bản nháp (chưa chốt)' : (isAttEditable ? 'Đang chỉnh sửa' : 'Đã lưu lịch sử')}
               </span>
               <div class="office-mode-pills">
                 <button type="button" class="office-mode-pill ${!isMeal ? 'active' : ''}" data-att-mode="work">
@@ -1228,15 +1342,21 @@ export class OfficeManager {
               <button type="button" id="btn-att-leave-forms" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; background: #f5f3ff;" title="Quản lý & upload đơn xin nghỉ phép của nhân viên lên Drive">
                 <i class="fa-solid fa-file-medical"></i> Đơn xin nghỉ phép (${Array.isArray(monthObj.leaveForms) ? monthObj.leaveForms.length : 0})
               </button>
-              <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định X cho các ngày làm việc trong tháng">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
-              </button>
-              <button type="button" id="btn-att-sync-work-meal" class="button button-outline button-sm" title="Sao chép trạng thái nghỉ (P, N, /) từ Chấm công sang Ăn ca">
-                <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ Công → Ăn ca
-              </button>
-              <button type="button" id="btn-att-save-history" class="button button-primary button-sm" style="background: ${isDraft ? '#2563eb' : '#0284c7'}; border-color: ${isDraft ? '#2563eb' : '#0284c7'};" title="Lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử">
-                <i class="fa-solid fa-floppy-disk"></i> ${isDraft ? 'Lưu & Chốt lịch sử' : 'Cập nhật lịch sử'}
-              </button>
+              ${isAttEditable ? `
+                <button type="button" id="btn-att-fill-defaults" class="button button-outline button-sm" title="Điền mặc định x cho các ngày làm việc trong tháng">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> Điền mặc định
+                </button>
+                <button type="button" id="btn-att-sync-work-meal" class="button button-outline button-sm" title="Sao chép trạng thái nghỉ (P, N, /) từ Chấm công sang Ăn ca">
+                  <i class="fa-solid fa-arrows-rotate"></i> Đồng bộ Công → Ăn ca
+                </button>
+                <button type="button" id="btn-att-save-history" class="button button-primary button-sm" style="background: ${isDraft ? '#2563eb' : '#0284c7'}; border-color: ${isDraft ? '#2563eb' : '#0284c7'};" title="Lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử">
+                  <i class="fa-solid fa-floppy-disk"></i> ${isDraft ? 'Lưu & Chốt lịch sử' : 'Lưu thay đổi'}
+                </button>
+              ` : `
+                <button type="button" id="btn-att-edit-mode" class="button button-outline button-sm" style="color: #2563eb; border-color: #bfdbfe; background: #eff6ff;" title="Mở khóa để chỉnh sửa bảng chấm công tháng đã lưu">
+                  <i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa
+                </button>
+              `}
               <select id="sel-att-export-scope" title="Chọn bảng muốn xuất Excel / PDF" style="padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.78rem; font-weight: 600;">
                 <option value="both" ${(this.attExportScope || 'both') === 'both' ? 'selected' : ''}>Xuất: Cả 2 bảng</option>
                 <option value="work" ${this.attExportScope === 'work' ? 'selected' : ''}>Xuất: Chỉ Chấm Công</option>
@@ -1405,11 +1525,9 @@ export class OfficeManager {
       </div>
     `;
 
-    container.querySelector('#inp-att-month')?.addEventListener('change', (e) => {
-      if (e.target.value) {
-        this.selectedMonth = e.target.value;
-        this.renderAttendanceTab(container);
-      }
+    this.bindMonthPickerEvents(container, 'att-month-picker', allMonthKeys, (newYm) => {
+      this.selectedMonth = newYm;
+      this.renderAttendanceTab(container);
     });
 
     container.querySelectorAll('[data-hist-month]').forEach((btn) => {
@@ -1426,6 +1544,12 @@ export class OfficeManager {
     });
 
     if (!monthObj) return;
+
+    container.querySelector('#btn-att-edit-mode')?.addEventListener('click', () => {
+      this.editingAttendanceMonth = ym;
+      this.renderAttendanceTab(container);
+      this.showToast(`Đã mở khóa chỉnh sửa bảng chấm công tháng ${monthStr}/${yearStr}. Bấm "Lưu thay đổi" khi xong!`, 'info');
+    });
 
     container.querySelectorAll('[data-att-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1444,6 +1568,10 @@ export class OfficeManager {
 
     container.querySelectorAll('.att-day-cell').forEach((cell) => {
       cell.addEventListener('click', () => {
+        if (!isAttEditable) {
+          this.showToast('Tháng này đã lưu lịch sử. Hãy bấm nút "Chỉnh sửa" ở trên để sửa đổi!', 'warning');
+          return;
+        }
         const empId = cell.getAttribute('data-emp-id');
         const dayKey = cell.getAttribute('data-day');
         if (!empId || !dayKey) return;
@@ -1501,6 +1629,7 @@ export class OfficeManager {
       monthObj.status = 'saved';
       monthObj.savedAt = new Date().toISOString();
       monthObj.updatedAt = new Date().toISOString();
+      if (this.editingAttendanceMonth === ym) this.editingAttendanceMonth = null;
       this.saveLocal(false);
       this.renderAttendanceTab(container);
       this.showToast(`Đã lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử!`, 'success');
@@ -2406,94 +2535,154 @@ export class OfficeManager {
     const ym = this.selectedKpiMonth || currentMonthIso();
     const [yearStr, monthStr] = ym.split('-');
     const daysCount = getDaysInMonth(ym);
-    if (!this.data.monthlyKpis[ym]) {
-      this.data.monthlyKpis[ym] = {
-        month: ym,
-        evalDate: `${ym}-${pad2(daysCount)}`,
-        evaluations: {},
-      };
-    }
-    const monthKpi = this.data.monthlyKpis[ym];
+    const monthKpi = this.data.monthlyKpis?.[ym] || null;
+    const allKpiKeys = Object.keys(this.data.monthlyKpis || {}).sort().reverse();
+    const savedKpiMonths = allKpiKeys.filter((m) => this.data.monthlyKpis[m]?.status !== 'draft');
+    const draftKpiMonths = allKpiKeys.filter((m) => this.data.monthlyKpis[m]?.status === 'draft');
+    const isDraft = monthKpi?.status === 'draft';
+    const isKpiEditable = Boolean(monthKpi) && (isDraft || this.editingKpiMonth === ym);
     const employees = this.getEmployeesForMonth(ym, { activeOnly: true });
+
     if (!employees.some((e) => e.id === this.selectedKpiEmpId) && employees[0]) {
       this.selectedKpiEmpId = employees[0].id;
     }
 
-    employees.forEach((emp) => {
-      if (!monthKpi.evaluations[emp.id]) {
-        monthKpi.evaluations[emp.id] = this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
-      }
-    });
+    if (monthKpi) {
+      employees.forEach((emp) => {
+        if (!monthKpi.evaluations[emp.id]) {
+          monthKpi.evaluations[emp.id] = this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+        }
+      });
+    }
 
     const activeEmp = employees.find((e) => e.id === this.selectedKpiEmpId) || employees[0];
-    const activeEval = activeEmp ? monthKpi.evaluations[activeEmp.id] : null;
+    const activeEval = monthKpi && activeEmp ? monthKpi.evaluations[activeEmp.id] : null;
 
     container.innerHTML = `
       <div class="office-card" style="margin-bottom: 12px;">
         <div class="office-toolbar">
           <div class="office-toolbar-group">
             <label style="font-size: 0.82rem; font-weight: 600;">Tháng KPI:</label>
-            <input type="month" id="inp-kpi-month" value="${ym}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            ${this.renderMonthPickerHtml('kpi-month-picker', ym, allKpiKeys)}
+            ${monthKpi ? `
+              <span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:0.74rem; font-weight:700; ${isDraft ? 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;' : 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;'}">
+                <i class="fa-solid ${isDraft ? 'fa-pen-to-square' : 'fa-circle-check'}"></i>
+                ${isDraft ? 'Bản nháp (chưa chốt)' : (isKpiEditable ? 'Đang chỉnh sửa' : 'Đã lưu lịch sử')}
+              </span>
+            ` : ''}
             <button type="button" id="btn-kpi-open-settings" class="button button-outline button-sm" title="Thiết lập thang xếp loại KPI (AA, A, B, C, D) và quy tắc đánh giá">
               <i class="fa-solid fa-sliders"></i> Cài đặt xếp loại
             </button>
-            <button type="button" id="btn-kpi-random-a" class="button button-outline button-sm" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Chấm điểm ngẫu nhiên xếp loại A cho các thành viên đang chọn và tự chia ngược xuống bảng KPI">
-              <i class="fa-solid fa-dice"></i> Random A
-            </button>
+            ${monthKpi && isKpiEditable ? `
+              <button type="button" id="btn-kpi-random-a" class="button button-outline button-sm" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Chấm điểm ngẫu nhiên xếp loại A cho các thành viên đang chọn và tự chia ngược xuống bảng KPI">
+                <i class="fa-solid fa-dice"></i> Random A
+              </button>
+            ` : ''}
           </div>
-          <div class="office-toolbar-group">
-            <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
-              <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tháng
-            </button>
-            <button type="button" id="btn-kpi-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF Bảng tổng hợp & Bảng đánh giá KPI của các thành viên được chọn">
-              <i class="fa-solid fa-file-pdf"></i> Xuất PDF (<span id="kpi-pdf-count">${employees.filter((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)).length}</span>)
-            </button>
-          </div>
+          ${monthKpi ? `
+            <div class="office-toolbar-group">
+              ${isKpiEditable ? `
+                <button type="button" id="btn-kpi-save-history" class="button button-primary button-sm" style="background: ${isDraft ? '#2563eb' : '#0284c7'}; border-color: ${isDraft ? '#2563eb' : '#0284c7'};" title="Lưu & chốt KPI tháng ${monthStr}/${yearStr} vào lịch sử">
+                  <i class="fa-solid fa-floppy-disk"></i> ${isDraft ? 'Lưu & Chốt KPI' : 'Lưu thay đổi'}
+                </button>
+              ` : `
+                <button type="button" id="btn-kpi-edit-mode" class="button button-outline button-sm" style="color: #2563eb; border-color: #bfdbfe; background: #eff6ff;" title="Mở khóa để chỉnh sửa KPI tháng đã lưu">
+                  <i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa
+                </button>
+              `}
+              <button type="button" id="btn-kpi-export-month" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
+                <i class="fa-solid fa-file-excel"></i> Xuất Excel KPI Tháng
+              </button>
+              <button type="button" id="btn-kpi-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF Bảng tổng hợp & Bảng đánh giá KPI của các thành viên được chọn">
+                <i class="fa-solid fa-file-pdf"></i> Xuất PDF (<span id="kpi-pdf-count">${employees.filter((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)).length}</span>)
+              </button>
+              <button type="button" id="btn-kpi-delete-month" class="button button-outline button-sm" style="color: #dc2626; border-color: #fecaca;" title="Xóa KPI tháng ${monthStr}/${yearStr}">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
+          ` : ''}
         </div>
 
-        <div style="text-align: center; margin-bottom: 10px;">
-          <div style="font-weight: 800; font-size: 0.96rem;">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG</div>
-          <div style="font-size: 0.8rem; color: var(--text-muted);">Kỳ đánh giá: Từ ngày 01/${monthStr}/${yearStr} đến ngày ${pad2(daysCount)}/${monthStr}/${yearStr}</div>
-        </div>
+        ${savedKpiMonths.length > 0 ? `
+          <div class="office-history-pills">
+            <span style="font-size: 0.76rem; color: #15803d; font-weight: 700;"><i class="fa-solid fa-box-archive"></i> Lịch sử KPI đã lưu (${savedKpiMonths.length}):</span>
+            ${savedKpiMonths.map((m) => `
+              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-kpi-hist-month="${m}">
+                <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i> Tháng ${m.split('-')[1]}/${m.split('-')[0]}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
 
-        <div class="att-table-wrap">
-          <table class="kpi-table">
-            <thead>
-              <tr>
-                <th style="width: 38px;"><input type="checkbox" id="chk-kpi-pdf-all" title="Chọn / bỏ chọn tất cả thành viên khi xuất PDF" ${employees.every((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)) ? 'checked' : ''}></th>
-                <th style="width: 48px;">STT</th>
-                <th>Họ và tên</th>
-                <th>Chức danh</th>
-                <th style="width: 170px;">Tổng điểm hoàn thành CV</th>
-                <th style="width: 140px;">Xếp loại</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${employees.map((emp, idx) => {
-                const ev = monthKpi.evaluations[emp.id];
-                const total = this.computeKpiScores(ev).totalScore;
-                const grade = this.getGradeFromScore(total, emp);
-                const isSel = emp.id === activeEmp?.id;
-                const isChecked = !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(emp.id);
-                return `
-                  <tr data-kpi-emp-row="${emp.id}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.08);' : ''}">
-                    <td style="text-align: center;"><input type="checkbox" class="chk-kpi-pdf-emp" data-emp-id="${emp.id}" ${isChecked ? 'checked' : ''}></td>
-                    <td style="text-align: center;">${idx + 1}</td>
-                    <td><strong>${escapeHtml(emp.name)}</strong></td>
-                    <td>${escapeHtml(emp.role || '')}</td>
-                    <td style="text-align: center;">
-                      <input type="number" step="0.01" min="0" max="100" class="kpi-input-inline kpi-input-num" data-kpi-target-emp="${emp.id}" value="${total.toFixed(2)}" title="Nhập điểm kết tổng để tự chia ngược ra bảng KPI bên dưới" style="font-weight: 800; text-align: center; width: 92px;">
-                    </td>
-                    <td style="text-align: center;">${grade ? `<span class="badge" style="${this.getGradeBadgeStyle(grade)}">${grade}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
+        ${draftKpiMonths.length > 0 ? `
+          <div class="office-history-pills" style="margin-top: 6px;">
+            <span style="font-size: 0.76rem; color: #b45309; font-weight: 700;"><i class="fa-solid fa-pen-ruler"></i> Bản nháp chưa chốt (${draftKpiMonths.length}):</span>
+            ${draftKpiMonths.map((m) => `
+              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-kpi-hist-month="${m}" style="border-color: #fcd34d; background: ${m === ym ? '#d97706' : '#fffbeb'}; color: ${m === ym ? '#fff' : '#b45309'};">
+                Tháng ${m.split('-')[1]}/${m.split('-')[0]} (Nháp)
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${!monthKpi ? `
+          <div style="margin-top: 18px; padding: 42px 24px; text-align: center; border: 2px dashed var(--border-color); border-radius: 14px; background: var(--bg-main);">
+            <div style="font-size: 2.2rem; color: #94a3b8; margin-bottom: 10px;"><i class="fa-solid fa-award"></i></div>
+            <div style="font-size: 1rem; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">
+              Tháng ${monthStr}/${yearStr} chưa có bảng đánh giá KPI
+            </div>
+            <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 18px;">
+              Nhấn nút bên dưới để khởi tạo bảng KPI tháng ${monthStr}/${yearStr} (${employees.length} nhân sự), chấm điểm hoặc Random A rồi bấm <strong>Lưu &amp; Chốt KPI</strong> khi hoàn tất.
+            </div>
+            <button type="button" id="btn-kpi-create-month" class="button button-primary" style="padding: 9px 20px; font-weight: 700;">
+              <i class="fa-solid fa-plus"></i> Tạo KPI tháng ${monthStr}/${yearStr}
+            </button>
+          </div>
+        ` : `
+          <div style="text-align: center; margin: 10px 0;">
+            <div style="font-weight: 800; font-size: 0.96rem;">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG THÁNG</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">Kỳ đánh giá: Từ ngày 01/${monthStr}/${yearStr} đến ngày ${pad2(daysCount)}/${monthStr}/${yearStr}</div>
+          </div>
+
+          <div class="att-table-wrap">
+            <table class="kpi-table">
+              <thead>
+                <tr>
+                  <th style="width: 38px;"><input type="checkbox" id="chk-kpi-pdf-all" title="Chọn / bỏ chọn tất cả thành viên khi xuất PDF" ${employees.every((e) => !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(e.id)) ? 'checked' : ''}></th>
+                  <th style="width: 48px;">STT</th>
+                  <th>Họ và tên</th>
+                  <th>Chức danh</th>
+                  <th style="width: 170px;">Tổng điểm hoàn thành CV</th>
+                  <th style="width: 140px;">Xếp loại</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${employees.map((emp, idx) => {
+                  const ev = monthKpi.evaluations[emp.id];
+                  const total = this.computeKpiScores(ev).totalScore;
+                  const grade = this.getGradeFromScore(total, emp);
+                  const isSel = emp.id === activeEmp?.id;
+                  const isChecked = !this.selectedKpiPdfEmpIds || this.selectedKpiPdfEmpIds.has(emp.id);
+                  return `
+                    <tr data-kpi-emp-row="${emp.id}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.08);' : ''}">
+                      <td style="text-align: center;"><input type="checkbox" class="chk-kpi-pdf-emp" data-emp-id="${emp.id}" ${isChecked ? 'checked' : ''}></td>
+                      <td style="text-align: center;">${idx + 1}</td>
+                      <td><strong>${escapeHtml(emp.name)}</strong></td>
+                      <td>${escapeHtml(emp.role || '')}</td>
+                      <td style="text-align: center;">
+                        <input type="number" step="0.01" min="0" max="100" class="kpi-input-inline kpi-input-num" data-kpi-target-emp="${emp.id}" value="${total.toFixed(2)}" ${isKpiEditable ? '' : 'disabled'} title="${isKpiEditable ? 'Nhập điểm kết tổng để tự chia ngược ra bảng KPI bên dưới' : 'Bấm nút Chỉnh sửa ở trên để sửa điểm'}" style="font-weight: 800; text-align: center; width: 92px; ${isKpiEditable ? '' : 'opacity:0.85; cursor:not-allowed;'}">
+                      </td>
+                      <td style="text-align: center;">${grade ? `<span class="badge" style="${this.getGradeBadgeStyle(grade)}">${grade}</span>` : '<span style="color:var(--text-muted);">—</span>'}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `}
       </div>
 
-      ${activeEmp && activeEval ? this.buildKpiDetailCardHtml({
+      ${monthKpi && activeEmp && activeEval ? this.buildKpiDetailCardHtml({
         mode: 'month',
         title: `BẢNG ĐÁNH GIÁ KPI THÁNG (${monthStr}/${yearStr})`,
         monthYm: ym,
@@ -2503,11 +2692,16 @@ export class OfficeManager {
       }) : ''}
     `;
 
-    container.querySelector('#inp-kpi-month')?.addEventListener('change', (e) => {
-      if (e.target.value) {
-        this.selectedKpiMonth = e.target.value;
+    this.bindMonthPickerEvents(container, 'kpi-month-picker', allKpiKeys, (newYm) => {
+      this.selectedKpiMonth = newYm;
+      this.renderKpiMonthTab(container);
+    });
+
+    container.querySelectorAll('[data-kpi-hist-month]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedKpiMonth = btn.getAttribute('data-kpi-hist-month');
         this.renderKpiMonthTab(container);
-      }
+      });
     });
 
     container.querySelector('#btn-kpi-open-settings')?.addEventListener('click', () => {
@@ -2516,6 +2710,51 @@ export class OfficeManager {
       setTimeout(() => {
         document.getElementById('off-kpi-settings-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
+    });
+
+    container.querySelector('#btn-kpi-create-month')?.addEventListener('click', () => {
+      const evals = {};
+      employees.forEach((emp) => {
+        evals[emp.id] = this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      });
+      this.data.monthlyKpis[ym] = {
+        month: ym,
+        evalDate: `${ym}-${pad2(daysCount)}`,
+        status: 'draft',
+        evaluations: evals,
+        updatedAt: new Date().toISOString(),
+      };
+      this.editingKpiMonth = ym;
+      this.saveLocal();
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã tạo bản nháp KPI tháng ${monthStr}/${yearStr}. Hãy chấm điểm rồi bấm "Lưu & Chốt KPI"!`, 'info');
+    });
+
+    if (!monthKpi) return;
+
+    container.querySelector('#btn-kpi-edit-mode')?.addEventListener('click', () => {
+      this.editingKpiMonth = ym;
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã mở khóa chỉnh sửa KPI tháng ${monthStr}/${yearStr}. Bấm "Lưu thay đổi" khi xong!`, 'info');
+    });
+
+    container.querySelector('#btn-kpi-save-history')?.addEventListener('click', () => {
+      monthKpi.status = 'saved';
+      monthKpi.savedAt = new Date().toISOString();
+      monthKpi.updatedAt = new Date().toISOString();
+      if (this.editingKpiMonth === ym) this.editingKpiMonth = null;
+      this.saveLocal(false);
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã lưu & chốt KPI tháng ${monthStr}/${yearStr} vào lịch sử!`, 'success');
+    });
+
+    container.querySelector('#btn-kpi-delete-month')?.addEventListener('click', () => {
+      if (!confirm(`Xóa bảng đánh giá KPI tháng ${monthStr}/${yearStr}?`)) return;
+      delete this.data.monthlyKpis[ym];
+      if (this.editingKpiMonth === ym) this.editingKpiMonth = null;
+      this.saveLocal(false);
+      this.renderKpiMonthTab(container);
+      this.showToast(`Đã xóa KPI tháng ${monthStr}/${yearStr}.`, 'info');
     });
 
     container.querySelector('#btn-kpi-random-a')?.addEventListener('click', () => {
@@ -2607,6 +2846,13 @@ export class OfficeManager {
         ev: activeEval,
         rerender: () => this.renderKpiMonthTab(container),
       });
+      if (!isKpiEditable) {
+        container.querySelectorAll('[data-kpi-sec], [data-kpi-coop]').forEach((inp) => {
+          inp.disabled = true;
+          inp.style.opacity = '0.85';
+          inp.style.cursor = 'not-allowed';
+        });
+      }
     }
   }
 
@@ -3703,7 +3949,7 @@ export class OfficeManager {
           </div>
           <div class="office-toolbar-group">
             <label style="font-size: 0.78rem; font-weight: 600;">Tháng/Năm:</label>
-            <input type="month" id="inp-setup-emp-month" value="${empYm}" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+            ${this.renderMonthPickerHtml('setup-emp-month-picker', empYm, configuredMonths)}
             <button type="button" id="btn-off-copy-prev-emp" class="button button-outline button-sm" title="Sao chép danh sách nhân sự từ tháng gần nhất trước đó">
               <i class="fa-solid fa-copy"></i> Sao chép tháng trước
             </button>
@@ -3879,11 +4125,9 @@ export class OfficeManager {
       });
     });
 
-    container.querySelector('#inp-setup-emp-month')?.addEventListener('change', (e) => {
-      if (e.target.value) {
-        this.selectedSetupEmpMonth = e.target.value;
-        this.renderSetupTab(container);
-      }
+    this.bindMonthPickerEvents(container, 'setup-emp-month-picker', configuredMonths, (newYm) => {
+      this.selectedSetupEmpMonth = newYm;
+      this.renderSetupTab(container);
     });
 
     container.querySelectorAll('[data-setup-emp-month]').forEach((btn) => {
