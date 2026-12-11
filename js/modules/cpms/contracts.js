@@ -5405,7 +5405,6 @@ export class ContractsManager {
               <table class="data-table" style="width: 100%; table-layout: fixed; margin: 0; font-size: 0.78rem;">
                 <thead>
                   <tr>
-                    <th style="width: 132px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
                     <th style="width: 138px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
                     <th style="width: 52px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
                     <th style="padding: 7px 8px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
@@ -5419,7 +5418,7 @@ export class ContractsManager {
                 <tbody>
                   ${
                     docs.length === 0
-                      ? '<tr><td colspan="9" style="text-align:center; padding: 20px;">Chưa có hồ sơ nào. Bấm "+ Thêm Hồ sơ mới" để tạo.</td></tr>'
+                      ? '<tr><td colspan="8" style="text-align:center; padding: 20px;">Chưa có hồ sơ nào. Bấm "+ Thêm Hồ sơ mới" để tạo.</td></tr>'
                       : docs
                           .map((d) => {
                             const cleanNote = String(d.notes || '').trim();
@@ -5453,7 +5452,6 @@ export class ContractsManager {
                             const isFullContractNo = String(d.category || '').trim().toUpperCase() === 'CON';
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
-                          <td style="padding: 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-size: 0.75rem; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
                           <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b; text-align: ${isFullContractNo ? 'left' : 'center'}; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
                           <td style="padding: 6px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
                           <td style="padding: 6px 8px; vertical-align: middle;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">
