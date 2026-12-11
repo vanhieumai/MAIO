@@ -1884,8 +1884,8 @@ export class OfficeManager {
     .meal-summary { font-size: 9pt; line-height: 1.45; margin-bottom: 10px; padding-left: 24px; }
     .sig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; margin-top: 6px; }
     .sig-role { font-size: 9.5pt; font-weight: bold; }
-    .sig-img-wrap { height: 54px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
-    .sig-img-wrap img { max-height: 50px; max-width: 130px; object-fit: contain; }
+    .sig-img-wrap { height: 84px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    .sig-img-wrap img { max-height: 78px; max-width: 190px; object-fit: contain; }
     .sig-name { font-size: 9.5pt; font-weight: bold; }
   </style>
 </head>
@@ -3458,8 +3458,10 @@ export class OfficeManager {
     .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 6px; padding-right: 14px; }
     .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
     .sig-role { font-size: 8pt; font-weight: bold; min-height: 22px; }
-    .sig-img-wrap { height: 48px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
-    .sig-img-wrap img { max-height: 45px; max-width: 110px; object-fit: contain; }
+    .sig-img-wrap { height: 68px; display: flex; align-items: center; justify-content: center; margin: 3px 0; }
+    .sig-img-wrap img { max-height: 64px; max-width: 150px; object-fit: contain; }
+    .sum-sig-grid .sig-img-wrap { height: 84px; }
+    .sum-sig-grid .sig-img-wrap img { max-height: 78px; max-width: 185px; }
     .sig-name { font-size: 8.5pt; font-weight: bold; }
   </style>
 </head>
@@ -3486,13 +3488,13 @@ export class OfficeManager {
       <div>
         <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
-        <div class="sig-img-wrap" style="height:64px;">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+        <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
         <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
       </div>
       <div>
         <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
         <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
-        <div class="sig-img-wrap" style="height:64px;">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+        <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
         <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
       </div>
     </div>
