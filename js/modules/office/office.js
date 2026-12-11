@@ -94,518 +94,12 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function buildDefaultEmployees() {
-  const baseFieldTasks = [
-    { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.6 },
-    { title: 'Kiểm tra các hồ sơ đệ trình phê duyệt, Kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.1 },
-    { title: 'Kiểm tra ký duyệt hồ sơ chất lượng, Hồ sơ vật liệu đầu vào.', weight: 0.25 },
-    { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng.', weight: 0.05 },
-  ];
-  return [
-    {
-      id: 'EMP-01',
-      name: 'Nguyễn Hiếu Thảo',
-      role: 'Trưởng ban ĐHDA',
-      bankAccount: '',
-      bankName: 'BIDV',
-      includeAttendance: false,
-      active: true,
-      kpiTasks: [
-        { title: 'Điều hành, kiểm soát biện pháp thi công - tiến độ - chất lượng - khối lượng - thanh toán…vv toàn bộ dự án', weight: 0.7 },
-        { title: 'Họp điều phối với CĐT/ TVGS/ TVQLDA về công tác thi công dự án', weight: 0.1 },
-        { title: 'Tham gia kiểm tra giám sát chất lượng thi công hiện trường', weight: 0.15 },
-        { title: 'Báo cáo tuần/ tháng/ sản lượng..vv', weight: 0.05 },
-      ],
-    },
-    { id: 'EMP-02', name: 'Nguyễn Sỹ Minh', role: 'Kỹ sư cơ điện', bankAccount: '8813837629', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
-      { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.25 },
-      { title: 'Lập các hồ sơ đệ trình phê duyệt vật tư; kiểm tra các đệ trình phê duyệt của nhà thầu; kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.5 },
-      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng; Kiểm tra khối lượng, hồ sơ thanh toán tháng.', weight: 0.2 },
-      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.05 },
-    ] },
-    { id: 'EMP-03', name: 'Mai Văn Hiếu', role: 'Kỹ sư QS', bankAccount: '2206977187', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
-      { title: 'Kiểm tra, xác nhận khối lượng hoàn thành, phát sinh của các nhà thầu.', weight: 0.4 },
-      { title: 'Kiểm tra, xác nhận hồ sơ thanh toán của các nhà thầu. Lập hồ sơ thanh toán với CĐT.', weight: 0.3 },
-      { title: 'Theo dõi, lập báo cáo sản lượng, thanh toán với nhà thầu và với CĐT.', weight: 0.25 },
-      { title: 'Các công việc khác theo phân công từ chỉ huy trưởng.', weight: 0.05 },
-    ] },
-    { id: 'EMP-04', name: 'Nguyễn Đức Thành', role: 'Kỹ sư hiện trường', bankAccount: '2111438355', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
-    { id: 'EMP-05', name: 'Nguyễn Trung Kiên', role: 'Kỹ sư cơ điện', bankAccount: '8853836847', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
-      { title: 'Kiểm tra, nghiệm thu các công tác thi công trên công trường. Phối hợp tiến độ các hạng mục XLNT, điện lực,…', weight: 0.25 },
-      { title: 'Kiểm tra hệ thống bản vẽ shop drawing tuyến, khối lượng (tuyến ống, thang máng cáp, điện, xử lý nước thải...)', weight: 0.5 },
-      { title: 'Kiểm tra hồ sơ chất lượng, khối lượng dự án CHC1.', weight: 0.2 },
-      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.05 },
-    ] },
-    { id: 'EMP-06', name: 'Nguyễn Việt Tuấn', role: 'Kỹ sư hiện trường', bankAccount: '8863839549', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
-      { title: 'Triển khai bản vẽ Shopdrawing hoàn thiện', weight: 0.8 },
-      { title: 'Tập hợp hồ sơ, giám sát kiểm tra công tác an toàn và vệ sinh công trường', weight: 0.2 },
-      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng, Hồ sơ vật liệu đầu vào.', weight: 0 },
-      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0 },
-    ] },
-    { id: 'EMP-07', name: 'Vi Hồng Sơn', role: 'Kỹ sư hiện trường', bankAccount: '8823839547', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: [
-      { title: 'Giám sát tiến độ, Kiểm tra nghiệm thu các công tác thi công trên công trường, Vật liệu đầu vào.', weight: 0.74 },
-      { title: 'Kiểm tra các hồ sơ đệ trình phê duyệt, Kiểm duyệt bản vẽ shopdrawing, BPTC.', weight: 0.1 },
-      { title: 'Kiểm tra ký duyệt hồ sơ chất lượng; Kiểm tra khối lượng, hồ sơ thanh toán tháng.', weight: 0.12 },
-      { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.04 },
-    ] },
-    { id: 'EMP-08', name: 'Nguyễn Ngọc Tú', role: 'Kỹ sư hiện trường', bankAccount: '1252301665', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
-    { id: 'EMP-09', name: 'Đỗ Quang Hưng', role: 'Kỹ sư hiện trường', bankAccount: '8803836148', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
-    { id: 'EMP-10', name: 'Nguyễn Xuân Tùng', role: 'Kỹ sư hiện trường', bankAccount: '8834240365', bankName: 'BIDV', includeAttendance: true, active: true, kpiTasks: baseFieldTasks.map((t) => ({ ...t })) },
-  ];
-}
-
-function buildNov2026AttendanceSeed() {
-  const ym = '2026-11';
-  const daysCount = 30;
-  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07', 'EMP-08', 'EMP-09', 'EMP-10'];
-  const records = {};
-  empIds.forEach((empId) => {
-    const workDays = {};
-    const mealDays = {};
-    for (let d = 1; d <= daysCount; d++) {
-      const k = pad2(d);
-      const { isSunday } = getDayOfWeekLabel(ym, d);
-      if (empId === 'EMP-07' && d >= 16 && d <= 29) {
-        workDays[k] = isSunday ? '' : 'P';
-        mealDays[k] = 'P';
-      } else {
-        workDays[k] = isSunday ? '' : 'x';
-        mealDays[k] = 'x';
-      }
-    }
-    records[empId] = { workDays, mealDays };
-  });
-  return {
-    month: ym,
-    mealPrice: 50000,
-    records,
-    leaveForms: [
-      {
-        id: 'LEAVE-202611-VHS',
-        empId: 'EMP-07',
-        empName: 'Vi Hồng Sơn',
-        fromDate: '2026-11-17',
-        toDate: '2026-11-29',
-        note: 'Nghỉ phép năm (10 ngày phép năm — chăm sóc mẹ bị ngã ốm)',
-        fileName: 'Don_xin_nghi_phep_Vi_Hong_Son_T11_2026.jpg',
-        mimeType: 'image/jpeg',
-        driveFileId: '',
-        webViewLink: '',
-        uploadedAt: '2026-11-13T08:10:00.000Z',
-      },
-    ],
-    updatedAt: '2026-11-30T10:00:00.000Z',
-  };
-}
-
-function buildNov2026MonthlyKpiSeed() {
-  const emps = buildDefaultEmployees();
-  const scoresByEmp = {
-    'EMP-01': { qty: [0.93, 0.90, 0.91, 0.92], qual: [0.91, 0.90, 0.90, 0.91], time: [29, 30, 30, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-02': { qty: [0.70, 0.73, 0.71, 0.73], qual: [0.73, 0.70, 0.70, 0.72], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
-    'EMP-03': { qty: [0.92, 0.93, 0.90, 0.92], qual: [0.93, 0.92, 0.93, 0.93], time: [29, 29, 30, 29], rule: [30, 30, 30, 'tốt'] },
-    'EMP-04': { qty: [0.71, 0.72, 0.73, 0.70], qual: [0.72, 0.73, 0.71, 0.70], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
-    'EMP-05': { qty: [0.90, 0.92, 0.90, 0.93], qual: [0.91, 0.92, 0.91, 0.91], time: [30, 30, 30, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-06': { qty: [0.90, 0.93, 0.93, 0.92], qual: [0.92, 0.92, 0.92, 0.92], time: [30, 30, 29, 29], rule: [30, 30, 30, 'tốt'] },
-    'EMP-07': { qty: [0.91, 0.93, 0.91, 0.93], qual: [0.93, 0.93, 0.93, 0.91], time: [29, 29, 30, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-08': { qty: [0.92, 0.92, 0.92, 0.92], qual: [0.90, 0.90, 0.93, 0.91], time: [29, 30, 30, 29], rule: [30, 30, 30, 'tốt'] },
-    'EMP-09': { qty: [0.92, 0.91, 0.92, 0.92], qual: [0.92, 0.92, 0.91, 0.90], time: [29, 30, 29, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-10': { qty: [0.73, 0.70, 0.73, 0.70], qual: [0.70, 0.73, 0.71, 0.72], time: [29, 28, 29, 28], rule: [28, 28, 28, 'tốt'] },
-  };
-  const evaluations = {};
-  emps.forEach((emp) => {
-    const sc = scoresByEmp[emp.id];
-    const tasks = emp.kpiTasks || [];
-    evaluations[emp.id] = {
-      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qty[i] })),
-      qualRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qual[i] })),
-      timeRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 30, actual: sc.time[i] })),
-      ruleRows: [
-        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[0] },
-        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[1] },
-        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: 30, actual: sc.rule[2] },
-        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
-      ],
-      coopRow: { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
-    };
-  });
-  return {
-    month: '2026-11',
-    evalDate: '2026-11-30',
-    evaluations,
-  };
-}
-
-function buildOct2026AttendanceSeed() {
-  const ym = '2026-10';
-  const daysCount = 31;
-  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07', 'EMP-08', 'EMP-09', 'EMP-10'];
-  const records = {};
-  empIds.forEach((empId) => {
-    const workDays = {};
-    const mealDays = {};
-    let startDay = 1;
-    if (empId === 'EMP-08') startDay = 10; // Nguyễn Ngọc Tú bắt đầu từ 10/10
-    if (empId === 'EMP-09' || empId === 'EMP-10') startDay = 19; // Đỗ Quang Hưng, Nguyễn Xuân Tùng từ 19/10
-    for (let d = 1; d <= daysCount; d++) {
-      const k = pad2(d);
-      const { isSunday } = getDayOfWeekLabel(ym, d);
-      if (d < startDay) {
-        workDays[k] = '';
-        mealDays[k] = '';
-      } else {
-        workDays[k] = isSunday ? '' : 'x';
-        mealDays[k] = 'x';
-      }
-    }
-    records[empId] = { workDays, mealDays };
-  });
-  return {
-    month: ym,
-    mealPrice: 50000,
-    records,
-    leaveForms: [],
-    updatedAt: '2026-10-31T10:00:00.000Z',
-  };
-}
-
-function buildOct2026MonthlyKpiSeed() {
-  const emps = buildDefaultEmployees();
-  const cfgByEmp = {
-    'EMP-01': { qty: [0.92, 0.93, 0.92, 0.90], qual: [0.91, 0.92, 0.91, 0.90], timePlan: 31, time: [30, 30, 30, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-02': { qty: [0.90, 0.93, 0.90, 0.90], qual: [0.90, 0.90, 0.93, 0.90], timePlan: 31, time: [30, 29, 29, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-03': { qty: [0.91, 0.90, 0.91, 0.91], qual: [0.92, 0.90, 0.90, 0.90], timePlan: 31, time: [29, 30, 29, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-04': { qty: [0.93, 0.93, 0.91, 0.93], qual: [0.93, 0.91, 0.93, 0.90], timePlan: 31, time: [30, 29, 30, 29], rule: [31, 31, 31, 'tốt'] },
-    'EMP-05': { qty: [0.90, 0.91, 0.92, 0.91], qual: [0.90, 0.91, 0.92, 0.91], timePlan: 31, time: [30, 29, 30, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-06': { weights: [0.7, 0.3, 0, 0], qty: [0.90, 0.90, 0, 0], qual: [0.90, 0.90, 0, 0], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'] },
-    'EMP-07': { weights: [0.7, 0.12, 0.12, 0.06], qty: [0.92, 0.91, 0.91, 0.91], qual: [0.93, 0.92, 0.91, 0.92], timePlan: 31, time: [31, 18, 15, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-08': { weights: [0.7, 0.12, 0.12, 0.06], qty: [0.91, 0.90, 0.91, 0.93], qual: [0.93, 0.93, 0.92, 0.93], timePlan: 21, time: [21, 19, 15, 21], rule: [21, 21, 21, 'tốt'] },
-    'EMP-09': { qty: [1, 1, 1, 1], qual: [1, 1, 1, 1], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'] },
-    'EMP-10': { qty: [0.92, 0.92, 0.92, 0.91], qual: [0.91, 0.91, 0.91, 0.91], timePlan: 31, time: [31, 31, 31, 31], rule: [31, 31, 31, 'tốt'], coopActual: 0.9 },
-  };
-  const evaluations = {};
-  emps.forEach((emp) => {
-    const sc = cfgByEmp[emp.id];
-    const tasks = emp.kpiTasks || [];
-    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
-    evaluations[emp.id] = {
-      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
-      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
-      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
-      ruleRows: [
-        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
-        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
-        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
-        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
-      ],
-      coopRow: sc.coopActual !== undefined
-        ? { weight: 1, unit: 'Tháng', plan: 1, actual: sc.coopActual }
-        : { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
-    };
-  });
-  return {
-    month: '2026-10',
-    evalDate: '2026-10-31',
-    evaluations,
-  };
-}
-
-function buildSep2026EmployeesSeed() {
-  return buildDefaultEmployees().slice(0, 7);
-}
-
-function buildSep2026AttendanceSeed() {
-  const ym = '2026-09';
-  const daysCount = 30;
-  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06', 'EMP-07'];
-  const records = {};
-  empIds.forEach((empId) => {
-    const workDays = {};
-    const mealDays = {};
-    const startDay = (empId === 'EMP-06' || empId === 'EMP-07') ? 21 : 1; // Tuấn, Sơn từ 21/09
-    for (let d = 1; d <= daysCount; d++) {
-      const k = pad2(d);
-      const { isSunday } = getDayOfWeekLabel(ym, d);
-      if (d < startDay) {
-        workDays[k] = '';
-        mealDays[k] = '';
-      } else {
-        workDays[k] = isSunday ? '' : 'x';
-        mealDays[k] = 'x';
-      }
-    }
-    records[empId] = { workDays, mealDays };
-  });
-  return {
-    month: ym,
-    mealPrice: 50000,
-    records,
-    leaveForms: [],
-    updatedAt: '2026-09-30T10:00:00.000Z',
-  };
-}
-
-function buildSep2026MonthlyKpiSeed() {
-  const emps = buildSep2026EmployeesSeed();
-  const cfgByEmp = {
-    'EMP-01': { qty: [0.93, 0.90, 0.91, 0.90], qual: [0.93, 0.91, 0.93, 0.92], timePlan: 30, time: [29, 29, 29, 29], rule: [30, 30, 30, 'tốt'] },
-    'EMP-02': { qty: [0.93, 0.91, 0.90, 0.92], qual: [0.90, 0.91, 0.92, 0.93], timePlan: 30, time: [29, 30, 30, 29], rule: [30, 30, 30, 'tốt'] },
-    'EMP-03': { qty: [0.90, 0.90, 0.90, 0.93], qual: [0.93, 0.91, 0.90, 0.92], timePlan: 30, time: [29, 30, 29, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-04': { qty: [0.92, 0.90, 0.93, 0.90], qual: [0.92, 0.92, 0.93, 0.92], timePlan: 30, time: [29, 29, 30, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-05': { weights: [0.20, 0.55, 0.20, 0.05], qty: [0.92, 0.93, 0.92, 0.90], qual: [0.92, 0.91, 0.90, 0.93], timePlan: 30, time: [30, 29, 29, 30], rule: [30, 30, 30, 'tốt'] },
-    'EMP-06': {
-      customTasks: [
-        { title: 'Tính toán khối lượng công trình NOXH Yên Sở', weight: 0.20 },
-        { title: 'Lập biện pháp thi công NOXH Yên Sở', weight: 0.15 },
-        { title: 'Lập biện pháp thi công NOXH Yên Sở để trình thẩm tra', weight: 0.10 },
-        { title: 'Tham gia lập hồ sơ mời thầu NOXH Yên Sở', weight: 0.10 },
-        { title: 'Lập và điều chỉnh tiến độ thi công NOXH Yên Sở', weight: 0.10 },
-        { title: 'Kiểm tra biện pháp thi công với các đơn vị thầu phụ', weight: 0.10 },
-        { title: 'Lập shopdrawing hoàn thiện CHC1', weight: 0.25 },
-      ],
-      qty: [1, 0.9, 0.9, 1, 0.9, 0.9, 1],
-      qual: [1, 0.9, 0.9, 1, 0.9, 0.9, 1],
-      timePlan: 100,
-      time: [91, 91, 91, 91, 91, 91, 91],
-      rulePlan: 30,
-      rule: [30, 30, 30, 'tốt'],
-      coopActual: 0.9,
-    },
-    'EMP-07': {
-      customTasks: [
-        { title: 'Theo dõi nghiệm thu báo lịch thí nghiệm nén mẫu bê tông R28 các cọc Đại trà - NOXH Yên Sở', weight: 0.12 },
-        { title: 'Theo dõi nghiệm thu báo lịch chứng kiến việc thí nghiệm cơ lý vật liệu thép - NOXH Yên Sở', weight: 0.15 },
-        { title: 'Theo dõi báo lịch chứng kiến việc thí nghiệm cơ lý vật liệu ống thép sonic - NOXH Yên Sở', weight: 0.10 },
-        { title: 'Theo dõi tiến độ công tác thí nghiệm Nhà thầu thí nghiệm O-Cell - NOXH Yên Sở', weight: 0.15 },
-        { title: 'Bóc khối lượng phần tường vây; kiến trúc phần ngầm khu nhà ở xã hội C3-ODK3 & C3-ODK4 Yên Sở', weight: 0.24 },
-        { title: 'Thực hiện lập Báo cáo ngày, tuần (hỗ trợ Ban CH công trường Dự Án NOXH Yên Sở)', weight: 0.05 },
-        { title: 'Lập biện pháp thi công phần hoàn thiện hạng mục Trát CHC1', weight: 0.19 },
-      ],
-      qty: [0.82, 0.90, 0.79, 1, 1, 0.80, 1],
-      qual: [0.82, 0.90, 0.83, 1, 1, 0.80, 1],
-      timePlan: 100,
-      time: [82, 90, 83, 87, 87, 80, 93.5],
-      rulePlan: 30,
-      rule: [30, 30, 30, 'tốt'],
-      coopActual: 0.9,
-    },
-  };
-  const evaluations = {};
-  emps.forEach((emp) => {
-    const sc = cfgByEmp[emp.id];
-    const tasks = sc.customTasks || emp.kpiTasks || [];
-    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
-    const rPlan = sc.rulePlan || sc.timePlan;
-    evaluations[emp.id] = {
-      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
-      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
-      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
-      ruleRows: [
-        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[0] },
-        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[1] },
-        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: rPlan, actual: sc.rule[2] },
-        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
-      ],
-      coopRow: sc.coopActual !== undefined
-        ? { weight: 1, unit: 'Tháng', plan: 1, actual: sc.coopActual }
-        : { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
-    };
-  });
-  return {
-    month: '2026-09',
-    evalDate: '2026-09-30',
-    evaluations,
-  };
-}
-
-function buildAug2026EmployeesSeed() {
-  return buildDefaultEmployees().slice(0, 5);
-}
-
-function buildAug2026AttendanceSeed() {
-  const ym = '2026-08';
-  const daysCount = 31;
-  const empIds = ['EMP-02', 'EMP-03', 'EMP-04', 'EMP-05'];
-  const records = {};
-  empIds.forEach((empId) => {
-    const workDays = {};
-    const mealDays = {};
-    for (let d = 1; d <= daysCount; d++) {
-      const k = pad2(d);
-      const { isSunday } = getDayOfWeekLabel(ym, d);
-      workDays[k] = isSunday ? '' : 'x';
-      mealDays[k] = 'x';
-    }
-    records[empId] = { workDays, mealDays };
-  });
-  return {
-    month: ym,
-    mealPrice: 50000,
-    records,
-    leaveForms: [],
-    updatedAt: '2026-08-31T10:00:00.000Z',
-  };
-}
-
-function buildAug2026MonthlyKpiSeed() {
-  const emps = buildAug2026EmployeesSeed();
-  const cfgByEmp = {
-    'EMP-01': { qty: [0.91, 0.93, 0.93, 0.90], qual: [0.92, 0.92, 0.91, 0.91], timePlan: 31, time: [30, 31, 30, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-02': { qty: [0.91, 0.92, 0.91, 0.91], qual: [0.92, 0.93, 0.92, 0.90], timePlan: 31, time: [29, 30, 30, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-03': {
-      customTasks: [
-        { title: 'Kiểm tra ký duyệt hồ sơ khối lượng, hồ sơ thanh toán tháng, theo dõi thanh toán với nhà thầu và với CĐT', weight: 0.90 },
-        { title: 'Các công việc khác theo phân công từ Chỉ huy trưởng', weight: 0.10 },
-      ],
-      qty: [0.91, 0.92],
-      qual: [0.93, 0.90],
-      timePlan: 31,
-      time: [30, 29],
-      rule: [31, 31, 31, 'tốt'],
-    },
-    'EMP-04': { qty: [0.92, 0.93, 0.92, 0.92], qual: [0.92, 0.91, 0.91, 0.90], timePlan: 31, time: [30, 29, 29, 30], rule: [31, 31, 31, 'tốt'] },
-    'EMP-05': { weights: [0.20, 0.55, 0.20, 0.05], qty: [0.91, 0.93, 0.90, 0.91], qual: [0.90, 0.91, 0.92, 0.93], timePlan: 31, time: [30, 29, 30, 29], rule: [31, 31, 31, 'tốt'] },
-  };
-  const evaluations = {};
-  emps.forEach((emp) => {
-    const sc = cfgByEmp[emp.id];
-    const tasks = sc.customTasks || emp.kpiTasks || [];
-    const getW = (i, defW) => (Array.isArray(sc.weights) ? sc.weights[i] : defW);
-    evaluations[emp.id] = {
-      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qty[i] })),
-      qualRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: 1, actual: sc.qual[i] })),
-      timeRows: tasks.map((t, i) => ({ title: t.title, weight: getW(i, t.weight), plan: sc.timePlan, actual: sc.time[i] })),
-      ruleRows: [
-        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
-        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
-        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
-        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'tốt', actual: sc.rule[3] },
-      ],
-      coopRow: { weight: 1, unit: 'Tháng', plan: 'tốt', actual: 'tốt' },
-    };
-  });
-  return {
-    month: '2026-08',
-    evalDate: '2026-08-31',
-    evaluations,
-  };
-}
-
-function buildJul2026EmployeesSeed() {
-  const base = buildDefaultEmployees();
-  const thao = {
-    ...base[0],
-    bankAccount: '8824006175',
-    bankName: 'BIDV',
-    includeAttendance: true, // Tháng 7 có chấm công & ăn ca cho Nguyễn Hiếu Thảo
-  };
-  const minh = { ...base[1] };
-  const hieu = { ...base[2] };
-  const thanh = { ...base[3] };
-  const baseFieldTasks = base[3].kpiTasks.map((t) => ({ ...t }));
-  const duc = {
-    id: 'EMP-11',
-    name: 'Nguyễn Xuân Dực',
-    role: 'Kỹ sư trắc đạc',
-    bankAccount: '8833829003',
-    bankName: 'BIDV',
-    includeAttendance: true,
-    active: true,
-    kpiTasks: [
-      { title: 'Kiểm tra, định vị tim, mốc tọa độ, cao độ', weight: 0.2 },
-      { title: 'Kiểm tra định vị hệ tim trục ván khuôn dầm sàn, cột vách.', weight: 0.2 },
-      { title: 'Kiểm tra cao độ ván khuôn và cao độ bê tông sau khi đổ bê tông', weight: 0.2 },
-      { title: 'Kiểm tra nghiệm thu các công tác thi công khác trên công trường', weight: 0.2 },
-      { title: 'Các công việc khác theo phân công từ Chỉ Huy Trưởng', weight: 0.2 },
-    ],
-  };
-  const cuong = {
-    id: 'EMP-12',
-    name: 'Lê Xuân Cường',
-    role: 'Kỹ sư hiện trường',
-    bankAccount: '8833839560',
-    bankName: 'BIDV',
-    includeAttendance: true,
-    active: true,
-    kpiTasks: baseFieldTasks,
-  };
-  return [thao, minh, hieu, thanh, duc, cuong];
-}
-
-function buildJul2026AttendanceSeed() {
-  const ym = '2026-07';
-  const daysCount = 31;
-  const empIds = ['EMP-01', 'EMP-02', 'EMP-03', 'EMP-04', 'EMP-11', 'EMP-12'];
-  const records = {};
-  empIds.forEach((empId) => {
-    const workDays = {};
-    const mealDays = {};
-    for (let d = 1; d <= daysCount; d++) {
-      const k = pad2(d);
-      const { isSunday } = getDayOfWeekLabel(ym, d);
-      if (empId !== 'EMP-01' && (d === 17 || d === 18)) {
-        // 17/07 & 18/07 nghỉ hè cùng công ty (NH)
-        workDays[k] = 'NH';
-        mealDays[k] = 'NH';
-      } else {
-        workDays[k] = isSunday ? '' : 'x';
-        mealDays[k] = 'x';
-      }
-    }
-    records[empId] = { workDays, mealDays };
-  });
-  return {
-    month: ym,
-    mealPrice: 35000, // Tháng 7/2026 đơn giá ăn ca là 35.000đ/ngày
-    records,
-    leaveForms: [],
-    updatedAt: '2026-07-31T10:00:00.000Z',
-  };
-}
-
-function buildJul2026MonthlyKpiSeed() {
-  const emps = buildJul2026EmployeesSeed();
-  const cfgByEmp = {
-    'EMP-01': { qty: [0.93, 0.91, 0.90, 0.91], qual: [0.93, 0.92, 0.91, 0.92], timePlan: 31, time: [30, 30, 30, 30], rule: [31, 31, 31, 'Tốt'] },
-    'EMP-02': { qty: [1.00, 0.90, 0.80, 1.00], qual: [0.95, 0.90, 0.80, 1.00], timePlan: 31, time: [27, 27, 27, 27], rule: [31, 31, 31, 'Tốt'] },
-    'EMP-03': {
-      customTasks: [
-        { title: 'Kiểm tra ký duyệt hồ sơ khối lượng, hồ sơ thanh toán tháng, theo dõi thanh toán với nhà thầu và với CĐT', weight: 0.90 },
-        { title: 'Các công việc khác theo phân công từ Chỉ Huy Trưởng', weight: 0.10 },
-      ],
-      qty: [0.90, 0.80],
-      qual: [0.95, 0.90],
-      timePlan: 31,
-      time: [30, 30],
-      rule: [31, 31, 31, 'Tốt'],
-    },
-    'EMP-04': { qty: [1.00, 0.90, 0.80, 1.00], qual: [0.95, 0.90, 0.80, 1.00], timePlan: 31, time: [27, 27, 14, 27], rule: [31, 31, 31, 'Tốt'] },
-    'EMP-11': { qty: [0.95, 0.90, 0.90, 0.90, 0.90], qual: [0.95, 0.90, 0.90, 0.90, 0.90], timePlan: 31, time: [28, 28, 28, 28, 28], rule: [31, 31, 31, 'Tốt'] },
-    'EMP-12': { qty: [1.00, 0.90, 0.80, 1.00], qual: [1.00, 0.90, 0.80, 1.00], timePlan: 31, time: [28, 28, 14, 26], rule: [31, 31, 31, 'Tốt'] },
-  };
-  const evaluations = {};
-  emps.forEach((emp) => {
-    const sc = cfgByEmp[emp.id];
-    const tasks = sc.customTasks || emp.kpiTasks || [];
-    evaluations[emp.id] = {
-      qtyRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qty[i] })),
-      qualRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: 1, actual: sc.qual[i] })),
-      timeRows: tasks.map((t, i) => ({ title: t.title, weight: t.weight, plan: sc.timePlan, actual: sc.time[i] })),
-      ruleRows: [
-        { title: 'Đi làm đúng giờ', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[0] },
-        { title: 'Vệ sinh nơi làm việc đúng quy định', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[1] },
-        { title: 'Đồng phục đúng nội quy', weight: 0.25, unit: 'Ngày', plan: sc.timePlan, actual: sc.rule[2] },
-        { title: 'Thái độ làm việc', weight: 0.25, unit: 'Tháng', plan: 'Tốt', actual: sc.rule[3] },
-      ],
-      coopRow: { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' },
-    };
-  });
-  return {
-    month: '2026-07',
-    evalDate: '2026-08-02',
-    evaluations,
-  };
-}
+const DEFAULT_KPI_TASKS = [
+  { title: 'Giám sát tiến độ, kiểm tra nghiệm thu công tác thi công', weight: 0.6 },
+  { title: 'Kiểm tra hồ sơ đệ trình phê duyệt, bản vẽ shopdrawing, BPTC', weight: 0.1 },
+  { title: 'Kiểm tra ký duyệt hồ sơ chất lượng, vật liệu đầu vào', weight: 0.25 },
+  { title: 'Các công việc khác theo phân công', weight: 0.05 },
+];
 
 export class OfficeManager {
   constructor() {
@@ -747,57 +241,33 @@ export class OfficeManager {
     return {
       updatedAt: '',
       settings: {
-        companyName: 'CÔNG TY CỔ PHẦN ĐẦU TƯ XÂY DỰNG VÀ KỸ THUẬT VNCN E&C',
-        projectName: 'Ban ĐHDA Westlake Residential',
-        location: 'Khu D6, phường Tây Hồ, Hà Nội',
+        companyName: '',
+        projectName: '',
+        location: '',
         mealPrice: 50000,
-        mealNote: 'Không có bếp ăn',
+        mealNote: '',
         signers: {
           preparerRole: 'Người chấm công',
-          preparerName: 'Mai Văn Hiếu',
+          preparerName: '',
           preparerSig: '',
           directorRole: 'Trưởng BĐH Dự Án',
-          directorName: 'Nguyễn Hiếu Thảo',
+          directorName: '',
           directorSig: '',
           hrRole: 'Phòng Nhân sự & QHCC',
-          hrName: 'Đoàn Thu Thủy',
+          hrName: '',
           hrSig: '',
           deptHeadRole: 'Trưởng ban Đầu tư và Quản lý dự án',
-          deptHeadName: 'Trịnh Thái Toàn',
+          deptHeadName: '',
           deptHeadSig: '',
         },
         kpiGradingScale: DEFAULT_KPI_GRADING_SCALE.map((g) => ({ ...g })),
         kpiEvalConfig: { ...DEFAULT_KPI_EVAL_CONFIG },
       },
-      employees: buildDefaultEmployees(),
-      employeesByMonth: {
-        '2026-07': buildJul2026EmployeesSeed(),
-        '2026-08': buildAug2026EmployeesSeed(),
-        '2026-09': buildSep2026EmployeesSeed(),
-        '2026-10': buildDefaultEmployees(),
-        '2026-11': buildDefaultEmployees(),
-      },
-      attendanceByMonth: {
-        '2026-07': buildJul2026AttendanceSeed(),
-        '2026-08': buildAug2026AttendanceSeed(),
-        '2026-09': buildSep2026AttendanceSeed(),
-        '2026-10': buildOct2026AttendanceSeed(),
-        '2026-11': buildNov2026AttendanceSeed(),
-      },
+      employees: [],
+      employeesByMonth: {},
+      attendanceByMonth: {},
       weeklyKpis: [],
-      monthlyKpis: {
-        '2026-07': buildJul2026MonthlyKpiSeed(),
-        '2026-08': buildAug2026MonthlyKpiSeed(),
-        '2026-09': buildSep2026MonthlyKpiSeed(),
-        '2026-10': buildOct2026MonthlyKpiSeed(),
-        '2026-11': buildNov2026MonthlyKpiSeed(),
-      },
-      jul2026SeedApplied: true,
-      aug2026SeedApplied: true,
-      sep2026SeedApplied: true,
-      oct2026SeedApplied: true,
-      nov2026SeedApplied: true,
-      dec2026CleanupApplied: true,
+      monthlyKpis: {},
       empSignatures: {},
     };
   }
@@ -849,97 +319,7 @@ export class OfficeManager {
   }
 
   ensureNov2026Seed() {
-    if (!this.data) return;
-    let changed = false;
-    if (!this.data.dec2026CleanupApplied) {
-      if (this.data.attendanceByMonth['2026-12']) {
-        delete this.data.attendanceByMonth['2026-12'];
-      }
-      this.data.dec2026CleanupApplied = true;
-      changed = true;
-    }
-    if (!this.data.jul2026SeedApplied) {
-      this.data.employeesByMonth['2026-07'] = buildJul2026EmployeesSeed();
-      const existingJulLeaves = Array.isArray(this.data.attendanceByMonth['2026-07']?.leaveForms)
-        ? this.data.attendanceByMonth['2026-07'].leaveForms
-        : [];
-      const julAtt = buildJul2026AttendanceSeed();
-      if (existingJulLeaves.length > 0) julAtt.leaveForms = existingJulLeaves;
-      this.data.attendanceByMonth['2026-07'] = julAtt;
-      this.data.monthlyKpis['2026-07'] = buildJul2026MonthlyKpiSeed();
-      this.data.jul2026SeedApplied = true;
-      changed = true;
-    }
-    if (!this.data.aug2026SeedApplied) {
-      this.data.employeesByMonth['2026-08'] = buildAug2026EmployeesSeed();
-      const existingAugLeaves = Array.isArray(this.data.attendanceByMonth['2026-08']?.leaveForms)
-        ? this.data.attendanceByMonth['2026-08'].leaveForms
-        : [];
-      const augAtt = buildAug2026AttendanceSeed();
-      if (existingAugLeaves.length > 0) augAtt.leaveForms = existingAugLeaves;
-      this.data.attendanceByMonth['2026-08'] = augAtt;
-      this.data.monthlyKpis['2026-08'] = buildAug2026MonthlyKpiSeed();
-      this.data.aug2026SeedApplied = true;
-      changed = true;
-    }
-    if (!this.data.sep2026SeedApplied) {
-      this.data.employeesByMonth['2026-09'] = buildSep2026EmployeesSeed();
-      const existingSepLeaves = Array.isArray(this.data.attendanceByMonth['2026-09']?.leaveForms)
-        ? this.data.attendanceByMonth['2026-09'].leaveForms
-        : [];
-      const sepAtt = buildSep2026AttendanceSeed();
-      if (existingSepLeaves.length > 0) sepAtt.leaveForms = existingSepLeaves;
-      this.data.attendanceByMonth['2026-09'] = sepAtt;
-      this.data.monthlyKpis['2026-09'] = buildSep2026MonthlyKpiSeed();
-      this.data.sep2026SeedApplied = true;
-      changed = true;
-    }
-    if (!this.data.oct2026SeedApplied) {
-      if (!Array.isArray(this.data.employeesByMonth['2026-10']) || this.data.employeesByMonth['2026-10'].length === 0) {
-        this.data.employeesByMonth['2026-10'] = buildDefaultEmployees();
-      }
-      const existingOctLeaves = Array.isArray(this.data.attendanceByMonth['2026-10']?.leaveForms)
-        ? this.data.attendanceByMonth['2026-10'].leaveForms
-        : [];
-      const octAtt = buildOct2026AttendanceSeed();
-      if (existingOctLeaves.length > 0) octAtt.leaveForms = existingOctLeaves;
-      this.data.attendanceByMonth['2026-10'] = octAtt;
-      this.data.monthlyKpis['2026-10'] = buildOct2026MonthlyKpiSeed();
-      this.data.oct2026SeedApplied = true;
-      changed = true;
-    }
-    if (!this.data.nov2026SeedApplied) {
-      if (!Array.isArray(this.data.employeesByMonth['2026-11']) || this.data.employeesByMonth['2026-11'].length === 0) {
-        this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
-      }
-      const existingLeaves = Array.isArray(this.data.attendanceByMonth['2026-11']?.leaveForms)
-        ? this.data.attendanceByMonth['2026-11'].leaveForms
-        : [];
-      const novAtt = buildNov2026AttendanceSeed();
-      if (existingLeaves.length > 0) {
-        novAtt.leaveForms = existingLeaves;
-      }
-      this.data.attendanceByMonth['2026-11'] = novAtt;
-      this.data.monthlyKpis['2026-11'] = buildNov2026MonthlyKpiSeed();
-      this.data.nov2026SeedApplied = true;
-      changed = true;
-    } else {
-      if (!this.data.employeesByMonth['2026-11']) {
-        this.data.employeesByMonth['2026-11'] = buildDefaultEmployees();
-        changed = true;
-      }
-      if (!this.data.attendanceByMonth['2026-11']) {
-        this.data.attendanceByMonth['2026-11'] = buildNov2026AttendanceSeed();
-        changed = true;
-      }
-      if (!this.data.monthlyKpis['2026-11']) {
-        this.data.monthlyKpis['2026-11'] = buildNov2026MonthlyKpiSeed();
-        changed = true;
-      }
-    }
-    if (changed) {
-      this.saveLocal(true);
-    }
+    // Dữ liệu thực tế luôn được đọc từ LocalStorage / Google Drive (MAIO_Data/02_QuanLy_VanPhong/office_data.json)
   }
 
   saveLocal(skipAutoSync = false) {
@@ -1136,7 +516,7 @@ export class OfficeManager {
   getDefaultKpiEvalForEmp(emp, periodUnit = 'Ngày', periodTarget = 7) {
     const tasks = Array.isArray(emp?.kpiTasks) && emp.kpiTasks.length > 0
       ? emp.kpiTasks
-      : buildDefaultEmployees()[3].kpiTasks;
+      : DEFAULT_KPI_TASKS;
 
     const makeRows = (defaultVal) =>
       tasks.slice(0, 4).map((t, i) => ({
@@ -1280,8 +660,20 @@ export class OfficeManager {
       });
     });
 
-    root.querySelector('#btn-office-sync-drive')?.addEventListener('click', () => {
-      this.syncToDrive({ silent: false });
+    root.querySelector('#btn-office-sync-drive')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đồng bộ...';
+      }
+      try {
+        await this.syncToDrive({ silent: false });
+      } finally {
+        if (btn && document.body.contains(btn)) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Đồng bộ Drive';
+        }
+      }
     });
 
     const body = root.querySelector('#office-tab-body');
@@ -4225,7 +3617,7 @@ export class OfficeManager {
         bankName: 'BIDV',
         includeAttendance: true,
         active: true,
-        kpiTasks: buildDefaultEmployees()[3].kpiTasks.map((t) => ({ ...t })),
+        kpiTasks: DEFAULT_KPI_TASKS.map((t) => ({ ...t })),
       });
       this.saveLocal();
       this.renderSetupTab(container);
