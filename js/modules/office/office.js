@@ -825,7 +825,7 @@ export class OfficeManager {
       }
     }
     if (changed) {
-      this.saveLocal(false);
+      this.saveLocal(true);
     }
   }
 
@@ -901,15 +901,12 @@ export class OfficeManager {
       }
 
       const remoteJson = await gdrive.readJsonFile(file.id);
-      const localMs = Date.parse(this.data?.updatedAt || '') || 0;
-      const remoteMs = Date.parse(remoteJson?.updatedAt || file.modifiedTime || '') || 0;
-
-      if (hasPending || localMs > remoteMs + 2000) {
-        await this.syncToDrive({ silent: true });
-      } else if (remoteJson) {
+      if (remoteJson) {
+        // Drive luôn là nguồn mới nhất khi đăng nhập -> ưu tiên tải từ Drive về Local
         this.data = this.normalizeData(remoteJson);
         this.ensureNov2026Seed();
         this.saveLocal(true);
+        localStorage.removeItem(keys.pendingSync);
         if (this.isInitialized) this.render();
       }
       if (!silent) this.showToast('Đã tải dữ liệu Văn phòng từ Drive!', 'success');

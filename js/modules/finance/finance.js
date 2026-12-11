@@ -953,7 +953,7 @@ class FinanceManager {
       const remotePersonalMs = Date.parse(pJson?.updatedAt || pFile?.modifiedTime || '') || 0;
 
       if (pJson) {
-        if ((hasPendingLocal || localPersonalMs > remotePersonalMs + 2000) && (this.personalData?.transactions?.length || this.personalData?.investments?.length)) {
+        if (!pushIfMissing && hasPendingLocal && localPersonalMs > remotePersonalMs + 2000 && (this.personalData?.transactions?.length || this.personalData?.investments?.length)) {
           needPushLocalToDrive = true;
         } else {
           this.personalData = {
@@ -971,7 +971,7 @@ class FinanceManager {
       const remoteFundMs = Date.parse(fJson?.updatedAt || fFile?.modifiedTime || '') || 0;
 
       if (fJson) {
-        if ((hasPendingLocal || localFundMs > remoteFundMs + 2000) && (this.fundData?.fund_campaigns?.length || this.fundData?.fund_ledger?.length)) {
+        if (!pushIfMissing && hasPendingLocal && localFundMs > remoteFundMs + 2000 && (this.fundData?.fund_campaigns?.length || this.fundData?.fund_ledger?.length)) {
           needPushLocalToDrive = true;
         } else {
           this.fundData = this.normalizeFundDataShape(fJson);

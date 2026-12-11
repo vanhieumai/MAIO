@@ -7,8 +7,8 @@ import { gdrive } from './core/gdrive.js?v=6.9';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=24.4';
-import { financeManager } from './modules/finance/finance.js?v=5.5';
-import { officeManager } from './modules/office/office.js?v=2.7';
+import { financeManager } from './modules/finance/finance.js?v=5.6';
+import { officeManager } from './modules/office/office.js?v=2.8';
 
 class App {
   constructor() {
@@ -246,10 +246,16 @@ class App {
         (async () => {
           const onlineList = await this.refreshOnlineDriveProjects(true);
           contractsManager.updateProjectSelectorUI();
-          if ((!contractsManager.projects || contractsManager.projects.length === 0) && onlineList.length > 0 && !this.pendingSyncAction) {
-            await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
-          } else {
-            await this.checkDriveProjectUpdates(contractsManager.currentProjectId, { force: true });
+          if (onlineList.length > 0 && !this.pendingSyncAction) {
+            if (!contractsManager.projects || contractsManager.projects.length === 0) {
+              await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
+            } else {
+              await this.checkDriveProjectUpdates(contractsManager.currentProjectId || contractsManager.projects[0].id, {
+                force: true,
+                allowPopupRefresh: true,
+                forcePull: true,
+              });
+            }
           }
         })(),
         financeManager.syncOnSignIn(user),
@@ -2520,7 +2526,7 @@ class App {
   /**
    * Tự động ưu tiên kiểm tra và đồng bộ dữ liệu Online mới nhất từ Google Drive về máy (và đồng bộ file .cpms local nếu có)
    */
-  async checkDriveProjectUpdates(projectId, { force = false, allowPopupRefresh = false } = {}) {
+  async checkDriveProjectUpdates(projectId, { force = false, allowPopupRefresh = false, forcePull = false } = {}) {
     if (!projectId || !gdrive.currentUser || gdrive.currentUser.isOffline || this._isCheckingDriveUpdate) return;
     const now = Date.now();
     if (!force && this._lastDriveCheckAt && now - this._lastDriveCheckAt < 15000) return;
@@ -2539,12 +2545,6 @@ class App {
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
 
-      // Nếu Local đang có thay đổi chưa kịp đồng bộ lên Drive (do hết hạn token/mất mạng lúc lưu), đẩy Local lên Drive thay vì tải Drive đè xuống
-      if (curPrj.pending_drive_sync) {
-        await contractsManager.saveProjectCPMSOnline();
-        return;
-      }
-
       const linkedIds = new Set([
         projectId,
         curPrj.linked_online_file_id,
@@ -2556,7 +2556,12 @@ class App {
       const driveMs = new Date(matched.modifiedTime).getTime();
       const localMs = new Date(curPrj.updated_at || curPrj.source_file_updated || curPrj.created_at || 0).getTime();
 
-      if (driveMs > localMs + 3000) {
+      // Drive luôn là nguồn mới nhất: khi vừa đăng nhập (forcePull) hoặc Drive mới hơn/khác mốc đồng bộ -> kéo từ Drive về Local
+      const shouldPullFromDrive = forcePull
+        ? (driveMs > localMs + 1000 || curPrj.drive_synced_at !== matched.modifiedTime)
+        : (driveMs > localMs + 3000);
+
+      if (shouldPullFromDrive) {
         const snapMs = matched.snapshotModifiedTime ? new Date(matched.snapshotModifiedTime).getTime() : 0;
         const cpmsMs = matched.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : 0;
 
@@ -2568,6 +2573,8 @@ class App {
           result.projectData.data_origin = 'online';
           result.projectData.source = 'drive_sync';
           result.projectData.drive_synced = true;
+          result.projectData.pending_drive_sync = false;
+          result.projectData.drive_synced_at = matched.modifiedTime;
           result.projectData.updated_at = matched.modifiedTime;
           await db.put('projects', result.projectData);
           for (const c of (result.contracts || [])) await db.put('contracts', c);
@@ -2580,6 +2587,8 @@ class App {
           const updatedPrj = allPrjs.find((p) => p.id === projectId);
           if (updatedPrj) {
             updatedPrj.updated_at = matched.modifiedTime;
+            updatedPrj.drive_synced_at = matched.modifiedTime;
+            updatedPrj.pending_drive_sync = false;
             updatedPrj.drive_synced = true;
             updatedPrj.data_origin = 'online';
             await db.put('projects', updatedPrj);
