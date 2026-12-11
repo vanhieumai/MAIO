@@ -5560,7 +5560,7 @@ export class ContractsManager {
                             const safeContent = this.getPaymentContent(p);
 
                             return `
-                        <tr>
+                        <tr class="payment-item-row" data-pay-id="${p.id}" style="cursor: pointer;" title="Nhấp đúp để chỉnh sửa đợt thanh toán">
                           <td style="text-align: center; font-weight: 700;">
                             <span style="background: #e0f2fe; color: #0369a1; padding: 2px 7px; border-radius: 4px; font-size: 0.74rem;">
                               ${cleanNo}
@@ -5966,6 +5966,18 @@ export class ContractsManager {
     modal.querySelectorAll('.btn-edit-payment').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const payId = btn.getAttribute('data-pay-id');
+        const payment = this.payments.find((p) => p.id === payId);
+        if (payment) {
+          this.openEditPaymentModal(payment, contract);
+        }
+      });
+    });
+
+    // Click đúp dòng đợt thanh toán để mở chỉnh sửa
+    modal.querySelectorAll('.payment-item-row').forEach((row) => {
+      row.addEventListener('dblclick', (e) => {
+        if (e.target && e.target.closest('button, a, input')) return;
+        const payId = row.getAttribute('data-pay-id');
         const payment = this.payments.find((p) => p.id === payId);
         if (payment) {
           this.openEditPaymentModal(payment, contract);
