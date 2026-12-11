@@ -1003,7 +1003,7 @@ export class OfficeManager {
     let total = 0;
     for (let d = 1; d <= daysCount; d++) {
       const code = String(daysObj[pad2(d)] || '').trim().toUpperCase();
-      if (code === 'X' || code === 'NL') total += 1;
+      if (code === 'X' || code === 'NL' || code === 'P') total += 1;
       else if (code === '/') total += 0.5;
     }
     return total;
@@ -2060,7 +2060,7 @@ export class OfficeManager {
           ws.getCell(rowIdx, 6 + daysCount).value = emp.bankName || '';
         } else {
           ws.getCell(rowIdx, countColIdx).value = {
-            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NL")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
+            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"NL")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"P")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"p")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
             result: totalDays,
           };
         }
