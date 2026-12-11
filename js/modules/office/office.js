@@ -11,7 +11,7 @@
 import { gdrive } from '../../core/gdrive.js?v=6.9';
 
 const ATT_CODES = [
-  { code: 'X', label: 'X — Đi làm (1 công)', short: 'X' },
+  { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
   { code: '/', label: '/ — Làm nửa ngày (0.5)', short: '/' },
   { code: 'P', label: 'P — Nghỉ có phép', short: 'P' },
   { code: 'N', label: 'N — Nghỉ cả ngày', short: 'N' },
@@ -617,7 +617,7 @@ export class OfficeManager {
     this.selectedSetupEmpMonth = currentMonthIso();
     this.selectedWeekId = '';
     this.selectedKpiEmpId = 'EMP-01';
-    this.activeAttCode = 'X';
+    this.activeAttCode = 'x';
     this.data = null;
     this._autoSyncTimer = null;
   }
@@ -981,8 +981,8 @@ export class OfficeManager {
         for (let d = 1; d <= daysCount; d++) {
           const k = pad2(d);
           const { isSunday } = getDayOfWeekLabel(ym, d);
-          workDays[k] = isSunday ? '' : 'X';
-          mealDays[k] = 'X';
+          workDays[k] = isSunday ? '' : 'x';
+          mealDays[k] = 'x';
         }
         records[emp.id] = { workDays, mealDays };
       });
@@ -1345,7 +1345,8 @@ export class OfficeManager {
                     <td class="sticky-col-1">${idx + 1}</td>
                     <td class="sticky-col-2">${escapeHtml(emp.name)}</td>
                     ${dayHeaders.map((h) => {
-                      const val = dayMap[h.key] ?? '';
+                      const rawVal = dayMap[h.key] ?? '';
+                      const val = rawVal === 'X' ? 'x' : rawVal;
                       return `<td class="att-day-cell ${h.isSunday ? 'is-sunday' : ''}" data-emp-id="${emp.id}" data-day="${h.key}" data-code="${escapeHtml(val)}" title="${escapeHtml(emp.name)} — Ngày ${h.key}/${monthStr}">${escapeHtml(val)}</td>`;
                     }).join('')}
                     ${isMeal ? `
@@ -1456,8 +1457,8 @@ export class OfficeManager {
         for (let d = 1; d <= daysCount; d++) {
           const k = pad2(d);
           const { isSunday } = getDayOfWeekLabel(ym, d);
-          if (isMeal) rec.mealDays[k] = 'X';
-          else rec.workDays[k] = isSunday ? '' : 'X';
+          if (isMeal) rec.mealDays[k] = 'x';
+          else rec.workDays[k] = isSunday ? '' : 'x';
         }
       });
       monthObj.updatedAt = new Date().toISOString();
@@ -1472,11 +1473,12 @@ export class OfficeManager {
         for (let d = 1; d <= daysCount; d++) {
           const k = pad2(d);
           const { isSunday } = getDayOfWeekLabel(ym, d);
-          const w = String(rec.workDays[k] || '').trim().toUpperCase();
+          const wRaw = String(rec.workDays[k] || '').trim();
+          const w = wRaw.toUpperCase();
           if (isSunday) {
-            rec.mealDays[k] = w || 'X';
+            rec.mealDays[k] = w === 'X' ? 'x' : (wRaw || 'x');
           } else {
-            rec.mealDays[k] = w === 'P' || w === 'N' || w === 'NL' || w === 'NH' ? w : (w || 'X');
+            rec.mealDays[k] = w === 'P' || w === 'N' || w === 'NL' || w === 'NH' ? w : (w === 'X' || !wRaw ? 'x' : wRaw);
           }
         }
       });
@@ -1746,7 +1748,11 @@ export class OfficeManager {
           <tr>
             <td class="c-stt">${idx + 1}</td>
             <td class="c-name">${escapeHtml(emp.name)}</td>
-            ${dayHeaders.map((h) => `<td class="c-day ${h.isSunday ? 'sun' : ''}">${escapeHtml(dayMap[h.key] ?? '')}</td>`).join('')}
+            ${dayHeaders.map((h) => {
+              const rawVal = dayMap[h.key] ?? '';
+              const val = rawVal === 'X' ? 'x' : rawVal;
+              return `<td class="c-day ${h.isSunday ? 'sun' : ''}">${escapeHtml(val)}</td>`;
+            }).join('')}
             ${isMeal ? `
               <td class="c-tot">${totalDays}</td>
               <td class="c-money">${Math.round(money).toLocaleString('vi-VN')}</td>
@@ -2041,7 +2047,8 @@ export class OfficeManager {
           const col = 2 + d;
           const { isSunday } = getDayOfWeekLabel(ym, d);
           const cell = ws.getCell(rowIdx, col);
-          cell.value = dayMap[pad2(d)] || '';
+          const cellVal = dayMap[pad2(d)] || '';
+          cell.value = cellVal === 'X' ? 'x' : cellVal;
           if (isSunday) cell.fill = yellowFill;
         }
 
