@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=6.9';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=24.6';
+import { contractsManager } from './modules/cpms/contracts.js?v=24.7';
 import { financeManager } from './modules/finance/finance.js?v=5.6';
 import { officeManager } from './modules/office/office.js?v=3.2';
 
@@ -2468,7 +2468,7 @@ class App {
       if (matchedItem?.sourceType === 'cpms') {
         const blob = await gdrive.downloadBlobFile(fileId);
         const fileObj = new File([blob], matchedItem.fileName || `${projectId}.cpms`);
-        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.7');
+        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.8');
         const result = await CPMSImporterExporter.importCPMSFile(fileObj);
         result.projectData.data_origin = 'online';
         result.projectData.source = 'drive_sync';
@@ -2568,8 +2568,14 @@ class App {
         if (matched.cpmsFileId && (matched.sourceType === 'cpms' || cpmsMs > snapMs + 3000)) {
           const blob = await gdrive.downloadBlobFile(matched.cpmsFileId);
           const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.7');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.8');
           const result = await CPMSImporterExporter.importCPMSFile(fileObj);
+          const prevDocs = await db.getAll('documents');
+          const prevHistMap = new Map(
+            (prevDocs || [])
+              .filter((pd) => Array.isArray(pd.process_history) && pd.process_history.length > 0)
+              .map((pd) => [pd.id, pd.process_history])
+          );
           result.projectData.data_origin = 'online';
           result.projectData.source = 'drive_sync';
           result.projectData.drive_synced = true;
@@ -2579,7 +2585,12 @@ class App {
           await db.put('projects', result.projectData);
           for (const c of (result.contracts || [])) await db.put('contracts', c);
           for (const p of (result.payments || [])) await db.put('payments', p);
-          for (const d of (result.documents || [])) await db.put('documents', d);
+          for (const d of (result.documents || [])) {
+            if ((!Array.isArray(d.process_history) || d.process_history.length === 0) && prevHistMap.has(d.id)) {
+              d.process_history = prevHistMap.get(d.id);
+            }
+            await db.put('documents', d);
+          }
         } else {
           const snapshotData = await gdrive.readJsonFile(matched.fileId);
           await db.importSnapshot(snapshotData);
@@ -2949,7 +2960,7 @@ class App {
       modal.querySelectorAll('.btn-pm-export').forEach((btn) => {
         btn.addEventListener('click', async () => {
           await switchToProject(btn.dataset.id);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.7');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=6.8');
           const fileName = await CPMSImporterExporter.exportToCPMSFormat(btn.dataset.id, 'cpms');
           contractsManager.showToast(`Đã xuất file "${fileName}" thành công!`, 'success');
         });

@@ -596,6 +596,14 @@ export class CPMSImporterExporter {
         const isOnlineDrive = rawLink.startsWith('http://') || rawLink.startsWith('https://');
         const extraDriveLink = String(r[20] || '').trim();
         const extraRelPath = String(r[21] || '').trim();
+        let parsedProcessHistory = [];
+        try {
+          const rawHist = String(r[22] || '').trim();
+          if (rawHist) {
+            const arr = JSON.parse(rawHist);
+            if (Array.isArray(arr)) parsedProcessHistory = arr;
+          }
+        } catch (_) {}
 
         documents.push({
           id: docId,
@@ -622,6 +630,7 @@ export class CPMSImporterExporter {
           recipients: String(r[17] || ''),
           sub_type1: String(r[18] || ''),
           sub_type2: String(r[19] || ''),
+          process_history: parsedProcessHistory,
         });
       }
     }
@@ -1198,7 +1207,7 @@ export class CPMSImporterExporter {
       'DocumentID', 'ContractID', 'Hồ sơ', 'Số', 'Tên hồ sơ', 'Link', 'Từ ngày',
       'Đến ngày', 'Tiếp nhận', 'Trả lại', 'Người nhận lại', 'Số lượng', 'Hồ sơ kèm theo',
       'Lần', 'Tình trạng', 'Ghi chú', 'Issuer', 'Recipients', 'SubType1', 'SubType2',
-      'DriveLink', 'RelativePath'
+      'DriveLink', 'RelativePath', 'ProcessHistory'
     ];
     const docRows = [docHeaders];
     allDocs.forEach(d => {
@@ -1224,7 +1233,8 @@ export class CPMSImporterExporter {
         d.sub_type1 || '',
         d.sub_type2 || '',
         d.drive_link || '',
-        d.relative_path || ''
+        d.relative_path || '',
+        Array.isArray(d.process_history) && d.process_history.length > 0 ? JSON.stringify(d.process_history) : ''
       ]);
     });
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(docRows), 'DOCUMENT_TRACKER');
