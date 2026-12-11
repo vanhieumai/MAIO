@@ -5406,7 +5406,7 @@ export class ContractsManager {
                 <thead>
                   <tr>
                     <th style="width: 132px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Mã hồ sơ</th>
-                    <th style="width: 175px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
+                    <th style="width: 138px; padding: 7px 5px; white-space: nowrap; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Số công văn / Hồ sơ</th>
                     <th style="width: 52px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
                     <th style="padding: 7px 8px; text-align: center; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Tiêu đề tài liệu</th>
                     <th style="width: 126px; padding: 7px 5px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Attachments</th>
@@ -5433,10 +5433,28 @@ export class ContractsManager {
                             const dateCellTitle = rawCompleted
                               ? `Ngày hoàn thành: ${this.formatDate(rawCompleted)}${d.received_date ? ` (Ngày nhận: ${this.formatDate(d.received_date)})` : ''}`
                               : `Chưa hoàn thành${d.received_date ? ` (Ngày nhận: ${this.formatDate(d.received_date)})` : ''}`;
+                            const formatShortDocNo = (docNo, cat) => {
+                              const raw = String(docNo || '').trim();
+                              if (!raw) return '—';
+                              if (String(cat || '').trim().toUpperCase() === 'CON') return raw;
+                              if (raw.includes('.')) {
+                                const parts = raw.split('.').filter(Boolean);
+                                if (parts.length >= 2) {
+                                  const last = parts[parts.length - 1];
+                                  if (/^([A-Za-z]{1,2}|rev\d*|r\d+|v\d+)$/i.test(last)) {
+                                    return `${parts[parts.length - 2]}.${last}`;
+                                  }
+                                  return last;
+                                }
+                              }
+                              return raw;
+                            };
+                            const shortDocNo = formatShortDocNo(d.doc_no, d.category);
+                            const isFullContractNo = String(d.category || '').trim().toUpperCase() === 'CON';
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
                           <td style="padding: 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; font-size: 0.75rem; font-weight: 600; color: #334155; text-align: center;" title="${escAttr(d.id)}">${d.id}</td>
-                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b;" title="${escAttr(d.doc_no || '—')}">${d.doc_no || '—'}</td>
+                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b; text-align: ${isFullContractNo ? 'left' : 'center'}; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
                           <td style="padding: 6px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
                           <td style="padding: 6px 8px; vertical-align: middle;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">
                             <div style="display: flex; align-items: flex-start; gap: 6px;">
