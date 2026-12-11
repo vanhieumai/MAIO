@@ -1237,10 +1237,15 @@ export class OfficeManager {
               <button type="button" id="btn-att-save-history" class="button button-primary button-sm" style="background: ${isDraft ? '#2563eb' : '#0284c7'}; border-color: ${isDraft ? '#2563eb' : '#0284c7'};" title="Lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử">
                 <i class="fa-solid fa-floppy-disk"></i> ${isDraft ? 'Lưu & Chốt lịch sử' : 'Cập nhật lịch sử'}
               </button>
+              <select id="sel-att-export-scope" title="Chọn bảng muốn xuất Excel / PDF" style="padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.78rem; font-weight: 600;">
+                <option value="both" ${(this.attExportScope || 'both') === 'both' ? 'selected' : ''}>Xuất: Cả 2 bảng</option>
+                <option value="work" ${this.attExportScope === 'work' ? 'selected' : ''}>Xuất: Chỉ Chấm Công</option>
+                <option value="meal" ${this.attExportScope === 'meal' ? 'selected' : ''}>Xuất: Chỉ Ăn Ca</option>
+              </select>
               <button type="button" id="btn-att-export-excel" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
                 <i class="fa-solid fa-file-excel"></i> Xuất Excel
               </button>
-              <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu (Bảng chấm công + Bảng chấm ăn ca)">
+              <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu theo lựa chọn bảng">
                 <i class="fa-solid fa-file-pdf"></i> Xuất PDF
               </button>
               <button type="button" id="btn-att-delete-month" class="button button-outline button-sm" style="color: #dc2626; border-color: #fecaca;" title="Xóa bảng chấm công tháng ${monthStr}/${yearStr}">
@@ -1501,12 +1506,18 @@ export class OfficeManager {
       this.showToast(`Đã lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử!`, 'success');
     });
 
+    container.querySelector('#sel-att-export-scope')?.addEventListener('change', (e) => {
+      this.attExportScope = e.target.value || 'both';
+    });
+
     container.querySelector('#btn-att-export-excel')?.addEventListener('click', () => {
-      this.exportAttendanceExcel(ym);
+      const scope = container.querySelector('#sel-att-export-scope')?.value || this.attExportScope || 'both';
+      this.exportAttendanceExcel(ym, scope);
     });
 
     container.querySelector('#btn-att-export-pdf')?.addEventListener('click', () => {
-      this.exportAttendancePdf(ym);
+      const scope = container.querySelector('#sel-att-export-scope')?.value || this.attExportScope || 'both';
+      this.exportAttendancePdf(ym, scope);
     });
 
     container.querySelector('#btn-att-delete-month')?.addEventListener('click', () => {
@@ -1713,7 +1724,7 @@ export class OfficeManager {
     renderList();
   }
 
-  exportAttendancePdf(ym) {
+  exportAttendancePdf(ym, scope = 'both') {
     const monthObj = this.data.attendanceByMonth?.[ym];
     if (!monthObj) {
       alert('Tháng này chưa được tạo bảng chấm công.');
@@ -1850,11 +1861,15 @@ export class OfficeManager {
       `;
     };
 
+    const includeWork = scope === 'both' || scope === 'work';
+    const includeMeal = scope === 'both' || scope === 'meal';
+    const pdfTitlePrefix = scope === 'work' ? 'Bang_Cham_Cong' : scope === 'meal' ? 'Bang_Cham_An_Ca' : 'Bang_Cham_Cong_An_Ca';
+
     const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Bang_Cham_Cong_An_Ca_${monthStr}_${yearStr}</title>
+  <title>${pdfTitlePrefix}_${monthStr}_${yearStr}</title>
   <style>
     @page { size: A4 landscape; margin: 0; }
     * { box-sizing: border-box; }
@@ -1896,8 +1911,8 @@ export class OfficeManager {
   </style>
 </head>
 <body>
-  ${buildPageHtml(false)}
-  ${buildPageHtml(true)}
+  ${includeWork ? buildPageHtml(false) : ''}
+  ${includeMeal ? (includeWork ? buildPageHtml(true) : buildPageHtml(true).replace('page-break', '')) : ''}
   <script>
     window.onload = function () {
       setTimeout(function () { window.print(); }, 250);
@@ -1916,7 +1931,7 @@ export class OfficeManager {
     win.document.close();
   }
 
-  async exportAttendanceExcel(ym) {
+  async exportAttendanceExcel(ym, scope = 'both') {
     if (!window.ExcelJS) {
       alert('Thư viện ExcelJS chưa sẵn sàng. Vui lòng tải lại trang.');
       return;
@@ -2195,20 +2210,23 @@ export class OfficeManager {
       };
     };
 
-    buildSheet('Cham Cong', false);
-    buildSheet('Cham An Ca', true);
+    if (scope === 'both' || scope === 'work') buildSheet('Cham Cong', false);
+    if (scope === 'both' || scope === 'meal') buildSheet('Cham An Ca', true);
+
+    const filePrefix = scope === 'work' ? 'Bang_Cham_Cong' : scope === 'meal' ? 'Bang_Cham_An_Ca' : 'Bang_Cham_Cong_An_Ca';
+    const scopeLabel = scope === 'work' ? 'Chấm công' : scope === 'meal' ? 'Chấm ăn ca' : 'Chấm công & Ăn ca';
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Bang_Cham_Cong_An_Ca_${monthStr}_${yearStr}.xlsx`;
+    a.download = `${filePrefix}_${monthStr}_${yearStr}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    this.showToast(`Đã xuất file Excel Chấm công & Ăn ca tháng ${monthStr}/${yearStr}!`, 'success');
+    this.showToast(`Đã xuất file Excel ${scopeLabel} tháng ${monthStr}/${yearStr}!`, 'success');
   }
 
   // ==================== TAB 2: KPI TUẦN ====================
