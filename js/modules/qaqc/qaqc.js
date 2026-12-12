@@ -27,6 +27,34 @@ function normalizeSignersList(list) {
   }));
 }
 
+function compressLogoFile(file, maxW = 240, maxH = 120) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Chưa chọn tệp ảnh'));
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width || maxW;
+        let h = img.height || maxH;
+        const ratio = Math.min(maxW / w, maxH / h, 1);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Không thể đọc tệp ảnh logo'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Lỗi đọc file ảnh'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function createEmptyProjectConfig() {
   return {
     sourceProjectId: '',
@@ -34,10 +62,13 @@ function createEmptyProjectConfig() {
     projectName: '',
     location: '',
     investor: '',
+    investorLogo: '',
     investorSigners: [],
     supervisionConsultant: '',
+    tvgsLogo: '',
     tvgsSigners: [],
     generalContractor: '',
+    generalContractorLogo: '',
     generalContractorSigners: [],
     managementBoard: '',
     qaqcLead: '',
@@ -79,6 +110,9 @@ export class QaqcManager {
     return {
       ...def,
       ...raw,
+      investorLogo: String(raw.investorLogo || ''),
+      tvgsLogo: String(raw.tvgsLogo || ''),
+      generalContractorLogo: String(raw.generalContractorLogo || ''),
       investorSigners: normalizeSignersList(raw.investorSigners),
       tvgsSigners: normalizeSignersList(raw.tvgsSigners),
       generalContractorSigners: normalizeSignersList(raw.generalContractorSigners),
@@ -88,6 +122,7 @@ export class QaqcManager {
             name: String(c.name || ''),
             contractNo: String(c.contractNo || ''),
             scope: String(c.scope || ''),
+            logo: String(c.logo || ''),
             signers: normalizeSignersList(c.signers),
           }))
         : [],
@@ -258,10 +293,13 @@ export class QaqcManager {
       ? groupBRoots
       : prjContracts.filter((c) => c.group === 'B' && !c.is_cpb && c.contract_type !== 'CPB');
 
-    const prevSignersByName = new Map(
+    const prevByName = new Map(
       (this.draftConfig?.contractors || [])
-        .filter((c) => c.name && Array.isArray(c.signers) && c.signers.length > 0)
-        .map((c) => [c.name.trim().toLowerCase(), normalizeSignersList(c.signers)])
+        .filter((c) => c.name)
+        .map((c) => [c.name.trim().toLowerCase(), {
+          signers: Array.isArray(c.signers) ? normalizeSignersList(c.signers) : [],
+          logo: String(c.logo || ''),
+        }])
     );
 
     fallbackGroupB.forEach((c, idx) => {
@@ -270,13 +308,15 @@ export class QaqcManager {
       const key = name.toLowerCase();
       const contractNo = String(c.contract_no || '').trim();
       const scope = String(c.scope_of_work || c.scope || '').trim();
+      const prev = prevByName.get(key);
       if (!contractorMap.has(key)) {
         contractorMap.set(key, {
           id: `CTR-${Date.now()}-${idx}`,
           name,
           contractNo,
           scope,
-          signers: prevSignersByName.get(key) || [],
+          logo: prev?.logo || '',
+          signers: prev?.signers || [],
         });
       } else {
         const existing = contractorMap.get(key);
@@ -387,7 +427,7 @@ export class QaqcManager {
     `;
   }
 
-  renderPartySignersBoxHtml(groupKey, label, signers = []) {
+  renderPartySignersBoxHtml(groupKey, logoKey, label, logoUrl = '', signers = []) {
     const list = Array.isArray(signers) ? signers : [];
     return `
       <div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--bg-body, rgba(0,0,0,0.015));">
@@ -396,6 +436,23 @@ export class QaqcManager {
           <button type="button" class="button button-outline qaqc-btn-add-party-signer" data-party-group="${groupKey}" style="padding:3px 8px; font-size:0.74rem;">
             <i class="fa-solid fa-plus"></i> Thêm đại diện
           </button>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px; padding:6px 8px; border:1px dashed var(--border); border-radius:6px; background:var(--bg-card, #fff);">
+          ${logoUrl
+            ? `<img src="${logoUrl}" alt="Logo" style="height:30px; max-width:90px; object-fit:contain; border-radius:4px;">`
+            : `<span style="font-size:0.74rem; color:var(--text-muted);">Chưa có logo</span>`
+          }
+          <div style="margin-left:auto; display:flex; gap:4px;">
+            <label class="button button-outline" style="padding:3px 8px; font-size:0.72rem; cursor:pointer; margin:0;">
+              <i class="fa-solid fa-image"></i> ${logoUrl ? 'Đổi logo' : 'Thêm logo'}
+              <input type="file" accept="image/*" class="qaqc-party-logo-input" data-logo-key="${logoKey}" style="display:none;">
+            </label>
+            ${logoUrl ? `
+              <button type="button" class="button button-outline qaqc-btn-del-party-logo" data-logo-key="${logoKey}" title="Xóa logo" style="padding:3px 7px; font-size:0.72rem; color:#dc2626; border-color:#fecaca;">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            ` : ''}
+          </div>
         </div>
         ${list.length === 0 ? `
           <div style="font-size:0.76rem; color:var(--text-muted); padding:4px 0;">Chưa có đại diện ký hồ sơ.</div>
@@ -419,13 +476,29 @@ export class QaqcManager {
     const selectedCpmsId = cfg.sourceProjectId || '';
 
     const contractorRowsHtml = (cfg.contractors || []).length === 0
-      ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.84rem;">Chưa có nhà thầu nào. Chọn dự án từ Quản lý Dự án để tự động lấy danh sách hoặc bấm "+ Thêm nhà thầu".</td></tr>`
+      ? `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.84rem;">Chưa có nhà thầu nào. Chọn dự án từ Quản lý Dự án để tự động lấy danh sách hoặc bấm "+ Thêm nhà thầu".</td></tr>`
       : cfg.contractors.map((c, idx) => {
         const signers = Array.isArray(c.signers) ? c.signers : [];
         return `
         <tr data-ctr-idx="${idx}">
           <td style="text-align:center; font-weight:600; vertical-align:top; padding-top:10px;">${idx + 1}</td>
           <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="name" value="${escapeHtml(c.name)}" placeholder="Tên nhà thầu" style="font-size:0.83rem; padding:6px 8px;"></td>
+          <td style="vertical-align:top; text-align:center;">
+            <div style="display:flex; flex-direction:column; align-items:center; gap:4px;">
+              ${c.logo ? `<img src="${c.logo}" alt="Logo" style="height:28px; max-width:84px; object-fit:contain; border-radius:4px; border:1px solid var(--border); padding:2px; background:#fff;">` : ''}
+              <div style="display:flex; gap:4px; align-items:center;">
+                <label class="button button-outline" style="padding:3px 7px; font-size:0.72rem; cursor:pointer; margin:0; white-space:nowrap;">
+                  <i class="fa-solid fa-image"></i> ${c.logo ? 'Đổi' : 'Logo'}
+                  <input type="file" accept="image/*" class="qaqc-ctr-logo-input" data-ctr-idx="${idx}" style="display:none;">
+                </label>
+                ${c.logo ? `
+                  <button type="button" class="button button-outline qaqc-btn-del-ctr-logo" data-ctr-idx="${idx}" title="Xóa logo" style="padding:3px 6px; font-size:0.72rem; color:#dc2626; border-color:#fecaca;">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </td>
           <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="contractNo" value="${escapeHtml(c.contractNo)}" placeholder="Số HĐ" style="font-size:0.83rem; padding:6px 8px;"></td>
           <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="scope" value="${escapeHtml(c.scope)}" placeholder="Gói thầu / Hạng mục" style="font-size:0.83rem; padding:6px 8px;"></td>
           <td style="vertical-align:top;">
@@ -557,12 +630,12 @@ export class QaqcManager {
         <div style="margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border);">
           <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px; color:var(--text-main);">
             <i class="fa-solid fa-signature" style="color:var(--primary); margin-right:6px;"></i>
-            Thành phần ký hồ sơ của Chủ đầu tư, TVGS & Tổng thầu
+            Logo & Thành phần ký hồ sơ của Chủ đầu tư, TVGS & Tổng thầu
           </div>
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:12px;">
-            ${this.renderPartySignersBoxHtml('investorSigners', 'Đại diện Chủ đầu tư', cfg.investorSigners)}
-            ${this.renderPartySignersBoxHtml('tvgsSigners', 'Đại diện Tư vấn giám sát (TVGS)', cfg.tvgsSigners)}
-            ${this.renderPartySignersBoxHtml('generalContractorSigners', 'Đại diện Tổng thầu', cfg.generalContractorSigners)}
+            ${this.renderPartySignersBoxHtml('investorSigners', 'investorLogo', 'Đại diện Chủ đầu tư', cfg.investorLogo, cfg.investorSigners)}
+            ${this.renderPartySignersBoxHtml('tvgsSigners', 'tvgsLogo', 'Đại diện Tư vấn giám sát (TVGS)', cfg.tvgsLogo, cfg.tvgsSigners)}
+            ${this.renderPartySignersBoxHtml('generalContractorSigners', 'generalContractorLogo', 'Đại diện Tổng thầu', cfg.generalContractorLogo, cfg.generalContractorSigners)}
           </div>
         </div>
 
@@ -589,10 +662,11 @@ export class QaqcManager {
               <thead>
                 <tr>
                   <th style="width:46px; text-align:center;">STT</th>
-                  <th style="min-width:210px;">Tên nhà thầu</th>
-                  <th style="min-width:170px;">Số hợp đồng</th>
-                  <th style="min-width:210px;">Gói thầu / Phạm vi công việc</th>
-                  <th style="min-width:300px;">Đại diện ký hồ sơ & Chức danh</th>
+                  <th style="min-width:200px;">Tên nhà thầu</th>
+                  <th style="width:115px; text-align:center;">Logo</th>
+                  <th style="min-width:160px;">Số hợp đồng</th>
+                  <th style="min-width:200px;">Gói thầu / Phạm vi công việc</th>
+                  <th style="min-width:290px;">Đại diện ký hồ sơ & Chức danh</th>
                   <th style="width:54px; text-align:center;">Xóa</th>
                 </tr>
               </thead>
@@ -811,6 +885,61 @@ export class QaqcManager {
       });
     });
 
+    root.querySelectorAll('.qaqc-party-logo-input').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        const logoKey = inp.getAttribute('data-logo-key');
+        if (!file || !logoKey) return;
+        this.collectDraftFromDom();
+        try {
+          this.draftConfig[logoKey] = await compressLogoFile(file);
+          this.render();
+          this.showToast('Đã tải lên logo công ty.', 'success');
+        } catch (err) {
+          this.showToast(err.message || 'Không thể tải ảnh logo.', 'error');
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-party-logo').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const logoKey = btn.getAttribute('data-logo-key');
+        if (logoKey) {
+          this.draftConfig[logoKey] = '';
+          this.render();
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-ctr-logo-input').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        const ctrIdx = Number(inp.getAttribute('data-ctr-idx'));
+        const item = this.draftConfig.contractors?.[ctrIdx];
+        if (!file || !item) return;
+        this.collectDraftFromDom();
+        try {
+          this.draftConfig.contractors[ctrIdx].logo = await compressLogoFile(file);
+          this.render();
+          this.showToast('Đã tải lên logo nhà thầu.', 'success');
+        } catch (err) {
+          this.showToast(err.message || 'Không thể tải ảnh logo.', 'error');
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-ctr-logo').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const ctrIdx = Number(btn.getAttribute('data-ctr-idx'));
+        if (this.draftConfig.contractors?.[ctrIdx]) {
+          this.draftConfig.contractors[ctrIdx].logo = '';
+          this.render();
+        }
+      });
+    });
+
     root.querySelector('#qaqc-btn-add-contractor')?.addEventListener('click', () => {
       this.collectDraftFromDom();
       this.draftConfig.contractors.push({
@@ -818,6 +947,7 @@ export class QaqcManager {
         name: '',
         contractNo: '',
         scope: '',
+        logo: '',
         signers: [],
       });
       this.render();
