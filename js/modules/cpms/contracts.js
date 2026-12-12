@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=6.8';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.0';
 
 export class ContractsManager {
   constructor() {
@@ -211,7 +211,7 @@ export class ContractsManager {
     const isDriveOnline = Boolean(gdriveSvc && gdriveSvc.isSignedIn());
 
     if (isDriveOnline && !skipDriveUpload) {
-      this.scheduleAutoSaveToDrive(isManual);
+      this.scheduleAutoSaveToDrive(isManual || Boolean(options?.immediateDriveSync));
     }
 
     if (!this.activeFileHandle && this.currentProjectId) {
@@ -13318,7 +13318,7 @@ export class ContractsManager {
 
           if (toastMsg) this.showToast(toastMsg, 'success');
           await db.put('documents', selectedDoc);
-          await this.syncToLocalFile();
+          await this.syncToLocalFile(false, { immediateDriveSync: true });
         };
 
         histCard.querySelectorAll('.reminder-step-btn').forEach((btn) => {

@@ -1105,7 +1105,7 @@ export class GoogleDriveService {
     if (item.sourceType === 'cpms') {
       const blob = await this.downloadBlobFile(item.fileId);
       const fileObj = new File([blob], item.fileName || `${item.projectId}.cpms`);
-      const { CPMSImporterExporter } = await import('./cpms-importer.js?v=6.2');
+      const { CPMSImporterExporter } = await import('./cpms-importer.js?v=7.0');
       const parsed = await CPMSImporterExporter.importCPMSFile(fileObj, { dryRun: true });
       const contracts = parsed.contracts || [];
       const payments = (parsed.payments || []).filter((p) => !p.is_header);
