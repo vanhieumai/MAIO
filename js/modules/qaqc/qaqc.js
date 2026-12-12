@@ -19,6 +19,14 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function normalizeSignersList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((s) => ({
+    name: String(s?.name || ''),
+    title: String(s?.title || ''),
+  }));
+}
+
 function createEmptyProjectConfig() {
   return {
     sourceProjectId: '',
@@ -26,8 +34,11 @@ function createEmptyProjectConfig() {
     projectName: '',
     location: '',
     investor: '',
+    investorSigners: [],
     supervisionConsultant: '',
+    tvgsSigners: [],
     generalContractor: '',
+    generalContractorSigners: [],
     managementBoard: '',
     qaqcLead: '',
     contractors: [],
@@ -68,14 +79,16 @@ export class QaqcManager {
     return {
       ...def,
       ...raw,
+      investorSigners: normalizeSignersList(raw.investorSigners),
+      tvgsSigners: normalizeSignersList(raw.tvgsSigners),
+      generalContractorSigners: normalizeSignersList(raw.generalContractorSigners),
       contractors: Array.isArray(raw.contractors)
         ? raw.contractors.map((c, idx) => ({
             id: c.id || `CTR-${Date.now()}-${idx}`,
             name: String(c.name || ''),
-            role: String(c.role || 'Nhà thầu thi công'),
             contractNo: String(c.contractNo || ''),
             scope: String(c.scope || ''),
-            contact: String(c.contact || ''),
+            signers: normalizeSignersList(c.signers),
           }))
         : [],
     };
@@ -245,28 +258,25 @@ export class QaqcManager {
       ? groupBRoots
       : prjContracts.filter((c) => c.group === 'B' && !c.is_cpb && c.contract_type !== 'CPB');
 
+    const prevSignersByName = new Map(
+      (this.draftConfig?.contractors || [])
+        .filter((c) => c.name && Array.isArray(c.signers) && c.signers.length > 0)
+        .map((c) => [c.name.trim().toLowerCase(), normalizeSignersList(c.signers)])
+    );
+
     fallbackGroupB.forEach((c, idx) => {
       const name = String(c.company_b || c.party_b || '').trim();
       if (!name) return;
-      const cat = String(c.category || '').toLowerCase();
-      let role = 'Nhà thầu thi công';
-      if (cat.includes('supply') || cat.includes('vật tư') || cat.includes('cung cấp')) {
-        role = 'Nhà cung cấp';
-      } else if (cat.includes('consult') || cat.includes('tư vấn')) {
-        role = 'Tư vấn';
-      }
       const key = name.toLowerCase();
-      const contractNo = String(c.display_no || c.contract_no || '').trim();
+      const contractNo = String(c.contract_no || '').trim();
       const scope = String(c.scope_of_work || c.scope || '').trim();
-      const contact = String(c.contact_person_b || c.rep_b || '').trim();
       if (!contractorMap.has(key)) {
         contractorMap.set(key, {
           id: `CTR-${Date.now()}-${idx}`,
           name,
-          role,
           contractNo,
           scope,
-          contact,
+          signers: prevSignersByName.get(key) || [],
         });
       } else {
         const existing = contractorMap.get(key);
@@ -275,9 +285,6 @@ export class QaqcManager {
         }
         if (scope && !existing.scope.includes(scope)) {
           existing.scope = existing.scope ? `${existing.scope}; ${scope}` : scope;
-        }
-        if (contact && !existing.contact) {
-          existing.contact = contact;
         }
       }
     });
@@ -380,6 +387,31 @@ export class QaqcManager {
     `;
   }
 
+  renderPartySignersBoxHtml(groupKey, label, signers = []) {
+    const list = Array.isArray(signers) ? signers : [];
+    return `
+      <div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--bg-body, rgba(0,0,0,0.015));">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <span style="font-size:0.8rem; font-weight:700; color:var(--text-main);">${escapeHtml(label)}</span>
+          <button type="button" class="button button-outline qaqc-btn-add-party-signer" data-party-group="${groupKey}" style="padding:3px 8px; font-size:0.74rem;">
+            <i class="fa-solid fa-plus"></i> Thêm đại diện
+          </button>
+        </div>
+        ${list.length === 0 ? `
+          <div style="font-size:0.76rem; color:var(--text-muted); padding:4px 0;">Chưa có đại diện ký hồ sơ.</div>
+        ` : list.map((s, sIdx) => `
+          <div class="qaqc-party-signer-row" data-party-group="${groupKey}" data-signer-idx="${sIdx}" style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+            <input type="text" class="form-control qaqc-party-signer-name" value="${escapeHtml(s.name)}" placeholder="Họ tên đại diện" style="flex:1.2; font-size:0.8rem; padding:5px 7px;">
+            <input type="text" class="form-control qaqc-party-signer-title" value="${escapeHtml(s.title)}" placeholder="Chức danh" style="flex:1; font-size:0.8rem; padding:5px 7px;">
+            <button type="button" class="button button-outline qaqc-btn-del-party-signer" data-party-group="${groupKey}" data-signer-idx="${sIdx}" title="Xóa đại diện" style="padding:4px 7px; color:#dc2626; border-color:#fecaca;">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
   renderSettingsTab() {
     const cfg = this.draftConfig || this.normalizeProjectConfig(this.data.projectSettings);
     const cpmsList = this.cpmsProjects || [];
@@ -387,26 +419,41 @@ export class QaqcManager {
     const selectedCpmsId = cfg.sourceProjectId || '';
 
     const contractorRowsHtml = (cfg.contractors || []).length === 0
-      ? `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.84rem;">Chưa có nhà thầu nào. Chọn dự án từ Quản lý Dự án để tự động lấy danh sách hoặc bấm "+ Thêm nhà thầu".</td></tr>`
-      : cfg.contractors.map((c, idx) => `
+      ? `<tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-muted); font-size:0.84rem;">Chưa có nhà thầu nào. Chọn dự án từ Quản lý Dự án để tự động lấy danh sách hoặc bấm "+ Thêm nhà thầu".</td></tr>`
+      : cfg.contractors.map((c, idx) => {
+        const signers = Array.isArray(c.signers) ? c.signers : [];
+        return `
         <tr data-ctr-idx="${idx}">
-          <td style="text-align:center; font-weight:600;">${idx + 1}</td>
-          <td><input type="text" class="form-control qaqc-ctr-input" data-field="name" value="${escapeHtml(c.name)}" placeholder="Tên nhà thầu" style="font-size:0.83rem; padding:6px 8px;"></td>
-          <td>
-            <select class="form-control qaqc-ctr-input" data-field="role" style="font-size:0.83rem; padding:6px 8px;">
-              ${['Nhà thầu thi công', 'Thầu phụ cơ điện (MEP)', 'Nhà cung cấp', 'Tư vấn', 'Khác'].map((r) => `<option value="${r}" ${c.role === r ? 'selected' : ''}>${r}</option>`).join('')}
-            </select>
+          <td style="text-align:center; font-weight:600; vertical-align:top; padding-top:10px;">${idx + 1}</td>
+          <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="name" value="${escapeHtml(c.name)}" placeholder="Tên nhà thầu" style="font-size:0.83rem; padding:6px 8px;"></td>
+          <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="contractNo" value="${escapeHtml(c.contractNo)}" placeholder="Số HĐ" style="font-size:0.83rem; padding:6px 8px;"></td>
+          <td style="vertical-align:top;"><input type="text" class="form-control qaqc-ctr-input" data-field="scope" value="${escapeHtml(c.scope)}" placeholder="Gói thầu / Hạng mục" style="font-size:0.83rem; padding:6px 8px;"></td>
+          <td style="vertical-align:top;">
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              ${signers.map((s, sIdx) => `
+                <div class="qaqc-ctr-signer-row" data-signer-idx="${sIdx}" style="display:flex; gap:5px; align-items:center;">
+                  <input type="text" class="form-control qaqc-ctr-signer-name" value="${escapeHtml(s.name)}" placeholder="Họ tên đại diện" style="flex:1.1; font-size:0.8rem; padding:5px 7px;">
+                  <input type="text" class="form-control qaqc-ctr-signer-title" value="${escapeHtml(s.title)}" placeholder="Chức danh" style="flex:1; font-size:0.8rem; padding:5px 7px;">
+                  <button type="button" class="button button-outline qaqc-btn-del-ctr-signer" data-ctr-idx="${idx}" data-signer-idx="${sIdx}" title="Xóa đại diện" style="padding:4px 7px; color:#dc2626; border-color:#fecaca;">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              `).join('')}
+              <div>
+                <button type="button" class="button button-outline qaqc-btn-add-ctr-signer" data-ctr-idx="${idx}" style="padding:3px 8px; font-size:0.74rem;">
+                  <i class="fa-solid fa-plus"></i> Thêm đại diện
+                </button>
+              </div>
+            </div>
           </td>
-          <td><input type="text" class="form-control qaqc-ctr-input" data-field="contractNo" value="${escapeHtml(c.contractNo)}" placeholder="Số HĐ" style="font-size:0.83rem; padding:6px 8px;"></td>
-          <td><input type="text" class="form-control qaqc-ctr-input" data-field="scope" value="${escapeHtml(c.scope)}" placeholder="Gói thầu / Hạng mục" style="font-size:0.83rem; padding:6px 8px;"></td>
-          <td><input type="text" class="form-control qaqc-ctr-input" data-field="contact" value="${escapeHtml(c.contact)}" placeholder="Chỉ huy trưởng / SĐT" style="font-size:0.83rem; padding:6px 8px;"></td>
-          <td style="text-align:center;">
+          <td style="text-align:center; vertical-align:top; padding-top:8px;">
             <button type="button" class="button button-outline qaqc-btn-del-ctr" data-idx="${idx}" title="Xóa nhà thầu" style="padding:4px 8px; color:#dc2626; border-color:#fecaca;">
               <i class="fa-solid fa-trash"></i>
             </button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
 
     return `
       <div class="card" style="padding: 18px 20px; margin-bottom: 16px; border-left: 4px solid var(--primary);">
@@ -507,6 +554,18 @@ export class QaqcManager {
           </div>
         </div>
 
+        <div style="margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--border);">
+          <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px; color:var(--text-main);">
+            <i class="fa-solid fa-signature" style="color:var(--primary); margin-right:6px;"></i>
+            Thành phần ký hồ sơ của Chủ đầu tư, TVGS & Tổng thầu
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:12px;">
+            ${this.renderPartySignersBoxHtml('investorSigners', 'Đại diện Chủ đầu tư', cfg.investorSigners)}
+            ${this.renderPartySignersBoxHtml('tvgsSigners', 'Đại diện Tư vấn giám sát (TVGS)', cfg.tvgsSigners)}
+            ${this.renderPartySignersBoxHtml('generalContractorSigners', 'Đại diện Tổng thầu', cfg.generalContractorSigners)}
+          </div>
+        </div>
+
         <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 10px;">
             <div>
@@ -531,10 +590,9 @@ export class QaqcManager {
                 <tr>
                   <th style="width:46px; text-align:center;">STT</th>
                   <th style="min-width:210px;">Tên nhà thầu</th>
-                  <th style="min-width:155px;">Vai trò</th>
-                  <th style="min-width:150px;">Số hợp đồng</th>
-                  <th style="min-width:200px;">Gói thầu / Phạm vi công việc</th>
-                  <th style="min-width:150px;">Đại diện / Liên hệ</th>
+                  <th style="min-width:170px;">Số hợp đồng</th>
+                  <th style="min-width:210px;">Gói thầu / Phạm vi công việc</th>
+                  <th style="min-width:300px;">Đại diện ký hồ sơ & Chức danh</th>
                   <th style="width:54px; text-align:center;">Xóa</th>
                 </tr>
               </thead>
@@ -574,6 +632,19 @@ export class QaqcManager {
     if (managementBoard !== undefined) this.draftConfig.managementBoard = managementBoard;
     if (qaqcLead !== undefined) this.draftConfig.qaqcLead = qaqcLead;
 
+    ['investorSigners', 'tvgsSigners', 'generalContractorSigners'].forEach((groupKey) => {
+      const partyRows = document.querySelectorAll(`#qaqc-module-root .qaqc-party-signer-row[data-party-group="${groupKey}"]`);
+      if (partyRows.length > 0 || document.querySelector(`#qaqc-module-root .qaqc-btn-add-party-signer[data-party-group="${groupKey}"]`)) {
+        const nextList = [];
+        partyRows.forEach((row) => {
+          const sName = row.querySelector('.qaqc-party-signer-name')?.value ?? '';
+          const sTitle = row.querySelector('.qaqc-party-signer-title')?.value ?? '';
+          nextList.push({ name: sName, title: sTitle });
+        });
+        this.draftConfig[groupKey] = nextList;
+      }
+    });
+
     const rows = document.querySelectorAll('#qaqc-module-root tr[data-ctr-idx]');
     if (rows.length > 0) {
       rows.forEach((tr) => {
@@ -584,6 +655,15 @@ export class QaqcManager {
           const f = inp.getAttribute('data-field');
           if (f) item[f] = inp.value;
         });
+        const signerRows = tr.querySelectorAll('.qaqc-ctr-signer-row');
+        const nextSigners = [];
+        signerRows.forEach((sr) => {
+          nextSigners.push({
+            name: sr.querySelector('.qaqc-ctr-signer-name')?.value ?? '',
+            title: sr.querySelector('.qaqc-ctr-signer-title')?.value ?? '',
+          });
+        });
+        item.signers = nextSigners;
       });
     }
   }
@@ -708,17 +788,64 @@ export class QaqcManager {
       this.showToast(`Đã nạp lại ${extracted.contractors.length} nhà thầu từ Quản lý Dự án.`, 'info');
     });
 
+    root.querySelectorAll('.qaqc-btn-add-party-signer').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const groupKey = btn.getAttribute('data-party-group');
+        if (!groupKey) return;
+        if (!Array.isArray(this.draftConfig[groupKey])) this.draftConfig[groupKey] = [];
+        this.draftConfig[groupKey].push({ name: '', title: '' });
+        this.render();
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-party-signer').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const groupKey = btn.getAttribute('data-party-group');
+        const sIdx = Number(btn.getAttribute('data-signer-idx'));
+        if (groupKey && Array.isArray(this.draftConfig[groupKey]) && !Number.isNaN(sIdx)) {
+          this.draftConfig[groupKey].splice(sIdx, 1);
+          this.render();
+        }
+      });
+    });
+
     root.querySelector('#qaqc-btn-add-contractor')?.addEventListener('click', () => {
       this.collectDraftFromDom();
       this.draftConfig.contractors.push({
         id: `CTR-${Date.now()}`,
         name: '',
-        role: 'Nhà thầu thi công',
         contractNo: '',
         scope: '',
-        contact: '',
+        signers: [],
       });
       this.render();
+    });
+
+    root.querySelectorAll('.qaqc-btn-add-ctr-signer').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const ctrIdx = Number(btn.getAttribute('data-ctr-idx'));
+        const item = this.draftConfig.contractors[ctrIdx];
+        if (!item) return;
+        if (!Array.isArray(item.signers)) item.signers = [];
+        item.signers.push({ name: '', title: '' });
+        this.render();
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-ctr-signer').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectDraftFromDom();
+        const ctrIdx = Number(btn.getAttribute('data-ctr-idx'));
+        const sIdx = Number(btn.getAttribute('data-signer-idx'));
+        const item = this.draftConfig.contractors[ctrIdx];
+        if (item && Array.isArray(item.signers) && !Number.isNaN(sIdx)) {
+          item.signers.splice(sIdx, 1);
+          this.render();
+        }
+      });
     });
 
     root.querySelectorAll('.qaqc-btn-del-ctr').forEach((btn) => {
@@ -752,7 +879,15 @@ export class QaqcManager {
         this.showToast('Vui lòng nhập Tên dự án trước khi lưu.', 'warning');
         return;
       }
-      this.draftConfig.contractors = (this.draftConfig.contractors || []).filter((c) => c.name.trim() || c.scope.trim() || c.contractNo.trim());
+      const cleanSigners = (arr) => (arr || [])
+        .map((s) => ({ name: String(s?.name || '').trim(), title: String(s?.title || '').trim() }))
+        .filter((s) => s.name || s.title);
+      this.draftConfig.investorSigners = cleanSigners(this.draftConfig.investorSigners);
+      this.draftConfig.tvgsSigners = cleanSigners(this.draftConfig.tvgsSigners);
+      this.draftConfig.generalContractorSigners = cleanSigners(this.draftConfig.generalContractorSigners);
+      this.draftConfig.contractors = (this.draftConfig.contractors || [])
+        .filter((c) => c.name.trim() || c.scope.trim() || c.contractNo.trim())
+        .map((c) => ({ ...c, signers: cleanSigners(c.signers) }));
       this.draftConfig.updatedAt = new Date().toISOString();
 
       const key = this.draftConfig.sourceProjectId || this.draftConfig.projectCode || this.draftConfig.projectName;
