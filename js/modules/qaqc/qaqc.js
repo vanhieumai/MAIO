@@ -731,11 +731,17 @@ export class QaqcManager {
                           <i class="fa-solid fa-xmark"></i>
                         </button>
                       </div>
-                      <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                      <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px;">
                         <label class="button button-outline" style="padding:4px 10px; font-size:0.76rem; cursor:pointer; margin:0; white-space:nowrap;">
                           <i class="fa-solid fa-camera"></i> Thêm hình ảnh (${imgs.length})
                           <input type="file" accept="image/*" multiple class="qaqc-chk-item-img-input" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" style="display:none;">
                         </label>
+                        <button type="button" class="button button-outline qaqc-btn-paste-chk-img" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" title="Đọc ảnh trực tiếp từ Clipboard" style="padding:4px 10px; font-size:0.76rem; white-space:nowrap;">
+                          <i class="fa-solid fa-paste"></i> Dán ảnh (Clipboard)
+                        </button>
+                        <div class="qaqc-paste-zone" tabindex="0" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" title="Bấm vào đây rồi nhấn Ctrl+V để dán ảnh chụp màn hình" style="padding:4px 10px; font-size:0.74rem; color:var(--text-muted); border:1px dashed var(--border); border-radius:6px; cursor:pointer; user-select:none; background:var(--bg-body, #f8fafc);">
+                          <i class="fa-regular fa-keyboard"></i> Bấm đây &amp; Ctrl+V
+                        </div>
                         ${imgs.map((imgSrc, imgIdx) => `
                           <div style="position:relative; display:inline-block; border:1px solid var(--border); border-radius:6px; overflow:hidden; background:#f8fafc;">
                             <img src="${imgSrc}" style="height:82px; max-width:140px; object-fit:cover; display:block;">
@@ -1080,27 +1086,79 @@ export class QaqcManager {
       });
     });
 
+    const addImagesToItem = async (sIdx, iIdx, files) => {
+      const list = Array.from(files || []).filter(Boolean);
+      if (list.length === 0) return;
+      this.collectActiveChecklistFromDom();
+      const item = active.sections?.[sIdx]?.items?.[iIdx];
+      if (!item) return;
+      if (!Array.isArray(item.images)) item.images = [];
+      const scrollY = window.scrollY;
+      const mainContainer = document.querySelector('.main-content');
+      const mainScrollTop = mainContainer ? mainContainer.scrollTop : 0;
+      try {
+        for (const f of list) {
+          const compressed = await compressEvidenceImage(f);
+          item.images.push(compressed);
+        }
+        this.saveLocal();
+        this.render();
+        window.scrollTo(0, scrollY);
+        if (mainContainer) mainContainer.scrollTop = mainScrollTop;
+        this.showToast(`Đã thêm ${list.length} hình ảnh cho mục #${item.stt}.`, 'success');
+      } catch (err) {
+        this.showToast(err.message || 'Lỗi tải hình ảnh.', 'error');
+      }
+    };
+
     root.querySelectorAll('.qaqc-chk-item-img-input').forEach((inp) => {
       inp.addEventListener('change', async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (files.length === 0) return;
-        this.collectActiveChecklistFromDom();
         const sIdx = Number(inp.getAttribute('data-sec-idx'));
         const iIdx = Number(inp.getAttribute('data-item-idx'));
-        const item = active.sections?.[sIdx]?.items?.[iIdx];
-        if (!item) return;
-        if (!Array.isArray(item.images)) item.images = [];
-        try {
-          for (const f of files) {
-            const compressed = await compressEvidenceImage(f);
-            item.images.push(compressed);
-          }
-          this.saveLocal();
-          this.render();
-          this.showToast(`Đã thêm ${files.length} hình ảnh cho mục #${item.stt}.`, 'success');
-        } catch (err) {
-          this.showToast(err.message || 'Lỗi tải hình ảnh.', 'error');
+        await addImagesToItem(sIdx, iIdx, e.target.files);
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-paste-chk-img').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const sIdx = Number(btn.getAttribute('data-sec-idx'));
+        const iIdx = Number(btn.getAttribute('data-item-idx'));
+        if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+          this.showToast('Trình duyệt không hỗ trợ đọc Clipboard bằng nút bấm. Hãy bấm ô "Bấm đây & Ctrl+V" rồi nhấn Ctrl+V.', 'warning');
+          return;
         }
+        try {
+          const clipItems = await navigator.clipboard.read();
+          const imageBlobs = [];
+          for (const ci of clipItems) {
+            const imgType = (ci.types || []).find((t) => t.startsWith('image/'));
+            if (imgType) {
+              imageBlobs.push(await ci.getType(imgType));
+            }
+          }
+          if (imageBlobs.length === 0) {
+            this.showToast('Không thấy hình ảnh nào trong Clipboard. Hãy copy ảnh hoặc chụp màn hình trước.', 'warning');
+            return;
+          }
+          await addImagesToItem(sIdx, iIdx, imageBlobs);
+        } catch (_) {
+          this.showToast('Trình duyệt chưa cấp quyền đọc Clipboard. Hãy bấm vào ô "Bấm đây & Ctrl+V" rồi nhấn Ctrl+V.', 'warning');
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-chk-item').forEach((itemEl) => {
+      itemEl.addEventListener('paste', async (e) => {
+        const items = Array.from(e.clipboardData?.items || []);
+        const imageFiles = items
+          .filter((it) => it.type && it.type.startsWith('image/'))
+          .map((it) => it.getAsFile())
+          .filter(Boolean);
+        if (imageFiles.length === 0) return;
+        e.preventDefault();
+        const sIdx = Number(itemEl.getAttribute('data-sec-idx'));
+        const iIdx = Number(itemEl.getAttribute('data-item-idx'));
+        await addImagesToItem(sIdx, iIdx, imageFiles);
       });
     });
 
@@ -1112,9 +1170,14 @@ export class QaqcManager {
         const imgIdx = Number(btn.getAttribute('data-img-idx'));
         const item = active.sections?.[sIdx]?.items?.[iIdx];
         if (item && Array.isArray(item.images) && !Number.isNaN(imgIdx)) {
+          const scrollY = window.scrollY;
+          const mainContainer = document.querySelector('.main-content');
+          const mainScrollTop = mainContainer ? mainContainer.scrollTop : 0;
           item.images.splice(imgIdx, 1);
           this.saveLocal();
           this.render();
+          window.scrollTo(0, scrollY);
+          if (mainContainer) mainContainer.scrollTop = mainScrollTop;
         }
       });
     });
