@@ -219,13 +219,17 @@ export class QaqcManager {
     } catch (_) {
       allContracts = window.__MAIO_CONTRACTS__?.contracts || [];
     }
-    const prjContracts = (allContracts || []).filter((c) => c.project_id === projectId);
-    const groupARoots = prjContracts.filter((c) => c.group === 'A' && !c.parent_id && !c.is_cpb);
-    const firstGroupA = groupARoots[0] || prjContracts.find((c) => c.group === 'A');
+    const prjContracts = (allContracts || []).filter((c) => {
+      if (c.project_id !== projectId) return false;
+      const st = String(c.status || '').trim().toLowerCase();
+      return st !== 'canceled' && st !== 'cancelled' && st !== 'đã hủy';
+    });
+    const groupARoots = prjContracts.filter((c) => c.group === 'A' && !c.parent_id && !c.is_cpb && c.contract_type !== 'CPB');
+    const firstGroupA = groupARoots.find((c) => c.company_a || c.company_b) || prjContracts.find((c) => c.group === 'A' && (c.company_a || c.company_b));
 
     // Tìm TVGS từ hợp đồng tư vấn giám sát (nếu có)
     const tvgsContract = prjContracts.find((c) => {
-      const text = `${c.scope || ''} ${c.category || ''} ${c.party_b || ''} ${c.contract_no || ''}`.toLowerCase();
+      const text = `${c.scope_of_work || ''} ${c.scope || ''} ${c.category || ''} ${c.company_b || ''} ${c.contract_no || ''}`.toLowerCase();
       return (
         text.includes('giám sát') ||
         text.includes('tvgs') ||
@@ -234,13 +238,15 @@ export class QaqcManager {
       );
     });
 
-    // Gom danh sách các nhà thầu (Nhóm B gốc hoặc các đơn vị tham gia)
+    // Gom danh sách các nhà thầu (Bên B của hợp đồng Nhóm B)
     const contractorMap = new Map();
-    const groupBList = prjContracts.filter((c) => c.group === 'B' && !c.is_cpb && !c.parent_id);
-    const fallbackGroupB = groupBList.length > 0 ? groupBList : prjContracts.filter((c) => c.group === 'B' && !c.is_cpb);
+    const groupBRoots = prjContracts.filter((c) => c.group === 'B' && !c.is_cpb && c.contract_type !== 'CPB' && !c.parent_id);
+    const fallbackGroupB = groupBRoots.length > 0
+      ? groupBRoots
+      : prjContracts.filter((c) => c.group === 'B' && !c.is_cpb && c.contract_type !== 'CPB');
 
     fallbackGroupB.forEach((c, idx) => {
-      const name = String(c.party_b || '').trim();
+      const name = String(c.company_b || c.party_b || '').trim();
       if (!name) return;
       const cat = String(c.category || '').toLowerCase();
       let role = 'Nhà thầu thi công';
@@ -250,8 +256,9 @@ export class QaqcManager {
         role = 'Tư vấn';
       }
       const key = name.toLowerCase();
-      const contractNo = String(c.contract_no || '').trim();
-      const scope = String(c.scope || '').trim();
+      const contractNo = String(c.display_no || c.contract_no || '').trim();
+      const scope = String(c.scope_of_work || c.scope || '').trim();
+      const contact = String(c.contact_person_b || c.rep_b || '').trim();
       if (!contractorMap.has(key)) {
         contractorMap.set(key, {
           id: `CTR-${Date.now()}-${idx}`,
@@ -259,7 +266,7 @@ export class QaqcManager {
           role,
           contractNo,
           scope,
-          contact: '',
+          contact,
         });
       } else {
         const existing = contractorMap.get(key);
@@ -269,11 +276,15 @@ export class QaqcManager {
         if (scope && !existing.scope.includes(scope)) {
           existing.scope = existing.scope ? `${existing.scope}; ${scope}` : scope;
         }
+        if (contact && !existing.contact) {
+          existing.contact = contact;
+        }
       }
     });
 
-    const investor = String(project.client || firstGroupA?.party_a || '').trim();
-    const generalContractor = String(project.contractor || firstGroupA?.party_b || '').trim();
+    // Chủ đầu tư = Bên A của hợp đồng Nhóm A; Tổng thầu = Bên B của hợp đồng Nhóm A
+    const investor = String(firstGroupA?.company_a || firstGroupA?.party_a || project.client || '').trim();
+    const generalContractor = String(firstGroupA?.company_b || firstGroupA?.party_b || project.contractor || '').trim();
 
     return {
       sourceProjectId: project.id,
@@ -281,7 +292,7 @@ export class QaqcManager {
       projectName: String(project.name || project.id || '').trim(),
       location: String(project.location || '').trim(),
       investor,
-      supervisionConsultant: String(tvgsContract?.party_b || '').trim(),
+      supervisionConsultant: String(tvgsContract?.company_b || tvgsContract?.party_b || '').trim(),
       generalContractor,
       managementBoard: this.draftConfig?.managementBoard || '',
       qaqcLead: this.draftConfig?.qaqcLead || '',
