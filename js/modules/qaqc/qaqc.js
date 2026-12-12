@@ -10,6 +10,14 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { gdrive } from '../../core/gdrive.js?v=7.0';
+import {
+  compressEvidenceImage,
+  parseChecklistTextOrHtml,
+  parseChecklistExcelFile,
+  exportChecklistToWord,
+  exportChecklistToExcel,
+  exportChecklistToPdf,
+} from './checklist-io.js?v=1.0';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -93,6 +101,8 @@ export class QaqcManager {
       activeProjectId: '',
       projectSettings: createEmptyProjectConfig(),
       projectsById: {},
+      activeChecklistId: '',
+      checklists: [],
     };
   }
 
@@ -143,6 +153,8 @@ export class QaqcManager {
       activeProjectId: raw.activeProjectId || '',
       projectSettings: this.normalizeProjectConfig(raw.projectSettings),
       projectsById,
+      activeChecklistId: raw.activeChecklistId || '',
+      checklists: Array.isArray(raw.checklists) ? raw.checklists : [],
     };
   }
 
@@ -425,6 +437,741 @@ export class QaqcManager {
         </p>
       </div>
     `;
+  }
+
+  getActiveChecklist() {
+    const list = Array.isArray(this.data.checklists) ? this.data.checklists : [];
+    if (list.length === 0) return null;
+    const found = list.find((c) => c.id === this.data.activeChecklistId);
+    if (found) return found;
+    this.data.activeChecklistId = list[0].id;
+    return list[0];
+  }
+
+  createChecklistFromParsed(parsed) {
+    const cfg = this.data?.projectSettings || createEmptyProjectConfig();
+    const firstTvgsSigner = cfg.tvgsSigners?.[0] || cfg.investorSigners?.[0] || { name: '', title: '' };
+    const firstTtSigner = cfg.generalContractorSigners?.[0] || { name: '', title: '' };
+    return {
+      id: `CHK-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title: parsed?.title || 'BIÊN BẢN KIỂM TRA (CHECKLIST)',
+      inspectionDate: parsed?.inspectionDate || new Date().toISOString().slice(0, 10),
+      workItem: parsed?.workItem || '',
+      location: parsed?.location || '',
+      reportNo: parsed?.reportNo || '',
+      drawings: parsed?.drawings || '',
+      attachments: parsed?.attachments || '',
+      basis: parsed?.basis || '',
+      tvgsSource: cfg.supervisionConsultant ? 'tvgs' : 'investor',
+      tvgsUnitName: cfg.supervisionConsultant || cfg.investor || '',
+      tvgsLogo: cfg.tvgsLogo || cfg.investorLogo || '',
+      tvgsSignerName: firstTvgsSigner.name || '',
+      tvgsSignerTitle: firstTvgsSigner.title || '',
+      generalContractorUnitName: cfg.generalContractor || '',
+      generalContractorLogo: cfg.generalContractorLogo || '',
+      generalContractorSignerName: firstTtSigner.name || '',
+      generalContractorSignerTitle: firstTtSigner.title || '',
+      contractorId: '',
+      contractorUnitName: '',
+      contractorLogo: '',
+      contractorSignerName: '',
+      contractorSignerTitle: '',
+      conclusion: parsed?.conclusion || '',
+      sections: Array.isArray(parsed?.sections) ? parsed.sections : [],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  renderChecklistsTab() {
+    const list = Array.isArray(this.data.checklists) ? this.data.checklists : [];
+    const active = this.getActiveChecklist();
+    const cfg = this.data?.projectSettings || createEmptyProjectConfig();
+
+    const headerBarHtml = `
+      <div class="card" style="padding: 14px 18px; margin-bottom: 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" id="qaqc-btn-add-checklist" class="button button-primary">
+            <i class="fa-solid fa-plus"></i> Thêm Checklist
+          </button>
+          ${list.length > 0 ? `
+            <select id="qaqc-chk-selector" class="form-control" style="min-width:260px; max-width:440px;">
+              ${list.map((c, idx) => `
+                <option value="${escapeHtml(c.id)}" ${active?.id === c.id ? 'selected' : ''}>
+                  #${idx + 1}: ${escapeHtml(c.reportNo ? `${c.reportNo} — ` : '')}${escapeHtml(c.title || 'Checklist')}
+                </option>
+              `).join('')}
+            </select>
+            <button type="button" id="qaqc-btn-del-checklist" class="button button-outline" title="Xóa checklist đang chọn" style="color:#dc2626; border-color:#fecaca; padding:7px 10px;">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          ` : ''}
+        </div>
+        ${active ? `
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="qaqc-btn-save-checklist" class="button button-outline" style="border-color:var(--primary); color:var(--primary);">
+              <i class="fa-solid fa-floppy-disk"></i> Lưu Checklist
+            </button>
+            <button type="button" id="qaqc-btn-export-word" class="button button-outline">
+              <i class="fa-solid fa-file-word" style="color:#2563eb;"></i> Xuất Word (.doc)
+            </button>
+            <button type="button" id="qaqc-btn-export-excel" class="button button-outline">
+              <i class="fa-solid fa-file-excel" style="color:#16a34a;"></i> Xuất Excel (.xlsx)
+            </button>
+            <button type="button" id="qaqc-btn-export-pdf" class="button button-primary">
+              <i class="fa-solid fa-file-pdf"></i> Xuất PDF / In
+            </button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    if (!active) {
+      return `
+        ${this.buildProjectBannerHtml()}
+        ${headerBarHtml}
+        <div class="card" style="text-align: center; padding: 48px;">
+          <i class="fa-solid fa-clipboard-check" style="font-size: 3rem; color: var(--primary); margin-bottom: 16px;"></i>
+          <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 8px;">Chưa có Biên bản kiểm tra (Checklist) nào</h2>
+          <p style="color: var(--text-muted); max-width: 580px; margin: 0 auto 20px;">
+            Bấm nút <strong>+ Thêm Checklist</strong> để dán bảng checklist (từ Word/Excel/Chat), nhập từ file Excel, hoặc tạo mới và đính kèm hình ảnh hiện trường cho từng mục.
+          </p>
+        </div>
+      `;
+    }
+
+    const tvgsPool = active.tvgsSource === 'investor' ? (cfg.investorSigners || []) : (cfg.tvgsSigners || []);
+    const ttPool = cfg.generalContractorSigners || [];
+    const contractorsList = cfg.contractors || [];
+    const selectedCtr = contractorsList.find((c) => c.id === active.contractorId || (active.contractorUnitName && c.name === active.contractorUnitName));
+    const ntcPool = selectedCtr?.signers || [];
+
+    const totalItems = (active.sections || []).reduce((s, sec) => s + (sec.items?.length || 0), 0);
+    let runningStt = 0;
+
+    return `
+      ${this.buildProjectBannerHtml()}
+      ${headerBarHtml}
+
+      <div class="card" style="padding: 18px 20px; margin-bottom: 16px;">
+        <h3 style="font-size: 1rem; font-weight: 700; margin: 0 0 12px;">Thông tin chung Biên bản kiểm tra</h3>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
+          <div class="form-group" style="grid-column: span 2;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Tên biên bản (Checklist)</label>
+            <input type="text" id="qaqc-chk-title" class="form-control" value="${escapeHtml(active.title)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Ngày kiểm tra</label>
+            <input type="date" id="qaqc-chk-date" class="form-control" value="${escapeHtml(active.inspectionDate)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Số biên bản</label>
+            <input type="text" id="qaqc-chk-report-no" class="form-control" value="${escapeHtml(active.reportNo)}" placeholder="VD: CHC1/EC.CTC/NT/PM/...">
+          </div>
+          <div class="form-group" style="grid-column: span 2;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Hạng mục công việc</label>
+            <input type="text" id="qaqc-chk-work-item" class="form-control" value="${escapeHtml(active.workItem)}">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Vị trí</label>
+            <input type="text" id="qaqc-chk-location" class="form-control" value="${escapeHtml(active.location)}">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Theo các bản vẽ</label>
+            <input type="text" id="qaqc-chk-drawings" class="form-control" value="${escapeHtml(active.drawings)}">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Đính kèm</label>
+            <input type="text" id="qaqc-chk-attachments" class="form-control" value="${escapeHtml(active.attachments)}">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label class="form-label" style="font-size:0.8rem; font-weight:600;">Căn cứ</label>
+            <input type="text" id="qaqc-chk-basis" class="form-control" value="${escapeHtml(active.basis)}">
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 18px 20px; margin-bottom: 16px;">
+        <h3 style="font-size: 1rem; font-weight: 700; margin: 0 0 12px;">
+          <i class="fa-solid fa-users-gear" style="color:var(--primary); margin-right:6px;"></i>
+          Lựa chọn Tên các đơn vị & Người ký biên bản
+        </h3>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;">
+          <!-- TVGS / CĐT -->
+          <div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-weight:700; font-size:0.86rem;">Tư vấn giám sát / CĐT</span>
+              ${active.tvgsLogo ? `<img src="${active.tvgsLogo}" style="height:24px; max-width:75px; object-fit:contain;">` : ''}
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Chọn từ Cài đặt</label>
+              <select id="qaqc-chk-tvgs-source" class="form-control" style="font-size:0.82rem; padding:6px 8px;">
+                <option value="tvgs" ${active.tvgsSource !== 'investor' ? 'selected' : ''}>TVGS: ${escapeHtml(cfg.supervisionConsultant || '(Chưa cài đặt)')}</option>
+                <option value="investor" ${active.tvgsSource === 'investor' ? 'selected' : ''}>Chủ đầu tư: ${escapeHtml(cfg.investor || '(Chưa cài đặt)')}</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Tên đơn vị hiển thị</label>
+              <input type="text" id="qaqc-chk-tvgs-unit" class="form-control" value="${escapeHtml(active.tvgsUnitName)}" placeholder="VD: TVGS Artelia" style="font-size:0.82rem; padding:6px 8px;">
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Chọn nhanh người ký</label>
+              <select id="qaqc-chk-tvgs-signer-pick" class="form-control" style="font-size:0.82rem; padding:6px 8px;">
+                <option value="">-- Chọn từ danh sách đã cài đặt --</option>
+                ${tvgsPool.map((s, idx) => `<option value="${idx}" ${active.tvgsSignerName === s.name ? 'selected' : ''}>${escapeHtml(s.name)}${s.title ? ` (${escapeHtml(s.title)})` : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="qaqc-chk-tvgs-signer-name" class="form-control" value="${escapeHtml(active.tvgsSignerName)}" placeholder="Họ tên người ký" style="flex:1.1; font-size:0.82rem; padding:6px 8px;">
+              <input type="text" id="qaqc-chk-tvgs-signer-title" class="form-control" value="${escapeHtml(active.tvgsSignerTitle)}" placeholder="Chức danh" style="flex:1; font-size:0.82rem; padding:6px 8px;">
+            </div>
+          </div>
+
+          <!-- Tổng thầu -->
+          <div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-weight:700; font-size:0.86rem;">Tổng thầu</span>
+              ${active.generalContractorLogo ? `<img src="${active.generalContractorLogo}" style="height:24px; max-width:75px; object-fit:contain;">` : ''}
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Tên đơn vị Tổng thầu</label>
+              <input type="text" id="qaqc-chk-tt-unit" class="form-control" value="${escapeHtml(active.generalContractorUnitName)}" placeholder="VD: Tổng thầu VNCN E&C" style="font-size:0.82rem; padding:6px 8px;">
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Chọn nhanh người ký</label>
+              <select id="qaqc-chk-tt-signer-pick" class="form-control" style="font-size:0.82rem; padding:6px 8px;">
+                <option value="">-- Chọn từ danh sách đã cài đặt --</option>
+                ${ttPool.map((s, idx) => `<option value="${idx}" ${active.generalContractorSignerName === s.name ? 'selected' : ''}>${escapeHtml(s.name)}${s.title ? ` (${escapeHtml(s.title)})` : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="qaqc-chk-tt-signer-name" class="form-control" value="${escapeHtml(active.generalContractorSignerName)}" placeholder="Họ tên người ký" style="flex:1.1; font-size:0.82rem; padding:6px 8px;">
+              <input type="text" id="qaqc-chk-tt-signer-title" class="form-control" value="${escapeHtml(active.generalContractorSignerTitle)}" placeholder="Chức danh" style="flex:1; font-size:0.82rem; padding:6px 8px;">
+            </div>
+          </div>
+
+          <!-- Nhà thầu -->
+          <div style="border:1px solid var(--border); border-radius:8px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-weight:700; font-size:0.86rem;">Nhà thầu thực hiện</span>
+              ${active.contractorLogo ? `<img src="${active.contractorLogo}" style="height:24px; max-width:75px; object-fit:contain;">` : ''}
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Chọn Nhà thầu từ Cài đặt</label>
+              <select id="qaqc-chk-ntc-pick" class="form-control" style="font-size:0.82rem; padding:6px 8px;">
+                <option value="">-- Chọn nhà thầu --</option>
+                ${contractorsList.map((c) => `<option value="${escapeHtml(c.id)}" ${selectedCtr?.id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Tên đơn vị hiển thị</label>
+              <input type="text" id="qaqc-chk-ntc-unit" class="form-control" value="${escapeHtml(active.contractorUnitName)}" placeholder="VD: Nhà thầu TTTC" style="font-size:0.82rem; padding:6px 8px;">
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label class="form-label" style="font-size:0.76rem;">Chọn nhanh người ký</label>
+              <select id="qaqc-chk-ntc-signer-pick" class="form-control" style="font-size:0.82rem; padding:6px 8px;">
+                <option value="">-- Chọn từ danh sách của nhà thầu --</option>
+                ${ntcPool.map((s, idx) => `<option value="${idx}" ${active.contractorSignerName === s.name ? 'selected' : ''}>${escapeHtml(s.name)}${s.title ? ` (${escapeHtml(s.title)})` : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="qaqc-chk-ntc-signer-name" class="form-control" value="${escapeHtml(active.contractorSignerName)}" placeholder="Họ tên người ký" style="flex:1.1; font-size:0.82rem; padding:6px 8px;">
+              <input type="text" id="qaqc-chk-ntc-signer-title" class="form-control" value="${escapeHtml(active.contractorSignerTitle)}" placeholder="Chức danh" style="flex:1; font-size:0.82rem; padding:6px 8px;">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 18px 20px; margin-bottom: 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 12px;">
+          <div>
+            <h3 style="font-size: 1rem; font-weight: 700; margin: 0;">Nội dung kiểm tra & Hình ảnh hiện trường (${totalItems} mục)</h3>
+            <div style="font-size:0.78rem; color:var(--text-muted);">P: Đạt | NC: Không đạt | N: Không kiểm tra | NA: Không áp dụng</div>
+          </div>
+          <button type="button" id="qaqc-btn-add-section" class="button button-outline" style="padding:5px 12px; font-size:0.8rem;">
+            <i class="fa-solid fa-folder-plus"></i> Thêm khu vực
+          </button>
+        </div>
+
+        ${(active.sections || []).map((sec, secIdx) => {
+          const items = sec.items || [];
+          return `
+            <div class="qaqc-chk-section" data-sec-idx="${secIdx}" style="border:1px solid var(--border); border-radius:8px; margin-bottom:14px; overflow:hidden;">
+              <div style="background:var(--bg-body, #f1f5f9); padding:8px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid var(--border);">
+                <input type="text" class="form-control qaqc-chk-sec-title" value="${escapeHtml(sec.title)}" style="font-weight:700; font-size:0.88rem; max-width:520px; padding:5px 8px;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <span style="font-size:0.78rem; color:var(--text-muted);">${items.length} mục</span>
+                  <button type="button" class="button button-outline qaqc-btn-add-chk-item" data-sec-idx="${secIdx}" style="padding:4px 9px; font-size:0.76rem;">
+                    <i class="fa-solid fa-plus"></i> Thêm mục
+                  </button>
+                  <button type="button" class="button button-outline qaqc-btn-del-chk-sec" data-sec-idx="${secIdx}" title="Xóa khu vực" style="padding:4px 8px; font-size:0.76rem; color:#dc2626; border-color:#fecaca;">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+              <div style="padding: 10px 12px; display:flex; flex-direction:column; gap:10px;">
+                ${items.length === 0 ? `<div style="font-size:0.82rem; color:var(--text-muted);">Chưa có mục nào trong khu vực này.</div>` : items.map((it, itIdx) => {
+                  runningStt += 1;
+                  const imgs = Array.isArray(it.images) ? it.images : [];
+                  return `
+                    <div class="qaqc-chk-item" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" style="border:1px solid var(--border); border-radius:6px; padding:10px; background:var(--bg-card, #fff);">
+                      <div style="display:grid; grid-template-columns: 52px minmax(220px, 1.8fr) minmax(140px, 1fr) 72px 72px 72px 38px; gap:8px; align-items:center;">
+                        <input type="text" class="form-control qaqc-chk-item-stt" value="${escapeHtml(it.stt || String(runningStt))}" style="text-align:center; font-weight:700; font-size:0.82rem; padding:6px 4px;">
+                        <input type="text" class="form-control qaqc-chk-item-content" value="${escapeHtml(it.content)}" placeholder="Nội dung mục nghiệm thu" style="font-size:0.83rem; padding:6px 8px;">
+                        <input type="text" class="form-control qaqc-chk-item-opinion" value="${escapeHtml(it.opinion)}" placeholder="Ý kiến (VD: Chưa xử lý)" style="font-size:0.82rem; padding:6px 8px;">
+                        ${['tvgsStatus', 'ttStatus', 'ntcStatus'].map((field, fIdx) => {
+                          const lbl = ['TVGS', 'TT', 'NTC'][fIdx];
+                          const val = it[field] || 'NC';
+                          return `
+                            <select class="form-control qaqc-chk-item-status" data-field="${field}" title="${lbl}" style="font-size:0.8rem; padding:6px 4px; font-weight:700;">
+                              ${['P', 'NC', 'N', 'NA'].map((opt) => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                            </select>
+                          `;
+                        }).join('')}
+                        <button type="button" class="button button-outline qaqc-btn-del-chk-item" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" title="Xóa mục" style="padding:5px 8px; color:#dc2626; border-color:#fecaca;">
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                      <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                        <label class="button button-outline" style="padding:4px 10px; font-size:0.76rem; cursor:pointer; margin:0; white-space:nowrap;">
+                          <i class="fa-solid fa-camera"></i> Thêm hình ảnh (${imgs.length})
+                          <input type="file" accept="image/*" multiple class="qaqc-chk-item-img-input" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" style="display:none;">
+                        </label>
+                        ${imgs.map((imgSrc, imgIdx) => `
+                          <div style="position:relative; display:inline-block; border:1px solid var(--border); border-radius:6px; overflow:hidden; background:#f8fafc;">
+                            <img src="${imgSrc}" style="height:82px; max-width:140px; object-fit:cover; display:block;">
+                            <button type="button" class="qaqc-btn-del-chk-img" data-sec-idx="${secIdx}" data-item-idx="${itIdx}" data-img-idx="${imgIdx}" title="Xóa ảnh" style="position:absolute; top:2px; right:2px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(220,38,38,0.9); color:#fff; font-size:0.7rem; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                              <i class="fa-solid fa-xmark"></i>
+                            </button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        <div style="margin-top: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label class="form-label" style="font-size:0.84rem; font-weight:700; margin:0;">Ý kiến nhận xét / Kết luận nghiệm thu</label>
+            <button type="button" id="qaqc-btn-auto-conclusion" class="button button-outline" style="padding:4px 10px; font-size:0.76rem;">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Tự động tổng hợp kết luận
+            </button>
+          </div>
+          <textarea id="qaqc-chk-conclusion" class="form-control" rows="4" style="font-size:0.84rem;">${escapeHtml(active.conclusion)}</textarea>
+        </div>
+      </div>
+    `;
+  }
+
+  collectActiveChecklistFromDom() {
+    const active = this.getActiveChecklist();
+    if (!active) return;
+    const val = (id) => {
+      const el = document.getElementById(id);
+      return el ? el.value : undefined;
+    };
+    const title = val('qaqc-chk-title');
+    if (title !== undefined) active.title = title.trim();
+    const date = val('qaqc-chk-date');
+    if (date !== undefined) active.inspectionDate = date;
+    const reportNo = val('qaqc-chk-report-no');
+    if (reportNo !== undefined) active.reportNo = reportNo.trim();
+    const workItem = val('qaqc-chk-work-item');
+    if (workItem !== undefined) active.workItem = workItem.trim();
+    const location = val('qaqc-chk-location');
+    if (location !== undefined) active.location = location.trim();
+    const drawings = val('qaqc-chk-drawings');
+    if (drawings !== undefined) active.drawings = drawings.trim();
+    const attachments = val('qaqc-chk-attachments');
+    if (attachments !== undefined) active.attachments = attachments.trim();
+    const basis = val('qaqc-chk-basis');
+    if (basis !== undefined) active.basis = basis.trim();
+    const conclusion = val('qaqc-chk-conclusion');
+    if (conclusion !== undefined) active.conclusion = conclusion.trim();
+
+    const tvgsUnit = val('qaqc-chk-tvgs-unit');
+    if (tvgsUnit !== undefined) active.tvgsUnitName = tvgsUnit.trim();
+    const tvgsSignerName = val('qaqc-chk-tvgs-signer-name');
+    if (tvgsSignerName !== undefined) active.tvgsSignerName = tvgsSignerName.trim();
+    const tvgsSignerTitle = val('qaqc-chk-tvgs-signer-title');
+    if (tvgsSignerTitle !== undefined) active.tvgsSignerTitle = tvgsSignerTitle.trim();
+
+    const ttUnit = val('qaqc-chk-tt-unit');
+    if (ttUnit !== undefined) active.generalContractorUnitName = ttUnit.trim();
+    const ttSignerName = val('qaqc-chk-tt-signer-name');
+    if (ttSignerName !== undefined) active.generalContractorSignerName = ttSignerName.trim();
+    const ttSignerTitle = val('qaqc-chk-tt-signer-title');
+    if (ttSignerTitle !== undefined) active.generalContractorSignerTitle = ttSignerTitle.trim();
+
+    const ntcUnit = val('qaqc-chk-ntc-unit');
+    if (ntcUnit !== undefined) active.contractorUnitName = ntcUnit.trim();
+    const ntcSignerName = val('qaqc-chk-ntc-signer-name');
+    if (ntcSignerName !== undefined) active.contractorSignerName = ntcSignerName.trim();
+    const ntcSignerTitle = val('qaqc-chk-ntc-signer-title');
+    if (ntcSignerTitle !== undefined) active.contractorSignerTitle = ntcSignerTitle.trim();
+
+    document.querySelectorAll('#qaqc-module-root .qaqc-chk-section').forEach((secEl) => {
+      const sIdx = Number(secEl.getAttribute('data-sec-idx'));
+      const sec = active.sections?.[sIdx];
+      if (!sec) return;
+      const secTitle = secEl.querySelector('.qaqc-chk-sec-title')?.value;
+      if (secTitle !== undefined) sec.title = secTitle.trim();
+
+      secEl.querySelectorAll('.qaqc-chk-item').forEach((itEl) => {
+        const iIdx = Number(itEl.getAttribute('data-item-idx'));
+        const item = sec.items?.[iIdx];
+        if (!item) return;
+        item.stt = itEl.querySelector('.qaqc-chk-item-stt')?.value?.trim() || item.stt;
+        item.content = itEl.querySelector('.qaqc-chk-item-content')?.value ?? item.content;
+        item.opinion = itEl.querySelector('.qaqc-chk-item-opinion')?.value ?? item.opinion;
+        itEl.querySelectorAll('.qaqc-chk-item-status').forEach((sel) => {
+          const f = sel.getAttribute('data-field');
+          if (f) item[f] = sel.value;
+        });
+      });
+    });
+
+    active.updatedAt = new Date().toISOString();
+  }
+
+  openAddChecklistModal() {
+    document.getElementById('qaqc-add-checklist-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'qaqc-add-checklist-modal';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.innerHTML = `
+      <div class="card" style="width:100%; max-width:760px; max-height:90vh; overflow:auto; padding:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+          <h3 style="margin:0; font-size:1.05rem; font-weight:700;">Thêm Biên bản kiểm tra (Checklist)</h3>
+          <button type="button" id="qaqc-close-add-chk" class="button button-outline" style="padding:4px 10px;"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <label class="form-label" style="font-size:0.84rem; font-weight:600;">Cách 1: Tải lên từ file Excel (.xlsx, .xls)</label>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="file" id="qaqc-chk-excel-file" accept=".xlsx,.xls" class="form-control" style="flex:1;">
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <label class="form-label" style="font-size:0.84rem; font-weight:600;">Cách 2: Dán nội dung bảng Checklist (từ Word, Excel hoặc Markdown)</label>
+          <textarea id="qaqc-chk-paste-input" class="form-control" rows="10" placeholder="Dán bảng checklist vào đây... Hệ thống sẽ tự động tách tên biên bản, hạng mục, các khu vực (I, II, III...), từng mục nghiệm thu và tạo nút thêm hình ảnh cho mỗi mục."></textarea>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <button type="button" id="qaqc-chk-create-blank" class="button button-outline">
+            <i class="fa-solid fa-file"></i> Tạo Checklist trống
+          </button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="qaqc-cancel-add-chk" class="button button-outline">Hủy</button>
+            <button type="button" id="qaqc-confirm-add-chk" class="button button-primary">
+              <i class="fa-solid fa-check"></i> Đọc & Tạo Checklist
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const close = () => modal.remove();
+    modal.querySelector('#qaqc-close-add-chk').onclick = close;
+    modal.querySelector('#qaqc-cancel-add-chk').onclick = close;
+
+    const addAndActivate = (parsed) => {
+      const next = this.createChecklistFromParsed(parsed);
+      if (!Array.isArray(this.data.checklists)) this.data.checklists = [];
+      this.data.checklists.unshift(next);
+      this.data.activeChecklistId = next.id;
+      this.saveLocal();
+      close();
+      this.render();
+      const count = (next.sections || []).reduce((s, sec) => s + (sec.items?.length || 0), 0);
+      this.showToast(`Đã tạo Checklist "${next.title}" (${count} mục).`, 'success');
+    };
+
+    modal.querySelector('#qaqc-chk-create-blank').onclick = () => {
+      addAndActivate({
+        title: 'BIÊN BẢN KIỂM TRA (CHECKLIST)',
+        sections: [{ id: `SEC-${Date.now()}`, title: 'I. Danh mục kiểm tra', items: [] }],
+      });
+    };
+
+    modal.querySelector('#qaqc-chk-excel-file').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = await parseChecklistExcelFile(file);
+        addAndActivate(parsed);
+      } catch (err) {
+        this.showToast(`Lỗi đọc file Excel: ${err.message}`, 'error');
+      }
+    };
+
+    modal.querySelector('#qaqc-confirm-add-chk').onclick = () => {
+      const rawText = modal.querySelector('#qaqc-chk-paste-input').value;
+      if (!rawText.trim()) {
+        this.showToast('Vui lòng dán nội dung checklist hoặc chọn file Excel.', 'warning');
+        return;
+      }
+      const parsed = parseChecklistTextOrHtml(rawText);
+      addAndActivate(parsed);
+    };
+  }
+
+  bindChecklistEvents(root) {
+    root.querySelector('#qaqc-btn-add-checklist')?.addEventListener('click', () => {
+      this.openAddChecklistModal();
+    });
+
+    root.querySelector('#qaqc-chk-selector')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      this.data.activeChecklistId = e.target.value;
+      this.saveLocal();
+      this.render();
+    });
+
+    root.querySelector('#qaqc-btn-del-checklist')?.addEventListener('click', () => {
+      const active = this.getActiveChecklist();
+      if (!active) return;
+      if (!confirm(`Xóa biên bản checklist "${active.title}"?`)) return;
+      this.data.checklists = (this.data.checklists || []).filter((c) => c.id !== active.id);
+      this.data.activeChecklistId = this.data.checklists[0]?.id || '';
+      this.saveLocal();
+      this.render();
+      this.showToast('Đã xóa checklist.', 'info');
+    });
+
+    const active = this.getActiveChecklist();
+    if (!active) return;
+
+    const cfg = this.data?.projectSettings || createEmptyProjectConfig();
+
+    root.querySelector('#qaqc-chk-tvgs-source')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      const src = e.target.value;
+      active.tvgsSource = src;
+      if (src === 'investor') {
+        active.tvgsUnitName = cfg.investor || '';
+        active.tvgsLogo = cfg.investorLogo || '';
+        const first = cfg.investorSigners?.[0];
+        active.tvgsSignerName = first?.name || '';
+        active.tvgsSignerTitle = first?.title || '';
+      } else {
+        active.tvgsUnitName = cfg.supervisionConsultant || '';
+        active.tvgsLogo = cfg.tvgsLogo || '';
+        const first = cfg.tvgsSigners?.[0];
+        active.tvgsSignerName = first?.name || '';
+        active.tvgsSignerTitle = first?.title || '';
+      }
+      this.saveLocal();
+      this.render();
+    });
+
+    root.querySelector('#qaqc-chk-tvgs-signer-pick')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      const pool = active.tvgsSource === 'investor' ? (cfg.investorSigners || []) : (cfg.tvgsSigners || []);
+      const s = pool[Number(e.target.value)];
+      if (s) {
+        active.tvgsSignerName = s.name || '';
+        active.tvgsSignerTitle = s.title || '';
+        this.saveLocal();
+        this.render();
+      }
+    });
+
+    root.querySelector('#qaqc-chk-tt-signer-pick')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      const s = (cfg.generalContractorSigners || [])[Number(e.target.value)];
+      if (s) {
+        active.generalContractorSignerName = s.name || '';
+        active.generalContractorSignerTitle = s.title || '';
+        this.saveLocal();
+        this.render();
+      }
+    });
+
+    root.querySelector('#qaqc-chk-ntc-pick')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      const ctr = (cfg.contractors || []).find((c) => c.id === e.target.value);
+      if (ctr) {
+        active.contractorId = ctr.id;
+        active.contractorUnitName = ctr.name || '';
+        active.contractorLogo = ctr.logo || '';
+        const first = ctr.signers?.[0];
+        active.contractorSignerName = first?.name || '';
+        active.contractorSignerTitle = first?.title || '';
+        this.saveLocal();
+        this.render();
+      }
+    });
+
+    root.querySelector('#qaqc-chk-ntc-signer-pick')?.addEventListener('change', (e) => {
+      this.collectActiveChecklistFromDom();
+      const ctr = (cfg.contractors || []).find((c) => c.id === active.contractorId || (active.contractorUnitName && c.name === active.contractorUnitName));
+      const s = (ctr?.signers || [])[Number(e.target.value)];
+      if (s) {
+        active.contractorSignerName = s.name || '';
+        active.contractorSignerTitle = s.title || '';
+        this.saveLocal();
+        this.render();
+      }
+    });
+
+    root.querySelector('#qaqc-btn-add-section')?.addEventListener('click', () => {
+      this.collectActiveChecklistFromDom();
+      if (!Array.isArray(active.sections)) active.sections = [];
+      active.sections.push({
+        id: `SEC-${Date.now()}`,
+        title: `Khu vực ${active.sections.length + 1}`,
+        items: [],
+      });
+      this.saveLocal();
+      this.render();
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-chk-sec').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectActiveChecklistFromDom();
+        const sIdx = Number(btn.getAttribute('data-sec-idx'));
+        if (!Number.isNaN(sIdx)) {
+          active.sections.splice(sIdx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-add-chk-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectActiveChecklistFromDom();
+        const sIdx = Number(btn.getAttribute('data-sec-idx'));
+        const sec = active.sections?.[sIdx];
+        if (!sec) return;
+        const total = (active.sections || []).reduce((s, x) => s + (x.items?.length || 0), 0);
+        sec.items.push({
+          id: `ITEM-${Date.now()}`,
+          stt: String(total + 1),
+          content: '',
+          opinion: 'Chưa xử lý',
+          tvgsStatus: 'NC',
+          ttStatus: 'NC',
+          ntcStatus: 'NC',
+          images: [],
+        });
+        this.saveLocal();
+        this.render();
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-chk-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectActiveChecklistFromDom();
+        const sIdx = Number(btn.getAttribute('data-sec-idx'));
+        const iIdx = Number(btn.getAttribute('data-item-idx'));
+        const sec = active.sections?.[sIdx];
+        if (sec && !Number.isNaN(iIdx)) {
+          sec.items.splice(iIdx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-chk-item-img-input').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        this.collectActiveChecklistFromDom();
+        const sIdx = Number(inp.getAttribute('data-sec-idx'));
+        const iIdx = Number(inp.getAttribute('data-item-idx'));
+        const item = active.sections?.[sIdx]?.items?.[iIdx];
+        if (!item) return;
+        if (!Array.isArray(item.images)) item.images = [];
+        try {
+          for (const f of files) {
+            const compressed = await compressEvidenceImage(f);
+            item.images.push(compressed);
+          }
+          this.saveLocal();
+          this.render();
+          this.showToast(`Đã thêm ${files.length} hình ảnh cho mục #${item.stt}.`, 'success');
+        } catch (err) {
+          this.showToast(err.message || 'Lỗi tải hình ảnh.', 'error');
+        }
+      });
+    });
+
+    root.querySelectorAll('.qaqc-btn-del-chk-img').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.collectActiveChecklistFromDom();
+        const sIdx = Number(btn.getAttribute('data-sec-idx'));
+        const iIdx = Number(btn.getAttribute('data-item-idx'));
+        const imgIdx = Number(btn.getAttribute('data-img-idx'));
+        const item = active.sections?.[sIdx]?.items?.[iIdx];
+        if (item && Array.isArray(item.images) && !Number.isNaN(imgIdx)) {
+          item.images.splice(imgIdx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    root.querySelector('#qaqc-btn-auto-conclusion')?.addEventListener('click', () => {
+      this.collectActiveChecklistFromDom();
+      const secs = active.sections || [];
+      let total = 0;
+      let ncCount = 0;
+      let pCount = 0;
+      const areaSummaries = secs.map((s) => {
+        const len = s.items?.length || 0;
+        total += len;
+        (s.items || []).forEach((it) => {
+          if (it.tvgsStatus === 'NC' || it.ttStatus === 'NC') ncCount += 1;
+          else if (it.tvgsStatus === 'P' && it.ttStatus === 'P') pCount += 1;
+        });
+        return `${s.title} (${len} mục)`;
+      });
+      active.conclusion = `- Tổng cộng kiểm tra ${total} mục tại ${secs.length} khu vực: ${areaSummaries.join(', ')}.\n- Tình trạng: ${pCount} mục Đạt (P), ${ncCount} mục Không đạt / Cần khắc phục (NC).\n- Kết luận: ${ncCount > 0 ? 'Chưa đủ điều kiện nghiệm thu. Yêu cầu Nhà thầu khẩn trương khắc phục các tồn tại nêu trên và mời nghiệm thu lại.' : 'Đủ điều kiện nghiệm thu.'}`;
+      this.saveLocal();
+      this.render();
+    });
+
+    root.querySelector('#qaqc-btn-save-checklist')?.addEventListener('click', () => {
+      this.collectActiveChecklistFromDom();
+      this.saveLocal();
+      this.showToast('Đã lưu Checklist & đồng bộ Drive!', 'success');
+    });
+
+    root.querySelector('#qaqc-btn-export-word')?.addEventListener('click', () => {
+      this.collectActiveChecklistFromDom();
+      this.saveLocal();
+      exportChecklistToWord(active, cfg);
+      this.showToast('Đã xuất file Word (.doc)!', 'success');
+    });
+
+    root.querySelector('#qaqc-btn-export-excel')?.addEventListener('click', async () => {
+      this.collectActiveChecklistFromDom();
+      this.saveLocal();
+      try {
+        await exportChecklistToExcel(active, cfg);
+        this.showToast('Đã xuất file Excel (.xlsx)!', 'success');
+      } catch (err) {
+        this.showToast(`Lỗi xuất Excel: ${err.message}`, 'error');
+      }
+    });
+
+    root.querySelector('#qaqc-btn-export-pdf')?.addEventListener('click', () => {
+      this.collectActiveChecklistFromDom();
+      this.saveLocal();
+      try {
+        exportChecklistToPdf(active, cfg);
+      } catch (err) {
+        this.showToast(err.message, 'warning');
+      }
+    });
   }
 
   renderPartySignersBoxHtml(groupKey, logoKey, label, logoUrl = '', signers = []) {
@@ -755,11 +1502,7 @@ export class QaqcManager {
 
     let contentHtml = '';
     if (this.activeTab === 'checklists') {
-      contentHtml = this.renderPlaceholderTab(
-        'fa-clipboard-check',
-        '01. Nghiệm thu & Checklist',
-        'Không gian theo dõi công tác QA/QC, biên bản nghiệm thu và checklist kiểm tra chất lượng. Dự kiến đồng bộ dữ liệu tại <code>MAIO_Data/05_QuanLy_ChatLuong/</code>.'
-      );
+      contentHtml = this.renderChecklistsTab();
     } else if (this.activeTab === 'materials') {
       contentHtml = this.renderPlaceholderTab(
         'fa-vial-circle-check',
@@ -799,10 +1542,15 @@ export class QaqcManager {
     root.querySelectorAll('[data-qaqc-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.activeTab === 'settings') this.collectDraftFromDom();
+        if (this.activeTab === 'checklists') this.collectActiveChecklistFromDom();
         this.activeTab = btn.getAttribute('data-qaqc-tab');
         this.render();
       });
     });
+
+    if (this.activeTab === 'checklists') {
+      this.bindChecklistEvents(root);
+    }
 
     root.querySelectorAll('.qaqc-go-settings-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
