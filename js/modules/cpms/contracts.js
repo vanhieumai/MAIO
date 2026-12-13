@@ -651,6 +651,56 @@ export class ContractsManager {
         await db.put('contracts', c);
       }
     }
+
+    // Tự động đồng bộ Mã số thuế (tax_code_a, tax_code) giữa các hợp đồng cùng công ty (Bên A hoặc Bên B)
+    const normTaxCoName = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const taxByCoName = new Map();
+    const taxByCoCode = new Map();
+    for (const c of this.contracts) {
+      const mstA = String(c.tax_code_a || '').trim();
+      if (mstA) {
+        const kA = normTaxCoName(c.company_a);
+        if (kA && !taxByCoName.has(kA)) taxByCoName.set(kA, mstA);
+        const cdA = String(c.code_a || '').trim().toUpperCase();
+        if (cdA && !taxByCoCode.has(cdA)) taxByCoCode.set(cdA, mstA);
+      }
+      const mstB = String(c.tax_code || '').trim();
+      if (mstB) {
+        const kB = normTaxCoName(c.company_b);
+        if (kB && !taxByCoName.has(kB)) taxByCoName.set(kB, mstB);
+        const cdB = String(c.code_b || '').trim().toUpperCase();
+        if (cdB && !taxByCoCode.has(cdB)) taxByCoCode.set(cdB, mstB);
+      }
+    }
+    let anyTaxSynced = false;
+    for (const c of this.contracts) {
+      let taxChanged = false;
+      if (!String(c.tax_code_a || '').trim()) {
+        const kA = normTaxCoName(c.company_a);
+        const cdA = String(c.code_a || '').trim().toUpperCase();
+        const foundA = (kA && taxByCoName.get(kA)) || (cdA && taxByCoCode.get(cdA)) || '';
+        if (foundA) {
+          c.tax_code_a = foundA;
+          taxChanged = true;
+        }
+      }
+      if (!String(c.tax_code || '').trim()) {
+        const kB = normTaxCoName(c.company_b);
+        const cdB = String(c.code_b || '').trim().toUpperCase();
+        const foundB = (kB && taxByCoName.get(kB)) || (cdB && taxByCoCode.get(cdB)) || '';
+        if (foundB) {
+          c.tax_code = foundB;
+          taxChanged = true;
+        }
+      }
+      if (taxChanged) {
+        await db.put('contracts', c);
+        anyTaxSynced = true;
+      }
+    }
+    if (anyTaxSynced) {
+      this.scheduleAutoSaveToDrive(false);
+    }
     this.payments = allPayments.filter(
       (p) => p.project_id === this.currentProjectId
     );
