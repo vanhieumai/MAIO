@@ -3724,6 +3724,42 @@ export class OfficeManager {
     });
   }
 
+  createPdfRenderHost(cssText) {
+    const host = document.createElement('div');
+    host.style.cssText = 'position: absolute; left: 0; top: 0; width: 210mm; background: #fff; opacity: 0.001; pointer-events: none; z-index: -1;';
+    host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
+    document.body.appendChild(host);
+    return { host, slot: host.querySelector('#kpi-pdf-single-slot') };
+  }
+
+  async renderSingleKpiPageToPdfBlob(html2pdfLib, slot, html, noteConfig = null, collectNotes = false) {
+    slot.innerHTML = html;
+    const pageEl = slot.querySelector('.pdf-page') || slot;
+    const maxPx = 1110;
+    if (pageEl.scrollHeight > maxPx) {
+      pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
+    }
+    const notes = collectNotes ? this.collectPdfNotesFromElement(pageEl, noteConfig) : [];
+    const blob = await html2pdfLib()
+      .set({
+        margin: 0,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: Math.ceil(pageEl.scrollWidth || 794),
+          windowHeight: Math.ceil(pageEl.scrollHeight || 1123),
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      })
+      .from(pageEl)
+      .outputPdf('blob');
+    return { blob, notes };
+  }
+
   async exportKpiMonthMergedWithNotes(assets, noteConfig, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
     const { PDFDocument } = await this.ensurePdfLib();
@@ -3735,33 +3771,14 @@ export class OfficeManager {
       ...employees.map((emp) => ({ label: `Kế hoạch ${emp.name}`, html: buildEmpKpiPageHtml(emp, true, false) })),
     ];
 
-    const host = document.createElement('div');
-    host.style.cssText = 'position: fixed; left: -12000px; top: 0; width: 210mm; background: #fff; z-index: -1;';
-    host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
-    document.body.appendChild(host);
-    const slot = host.querySelector('#kpi-pdf-single-slot');
+    const { host, slot } = this.createPdfRenderHost(cssText);
 
     try {
       const mergedDoc = await PDFDocument.create();
       for (let i = 0; i < jobs.length; i += 1) {
         const job = jobs[i];
         onProgress?.(i + 1, jobs.length, job.label);
-        slot.innerHTML = job.html;
-        const pageEl = slot.querySelector('.pdf-page') || slot;
-        const maxPx = 1110;
-        if (pageEl.scrollHeight > maxPx) {
-          pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
-        }
-        const notes = this.collectPdfNotesFromElement(pageEl, noteConfig);
-        const blob = await html2pdfLib()
-          .set({
-            margin: 0,
-            image: { type: 'jpeg', quality: 0.96 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          })
-          .from(pageEl)
-          .outputPdf('blob');
+        const { blob, notes } = await this.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, job.html, noteConfig, true);
 
         const srcDoc = await PDFDocument.load(await blob.arrayBuffer());
         const [copiedPage] = await mergedDoc.copyPages(srcDoc, [0]);
@@ -3814,34 +3831,13 @@ export class OfficeManager {
       }
     });
 
-    const host = document.createElement('div');
-    host.style.cssText = 'position: fixed; left: -12000px; top: 0; width: 210mm; background: #fff; z-index: -1;';
-    host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
-    document.body.appendChild(host);
-    const slot = host.querySelector('#kpi-pdf-single-slot');
+    const { host, slot } = this.createPdfRenderHost(cssText);
 
     try {
       for (let i = 0; i < jobs.length; i += 1) {
         const job = jobs[i];
         onProgress?.(i + 1, jobs.length, job.fileName);
-        slot.innerHTML = job.html;
-        const pageEl = slot.querySelector('.pdf-page') || slot;
-        const maxPx = 1110;
-        if (pageEl.scrollHeight > maxPx) {
-          pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
-        }
-        const notes = opts.addPdfNotes ? this.collectPdfNotesFromElement(pageEl, opts.noteConfig) : [];
-
-        let blob = await html2pdfLib()
-          .set({
-            margin: 0,
-            filename: job.fileName,
-            image: { type: 'jpeg', quality: 0.96 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          })
-          .from(pageEl)
-          .outputPdf('blob');
+        let { blob, notes } = await this.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, job.html, opts.noteConfig, Boolean(opts.addPdfNotes));
 
         if (opts.addPdfNotes && notes.length > 0 && window.PDFLIB) {
           const doc = await window.PDFLIB.PDFDocument.load(await blob.arrayBuffer());
