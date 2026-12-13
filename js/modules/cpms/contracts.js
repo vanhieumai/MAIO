@@ -7308,6 +7308,16 @@ export class ContractsManager {
       defaultCodeB2 = this.getCompanyCodeByName(defaultCompanyB2, 'B');
     }
 
+    const hasJointVentureB2 = Boolean(
+      (isEdit || isAddingAppendix) && (
+        String(defaultCompanyB2 || '').trim() ||
+        String(defaultCodeB2 || '').trim() ||
+        String(editContract?.tax_code_b2 || baseSource?.tax_code_b2 || '').trim() ||
+        String(editContract?.rep_b2 || baseSource?.rep_b2 || '').trim() ||
+        String(editContract?.contact_person_b2 || baseSource?.contact_person_b2 || '').trim()
+      )
+    );
+
     const currentLinkedId = editContract?.linked_contract_id || baseSource.linked_contract_id || '';
 
     // Thu thập danh sách gợi ý dữ liệu đã có trong dự án
@@ -7543,12 +7553,17 @@ export class ContractsManager {
 
             <!-- KHỐI BÊN B (NHÀ THẦU PHỤ / NHÀ CUNG CẤP) -->
             <div class="partner-card-block">
-              <div style="font-weight: 700; font-size: 0.88rem; color: #334155; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-users-gear" style="color: #6366f1;"></i> Liên danh Nhà thầu Bên B (Nhà thầu phụ / Nhà cung cấp)
+              <div style="font-weight: 700; font-size: 0.88rem; color: #334155; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span style="display: flex; align-items: center; gap: 6px;">
+                  <i class="fa-solid fa-users-gear" style="color: #6366f1;"></i> Liên danh Nhà thầu Bên B (Nhà thầu phụ / Nhà cung cấp)
+                </span>
+                <button type="button" id="btn-toggle-add-b2" class="button button-outline button-sm ${hasJointVentureB2 ? 'hidden' : ''}" style="font-size: 0.76rem; padding: 3px 10px;">
+                  <i class="fa-solid fa-plus"></i> Thêm nhà thầu liên danh
+                </button>
               </div>
               
               <!-- NHÀ THẦU B1 (CHÍNH) -->
-              <div style="border-bottom: 1px dashed #cbd5e1; padding-bottom: 12px; margin-bottom: 12px;">
+              <div style="padding-bottom: 4px;">
                 <div class="form-grid-pair">
                   <div class="form-group">
                     <label class="form-label">Nhà thầu B1 (Chính) *</label>
@@ -7595,7 +7610,13 @@ export class ContractsManager {
               </div>
 
               <!-- NHÀ THẦU B2 (LIÊN DANH) -->
-              <div>
+              <div id="contract-b2-joint-wrap" class="${hasJointVentureB2 ? '' : 'hidden'}" style="border-top: 1px dashed #cbd5e1; padding-top: 12px; margin-top: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                  <span style="font-size: 0.78rem; font-weight: 700; color: #475569;">Nhà thầu liên danh (B2)</span>
+                  <button type="button" id="btn-remove-b2-joint" class="button button-outline button-sm" style="font-size: 0.72rem; padding: 2px 8px; color: #dc2626; border-color: #fecaca;">
+                    <i class="fa-solid fa-xmark"></i> Bỏ liên danh B2
+                  </button>
+                </div>
                 <div class="form-grid-pair">
                   <div class="form-group">
                     <label class="form-label">Nhà thầu B2 (Liên danh nếu có)</label>
@@ -7846,6 +7867,24 @@ export class ContractsManager {
         }, 220);
       });
     };
+
+    // Thiết lập ẩn/hiện Nhà thầu liên danh B2
+    const b2Wrap = modal.querySelector('#contract-b2-joint-wrap');
+    const btnAddB2 = modal.querySelector('#btn-toggle-add-b2');
+    const btnRemB2 = modal.querySelector('#btn-remove-b2-joint');
+    btnAddB2?.addEventListener('click', () => {
+      b2Wrap?.classList.remove('hidden');
+      btnAddB2.classList.add('hidden');
+      modal.querySelector('#input-company-b2')?.focus();
+    });
+    btnRemB2?.addEventListener('click', () => {
+      ['#input-company-b2', '#input-code-b2', '#input-tax-code-b2', '#input-rep-b2', '#input-contact-b2'].forEach((sel) => {
+        const el = modal.querySelector(sel);
+        if (el) el.value = '';
+      });
+      b2Wrap?.classList.add('hidden');
+      btnAddB2?.classList.remove('hidden');
+    });
 
     // Thiết lập autocomplete cho các trường Bên A
     setupCustomAutocomplete(modal.querySelector('#input-company-a'), companiesA, (selectedName) => {
