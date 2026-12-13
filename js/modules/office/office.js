@@ -9,6 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
+import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.0';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -741,6 +742,10 @@ export class OfficeManager {
     if (this.currentTab === 'attendance') this.renderAttendanceTab(body);
     else if (this.currentTab === 'kpi-week') this.renderKpiWeekTab(body);
     else if (this.currentTab === 'kpi-month') this.renderKpiMonthTab(body);
+    else if (this.currentTab === 'pdf-note') {
+      if (!this.pdfAnnotator) this.pdfAnnotator = new PdfAnnotatorTool(this);
+      this.pdfAnnotator.render(body);
+    }
     else if (this.currentTab === 'setup') this.renderSetupTab(body);
   }
 
