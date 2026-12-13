@@ -3247,34 +3247,34 @@ export class ContractsManager {
           </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
-          <div class="stat-box" style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0;">
+        <div class="dashboard-kpi-grid-6">
+          <div class="stat-box" style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem;"><i class="fa-solid fa-file-contract"></i> Giá trị HĐ / Ký kết</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.baseTarget)}</div>
+            <div class="dashboard-kpi-val" style="color: #1e293b;">${this.formatCurrency(m.baseTarget)}</div>
           </div>
-          <div class="stat-box" style="padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a;">
+          <div class="stat-box" style="padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem; color: #b45309;"><i class="fa-solid fa-coins"></i> Giá trị Tạm ứng</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: #d97706; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalAdvance)}</div>
+            <div class="dashboard-kpi-val" style="color: #d97706;">${this.formatCurrency(m.totalAdvance)}</div>
             <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #b45309;">${m.advanceRate}%</div>
           </div>
-          <div class="stat-box" style="padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0;">
+          <div class="stat-box" style="padding: 8px 10px; background: #f0fdf4; border: 1px solid #bbf7d0; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem; color: #166534;"><i class="fa-solid fa-file-invoice-dollar"></i> Thanh toán KL</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: #15803d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.paidVolume)}</div>
+            <div class="dashboard-kpi-val" style="color: #15803d;">${this.formatCurrency(m.paidVolume)}</div>
             <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #166534;">${m.payVolumeRate}%</div>
           </div>
-          <div class="stat-box" style="padding: 8px 10px; background: #fff7ed; border: 1px solid #fed7aa;">
+          <div class="stat-box" style="padding: 8px 10px; background: #fff7ed; border: 1px solid #fed7aa; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem; color: #c2410c;"><i class="fa-solid fa-clipboard-check"></i> Tổng Nghiệm thu</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: #ea580c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalAccepted)}</div>
+            <div class="dashboard-kpi-val" style="color: #ea580c;">${this.formatCurrency(m.totalAccepted)}</div>
             <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #c2410c;">${m.acceptedRate}%</div>
           </div>
-          <div class="stat-box" style="padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe;">
+          <div class="stat-box" style="padding: 8px 10px; background: #eff6ff; border: 1px solid #bfdbfe; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem; color: #1e40af;"><i class="fa-solid fa-money-bill-transfer"></i> Tổng Đã giải ngân</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: #2563eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.totalPaid)}</div>
+            <div class="dashboard-kpi-val" style="color: #2563eb;">${this.formatCurrency(m.totalPaid)}</div>
             <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: #1e40af;">${m.paidRate}%</div>
           </div>
-          <div class="stat-box" style="padding: 8px 10px; background: ${m.remaining > 0 ? '#fef2f2' : '#f8fafc'}; border: 1px solid ${m.remaining > 0 ? '#fecaca' : '#e2e8f0'};">
+          <div class="stat-box" style="padding: 8px 10px; background: ${m.remaining > 0 ? '#fef2f2' : '#f8fafc'}; border: 1px solid ${m.remaining > 0 ? '#fecaca' : '#e2e8f0'}; min-width: 0;">
             <div class="stat-label" style="font-size: 0.7rem; color: ${m.remaining > 0 ? '#b91c1c' : '#64748b'};"><i class="fa-solid fa-clock-rotate-left"></i> Công nợ tồn / Còn lại</div>
-            <div style="font-weight: 700; font-size: 0.88rem; color: ${m.remaining > 0 ? 'var(--danger)' : '#64748b'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.formatCurrency(m.remaining)}</div>
+            <div class="dashboard-kpi-val" style="color: ${m.remaining > 0 ? 'var(--danger)' : '#64748b'};">${this.formatCurrency(m.remaining)}</div>
             <div class="stat-note" style="font-size: 0.72rem; font-weight: 700; color: ${m.remaining > 0 ? '#b91c1c' : '#64748b'};">${m.remainingRate}%</div>
           </div>
         </div>
