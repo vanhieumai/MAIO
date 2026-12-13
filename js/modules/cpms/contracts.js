@@ -4497,6 +4497,39 @@ export class ContractsManager {
     return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng</span>';
   }
 
+  parseLinkedContractIds(raw) {
+    if (!raw) return [];
+    const arr = Array.isArray(raw) ? raw : String(raw).split(/[,;\n]+/);
+    return Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean)));
+  }
+
+  serializeLinkedContractIds(ids) {
+    return this.parseLinkedContractIds(ids).join(', ');
+  }
+
+  renderLinkedContractButtonsHtml(contract, { compact = false, withPrefix = false } = {}) {
+    const ids = this.parseLinkedContractIds(contract?.linked_contract_id);
+    if (ids.length === 0) {
+      return compact ? '<span style="color: #94a3b8; font-size: 0.75rem;">—</span>' : '';
+    }
+    return ids.map((lid) => {
+      const target = (this.contracts || []).find((tc) => tc.id === lid);
+      const label = target?.contract_no || lid;
+      const tip = target
+        ? `Mở ${label}${target.company_b ? ` — ${target.company_b}` : ''}`
+        : `Mở ${lid}`;
+      if (compact) {
+        return `<button type="button" class="btn-jump-linked-contract" data-jump-id="${lid}" title="${tip}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; max-width: 210px; margin: 1px 2px;">
+          <i class="fa-solid fa-link" style="flex-shrink:0;"></i>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span>
+        </button>`;
+      }
+      return `<button type="button" class="btn-jump-linked-contract" data-jump-id="${lid}" title="Nhấp để chuyển nhanh đến hợp đồng liên kết" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin: 1px 2px;">
+        <i class="fa-solid fa-link"></i> ${withPrefix ? 'HĐ liên kết: ' : ''}<strong>${label}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.68rem;"></i>
+      </button>`;
+    }).join('');
+  }
+
   /**
    * TÍNH TOÁN TÀI CHÍNH CHUẨN XÁC:
    * - Đối với Giá trị HĐ:
@@ -4836,13 +4869,7 @@ export class ContractsManager {
                     ${c.code_b || c.company_code ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b || c.company_code}</span>` : ''}
                     ${c.company_b2 ? ` & ${c.tax_code_b2 ? `<span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-right: 4px; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code_b2}</span>` : ''}<strong>${c.company_b2}</strong>${c.code_b2 ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b2}</span>` : ''} <span class="badge" style="font-size: 0.68rem; background: #e0e7ff; color: #4338ca; padding: 1px 5px; vertical-align: middle;">Liên danh</span>` : ''}
                   </span>
-                  ${
-                    c.linked_contract_id
-                      ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${c.linked_contract_id}" title="Nhấp để chuyển nhanh đến hợp đồng liên kết" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-left: 4px;">
-                          <i class="fa-solid fa-link"></i> HĐ liên kết: <strong>${(this.contracts.find((tc) => tc.id === c.linked_contract_id)?.contract_no) || c.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.68rem;"></i>
-                        </button>`
-                      : ''
-                  }
+                  ${this.renderLinkedContractButtonsHtml(c, { withPrefix: true })}
                 </div>
               </div>
 
@@ -5074,15 +5101,7 @@ export class ContractsManager {
         const hasSub = subChildren.length > 0;
         const indentPx = indentLevel * 20;
 
-        const linkedTarget = child.linked_contract_id
-          ? (this.contracts || []).find((tc) => tc.id === child.linked_contract_id)
-          : null;
-        const linkedHtml = child.linked_contract_id
-          ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${child.linked_contract_id}" title="Mở ${linkedTarget?.contract_no || child.linked_contract_id}${linkedTarget?.company_b ? ` — ${linkedTarget.company_b}` : ''}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; max-width: 220px;">
-              <i class="fa-solid fa-link" style="flex-shrink:0;"></i>
-              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${linkedTarget?.contract_no || child.linked_contract_id}</span>
-            </button>`
-          : '<span style="color: #94a3b8; font-size: 0.75rem;">—</span>';
+        const linkedHtml = this.renderLinkedContractButtonsHtml(child, { compact: true });
 
         let rowHtml = `
           <tr class="appendix-row-clickable" data-open-detail="${child.id}" title="Bấm để vào quản lý riêng ${child.contract_no}">
@@ -5370,12 +5389,10 @@ export class ContractsManager {
                 }
                 ${
                   contract.linked_contract_id
-                    ? `<div>
-                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Hợp đồng liên kết tương tự</div>
-                        <div>
-                          <button type="button" class="btn-jump-linked-contract" data-jump-id="${contract.linked_contract_id}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 7px; font-size: 0.74rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                            <i class="fa-solid fa-link"></i> <strong>${(this.contracts.find((tc) => tc.id === contract.linked_contract_id)?.contract_no) || contract.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.64rem;"></i>
-                          </button>
+                    ? `<div style="grid-column: 1 / -1;">
+                        <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 3px;">Hợp đồng liên kết tương tự</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                          ${this.renderLinkedContractButtonsHtml(contract)}
                         </div>
                       </div>`
                     : ''
@@ -8066,76 +8083,71 @@ export class ContractsManager {
       (c) => !c.is_cpb && c.contract_type !== 'CPB' && c.id !== (editContract?.id || '')
     );
 
-    const renderLinkedContractDisplay = (selectedId) => {
+    const renderLinkedContractDisplay = (selectedRaw) => {
       if (!linkedDisplay) return;
-      if (!selectedId) {
-        linkedDisplay.innerHTML = `
-          <button type="button" class="button button-outline" id="btn-open-linked-search" style="width: 100%; border-style: dashed; border-color: #cbd5e1; justify-content: center; gap: 8px; padding: 10px; font-size: 0.85rem; color: #4338ca; background: #fff;">
-            <i class="fa-solid fa-magnifying-glass"></i> Chọn hợp đồng liên kết tương tự (Tìm kiếm theo số hiệu, đối tác...)
-          </button>
-        `;
-        linkedDisplay.querySelector('#btn-open-linked-search')?.addEventListener('click', () => {
-          openLinkedSearch();
-        });
-        return;
-      }
-
-      const found = (this.contracts || []).find((c) => c.id === selectedId);
-      if (found) {
+      const selectedIds = this.parseLinkedContractIds(selectedRaw);
+      const cardsHtml = selectedIds.map((sid) => {
+        const found = (this.contracts || []).find((c) => c.id === sid);
+        if (!found) {
+          return `
+            <div style="display: flex; align-items: center; justify-content: space-between; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 7px 10px; margin-bottom: 6px;">
+              <div style="font-size: 0.82rem; color: #be123c;">HĐ liên kết: <strong>${sid}</strong> (Không tồn tại trong dự án)</div>
+              <button type="button" class="button button-outline btn-remove-linked-item" data-remove-id="${sid}" style="padding: 3px 8px; font-size: 0.74rem; color: #dc2626;">Gỡ</button>
+            </div>
+          `;
+        }
         const isGrpA = found.group === 'A';
         const foundVal = this.formatCurrency(this.calculateTotals(found).totalSigned);
-        linkedDisplay.innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px solid #818cf8; border-radius: 6px; padding: 8px 12px; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
+        return `
+          <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px solid #818cf8; border-radius: 6px; padding: 7px 10px; gap: 8px; margin-bottom: 6px;">
+            <div style="display: flex; align-items: center; gap: 8px; overflow: hidden;">
               <span class="badge" style="background: ${isGrpA ? '#dbeafe' : '#fef3c7'}; color: ${isGrpA ? '#1e40af' : '#92400e'}; font-weight: 700; flex-shrink: 0;">
                 Nhóm ${found.group}
               </span>
               <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <div style="font-weight: 700; color: #1e1b4b; font-size: 0.88rem;">
-                  ${found.contract_no || found.id} <span style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(${found.id})</span>
-                  <span style="font-size: 0.8rem; color: #2563eb; font-weight: 700; margin-left: 6px;">• ${foundVal}</span>
+                <div style="font-weight: 700; color: #1e1b4b; font-size: 0.86rem;">
+                  ${found.contract_no || found.id} <span style="font-size: 0.74rem; color: #64748b; font-weight: normal;">(${found.id})</span>
+                  <span style="font-size: 0.78rem; color: #2563eb; font-weight: 700; margin-left: 6px;">• ${foundVal}</span>
                 </div>
-                <div style="font-size: 0.75rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <div style="font-size: 0.74rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   ${found.company_b || found.company_a || 'Chưa rõ đối tác'} ${found.scope_of_work ? `• ${found.scope_of_work}` : ''}
                 </div>
               </div>
             </div>
-            <div style="display: flex; gap: 6px; flex-shrink: 0;">
-              <button type="button" class="button button-outline" id="btn-change-linked" style="padding: 4px 8px; font-size: 0.75rem;">
-                <i class="fa-solid fa-magnifying-glass"></i> Đổi
-              </button>
-              <button type="button" class="button button-outline" id="btn-clear-linked" style="padding: 4px 8px; font-size: 0.75rem; color: #dc2626; border-color: #fca5a5;">
-                <i class="fa-solid fa-xmark"></i> Gỡ
-              </button>
-            </div>
+            <button type="button" class="button button-outline btn-remove-linked-item" data-remove-id="${sid}" style="padding: 3px 8px; font-size: 0.74rem; color: #dc2626; border-color: #fca5a5; flex-shrink: 0;">
+              <i class="fa-solid fa-xmark"></i> Gỡ
+            </button>
           </div>
         `;
-        linkedDisplay.querySelector('#btn-change-linked')?.addEventListener('click', () => {
-          openLinkedSearch();
+      }).join('');
+
+      linkedDisplay.innerHTML = `
+        ${cardsHtml}
+        <button type="button" class="button button-outline" id="btn-open-linked-search" style="width: 100%; border-style: dashed; border-color: #cbd5e1; justify-content: center; gap: 8px; padding: 8px 10px; font-size: 0.83rem; color: #4338ca; background: #fff;">
+          <i class="fa-solid fa-plus"></i> ${selectedIds.length > 0 ? 'Thêm HĐ liên kết' : 'Chọn hợp đồng liên kết tương tự (Tìm kiếm theo số hiệu, đối tác...)'}
+        </button>
+      `;
+      linkedDisplay.querySelector('#btn-open-linked-search')?.addEventListener('click', () => {
+        openLinkedSearch();
+      });
+      linkedDisplay.querySelectorAll('.btn-remove-linked-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const rid = btn.getAttribute('data-remove-id') || '';
+          const nextIds = this.parseLinkedContractIds(linkedInput?.value).filter((x) => x !== rid);
+          const nextVal = this.serializeLinkedContractIds(nextIds);
+          if (linkedInput) linkedInput.value = nextVal;
+          renderLinkedContractDisplay(nextVal);
         });
-        linkedDisplay.querySelector('#btn-clear-linked')?.addEventListener('click', () => {
-          if (linkedInput) linkedInput.value = '';
-          renderLinkedContractDisplay('');
-        });
-      } else {
-        linkedDisplay.innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: space-between; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 8px 12px;">
-            <div style="font-size: 0.85rem; color: #be123c;">HĐ liên kết: <strong>${selectedId}</strong> (Không tồn tại trong dự án)</div>
-            <button type="button" class="button button-outline" id="btn-clear-linked" style="padding: 4px 8px; font-size: 0.75rem; color: #dc2626;">Gỡ</button>
-          </div>
-        `;
-        linkedDisplay.querySelector('#btn-clear-linked')?.addEventListener('click', () => {
-          if (linkedInput) linkedInput.value = '';
-          renderLinkedContractDisplay('');
-        });
-      }
+      });
     };
 
     const renderLinkedOptions = (filterTerm = '') => {
       if (!linkedList) return;
       const cleanTerm = this.removeAccents(filterTerm).toLowerCase();
+      const selectedSet = new Set(this.parseLinkedContractIds(linkedInput?.value));
 
       const matchedContracts = candidateContracts.filter((c) => {
+        if (selectedSet.has(c.id)) return false;
         if (!cleanTerm) return true;
         const searchTarget = this.removeAccents(
           `${c.id} ${c.contract_no || ''} ${c.company_a || ''} ${c.company_b || ''} ${c.scope_of_work || ''} ${c.code_a || ''} ${c.code_b || ''}`
@@ -8186,8 +8198,10 @@ export class ContractsManager {
       linkedList.querySelectorAll('.linked-candidate-item').forEach((item) => {
         item.addEventListener('click', () => {
           const cid = item.getAttribute('data-id');
-          if (linkedInput) linkedInput.value = cid;
-          renderLinkedContractDisplay(cid);
+          const nextIds = this.parseLinkedContractIds([...this.parseLinkedContractIds(linkedInput?.value), cid]);
+          const nextVal = this.serializeLinkedContractIds(nextIds);
+          if (linkedInput) linkedInput.value = nextVal;
+          renderLinkedContractDisplay(nextVal);
           if (linkedSearchPanel) linkedSearchPanel.classList.add('hidden');
         });
       });
@@ -8364,38 +8378,30 @@ export class ContractsManager {
       // 1. Lưu hợp đồng hiện tại
       await db.put('contracts', updatedData);
 
-      // 2. Đồng bộ 2 chiều (Bidirectional link sync)
-      if (oldLinkedId !== newLinkedId) {
-        // Gỡ liên kết ở hợp đồng cũ (nếu có và hợp đồng cũ đang trỏ về HĐ này)
-        if (oldLinkedId) {
-          const oldLinkedContract = (this.contracts || []).find((c) => c.id === oldLinkedId);
-          if (oldLinkedContract && oldLinkedContract.linked_contract_id === updatedData.id) {
-            oldLinkedContract.linked_contract_id = '';
-            await db.put('contracts', oldLinkedContract);
+      // 2. Đồng bộ 2 chiều (Bidirectional multi-link sync)
+      const oldLinkedIds = this.parseLinkedContractIds(oldLinkedId);
+      const newLinkedIds = this.parseLinkedContractIds(newLinkedId);
+      updatedData.linked_contract_id = this.serializeLinkedContractIds(newLinkedIds);
+      await db.put('contracts', updatedData);
+
+      for (const remId of oldLinkedIds) {
+        if (!newLinkedIds.includes(remId)) {
+          const targetC = (this.contracts || []).find((c) => c.id === remId);
+          if (targetC) {
+            const nextTargets = this.parseLinkedContractIds(targetC.linked_contract_id).filter((x) => x !== updatedData.id);
+            targetC.linked_contract_id = this.serializeLinkedContractIds(nextTargets);
+            await db.put('contracts', targetC);
           }
         }
-        // Thiết lập liên kết ở hợp đồng mới
-        if (newLinkedId) {
-          const newLinkedContract = (this.contracts || []).find((c) => c.id === newLinkedId);
-          if (newLinkedContract) {
-            // Nếu newLinkedContract đang trỏ tới một hợp đồng khác (khác updatedData.id), gỡ liên kết ở HĐ đó
-            if (newLinkedContract.linked_contract_id && newLinkedContract.linked_contract_id !== updatedData.id) {
-              const prevTarget = (this.contracts || []).find((c) => c.id === newLinkedContract.linked_contract_id);
-              if (prevTarget && prevTarget.linked_contract_id === newLinkedId) {
-                prevTarget.linked_contract_id = '';
-                await db.put('contracts', prevTarget);
-              }
-            }
-            newLinkedContract.linked_contract_id = updatedData.id;
-            await db.put('contracts', newLinkedContract);
+      }
+      for (const addId of newLinkedIds) {
+        const targetC = (this.contracts || []).find((c) => c.id === addId);
+        if (targetC) {
+          const curTargets = this.parseLinkedContractIds(targetC.linked_contract_id);
+          if (!curTargets.includes(updatedData.id)) {
+            targetC.linked_contract_id = this.serializeLinkedContractIds([...curTargets, updatedData.id]);
+            await db.put('contracts', targetC);
           }
-        }
-      } else if (newLinkedId) {
-        // Đảm bảo tính nhất quán nếu đối tác chưa trỏ ngược lại
-        const targetContract = (this.contracts || []).find((c) => c.id === newLinkedId);
-        if (targetContract && targetContract.linked_contract_id !== updatedData.id) {
-          targetContract.linked_contract_id = updatedData.id;
-          await db.put('contracts', targetContract);
         }
       }
 
