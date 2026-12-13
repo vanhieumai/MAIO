@@ -7,9 +7,9 @@ import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=28.2';
-import { financeManager } from './modules/finance/finance.js?v=6.3';
-import { officeManager } from './modules/office/office.js?v=3.4';
-import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.5';
+import { financeManager } from './modules/finance/finance.js?v=6.4';
+import { officeManager } from './modules/office/office.js?v=3.5';
+import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.6';
 
 class App {
   constructor() {
@@ -48,7 +48,7 @@ class App {
     } catch (_) {}
     this.applyTheme(saved);
 
-    document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+    const toggleTheme = () => {
       const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
       const next = current === 'dark' ? 'light' : 'dark';
       this.applyTheme(next);
@@ -56,6 +56,11 @@ class App {
         localStorage.setItem('maio_theme', next);
       } catch (_) {}
       this.scheduleSystemSettingsSync();
+    };
+
+    document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
+    document.querySelectorAll('.js-theme-toggle').forEach((btn) => {
+      btn.addEventListener('click', toggleTheme);
     });
   }
 
@@ -71,6 +76,13 @@ class App {
     const label = document.getElementById('theme-toggle-label');
     if (icon) icon.className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
     if (label) label.textContent = isDark ? 'Sáng' : 'Tối';
+
+    document.querySelectorAll('.js-theme-toggle-icon').forEach((el) => {
+      el.className = `${isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon'} js-theme-toggle-icon`;
+    });
+    document.querySelectorAll('.js-theme-toggle-label').forEach((el) => {
+      el.textContent = isDark ? 'Sáng' : 'Tối';
+    });
   }
 
   /**
@@ -462,6 +474,13 @@ class App {
     openMenuBtn?.addEventListener('click', toggleSideMenu);
     document.querySelectorAll('.btn-side-menu-toggle').forEach((btn) => {
       btn.addEventListener('click', toggleSideMenu);
+    });
+
+    document.querySelectorAll('#library-subnav-bar [data-lib-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#library-subnav-bar [data-lib-tab]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
     });
 
     closeMenuBtn?.addEventListener('click', () => {

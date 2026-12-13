@@ -920,38 +920,29 @@ class FinanceManager {
 
     const isPersonal = this.activeMainTab === 'personal';
 
-    root.innerHTML = `
-      <div class="finance-toolbar">
-        <div class="finance-subnav">
-          <button type="button" class="finance-subtab-btn ${!isPersonal ? 'active' : ''}" data-fin-tab="fund">
-            <i class="fa-solid fa-building-columns"></i> 01. Quỹ chung Công ty / Dự án
-          </button>
-          <button type="button" class="finance-subtab-btn ${isPersonal ? 'active' : ''}" data-fin-tab="personal">
-            <i class="fa-solid fa-user-lock"></i> 02. Chi tiêu Cá nhân
-          </button>
-        </div>
-
-        <div class="finance-sync-bar">
-          <span class="finance-drive-badge" title="Mọi thay đổi đều được tự động lưu và đồng bộ lên Google Drive">
-            <i class="fa-brands fa-google-drive"></i>
-            MAIO_Data/03_QuanLy_ChiTieu/${isPersonal ? '01_CaNhan' : '02_QuyChung'} • Tự động đồng bộ
-          </span>
-        </div>
-      </div>
-
-      <div id="finance-tab-body"></div>
-    `;
-
-    root.querySelectorAll('.finance-subtab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const nextTab = btn.getAttribute('data-fin-tab') || 'fund';
-        if (nextTab === 'personal' && this.activeMainTab !== 'personal') {
-          this.personalAmountsVisible = false;
-        }
-        this.activeMainTab = nextTab;
-        this.render();
-      });
+    document.querySelectorAll('#finance-subnav-bar [data-fin-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-fin-tab') === (isPersonal ? 'personal' : 'fund'));
     });
+    const syncLabelEl = document.getElementById('finance-drive-sync-label');
+    if (syncLabelEl) {
+      syncLabelEl.textContent = `${isPersonal ? 'Cá nhân' : 'Quỹ chung'} • Tự động`;
+    }
+
+    if (!this._subnavBound) {
+      this._subnavBound = true;
+      document.querySelectorAll('#finance-subnav-bar [data-fin-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextTab = btn.getAttribute('data-fin-tab') || 'fund';
+          if (nextTab === 'personal' && this.activeMainTab !== 'personal') {
+            this.personalAmountsVisible = false;
+          }
+          this.activeMainTab = nextTab;
+          this.render();
+        });
+      });
+    }
+
+    root.innerHTML = `<div id="finance-tab-body"></div>`;
 
     const bodyEl = root.querySelector('#finance-tab-body');
     if (isPersonal) {

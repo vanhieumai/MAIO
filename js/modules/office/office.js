@@ -625,56 +625,41 @@ export class OfficeManager {
     if (!root) return;
     if (!this.data) this.loadFromLocal();
 
+    document.querySelectorAll('#office-subnav-bar [data-otab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-otab') === this.currentTab);
+    });
+
+    if (!this._subnavBound) {
+      this._subnavBound = true;
+      document.querySelectorAll('#office-subnav-bar [data-otab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.currentTab = btn.getAttribute('data-otab') || 'attendance';
+          this.render();
+        });
+      });
+
+      document.getElementById('btn-office-sync-drive')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Đang đồng bộ...</span>';
+        }
+        try {
+          await this.syncToDrive({ silent: false });
+        } finally {
+          if (btn && document.body.contains(btn)) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> <span>Đồng bộ</span>';
+          }
+        }
+      });
+    }
+
     root.innerHTML = `
       <div class="office-shell">
-        <div class="office-topbar">
-          <div class="office-tabs">
-            <button type="button" class="office-tab-btn ${this.currentTab === 'attendance' ? 'active' : ''}" data-otab="attendance">
-              <i class="fa-solid fa-calendar-check"></i> 01. Chấm công & Ăn ca
-            </button>
-            <button type="button" class="office-tab-btn ${this.currentTab === 'kpi-week' ? 'active' : ''}" data-otab="kpi-week">
-              <i class="fa-solid fa-chart-line"></i> 02. KPI Tuần
-            </button>
-            <button type="button" class="office-tab-btn ${this.currentTab === 'kpi-month' ? 'active' : ''}" data-otab="kpi-month">
-              <i class="fa-solid fa-award"></i> 03. KPI Tháng
-            </button>
-            <button type="button" class="office-tab-btn ${this.currentTab === 'setup' ? 'active' : ''}" data-otab="setup">
-              <i class="fa-solid fa-sliders"></i> 04. Dữ liệu đầu vào & Chữ ký
-            </button>
-          </div>
-          <div class="office-toolbar-group">
-            <button type="button" id="btn-office-sync-drive" class="button button-outline button-sm" title="Đồng bộ dữ liệu Văn phòng lên Google Drive">
-              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Đồng bộ Drive
-            </button>
-          </div>
-        </div>
-
         <div id="office-tab-body"></div>
       </div>
     `;
-
-    root.querySelectorAll('.office-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.currentTab = btn.getAttribute('data-otab') || 'attendance';
-        this.render();
-      });
-    });
-
-    root.querySelector('#btn-office-sync-drive')?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang đồng bộ...';
-      }
-      try {
-        await this.syncToDrive({ silent: false });
-      } finally {
-        if (btn && document.body.contains(btn)) {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-brands fa-google-drive" style="color: #2563eb;"></i> Đồng bộ Drive';
-        }
-      }
-    });
 
     const body = root.querySelector('#office-tab-body');
     if (this.currentTab === 'attendance') this.renderAttendanceTab(body);

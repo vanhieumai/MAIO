@@ -1556,12 +1556,9 @@ export class QaqcManager {
     const root = document.getElementById('qaqc-module-root');
     if (!root) return;
 
-    const tabs = [
-      { key: 'checklists', icon: 'fa-list-check', label: '01. Nghiệm thu & Checklist' },
-      { key: 'materials', icon: 'fa-vial-circle-check', label: '02. Vật liệu & Thí nghiệm' },
-      { key: 'ncr', icon: 'fa-triangle-exclamation', label: '03. NCR & Khắc phục' },
-      { key: 'settings', icon: 'fa-gear', label: '04. Cài đặt Dự án' },
-    ];
+    document.querySelectorAll('#qaqc-subnav-bar [data-qaqc-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-qaqc-tab') === this.activeTab);
+    });
 
     let contentHtml = '';
     if (this.activeTab === 'checklists') {
@@ -1569,47 +1566,40 @@ export class QaqcManager {
     } else if (this.activeTab === 'materials') {
       contentHtml = this.renderPlaceholderTab(
         'fa-vial-circle-check',
-        '02. Vật liệu & Thí nghiệm',
+        'Vật liệu & Thí nghiệm',
         'Theo dõi phê duyệt vật liệu đầu vào, chứng chỉ CO/CQ và kết quả thí nghiệm nén mẫu, kéo thép.'
       );
     } else if (this.activeTab === 'ncr') {
       contentHtml = this.renderPlaceholderTab(
         'fa-triangle-exclamation',
-        '03. NCR & Khắc phục',
+        'NCR & Khắc phục',
         'Quản lý báo cáo lỗi không phù hợp (NCR), hình ảnh hiện trường và tiến độ khắc phục của các nhà thầu.'
       );
     } else {
       contentHtml = this.renderSettingsTab();
     }
 
-    root.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom: 14px;">
-        <div class="tab-nav" style="margin-bottom:0;">
-          ${tabs.map((t) => `
-            <button type="button" class="tab-btn ${this.activeTab === t.key ? 'active' : ''}" data-qaqc-tab="${t.key}">
-              <i class="fa-solid ${t.icon}"></i> ${t.label}
-            </button>
-          `).join('')}
-        </div>
-        <button type="button" id="qaqc-btn-sync-drive" class="button button-outline" style="padding: 6px 12px; font-size: 0.82rem;">
-          <i class="fa-brands fa-google-drive"></i> Đồng bộ Drive
-        </button>
-      </div>
-      <div id="qaqc-tab-content">${contentHtml}</div>
-    `;
+    root.innerHTML = `<div id="qaqc-tab-content">${contentHtml}</div>`;
 
     this.bindEvents(root);
   }
 
   bindEvents(root) {
-    root.querySelectorAll('[data-qaqc-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (this.activeTab === 'settings') this.collectDraftFromDom();
-        if (this.activeTab === 'checklists') this.collectActiveChecklistFromDom();
-        this.activeTab = btn.getAttribute('data-qaqc-tab');
-        this.render();
+    if (!this._subnavBound) {
+      this._subnavBound = true;
+      document.querySelectorAll('#qaqc-subnav-bar [data-qaqc-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (this.activeTab === 'settings') this.collectDraftFromDom();
+          if (this.activeTab === 'checklists') this.collectActiveChecklistFromDom();
+          this.activeTab = btn.getAttribute('data-qaqc-tab');
+          this.render();
+        });
       });
-    });
+
+      document.getElementById('qaqc-btn-sync-drive')?.addEventListener('click', async () => {
+        await this.syncToDrive({ silent: false });
+      });
+    }
 
     if (this.activeTab === 'checklists') {
       this.bindChecklistEvents(root);
@@ -1621,10 +1611,6 @@ export class QaqcManager {
         this.activeTab = 'settings';
         this.render();
       });
-    });
-
-    root.querySelector('#qaqc-btn-sync-drive')?.addEventListener('click', async () => {
-      await this.syncToDrive({ silent: false });
     });
 
     if (this.activeTab !== 'settings') return;

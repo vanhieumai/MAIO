@@ -484,13 +484,32 @@
 
       <!-- 2B. PHÂN HỆ QUẢN LÝ CHẤT LƯỢNG -->
       <div id="view-qaqc" class="view-panel hidden">
-        <div class="page-title-row" style="justify-content: flex-start; gap: 12px;">
-          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu" title="Ẩn / Hiện menu phân hệ & tài khoản">
+        <div id="qaqc-subnav-bar" class="cpms-subnav-tabs">
+          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
             <i class="fa-solid fa-bars"></i>
           </button>
-          <div>
-            <h1 class="page-title">Quản lý Chất lượng</h1>
-            <p class="page-subtitle">Theo dõi nghiệm thu công việc, thí nghiệm vật liệu, hồ sơ chất lượng & NCR</p>
+          <span class="subnav-divider" aria-hidden="true"></span>
+          <button type="button" class="cpms-subtab-btn active" data-qaqc-tab="checklists">
+            <i class="fa-solid fa-list-check"></i> Nghiệm thu
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="materials">
+            <i class="fa-solid fa-vial-circle-check"></i> Vật liệu & TN
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="ncr">
+            <i class="fa-solid fa-triangle-exclamation"></i> NCR
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="settings">
+            <i class="fa-solid fa-gear"></i> Cài đặt
+          </button>
+          <div class="subnav-right-actions">
+            <button type="button" id="qaqc-btn-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Chất lượng lên Google Drive">
+              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
+              <span>Đồng bộ</span>
+            </button>
+            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
+              <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
+              <span class="js-theme-toggle-label">Tối</span>
+            </button>
           </div>
         </div>
 
@@ -499,13 +518,32 @@
 
       <!-- 3. PHÂN HỆ QUẢN LÝ VĂN PHÒNG -->
       <div id="view-office" class="view-panel hidden">
-        <div class="page-title-row" style="justify-content: flex-start; gap: 12px;">
-          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu" title="Ẩn / Hiện menu phân hệ & tài khoản">
+        <div id="office-subnav-bar" class="cpms-subnav-tabs">
+          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
             <i class="fa-solid fa-bars"></i>
           </button>
-          <div>
-            <h1 class="page-title">Quản lý Văn phòng</h1>
-            <p class="page-subtitle">Chấm công, chấm ăn ca, theo dõi KPI tuần/tháng & xuất biểu mẫu chuẩn Excel</p>
+          <span class="subnav-divider" aria-hidden="true"></span>
+          <button type="button" class="cpms-subtab-btn active" data-otab="attendance">
+            <i class="fa-solid fa-calendar-check"></i> Chấm công & Ăn ca
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-otab="kpi-week">
+            <i class="fa-solid fa-chart-line"></i> KPI Tuần
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-otab="kpi-month">
+            <i class="fa-solid fa-award"></i> KPI Tháng
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-otab="setup">
+            <i class="fa-solid fa-sliders"></i> Thiết lập
+          </button>
+          <div class="subnav-right-actions">
+            <button type="button" id="btn-office-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Văn phòng lên Google Drive">
+              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
+              <span>Đồng bộ</span>
+            </button>
+            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
+              <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
+              <span class="js-theme-toggle-label">Tối</span>
+            </button>
           </div>
         </div>
 
@@ -514,13 +552,26 @@
 
       <!-- 4. PHÂN HỆ QUẢN LÝ TÀI CHÍNH & SỔ QUỸ -->
       <div id="view-finance" class="view-panel hidden">
-        <div class="page-title-row" style="justify-content: flex-start; gap: 12px;">
-          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu" title="Ẩn / Hiện menu phân hệ & tài khoản">
+        <div id="finance-subnav-bar" class="cpms-subnav-tabs">
+          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
             <i class="fa-solid fa-bars"></i>
           </button>
-          <div>
-            <h1 class="page-title">Quản lý Tài chính & Sổ quỹ</h1>
-            <p class="page-subtitle">Minh bạch dòng tiền, tách bạch rõ ràng giữa Ví cá nhân và Quỹ chung</p>
+          <span class="subnav-divider" aria-hidden="true"></span>
+          <button type="button" class="cpms-subtab-btn active" data-fin-tab="fund">
+            <i class="fa-solid fa-building-columns"></i> Quỹ chung
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-fin-tab="personal">
+            <i class="fa-solid fa-user-lock"></i> Chi tiêu cá nhân
+          </button>
+          <div class="subnav-right-actions">
+            <span id="finance-drive-sync-badge" class="finance-drive-badge" title="Mọi thay đổi đều được tự động lưu và đồng bộ lên Google Drive">
+              <i class="fa-brands fa-google-drive"></i>
+              <span id="finance-drive-sync-label">Quỹ chung • Tự động</span>
+            </span>
+            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
+              <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
+              <span class="js-theme-toggle-label">Tối</span>
+            </button>
           </div>
         </div>
 
@@ -529,20 +580,26 @@
 
       <!-- 4B. PHÂN HỆ THƯ VIỆN -->
       <div id="view-library" class="view-panel hidden">
-        <div class="page-title-row" style="justify-content: flex-start; gap: 12px;">
-          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu" title="Ẩn / Hiện menu phân hệ & tài khoản">
+        <div id="library-subnav-bar" class="cpms-subnav-tabs">
+          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
             <i class="fa-solid fa-bars"></i>
           </button>
-          <div>
-            <h1 class="page-title">Thư viện</h1>
-            <p class="page-subtitle">Kho lưu trữ tài liệu chuẩn, biểu mẫu nghiệp vụ và quy trình tham khảo</p>
+          <span class="subnav-divider" aria-hidden="true"></span>
+          <button type="button" class="cpms-subtab-btn active" data-lib-tab="rules">
+            <i class="fa-solid fa-book"></i> Quy chuẩn
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-lib-tab="templates">
+            <i class="fa-solid fa-file-lines"></i> Biểu mẫu
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-lib-tab="refs">
+            <i class="fa-solid fa-folder-tree"></i> Tham khảo
+          </button>
+          <div class="subnav-right-actions">
+            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
+              <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
+              <span class="js-theme-toggle-label">Tối</span>
+            </button>
           </div>
-        </div>
-
-        <div class="tab-nav">
-          <button class="tab-btn active"><i class="fa-solid fa-book"></i> 01. Quy chuẩn & Quy trình</button>
-          <button class="tab-btn"><i class="fa-solid fa-file-lines"></i> 02. Biểu mẫu chuẩn</button>
-          <button class="tab-btn"><i class="fa-solid fa-folder-tree"></i> 03. Tài liệu tham khảo</button>
         </div>
 
         <div class="card" style="text-align: center; padding: 48px;">
@@ -704,6 +761,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=42.6"></script>
+  <script type="module" src="js/app.js?v=42.7"></script>
 </body>
 </html>
