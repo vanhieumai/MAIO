@@ -5609,7 +5609,7 @@ export class ContractsManager {
                             const isFullContractNo = String(d.category || '').trim().toUpperCase() === 'CON';
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
-                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b; text-align: ${isFullContractNo ? 'left' : 'center'}; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
+                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b; text-align: center; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
                           <td style="padding: 6px 3px; text-align: center; white-space: nowrap;">${this.getDocumentCategoryBadgeHtml(d.category)}</td>
                           <td style="padding: 6px 8px; vertical-align: middle;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">
                             <div style="display: flex; align-items: flex-start; gap: 6px;">
