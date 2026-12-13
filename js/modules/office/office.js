@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.1';
+import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.2';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -3167,8 +3167,8 @@ export class OfficeManager {
           Rect: [x, y, x + 20, y + 20],
           Contents: PDFHexString.fromText(n.text),
           T: PDFHexString.fromText('MAIO'),
-          Name: 'Comment',
-          C: [1, 0.85, 0.15],
+          Name: 'Note',
+          C: [1, 1, 0],
           Open: false,
         })
       );
