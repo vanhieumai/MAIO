@@ -2214,7 +2214,7 @@ export class OfficeManager {
         this.showToast('Vui lòng chọn ít nhất 1 thành viên để xuất PDF!', 'warning');
         return;
       }
-      this.exportKpiMonthPdf(ym, selectedIds);
+      this.openKpiPdfExportModal(ym, selectedIds);
     });
 
     if (activeEmp && activeEval) {
@@ -2881,8 +2881,29 @@ export class OfficeManager {
     return emp.signature || this.data?.empSignatures?.[emp.id] || '';
   }
 
-  exportKpiMonthPdf(ym, selectedIds = null) {
+  async ensureHtml2Pdf() {
+    if (window.html2pdf) return window.html2pdf;
+    await new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-lib="html2pdf"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Không tải được thư viện html2pdf')), { once: true });
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      s.async = true;
+      s.setAttribute('data-lib', 'html2pdf');
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Không tải được thư viện html2pdf từ CDN'));
+      document.head.appendChild(s);
+    });
+    return window.html2pdf;
+  }
+
+  buildKpiPdfAssets(ym, selectedIds = null) {
     const [y, m] = ym.split('-');
+    const yy = y.slice(-2);
     const daysCount = getDaysInMonth(ym);
     const monthKpi = this.data.monthlyKpis[ym] || { evaluations: {} };
     const allEmployees = this.getEmployeesForMonth(ym, { activeOnly: true });
@@ -2909,10 +2930,11 @@ export class OfficeManager {
     const [yyNum, mmNum] = ym.split('-').map(Number);
     const nextDate = new Date(yyNum, mmNum, 1);
     const nextY = String(nextDate.getFullYear());
+    const nextYy = nextY.slice(-2);
     const nextM = String(nextDate.getMonth() + 1).padStart(2, '0');
     const nextDays = getDaysInMonth(`${nextY}-${nextM}`);
 
-    const buildEmpKpiPageHtml = (emp, isPlan) => {
+    const buildEmpKpiPageHtml = (emp, isPlan, withPageBreak = true) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const scores = this.computeKpiScores(ev);
       const tasks = Array.isArray(emp.kpiTasks) && emp.kpiTasks.length
@@ -2949,7 +2971,7 @@ export class OfficeManager {
 
       const coopRatio = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
       return `
-        <div class="pdf-page page-break">
+        <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
           <div class="kpi-top-hdr">
             <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
             <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
@@ -3072,81 +3094,286 @@ export class OfficeManager {
       `;
     };
 
-    const evalPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, false)).join('');
-    const planPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, true)).join('');
+    const summaryPageHtml = `
+      <div class="pdf-page">
+        <div class="sum-title">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG<br>THÁNG CỦA ĐƠN VỊ</div>
+        <div class="sum-meta">
+          <div>Đơn vị : <strong>${escapeHtml(this.data.settings.projectName || '')}${this.data.settings.location ? ` - ${escapeHtml(this.data.settings.location)}` : ''}</strong></div>
+          <div>Kỳ đánh giá: Từ ngày 01 tháng ${m} năm ${y} đến ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+        </div>
+        <table class="sum-tbl">
+          <thead>
+            <tr>
+              <th style="width: 42px;">STT</th>
+              <th>Họ và tên</th>
+              <th>Chức danh</th>
+              <th style="width: 130px;">Tổng điểm hoàn thành CV</th>
+              <th style="width: 120px;">Xếp loại hoàn thành công việc</th>
+            </tr>
+          </thead>
+          <tbody>${sumRowsHtml}</tbody>
+        </table>
+        <div class="sum-sig-grid">
+          <div>
+            <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+            <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
+            <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+          </div>
+          <div>
+            <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
+            <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
+            <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const cssText = `
+      @page { size: A4 portrait; margin: 0; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .pdf-page { width: 100%; padding: 10mm 11mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+      .page-break { page-break-before: always; }
+      .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
+      .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
+      .pdf-page table { width: 100%; border-collapse: collapse; }
+      .pdf-page th, .pdf-page td { border: 1px solid #000; padding: 3px 4px; vertical-align: middle; }
+      .sum-tbl { font-size: 10.5pt; }
+      .sum-tbl th { font-weight: bold; text-align: center; padding: 5px 4px; }
+      .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; text-align: center; font-size: 10.5pt; }
+      .kpi-top-hdr { font-size: 8.5pt; line-height: 1.3; margin-bottom: 4px; }
+      .kpi-main-title { text-align: center; font-size: 11.5pt; font-weight: bold; }
+      .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 4px; }
+      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 4px; padding: 0 16px; }
+      .kpi-detail-tbl { font-size: 7.4pt; line-height: 1.2; }
+      .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
+      .grp-peach td { background: #fde9d9 !important; font-style: italic; }
+      .tc { text-align: center; }
+      .tl { text-align: left; }
+      .tr { text-align: right; }
+      .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 6px; padding-right: 14px; }
+      .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
+      .sig-role { font-size: 8pt; font-weight: bold; min-height: 22px; }
+      .sig-img-wrap { height: 68px; display: flex; align-items: center; justify-content: center; margin: 3px 0; }
+      .sig-img-wrap img { max-height: 64px; max-width: 150px; object-fit: contain; }
+      .sum-sig-grid .sig-img-wrap { height: 84px; }
+      .sum-sig-grid .sig-img-wrap img { max-height: 78px; max-width: 185px; }
+      .sig-name { font-size: 8.5pt; font-weight: bold; }
+    `;
+
+    return { y, m, yy, nextY, nextM, nextYy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml };
+  }
+
+  openKpiPdfExportModal(ym, selectedIds = null) {
+    const assets = this.buildKpiPdfAssets(ym, selectedIds);
+    const { m, y, yy, nextM, nextY, nextYy, employees } = assets;
+    const sampleName = employees[0]?.name || 'Nguyễn Văn A';
+
+    document.getElementById('kpi-pdf-export-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'kpi-pdf-export-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '11500';
+    modal.innerHTML = `
+      <div class="modal-content" style="max-width: 560px; width: 94%; padding: 0; overflow: hidden;">
+        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-file-pdf" style="color: #dc2626;"></i> Tùy chọn Xuất PDF KPI (${employees.length} thành viên)
+          </h3>
+          <button type="button" id="kpi-pdf-modal-close" class="btn-icon" style="font-size: 1.1rem;" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem;">
+          <label style="display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer;">
+            <input type="radio" name="kpi-pdf-mode" value="merged" checked style="margin-top: 3px;">
+            <div>
+              <div style="font-weight: 700; color: #0f172a;">Xuất gộp 1 file PDF tổng hợp (Mở hộp thoại In / Lưu PDF)</div>
+              <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">Gồm Bảng tổng hợp + Đánh giá T${m}/${y} + Kế hoạch T${nextM}/${nextY} của ${employees.length} người.</div>
+            </div>
+          </label>
+
+          <label style="display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer;">
+            <input type="radio" name="kpi-pdf-mode" value="separate" style="margin-top: 3px;">
+            <div style="flex: 1;">
+              <div style="font-weight: 700; color: #0f172a;">Xuất lẻ file PDF từng người (Tự động tải về máy)</div>
+              <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">Đặt tên tự động theo định dạng <code>YYMM Họ và tên.pdf</code>:</div>
+              <div id="kpi-pdf-separate-opts" style="margin-top: 9px; padding: 9px 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; display: flex; flex-direction: column; gap: 6px; opacity: 0.55; pointer-events: none;">
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
+                  <input type="checkbox" id="chk-kpi-sep-eval" checked>
+                  <span>Đánh giá T${m}/${y}: <code>${yy}${m} ${escapeHtml(sampleName)}.pdf</code></span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
+                  <input type="checkbox" id="chk-kpi-sep-plan" checked>
+                  <span>Kế hoạch T${nextM}/${nextY}: <code>${nextYy}${nextM} ${escapeHtml(sampleName)}.pdf</code></span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
+                  <input type="checkbox" id="chk-kpi-sep-summary">
+                  <span>Kèm Bảng tổng hợp: <code>${yy}${m} Bảng tổng hợp KPI.pdf</code></span>
+                </label>
+              </div>
+            </div>
+          </label>
+
+          <div id="kpi-pdf-export-progress" style="display: none; padding: 9px 12px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.8rem; font-weight: 600;"></div>
+        </div>
+
+        <div style="padding: 12px 18px; border-top: 1px solid #e2e8f0; background: #f8fafc; display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" id="kpi-pdf-modal-cancel" class="button button-outline button-sm">Hủy</button>
+          <button type="button" id="kpi-pdf-modal-confirm" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;">
+            <i class="fa-solid fa-file-pdf"></i> Tiến hành xuất PDF
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector('#kpi-pdf-modal-close')?.addEventListener('click', closeModal);
+    modal.querySelector('#kpi-pdf-modal-cancel')?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    const sepBox = modal.querySelector('#kpi-pdf-separate-opts');
+    modal.querySelectorAll('input[name="kpi-pdf-mode"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        const isSep = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value === 'separate';
+        if (sepBox) {
+          sepBox.style.opacity = isSep ? '1' : '0.55';
+          sepBox.style.pointerEvents = isSep ? 'auto' : 'none';
+        }
+      });
+    });
+
+    modal.querySelector('#kpi-pdf-modal-confirm')?.addEventListener('click', async () => {
+      const mode = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value || 'merged';
+      if (mode === 'merged') {
+        closeModal();
+        this.exportKpiMonthPdf(ym, selectedIds);
+        return;
+      }
+
+      const includeEval = Boolean(modal.querySelector('#chk-kpi-sep-eval')?.checked);
+      const includePlan = Boolean(modal.querySelector('#chk-kpi-sep-plan')?.checked);
+      const includeSummary = Boolean(modal.querySelector('#chk-kpi-sep-summary')?.checked);
+      if (!includeEval && !includePlan && !includeSummary) {
+        this.showToast('Vui lòng chọn ít nhất 1 loại file cần xuất!', 'warning');
+        return;
+      }
+
+      const confirmBtn = modal.querySelector('#kpi-pdf-modal-confirm');
+      const cancelBtn = modal.querySelector('#kpi-pdf-modal-cancel');
+      const progEl = modal.querySelector('#kpi-pdf-export-progress');
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+
+      try {
+        await this.exportKpiMonthSeparatePdfs(assets, { includeEval, includePlan, includeSummary }, (done, total, fileName) => {
+          if (progEl) {
+            progEl.style.display = 'block';
+            progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo & tải file ${done}/${total}: <strong>${escapeHtml(fileName)}</strong>`;
+          }
+        });
+        closeModal();
+      } catch (err) {
+        console.error('Lỗi xuất lẻ PDF KPI:', err);
+        this.showToast(`Lỗi xuất lẻ PDF: ${err.message || err}`, 'error');
+        if (confirmBtn) confirmBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+      }
+    });
+  }
+
+  async exportKpiMonthSeparatePdfs(assets, opts, onProgress) {
+    const html2pdfLib = await this.ensureHtml2Pdf();
+    const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
+
+    const jobs = [];
+    if (opts.includeSummary) {
+      jobs.push({
+        fileName: `${yy}${m} Bảng tổng hợp KPI.pdf`,
+        html: summaryPageHtml,
+      });
+    }
+    employees.forEach((emp) => {
+      const cleanName = String(emp.name || 'Nhan_vien').replace(/[\\/:*?"<>|]/g, '').trim();
+      if (opts.includeEval) {
+        jobs.push({
+          fileName: `${yy}${m} ${cleanName}.pdf`,
+          html: buildEmpKpiPageHtml(emp, false, false),
+        });
+      }
+      if (opts.includePlan) {
+        jobs.push({
+          fileName: `${nextYy}${nextM} ${cleanName}.pdf`,
+          html: buildEmpKpiPageHtml(emp, true, false),
+        });
+      }
+    });
+
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; left: -12000px; top: 0; width: 210mm; background: #fff; z-index: -1;';
+    host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
+    document.body.appendChild(host);
+    const slot = host.querySelector('#kpi-pdf-single-slot');
+
+    try {
+      for (let i = 0; i < jobs.length; i += 1) {
+        const job = jobs[i];
+        onProgress?.(i + 1, jobs.length, job.fileName);
+        slot.innerHTML = job.html;
+        const pageEl = slot.querySelector('.pdf-page') || slot;
+        const maxPx = 1110;
+        if (pageEl.scrollHeight > maxPx) {
+          pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
+        }
+
+        const blob = await html2pdfLib()
+          .set({
+            margin: 0,
+            filename: job.fileName,
+            image: { type: 'jpeg', quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          })
+          .from(pageEl)
+          .outputPdf('blob');
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = job.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        // Chờ nhẹ để trình duyệt không chặn các lượt tải liên tiếp
+        await new Promise((r) => setTimeout(r, 260));
+      }
+      this.showToast(`Đã xuất xong ${jobs.length} file PDF lẻ!`, 'success');
+    } finally {
+      host.remove();
+    }
+  }
+
+  exportKpiMonthPdf(ym, selectedIds = null) {
+    const { m, y, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = this.buildKpiPdfAssets(ym, selectedIds);
+    const evalPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, false, true)).join('');
+    const planPagesHtml = employees.map((emp) => buildEmpKpiPageHtml(emp, true, true)).join('');
 
     const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
   <title>Danh_gia_KPI_thang_${m}_${y}</title>
-  <style>
-    @page { size: A4 portrait; margin: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .pdf-page { width: 100%; padding: 10mm 11mm; }
-    .page-break { page-break-before: always; }
-    .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
-    .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #000; padding: 3px 4px; vertical-align: middle; }
-    .sum-tbl { font-size: 10.5pt; }
-    .sum-tbl th { font-weight: bold; text-align: center; padding: 5px 4px; }
-    .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; text-align: center; font-size: 10.5pt; }
-    .kpi-top-hdr { font-size: 8.5pt; line-height: 1.3; margin-bottom: 4px; }
-    .kpi-main-title { text-align: center; font-size: 11.5pt; font-weight: bold; }
-    .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 4px; }
-    .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 4px; padding: 0 16px; }
-    .kpi-detail-tbl { font-size: 7.4pt; line-height: 1.2; }
-    .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
-    .grp-peach td { background: #fde9d9 !important; font-style: italic; }
-    .tc { text-align: center; }
-    .tl { text-align: left; }
-    .tr { text-align: right; }
-    .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 6px; padding-right: 14px; }
-    .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
-    .sig-role { font-size: 8pt; font-weight: bold; min-height: 22px; }
-    .sig-img-wrap { height: 68px; display: flex; align-items: center; justify-content: center; margin: 3px 0; }
-    .sig-img-wrap img { max-height: 64px; max-width: 150px; object-fit: contain; }
-    .sum-sig-grid .sig-img-wrap { height: 84px; }
-    .sum-sig-grid .sig-img-wrap img { max-height: 78px; max-width: 185px; }
-    .sig-name { font-size: 8.5pt; font-weight: bold; }
-  </style>
+  <style>${cssText}</style>
 </head>
 <body>
-  <div class="pdf-page">
-    <div class="sum-title">BẢNG TỔNG HỢP ĐÁNH GIÁ KẾT QUẢ HOÀN THÀNH CÔNG VIỆC TRONG<br>THÁNG CỦA ĐƠN VỊ</div>
-    <div class="sum-meta">
-      <div>Đơn vị : <strong>${escapeHtml(this.data.settings.projectName || '')}${this.data.settings.location ? ` - ${escapeHtml(this.data.settings.location)}` : ''}</strong></div>
-      <div>Kỳ đánh giá: Từ ngày 01 tháng ${m} năm ${y} đến ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
-    </div>
-    <table class="sum-tbl">
-      <thead>
-        <tr>
-          <th style="width: 42px;">STT</th>
-          <th>Họ và tên</th>
-          <th>Chức danh</th>
-          <th style="width: 130px;">Tổng điểm hoàn thành CV</th>
-          <th style="width: 120px;">Xếp loại hoàn thành công việc</th>
-        </tr>
-      </thead>
-      <tbody>${sumRowsHtml}</tbody>
-    </table>
-    <div class="sum-sig-grid">
-      <div>
-        <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
-        <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
-        <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
-        <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
-      </div>
-      <div>
-        <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
-        <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
-        <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
-        <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
-      </div>
-    </div>
-  </div>
+  ${summaryPageHtml}
   ${evalPagesHtml}
   ${planPagesHtml}
   <script>
