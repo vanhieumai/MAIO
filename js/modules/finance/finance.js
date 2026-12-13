@@ -2203,7 +2203,7 @@ class FinanceManager {
     });
     bodyEl.querySelector('#btn-expand-cmp-table')?.addEventListener('click', () => {
       if (activeCampaign) {
-        this.openExpandedCampaignTableModal(activeCampaign);
+        this.openExpandedCampaignTableModal(activeCampaign, tabContainer);
       }
     });
     bodyEl.querySelector('#btn-edit-cmp')?.addEventListener('click', () => {
@@ -2279,6 +2279,10 @@ class FinanceManager {
         noteTooltip.style.display = 'none';
       });
     });
+
+    if (document.getElementById('finance-expanded-cmp-modal') && activeCampaign) {
+      this.openExpandedCampaignTableModal(activeCampaign, tabContainer);
+    }
   }
 
   undoCampaignReceipt(receiptId, tabContainer) {
@@ -2882,7 +2886,7 @@ class FinanceManager {
     });
   }
 
-  openExpandedCampaignTableModal(campaign) {
+  openExpandedCampaignTableModal(campaign, tabContainer) {
     document.getElementById('finance-expanded-cmp-modal')?.remove();
     const items = this.getCampaignItemsNormalized(campaign);
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
@@ -2892,6 +2896,7 @@ class FinanceManager {
       const mReceipts = receipts.filter((r) => r.memberName === it.unitName);
       const paid = mReceipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
       const remaining = Math.max(0, (Number(it.expectedAmount) || 0) - paid);
+      const lastReceipt = mReceipts[mReceipts.length - 1] || null;
       totalExpected += Number(it.expectedAmount) || 0;
       totalCollected += paid;
       const payerText =
@@ -2901,15 +2906,15 @@ class FinanceManager {
       const paidDateText = Array.from(
         new Set(mReceipts.map((r) => (r.paidDate ? this.formatDateVN(r.paidDate) : '')).filter(Boolean))
       ).join(', ');
-      let payBadge = '<span class="fin-badge fin-badge-danger">Chưa nộp</span>';
+      let payBadge = '<span class="fin-badge fin-badge-danger" style="padding:1px 6px; font-size:0.71rem;">Chưa nộp</span>';
       if (it.expectedAmount <= 0 && paid <= 0) {
-        payBadge = '<span class="fin-badge fin-badge-muted">Chưa có số liệu</span>';
+        payBadge = '<span class="fin-badge fin-badge-muted" style="padding:1px 6px; font-size:0.71rem;">Chưa có SL</span>';
       } else if (paid >= it.expectedAmount && it.expectedAmount > 0) {
-        payBadge = '<span class="fin-badge fin-badge-success">Đã nộp</span>';
+        payBadge = '<span class="fin-badge fin-badge-success" style="padding:1px 6px; font-size:0.71rem;">Đã nộp</span>';
       } else if (paid > 0) {
-        payBadge = '<span class="fin-badge fin-badge-warning">Nộp thiếu</span>';
+        payBadge = '<span class="fin-badge fin-badge-warning" style="padding:1px 6px; font-size:0.71rem;">Nộp thiếu</span>';
       }
-      return { idx: idx + 1, it, paid, remaining, payerText, paidDateText, payBadge };
+      return { idx: idx + 1, it, paid, remaining, lastReceipt, payerText, paidDateText, payBadge };
     });
     const totalRemaining = Math.max(0, totalExpected - totalCollected);
     const pct = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 0;
@@ -2917,20 +2922,34 @@ class FinanceManager {
     const modal = document.createElement('div');
     modal.id = 'finance-expanded-cmp-modal';
     modal.className = 'modal-overlay';
-    modal.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.62); display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(15,23,42,0.62); display:flex; align-items:center; justify-content:center; padding:12px;';
     modal.innerHTML = `
-      <div class="card" style="width:96vw; max-width:1400px; max-height:92vh; display:flex; flex-direction:column; padding:18px 20px; overflow:hidden;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding-bottom:12px; border-bottom:1px solid var(--border); flex-wrap:wrap;">
+      <style>
+        #finance-expanded-cmp-modal .exp-cmp-table th,
+        #finance-expanded-cmp-modal .exp-cmp-table td {
+          padding: 4px 8px;
+          font-size: 0.78rem;
+          line-height: 1.25;
+        }
+        #finance-expanded-cmp-modal .exp-cmp-table tbody tr:hover {
+          background: rgba(2, 132, 199, 0.05);
+        }
+      </style>
+      <div class="card" style="width:97vw; max-width:1440px; max-height:94vh; display:flex; flex-direction:column; padding:14px 18px; overflow:hidden;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:10px; border-bottom:1px solid var(--border); flex-wrap:wrap;">
           <div>
-            <h3 style="margin:0; font-size:1.08rem; font-weight:700; color:var(--text-main);">
+            <h3 style="margin:0; font-size:1.02rem; font-weight:700; color:var(--text-main);">
               <i class="fa-solid fa-table" style="color:var(--primary); margin-right:6px;"></i>
               ${this.escapeHtml(campaign.name)}
             </h3>
-            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px;">
-              Dự án: <strong>${this.escapeHtml(campaign.projectName || '—')}</strong> • Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
+              Dự án: <strong>${this.escapeHtml(campaign.projectName || '—')}</strong> • Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong> • Nhấp đúp dòng hoặc bấm <i class="fa-solid fa-pen"></i> để sửa
             </div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btn-exp-cmp-add-unit" class="button button-primary button-sm" style="background:var(--success); border-color:var(--success);">
+              <i class="fa-solid fa-plus"></i> Thêm đơn vị
+            </button>
             <button type="button" id="btn-exp-cmp-excel" class="button button-outline button-sm" style="color:#0284c7; border-color:#7dd3fc;">
               <i class="fa-solid fa-file-excel"></i> Xuất Excel
             </button>
@@ -2940,30 +2959,30 @@ class FinanceManager {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin:12px 0;">
-          <div style="background:var(--bg-card-subtle); padding:8px 12px; border-radius:8px; font-size:0.8rem;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin:8px 0;">
+          <div style="background:var(--bg-card-subtle); padding:6px 10px; border-radius:8px; font-size:0.76rem;">
             <div style="color:var(--text-muted);">Đơn vị tham gia</div>
-            <strong style="font-size:1rem;">${items.length} đơn vị</strong>
+            <strong style="font-size:0.95rem;">${items.length} đơn vị</strong>
           </div>
-          <div style="background:var(--bg-card-subtle); padding:8px 12px; border-radius:8px; font-size:0.8rem;">
+          <div style="background:var(--bg-card-subtle); padding:6px 10px; border-radius:8px; font-size:0.76rem;">
             <div style="color:var(--text-muted);">Tổng phải thu</div>
-            <strong style="font-size:1rem; color:var(--primary);">${this.formatMoney(totalExpected)}</strong>
+            <strong style="font-size:0.95rem; color:var(--primary);">${this.formatMoney(totalExpected)}</strong>
           </div>
-          <div style="background:var(--success-subtle); padding:8px 12px; border-radius:8px; font-size:0.8rem;">
+          <div style="background:var(--success-subtle); padding:6px 10px; border-radius:8px; font-size:0.76rem;">
             <div style="color:var(--text-muted);">Đã thu thực tế (${pct}%)</div>
-            <strong style="font-size:1rem; color:var(--success);">${this.formatMoney(totalCollected)}</strong>
+            <strong style="font-size:0.95rem; color:var(--success);">${this.formatMoney(totalCollected)}</strong>
           </div>
-          <div style="background:var(--danger-subtle); padding:8px 12px; border-radius:8px; font-size:0.8rem;">
+          <div style="background:var(--danger-subtle); padding:6px 10px; border-radius:8px; font-size:0.76rem;">
             <div style="color:var(--text-muted);">Còn phải thu</div>
-            <strong style="font-size:1rem; color:var(--danger);">${this.formatMoney(totalRemaining)}</strong>
+            <strong style="font-size:0.95rem; color:var(--danger);">${this.formatMoney(totalRemaining)}</strong>
           </div>
         </div>
 
         <div class="finance-table-wrap" style="flex:1; overflow:auto; border:1px solid var(--border); border-radius:8px;">
-          <table class="finance-table" style="width:100%;">
+          <table class="finance-table exp-cmp-table" style="width:100%;">
             <thead style="position:sticky; top:0; z-index:3; background:var(--bg-card-subtle);">
               <tr>
-                <th style="width:46px; text-align:center;">STT</th>
+                <th style="width:40px; text-align:center;">STT</th>
                 <th>Đơn vị / Thành viên</th>
                 <th style="text-align:right;">Phải thu</th>
                 <th>Đại diện / Người nộp</th>
@@ -2972,11 +2991,12 @@ class FinanceManager {
                 <th style="text-align:right;">Còn nợ</th>
                 <th>Ngày nộp</th>
                 <th>Ghi chú</th>
+                <th style="text-align:center; width:125px;">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               ${rowsData.map((r) => `
-                <tr>
+                <tr class="exp-cmp-row" data-member="${this.escapeHtml(r.it.unitName)}" style="cursor:pointer;">
                   <td style="text-align:center; color:var(--text-muted);">${r.idx}</td>
                   <td><strong>${this.escapeHtml(r.it.unitName)}</strong></td>
                   <td style="text-align:right; font-weight:700; white-space:nowrap;">${r.it.expectedAmount > 0 ? this.formatMoney(r.it.expectedAmount) : '—'}</td>
@@ -2985,7 +3005,22 @@ class FinanceManager {
                   <td style="text-align:right; font-weight:700; color:var(--success); white-space:nowrap;">${this.formatMoney(r.paid)}</td>
                   <td style="text-align:right; font-weight:700; color:${r.remaining > 0 ? 'var(--danger)' : 'var(--text-muted)'}; white-space:nowrap;">${this.formatMoney(r.remaining)}</td>
                   <td style="white-space:nowrap;">${this.escapeHtml(r.paidDateText || '—')}</td>
-                  <td style="font-size:0.8rem; color:var(--text-muted);">${this.escapeHtml(r.it.note || '')}</td>
+                  <td style="color:var(--text-muted);">${this.escapeHtml(r.it.note || '')}</td>
+                  <td style="text-align:center; white-space:nowrap;">
+                    <button type="button" class="button button-outline button-sm btn-exp-edit-item" data-member="${this.escapeHtml(r.it.unitName)}" style="padding:2px 6px; font-size:0.72rem;" title="Chỉnh sửa thông tin đơn vị">
+                      <i class="fa-solid fa-pen"></i>
+                    </button>
+                    ${r.remaining > 0 || r.it.expectedAmount <= 0 ? `
+                      <button type="button" class="button button-primary button-sm btn-exp-collect" data-member="${this.escapeHtml(r.it.unitName)}" data-remaining="${r.remaining}" style="padding:2px 7px; font-size:0.72rem;">
+                        Thu
+                      </button>
+                    ` : ''}
+                    ${r.lastReceipt ? `
+                      <button type="button" class="button button-outline button-sm btn-exp-receipt" data-receipt-id="${this.escapeHtml(r.lastReceipt.id)}" style="padding:2px 6px; font-size:0.72rem; color:#0284c7; border-color:#7dd3fc;" title="Xem phiếu thu">
+                        <i class="fa-solid fa-print"></i>
+                      </button>
+                    ` : ''}
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
@@ -2996,7 +3031,7 @@ class FinanceManager {
                 <td colspan="2"></td>
                 <td style="text-align:right; color:var(--success); white-space:nowrap;">${this.formatMoney(totalCollected)}</td>
                 <td style="text-align:right; color:var(--danger); white-space:nowrap;">${this.formatMoney(totalRemaining)}</td>
-                <td colspan="2"></td>
+                <td colspan="3"></td>
               </tr>
             </tfoot>
           </table>
@@ -3018,6 +3053,38 @@ class FinanceManager {
     });
     modal.querySelector('#btn-close-exp-cmp').onclick = close;
     modal.querySelector('#btn-exp-cmp-excel').onclick = () => this.exportCampaignToExcel(campaign);
+    modal.querySelector('#btn-exp-cmp-add-unit').onclick = () => {
+      if (tabContainer) this.openAddCampaignItemModal(campaign, tabContainer);
+    };
+    modal.querySelectorAll('.btn-exp-edit-item').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const unitName = btn.getAttribute('data-member') || '';
+        if (tabContainer) this.openEditCampaignItemModal(campaign, unitName, tabContainer);
+      };
+    });
+    modal.querySelectorAll('.exp-cmp-row').forEach((tr) => {
+      tr.ondblclick = () => {
+        const unitName = tr.getAttribute('data-member') || '';
+        if (tabContainer) this.openEditCampaignItemModal(campaign, unitName, tabContainer);
+      };
+    });
+    modal.querySelectorAll('.btn-exp-collect').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const unitName = btn.getAttribute('data-member') || '';
+        const rem = Number(btn.getAttribute('data-remaining') || 0);
+        if (tabContainer) this.openRecordReceiptModal(campaign, unitName, rem, tabContainer);
+      };
+    });
+    modal.querySelectorAll('.btn-exp-receipt').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const rid = btn.getAttribute('data-receipt-id') || '';
+        const rec = (this.fundData.fund_receipts || []).find((r) => r.id === rid);
+        if (rec && tabContainer) this.openReceiptPreviewModal(rec, campaign, tabContainer);
+      };
+    });
   }
 
   // ==================== TẢI MẪU & NHẬP/XUẤT EXCEL QUỸ CHUNG ====================
