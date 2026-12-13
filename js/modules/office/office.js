@@ -3230,7 +3230,7 @@ export class OfficeManager {
     const nextM = String(nextDate.getMonth() + 1).padStart(2, '0');
     const nextDays = getDaysInMonth(`${nextY}-${nextM}`);
 
-    const buildEmpKpiPageHtml = (emp, isPlan, withPageBreak = true) => {
+    const buildEmpKpiPages = (emp, isPlan, withPageBreak = true) => {
       const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
       const scores = this.computeKpiScores(ev);
       const secMax = this.getEvalSectionMaxScores(ev);
@@ -3239,7 +3239,7 @@ export class OfficeManager {
         : (ev.qtyRows || []).map((x) => ({ title: x.title }));
       const empSig = this.getEmployeeSignature(emp);
 
-      const renderRows = (stt, rows, maxPts, unitDef, isPct, isTextRule) =>
+      const renderRowsArr = (stt, rows, maxPts, unitDef, isPct, isTextRule) =>
         (rows || []).map((row, idx) => {
           const ratio = this.calcKpiRowRatio(row.plan, row.actual);
           const pts = maxPts * (Number(row.weight) || 0) * ratio;
@@ -3264,136 +3264,128 @@ export class OfficeManager {
               <td class="tr">${isPlan ? '' : pts.toFixed(2).replace('.', ',')}</td>
             </tr>
           `;
-        }).join('');
+        });
 
       const coopRatio = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
-      return `
-        <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
-          <div class="kpi-top-hdr">
-            <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
-            <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
+      const tableHeadHtml = `
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:36px;">STT</th>
+            <th rowspan="2">Nội dung</th>
+            <th rowspan="2" style="width:66px;">Trọng số (%)</th>
+            <th rowspan="2" style="width:92px;">Đơn vị tính</th>
+            <th colspan="2" style="width:128px;">KPI</th>
+            <th rowspan="2" style="width:66px;">% thực hiện</th>
+            <th colspan="2" style="width:148px;">Điểm đánh giá</th>
+            <th rowspan="2" style="width:66px;">Điểm KPI</th>
+          </tr>
+          <tr>
+            <th style="width:64px;">Đầu tháng</th>
+            <th style="width:64px;">Cuối tháng</th>
+            <th style="width:74px;">Người đánh giá 1</th>
+            <th style="width:74px;">Người đánh giá 2</th>
+          </tr>
+        </thead>
+      `;
+
+      const bodyRows = [
+        `<tr class="grp-peach"><td class="tc"><strong>1</strong></td><td colspan="9"><strong>Công việc chuyên môn đảm nhiệm</strong></td></tr>`,
+        ...tasks.map((t, i) => `<tr><td class="tc">1,${i + 1}</td><td class="tl" colspan="9">${escapeHtml(t.title || t)}</td></tr>`),
+        `<tr class="grp-peach"><td class="tc"><strong>2</strong></td><td colspan="8"><strong>Khối lượng công việc hoàn thành (${secMax.qtyMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(2, ev.qtyRows, secMax.qtyMax, '% (Hoàn thành)', true, false),
+        `<tr class="grp-peach"><td class="tc"><strong>3</strong></td><td colspan="8"><strong>Chất lượng công việc hoàn thành (${secMax.qualMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.qualScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(3, ev.qualRows, secMax.qualMax, '% (Đạt yêu cầu)', true, false),
+        `<tr class="grp-peach"><td class="tc"><strong>4</strong></td><td colspan="8"><strong>Thời gian hoàn thành công việc (${secMax.timeMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.timeScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(4, ev.timeRows, secMax.timeMax, 'Ngày', false, false),
+        `<tr class="grp-peach"><td class="tc"><strong>5</strong></td><td colspan="8"><strong>Tuân thủ nội quy lao động và thời gian làm việc (${secMax.ruleMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(5, ev.ruleRows, secMax.ruleMax, 'Ngày', false, true),
+        `<tr class="grp-peach"><td class="tc"><strong>6</strong></td><td colspan="8"><strong>Tính hợp tác trong công việc (${secMax.coopMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        `<tr>
+          <td class="tc"></td>
+          <td class="tl"></td>
+          <td class="tc">${Math.round((Number(ev.coopRow?.weight) || 1) * 100)}%</td>
+          <td class="tc">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
+          <td class="tc">${isPlan ? 'tốt' : escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
+          <td class="tc">${isPlan ? '' : escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
+          <td class="tc">${isPlan ? '' : `${Math.round(coopRatio * 100)}%`}</td>
+          <td class="tc">${isPlan ? '' : Math.round(coopRatio * 100)}</td>
+          <td class="tc"></td>
+          <td class="tr">${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</td>
+        </tr>`,
+        `<tr><td colspan="9" class="tl"><strong>TỔNG CỘNG</strong></td><td class="tr"><strong>${isPlan ? '' : scores.totalScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+      ];
+
+      const headerBlockHtml = `
+        <div class="kpi-top-hdr">
+          <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
+          <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
+        </div>
+        <div class="kpi-main-title">${isPlan ? 'BẢNG KẾ HOẠCH KPI' : 'BẢNG ĐÁNH GIÁ KPI'}</div>
+        <div class="kpi-sub-month">(Tháng ${isPlan ? `${nextM}/${nextY}` : `${m}/${y}`})</div>
+        <div class="kpi-emp-meta">
+          <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
+          <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
+        </div>
+      `;
+
+      const footerSigHtml = `
+        <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+        <div class="sig-grid-4">
+          <div class="sig-col">
+            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
+            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
-          <div class="kpi-main-title">${isPlan ? 'BẢNG KẾ HOẠCH KPI' : 'BẢNG ĐÁNH GIÁ KPI'}</div>
-          <div class="kpi-sub-month">(Tháng ${isPlan ? `${nextM}/${nextY}` : `${m}/${y}`})</div>
-          <div class="kpi-emp-meta">
-            <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
-            <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
+          <div class="sig-col">
+            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
-
-          <table class="kpi-detail-tbl">
-            <thead>
-              <tr>
-                <th rowspan="2" style="width:28px;">STT</th>
-                <th rowspan="2">Nội dung</th>
-                <th rowspan="2" style="width:42px;">Trọng số (%)</th>
-                <th rowspan="2" style="width:62px;">Đơn vị tính</th>
-                <th colspan="2" style="width:76px;">KPI</th>
-                <th rowspan="2" style="width:42px;">% thực hiện</th>
-                <th colspan="2" style="width:94px;">Điểm đánh giá</th>
-                <th rowspan="2" style="width:44px;">Điểm KPI</th>
-              </tr>
-              <tr>
-                <th style="width:38px;">Đầu tháng</th>
-                <th style="width:38px;">Cuối tháng</th>
-                <th style="width:47px;">Người đánh giá 1</th>
-                <th style="width:47px;">Người đánh giá 2</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="grp-peach">
-                <td class="tc"><strong>1</strong></td>
-                <td colspan="9"><strong>Công việc chuyên môn đảm nhiệm</strong></td>
-              </tr>
-              ${tasks.map((t, i) => `
-                <tr>
-                  <td class="tc">1,${i + 1}</td>
-                  <td class="tl" colspan="9">${escapeHtml(t.title || t)}</td>
-                </tr>
-              `).join('')}
-
-              <tr class="grp-peach">
-                <td class="tc"><strong>2</strong></td>
-                <td colspan="8"><strong>Khối lượng công việc hoàn thành (${secMax.qtyMax} điểm)</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-              ${renderRows(2, ev.qtyRows, secMax.qtyMax, '% (Hoàn thành)', true, false)}
-
-              <tr class="grp-peach">
-                <td class="tc"><strong>3</strong></td>
-                <td colspan="8"><strong>Chất lượng công việc hoàn thành (${secMax.qualMax} điểm)</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.qualScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-              ${renderRows(3, ev.qualRows, secMax.qualMax, '% (Đạt yêu cầu)', true, false)}
-
-              <tr class="grp-peach">
-                <td class="tc"><strong>4</strong></td>
-                <td colspan="8"><strong>Thời gian hoàn thành công việc (${secMax.timeMax} điểm)</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.timeScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-              ${renderRows(4, ev.timeRows, secMax.timeMax, 'Ngày', false, false)}
-
-              <tr class="grp-peach">
-                <td class="tc"><strong>5</strong></td>
-                <td colspan="8"><strong>Tuân thủ nội quy lao động và thời gian làm việc (${secMax.ruleMax} điểm)</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-              ${renderRows(5, ev.ruleRows, secMax.ruleMax, 'Ngày', false, true)}
-
-              <tr class="grp-peach">
-                <td class="tc"><strong>6</strong></td>
-                <td colspan="8"><strong>Tính hợp tác trong công việc (${secMax.coopMax} điểm)</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-              <tr>
-                <td class="tc"></td>
-                <td class="tl"></td>
-                <td class="tc">${Math.round((Number(ev.coopRow?.weight) || 1) * 100)}%</td>
-                <td class="tc">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
-                <td class="tc">${isPlan ? 'tốt' : escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
-                <td class="tc">${isPlan ? '' : escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
-                <td class="tc">${isPlan ? '' : `${Math.round(coopRatio * 100)}%`}</td>
-                <td class="tc">${isPlan ? '' : Math.round(coopRatio * 100)}</td>
-                <td class="tc"></td>
-                <td class="tr">${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</td>
-              </tr>
-
-              <tr>
-                <td colspan="9" class="tl"><strong>TỔNG CỘNG</strong></td>
-                <td class="tr"><strong>${isPlan ? '' : scores.totalScore.toFixed(2).replace('.', ',')}</strong></td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
-          <div class="sig-grid-4">
-            <div class="sig-col">
-              <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
-              <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
-              <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
-              <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
-            </div>
-            <div class="sig-col">
-              <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
-              <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
-              <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
-              <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
-            </div>
-            <div class="sig-col">
-              <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
-              <div class="sig-role">Trưởng ban ĐH dự án</div>
-              <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
-              <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
-            </div>
-            <div class="sig-col">
-              <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
-              <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-              <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
-              <div class="sig-name">${escapeHtml(emp.name)}</div>
-            </div>
+          <div class="sig-col">
+            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div class="sig-role">Trưởng ban ĐH dự án</div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+          </div>
+          <div class="sig-col">
+            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(emp.name)}</div>
           </div>
         </div>
       `;
+
+      // Nếu bảng có trên 18 dòng, tách thành 2 trang A4 ngang giống mẫu (Trang 2 lặp lại tiêu đề bảng + TỔNG CỘNG + Chữ ký)
+      if (bodyRows.length > 18) {
+        const splitIdx = Math.min(bodyRows.length - 8, 16);
+        const page1Html = `
+          <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
+            ${headerBlockHtml}
+            <table class="kpi-detail-tbl">${tableHeadHtml}<tbody>${bodyRows.slice(0, splitIdx).join('')}</tbody></table>
+          </div>
+        `;
+        const page2Html = `
+          <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
+            <table class="kpi-detail-tbl" style="margin-top: 4px;">${tableHeadHtml}<tbody>${bodyRows.slice(splitIdx).join('')}</tbody></table>
+            ${footerSigHtml}
+          </div>
+        `;
+        return [page1Html, page2Html];
+      }
+
+      return [`
+        <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
+          ${headerBlockHtml}
+          <table class="kpi-detail-tbl">${tableHeadHtml}<tbody>${bodyRows.join('')}</tbody></table>
+          ${footerSigHtml}
+        </div>
+      `];
     };
+
+    const buildEmpKpiPageHtml = (emp, isPlan, withPageBreak = true) => buildEmpKpiPages(emp, isPlan, withPageBreak).join('');
 
     const summaryPageHtml = `
       <div class="pdf-page">
@@ -3436,36 +3428,36 @@ export class OfficeManager {
       @page { size: A4 landscape; margin: 0; }
       * { box-sizing: border-box; }
       body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .pdf-page { width: 297mm; padding: 6mm 10mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+      .pdf-page { width: 297mm; padding: 9mm 13mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
       .page-break { page-break-before: always; }
-      .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 4px 0 10px; }
-      .sum-meta { font-size: 10.5pt; line-height: 1.45; margin-bottom: 10px; }
+      .sum-title { text-align: center; font-size: 13.5pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
+      .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
       .pdf-page table { width: 100%; border-collapse: collapse; }
-      .pdf-page th, .pdf-page td { border: 0.5pt solid #475569; padding: 2px 4px; vertical-align: middle; }
-      .sum-tbl { font-size: 10pt; }
-      .sum-tbl th { font-weight: bold; text-align: center; padding: 4px; }
-      .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px; text-align: center; font-size: 10pt; }
-      .kpi-top-hdr { font-size: 8.5pt; line-height: 1.25; margin-bottom: 2px; }
-      .kpi-main-title { text-align: center; font-size: 11.5pt; font-weight: bold; }
-      .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 3px; }
-      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 3px; padding: 0 24px; }
-      .kpi-detail-tbl { font-size: 7.4pt; line-height: 1.15; }
+      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 3.5px 5px; vertical-align: middle; }
+      .sum-tbl { font-size: 10.5pt; }
+      .sum-tbl th { font-weight: bold; text-align: center; padding: 5px; }
+      .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 10.5pt; }
+      .kpi-top-hdr { font-size: 10.5pt; line-height: 1.3; margin-bottom: 6px; }
+      .kpi-main-title { text-align: center; font-size: 13pt; font-weight: bold; }
+      .kpi-sub-month { text-align: center; font-size: 10.5pt; font-style: italic; color: #b91c1c; margin-bottom: 6px; }
+      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 10pt; margin-bottom: 5px; padding: 0 36px; }
+      .kpi-detail-tbl { font-size: 9pt; line-height: 1.25; }
       .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
       .grp-peach td { background: #fde9d9 !important; font-style: italic; }
       .tc { text-align: center; }
       .tl { text-align: left; }
       .tr { text-align: right; }
-      .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 4px; padding-right: 18px; }
-      .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; margin-top: 2px; }
-      .sig-role { font-size: 8.2pt; font-weight: bold; min-height: 16px; }
-      .sig-img-wrap { height: 50px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
-      .sig-img-wrap img { max-height: 48px; max-width: 155px; object-fit: contain; }
-      .sum-sig-grid .sig-img-wrap { height: 70px; }
-      .sum-sig-grid .sig-img-wrap img { max-height: 66px; max-width: 185px; }
-      .sig-name { font-size: 8.5pt; font-weight: bold; }
+      .kpi-date-right { text-align: right; font-size: 9.5pt; font-style: italic; margin-top: 8px; padding-right: 24px; }
+      .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; text-align: center; margin-top: 2px; }
+      .sig-role { font-size: 9.5pt; font-weight: bold; min-height: 20px; }
+      .sig-img-wrap { height: 64px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+      .sig-img-wrap img { max-height: 60px; max-width: 170px; object-fit: contain; }
+      .sum-sig-grid .sig-img-wrap { height: 76px; }
+      .sum-sig-grid .sig-img-wrap img { max-height: 70px; max-width: 195px; }
+      .sig-name { font-size: 9.5pt; font-weight: bold; }
     `;
 
-    return { y, m, yy, nextY, nextM, nextYy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml };
+    return { y, m, yy, nextY, nextM, nextYy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml, buildEmpKpiPages };
   }
 
   openKpiPdfExportModal(ym, selectedIds = null) {
@@ -3737,8 +3729,6 @@ export class OfficeManager {
   async renderSingleKpiPageToPdfBlob(html2pdfLib, slot, html, noteConfig = null, collectNotes = false) {
     slot.innerHTML = html;
     const pageEl = slot.querySelector('.pdf-page') || slot;
-    pageEl.style.maxHeight = '209mm';
-    pageEl.style.overflow = 'hidden';
     const notes = collectNotes ? this.collectPdfNotesFromElement(pageEl, noteConfig) : [];
     const blob = await html2pdfLib()
       .set({
@@ -3762,13 +3752,19 @@ export class OfficeManager {
   async exportKpiMonthMergedWithNotes(assets, noteConfig, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
     const { PDFDocument } = await this.ensurePdfLib();
-    const { m, y, yy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
+    const { m, y, yy, employees, cssText, summaryPageHtml, buildEmpKpiPages } = assets;
 
-    const jobs = [
-      { label: 'Bảng tổng hợp KPI', html: summaryPageHtml },
-      ...employees.map((emp) => ({ label: `Đánh giá ${emp.name}`, html: buildEmpKpiPageHtml(emp, false, false) })),
-      ...employees.map((emp) => ({ label: `Kế hoạch ${emp.name}`, html: buildEmpKpiPageHtml(emp, true, false) })),
-    ];
+    const jobs = [{ label: 'Bảng tổng hợp KPI', html: summaryPageHtml }];
+    employees.forEach((emp) => {
+      buildEmpKpiPages(emp, false, false).forEach((pHtml, idx) => {
+        jobs.push({ label: `Đánh giá ${emp.name} (T${idx + 1})`, html: pHtml });
+      });
+    });
+    employees.forEach((emp) => {
+      buildEmpKpiPages(emp, true, false).forEach((pHtml, idx) => {
+        jobs.push({ label: `Kế hoạch ${emp.name} (T${idx + 1})`, html: pHtml });
+      });
+    });
 
     const { host, slot } = this.createPdfRenderHost(cssText);
 
@@ -3804,14 +3800,14 @@ export class OfficeManager {
 
   async exportKpiMonthSeparatePdfs(assets, opts, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
-    if (opts.addPdfNotes) await this.ensurePdfLib();
-    const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
+    const { PDFDocument } = await this.ensurePdfLib();
+    const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, buildEmpKpiPages } = assets;
 
     const jobs = [];
     if (opts.includeSummary) {
       jobs.push({
         fileName: `${yy}${m} Bảng tổng hợp KPI.pdf`,
-        html: summaryPageHtml,
+        pagesHtml: [summaryPageHtml],
       });
     }
     employees.forEach((emp) => {
@@ -3819,13 +3815,13 @@ export class OfficeManager {
       if (opts.includeEval) {
         jobs.push({
           fileName: `${yy}${m} ${cleanName}.pdf`,
-          html: buildEmpKpiPageHtml(emp, false, false),
+          pagesHtml: buildEmpKpiPages(emp, false, false),
         });
       }
       if (opts.includePlan) {
         jobs.push({
           fileName: `${nextYy}${nextM} ${cleanName}.pdf`,
-          html: buildEmpKpiPageHtml(emp, true, false),
+          pagesHtml: buildEmpKpiPages(emp, true, false),
         });
       }
     });
@@ -3836,17 +3832,18 @@ export class OfficeManager {
       for (let i = 0; i < jobs.length; i += 1) {
         const job = jobs[i];
         onProgress?.(i + 1, jobs.length, job.fileName);
-        let { blob, notes } = await this.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, job.html, opts.noteConfig, Boolean(opts.addPdfNotes));
-
-        if (opts.addPdfNotes && notes.length > 0 && window.PDFLIB) {
-          const doc = await window.PDFLIB.PDFDocument.load(await blob.arrayBuffer());
-          const pages = doc.getPages();
-          if (pages[0]) {
-            this.appendNotesToPdfPage(doc, pages[0], notes);
-            const outBytes = await doc.save();
-            blob = new Blob([outBytes], { type: 'application/pdf' });
+        const outDoc = await PDFDocument.create();
+        for (const pageHtml of job.pagesHtml) {
+          const { blob, notes } = await this.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, pageHtml, opts.noteConfig, Boolean(opts.addPdfNotes));
+          const srcDoc = await PDFDocument.load(await blob.arrayBuffer());
+          const [copiedPage] = await outDoc.copyPages(srcDoc, [0]);
+          const addedPage = outDoc.addPage(copiedPage);
+          if (opts.addPdfNotes && notes.length > 0) {
+            this.appendNotesToPdfPage(outDoc, addedPage, notes);
           }
         }
+        const outBytes = await outDoc.save();
+        const blob = new Blob([outBytes], { type: 'application/pdf' });
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -3857,7 +3854,6 @@ export class OfficeManager {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
 
-        // Chờ nhẹ để trình duyệt không chặn các lượt tải liên tiếp
         await new Promise((r) => setTimeout(r, 260));
       }
       this.showToast(`Đã xuất xong ${jobs.length} file PDF lẻ!`, 'success');
