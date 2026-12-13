@@ -8083,6 +8083,7 @@ export class ContractsManager {
       const found = (this.contracts || []).find((c) => c.id === selectedId);
       if (found) {
         const isGrpA = found.group === 'A';
+        const foundVal = this.formatCurrency(this.calculateTotals(found).totalSigned);
         linkedDisplay.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; background: #ffffff; border: 1px solid #818cf8; border-radius: 6px; padding: 8px 12px; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
@@ -8092,6 +8093,7 @@ export class ContractsManager {
               <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                 <div style="font-weight: 700; color: #1e1b4b; font-size: 0.88rem;">
                   ${found.contract_no || found.id} <span style="font-size: 0.75rem; color: #64748b; font-weight: normal;">(${found.id})</span>
+                  <span style="font-size: 0.8rem; color: #2563eb; font-weight: 700; margin-left: 6px;">• ${foundVal}</span>
                 </div>
                 <div style="font-size: 0.75rem; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   ${found.company_b || found.company_a || 'Chưa rõ đối tác'} ${found.scope_of_work ? `• ${found.scope_of_work}` : ''}
@@ -8149,35 +8151,34 @@ export class ContractsManager {
       const candA = matchedContracts.filter((c) => c.group === 'A');
       const candB = matchedContracts.filter((c) => c.group === 'B');
 
+      const renderCandidateRow = (c, isGroupA) => {
+        const valText = this.formatCurrency(this.calculateTotals(c).totalSigned);
+        const partner = isGroupA ? (c.company_a || c.company_b || '') : (c.company_b || '');
+        return `
+          <div class="linked-candidate-item" data-id="${c.id}" style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <span style="font-weight: 700; color: #1e293b; font-size: 0.85rem;">${c.contract_no || c.id}</span>
+              <span style="display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <span style="font-size: 0.8rem; font-weight: 700; color: #2563eb;">${valText}</span>
+                <span style="font-size: 0.72rem; color: #64748b; font-family: monospace;">${c.id}</span>
+              </span>
+            </div>
+            <div style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
+              ${partner} ${c.scope_of_work ? `• ${c.scope_of_work}` : ''}
+            </div>
+          </div>
+        `;
+      };
+
       let html = '';
       if (candA.length > 0) {
         html += `<div style="font-size: 0.75rem; font-weight: 700; color: #1e40af; background: #eff6ff; padding: 4px 8px; border-radius: 4px; margin-top: 4px;">NHÓM A: CHỦ ĐẦU TƯ / TỔNG THẦU (${candA.length})</div>`;
-        html += candA.map((c) => `
-          <div class="linked-candidate-item" data-id="${c.id}" style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-weight: 700; color: #1e293b; font-size: 0.85rem;">${c.contract_no || c.id}</span>
-              <span style="font-size: 0.72rem; color: #64748b; font-family: monospace;">${c.id}</span>
-            </div>
-            <div style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
-              ${c.company_a || c.company_b || ''} ${c.scope_of_work ? `• ${c.scope_of_work}` : ''}
-            </div>
-          </div>
-        `).join('');
+        html += candA.map((c) => renderCandidateRow(c, true)).join('');
       }
 
       if (candB.length > 0) {
         html += `<div style="font-size: 0.75rem; font-weight: 700; color: #92400e; background: #fef3c7; padding: 4px 8px; border-radius: 4px; margin-top: 6px;">NHÓM B: NHÀ THẦU PHỤ / NHÀ CUNG CẤP (${candB.length})</div>`;
-        html += candB.map((c) => `
-          <div class="linked-candidate-item" data-id="${c.id}" style="padding: 8px 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-weight: 700; color: #1e293b; font-size: 0.85rem;">${c.contract_no || c.id}</span>
-              <span style="font-size: 0.72rem; color: #64748b; font-family: monospace;">${c.id}</span>
-            </div>
-            <div style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">
-              ${c.company_b || ''} ${c.scope_of_work ? `• ${c.scope_of_work}` : ''}
-            </div>
-          </div>
-        `).join('');
+        html += candB.map((c) => renderCandidateRow(c, false)).join('');
       }
 
       linkedList.innerHTML = html;
