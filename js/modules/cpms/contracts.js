@@ -4494,7 +4494,7 @@ export class ContractsManager {
         : 'Cộng dồn vào HĐ cha';
       return `<span class="badge badge-success" style="font-size: 0.65rem; margin-left: 4px;" title="${tip}">+ Cộng dồn</span>`;
     }
-    return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng dồn</span>';
+    return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng</span>';
   }
 
   /**
@@ -4892,6 +4892,7 @@ export class ContractsManager {
                         <th class="col-app-status">Tình trạng</th>
                         <th class="col-app-val">Giá trị ký kết</th>
                         <th class="col-app-paid">Đã giải ngân</th>
+                        <th class="col-app-linked" style="min-width: 150px;">${c.group === 'A' ? 'HĐ tương tự (Nhóm B)' : 'HĐ tương tự'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -5073,6 +5074,16 @@ export class ContractsManager {
         const hasSub = subChildren.length > 0;
         const indentPx = indentLevel * 20;
 
+        const linkedTarget = child.linked_contract_id
+          ? (this.contracts || []).find((tc) => tc.id === child.linked_contract_id)
+          : null;
+        const linkedHtml = child.linked_contract_id
+          ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${child.linked_contract_id}" title="Mở ${linkedTarget?.contract_no || child.linked_contract_id}${linkedTarget?.company_b ? ` — ${linkedTarget.company_b}` : ''}" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; max-width: 220px;">
+              <i class="fa-solid fa-link" style="flex-shrink:0;"></i>
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${linkedTarget?.contract_no || child.linked_contract_id}</span>
+            </button>`
+          : '<span style="color: #94a3b8; font-size: 0.75rem;">—</span>';
+
         let rowHtml = `
           <tr class="appendix-row-clickable" data-open-detail="${child.id}" title="Bấm để vào quản lý riêng ${child.contract_no}">
             <td class="col-app-no" style="padding-left: ${14 + indentPx}px;">
@@ -5091,6 +5102,7 @@ export class ContractsManager {
               ${this.getAppendixAdditiveBadgeHtml(child)}
             </td>
             <td class="col-app-paid">${this.formatCurrency(childStats.totalPaid)}</td>
+            <td class="col-app-linked">${linkedHtml}</td>
           </tr>
         `;
 
