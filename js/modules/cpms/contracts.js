@@ -7499,8 +7499,8 @@ export class ContractsManager {
             </div>
 
             <!-- KHỐI BÊN A (CHỦ ĐẦU TƯ / TỔNG THẦU) -->
-            <div class="partner-card-block">
-              <div style="font-weight: 700; font-size: 0.88rem; color: #1e40af; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+            <div class="partner-card-block" style="background: rgba(37, 99, 235, 0.06); border: 1px solid rgba(37, 99, 235, 0.28); border-left: 4px solid #2563eb;">
+              <div style="font-weight: 700; font-size: 0.88rem; color: #1d4ed8; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-building" style="color: #2563eb;"></i> Bên A (Chủ đầu tư / Tổng thầu)
               </div>
 
@@ -7552,10 +7552,10 @@ export class ContractsManager {
             </div>
 
             <!-- KHỐI BÊN B (NHÀ THẦU PHỤ / NHÀ CUNG CẤP) -->
-            <div class="partner-card-block">
-              <div style="font-weight: 700; font-size: 0.88rem; color: #334155; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <div class="partner-card-block" style="background: rgba(245, 158, 11, 0.07); border: 1px solid rgba(245, 158, 11, 0.32); border-left: 4px solid #d97706;">
+              <div style="font-weight: 700; font-size: 0.88rem; color: #b45309; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
                 <span style="display: flex; align-items: center; gap: 6px;">
-                  <i class="fa-solid fa-users-gear" style="color: #6366f1;"></i> Liên danh Nhà thầu Bên B (Nhà thầu phụ / Nhà cung cấp)
+                  <i class="fa-solid fa-users-gear" style="color: #d97706;"></i> Liên danh Nhà thầu Bên B (Nhà thầu phụ / Nhà cung cấp)
                 </span>
                 <button type="button" id="btn-toggle-add-b2" class="button button-outline button-sm ${hasJointVentureB2 ? 'hidden' : ''}" style="font-size: 0.76rem; padding: 3px 10px;">
                   <i class="fa-solid fa-plus"></i> Thêm nhà thầu liên danh
