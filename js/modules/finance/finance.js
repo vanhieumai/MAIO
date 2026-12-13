@@ -2956,7 +2956,7 @@ class FinanceManager {
                 <th>Quỹ / TK</th>
                 <th>Danh mục</th>
                 <th>Nội dung diễn giải</th>
-                <th>Đối tượng / Người nhận</th>
+                <th>Đối tượng</th>
                 <th>Ghi chú</th>
                 <th style="text-align:right;">Số tiền</th>
                 <th style="text-align:right;">Tồn lũy kế</th>
