@@ -5233,7 +5233,7 @@ export class ContractsManager {
               ${contract.category ? `<span class="badge" style="background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; font-weight: 600;"><i class="fa-solid fa-tag"></i> ${contract.category}</span>` : ''}
               ${this.getContractStatusBadgeHtml(contract.status)}
             </div>
-            ${contract.scope_of_work ? `<p style="font-size: 0.83rem; color: var(--text-muted); margin: 4px 0 0 0; line-height: 1.45; word-break: break-word;">${contract.scope_of_work}</p>` : ''}
+            ${contract.scope_of_work ? `<p style="font-size: 0.94rem; font-weight: 700; color: var(--primary); background: rgba(37, 99, 235, 0.08); border-left: 3px solid var(--primary); padding: 5px 10px; border-radius: 6px; margin: 6px 0 0 0; line-height: 1.45; word-break: break-word;">${contract.scope_of_work}</p>` : ''}
           </div>
           <div style="flex: 0 0 auto; flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin-top: 2px;">
             <button id="btn-move-current-contract" class="button button-outline" style="font-size: 0.85rem; padding: 6px 10px; display: inline-flex; align-items: center; gap: 5px;" title="Di chuyển thành Hợp đồng gốc hoặc Phụ lục / Gói con">
