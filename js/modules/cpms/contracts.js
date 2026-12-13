@@ -4613,6 +4613,16 @@ export class ContractsManager {
     const remaining = totalRequested - totalPaid;
     const paymentRate = totalSigned > 0 ? (totalPaid / totalSigned) * 100 : 0;
 
+    const allDescendantIds = this.getAllDescendantIds(contract.id).filter((id) => id !== contract.id);
+    const totalAppendixNoPkgCount = allDescendantIds.reduce((cnt, id) => {
+      const item = this.contracts.find((x) => x.id === id);
+      if (!item) return cnt;
+      const cNo = String(item.contract_no || '').trim();
+      const cat = String(item.category || '').trim().toUpperCase();
+      if (/^pkg\b/i.test(cNo) || cat === 'PKG') return cnt;
+      return cnt + 1;
+    }, 0);
+
     return {
       baseVal,
       baseValRaw,
@@ -4627,7 +4637,8 @@ export class ContractsManager {
       remaining,
       paymentRate: Math.min(100, Math.round(paymentRate * 10) / 10),
       directChildrenCount: directChildren.length,
-      allDescendantsCount: this.getAllDescendantIds(contract.id).length - 1,
+      totalAppendixNoPkgCount,
+      allDescendantsCount: allDescendantIds.length,
       ipcCount: realPayments.length,
     };
   }
@@ -4903,8 +4914,8 @@ export class ContractsManager {
 
               <div class="contract-stats">
                 <div class="contract-stat-item">
-                  <span class="contract-stat-label">Phụ lục cấp 1</span>
-                  <span class="contract-stat-val" style="color: var(--primary);">${stats.directChildrenCount} phụ lục</span>
+                  <span class="contract-stat-label">Tổng số phụ lục</span>
+                  <span class="contract-stat-val" style="color: var(--primary);">${stats.totalAppendixNoPkgCount} phụ lục</span>
                 </div>
                 <div class="contract-stat-item">
                   <span class="contract-stat-label">Đợt giải ngân (ĐN)</span>
