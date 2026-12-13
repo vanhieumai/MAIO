@@ -4947,7 +4947,7 @@ export class ContractsManager {
                         <th class="col-app-status">Tình trạng</th>
                         <th class="col-app-val">Giá trị ký kết</th>
                         <th class="col-app-paid">Đã giải ngân</th>
-                        <th class="col-app-linked" style="min-width: 150px;">${c.group === 'A' ? 'HĐ tương tự (Nhóm B)' : 'HĐ tương tự'}</th>
+                        <th class="col-app-linked" style="min-width: 150px;">HĐ liên kết</th>
                       </tr>
                     </thead>
                     <tbody>
