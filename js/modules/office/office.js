@@ -519,7 +519,7 @@ export class OfficeManager {
       : DEFAULT_KPI_TASKS;
 
     const makeRows = (defaultVal) =>
-      tasks.slice(0, 4).map((t, i) => ({
+      tasks.map((t, i) => ({
         title: t.title || `Công việc ${i + 1}`,
         weight: Number(t.weight ?? 0),
         plan: defaultVal,
@@ -1901,6 +1901,7 @@ export class OfficeManager {
       this.bindKpiDetailEvents(container, {
         mode: 'week',
         week: activeWeek,
+        activeEmp,
         ev: activeEval,
         rerender: () => this.renderKpiWeekTab(container),
       });
@@ -2220,11 +2221,12 @@ export class OfficeManager {
     if (activeEmp && activeEval) {
       this.bindKpiDetailEvents(container, {
         mode: 'month',
+        activeEmp,
         ev: activeEval,
         rerender: () => this.renderKpiMonthTab(container),
       });
       if (!isKpiEditable) {
-        container.querySelectorAll('[data-kpi-sec], [data-kpi-coop]').forEach((inp) => {
+        container.querySelectorAll('[data-kpi-sec], [data-kpi-coop], [data-kpi-task-idx], #btn-kpi-add-task, .btn-kpi-del-task').forEach((inp) => {
           inp.disabled = true;
           inp.style.opacity = '0.85';
           inp.style.cursor = 'not-allowed';
@@ -2316,6 +2318,13 @@ export class OfficeManager {
 
   buildKpiDetailCardHtml({ mode, title, week, employees, activeEmp, ev }) {
     const scores = this.computeKpiScores(ev);
+    const taskList = (ev.qtyRows && ev.qtyRows.length > 0)
+      ? ev.qtyRows.map((r, i) => ({
+          title: (Array.isArray(activeEmp?.kpiTasks) && activeEmp.kpiTasks[i]?.title) ? activeEmp.kpiTasks[i].title : r.title,
+          weight: Number(r.weight ?? 0),
+        }))
+      : (Array.isArray(activeEmp?.kpiTasks) && activeEmp.kpiTasks.length > 0 ? activeEmp.kpiTasks : DEFAULT_KPI_TASKS);
+
     const renderSectionRows = (secKey, rows, maxPts, unitLabel) =>
       (rows || []).map((r, i) => {
         const ratio = this.calcKpiRowRatio(r.plan, r.actual);
@@ -2400,6 +2409,29 @@ export class OfficeManager {
             </thead>
             <tbody>
               <tr class="kpi-group-row">
+                <td style="text-align: center;">1</td>
+                <td colspan="7">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                    <span>Công việc chuyên môn đảm nhiệm</span>
+                    <button type="button" id="btn-kpi-add-task" class="button button-outline button-sm" style="padding: 2px 9px; font-size: 0.74rem; background: #fff; color: #0f172a; border-color: #cbd5e1;" title="Thêm công việc chuyên môn mới (tự động thêm vào mục 2, 3, 4)">
+                      <i class="fa-solid fa-plus"></i> Thêm công việc
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              ${taskList.map((t, i) => `
+                <tr>
+                  <td style="text-align: center;">1.${i + 1}</td>
+                  <td colspan="6"><input type="text" class="kpi-input-inline" data-kpi-task-idx="${i}" value="${escapeHtml(t.title || '')}" placeholder="Nhập công việc chuyên môn..."></td>
+                  <td style="text-align: center;">
+                    <button type="button" class="button button-outline button-sm btn-kpi-del-task" data-kpi-del-idx="${i}" style="padding: 2px 7px; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" title="Xóa công việc này (đồng bộ xóa ở mục 2, 3, 4)">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+
+              <tr class="kpi-group-row">
                 <td style="text-align: center;">2</td>
                 <td colspan="6">Khối lượng công việc hoàn thành (35 điểm)</td>
                 <td style="text-align: right;">${scores.qtyScore.toFixed(2)}</td>
@@ -2454,10 +2486,67 @@ export class OfficeManager {
     `;
   }
 
-  bindKpiDetailEvents(container, { mode, week, ev, rerender }) {
+  bindKpiDetailEvents(container, { mode, week, activeEmp, ev, rerender }) {
     container.querySelector('#sel-kpi-employee')?.addEventListener('change', (e) => {
       this.selectedKpiEmpId = e.target.value;
       rerender();
+    });
+
+    const syncEmpKpiTasksFromEv = () => {
+      if (!activeEmp) return;
+      activeEmp.kpiTasks = (ev.qtyRows || []).map((r) => ({
+        title: r.title || '',
+        weight: Number(r.weight ?? 0),
+      }));
+      const empInMaster = (this.data.employees || []).find((x) => x.id === activeEmp.id);
+      if (empInMaster && empInMaster !== activeEmp) {
+        empInMaster.kpiTasks = activeEmp.kpiTasks.map((t) => ({ ...t }));
+      }
+    };
+
+    container.querySelectorAll('[data-kpi-task-idx]').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-kpi-task-idx'));
+        const nextTitle = e.target.value;
+        ['qtyRows', 'qualRows', 'timeRows'].forEach((sec) => {
+          if (ev[sec]?.[idx]) ev[sec][idx].title = nextTitle;
+        });
+        syncEmpKpiTasksFromEv();
+        this.saveLocal();
+        rerender();
+      });
+    });
+
+    container.querySelector('#btn-kpi-add-task')?.addEventListener('click', () => {
+      const targetDays = ev.timeRows?.[0]?.plan ?? (mode === 'week' ? 7 : 30);
+      const newTitle = `Công việc chuyên môn ${(ev.qtyRows?.length || 0) + 1}`;
+      if (!Array.isArray(ev.qtyRows)) ev.qtyRows = [];
+      if (!Array.isArray(ev.qualRows)) ev.qualRows = [];
+      if (!Array.isArray(ev.timeRows)) ev.timeRows = [];
+      ev.qtyRows.push({ title: newTitle, weight: 0, plan: 1, actual: 1 });
+      ev.qualRows.push({ title: newTitle, weight: 0, plan: 1, actual: 1 });
+      ev.timeRows.push({ title: newTitle, weight: 0, plan: targetDays, actual: targetDays });
+      syncEmpKpiTasksFromEv();
+      this.saveLocal();
+      rerender();
+    });
+
+    container.querySelectorAll('.btn-kpi-del-task').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-kpi-del-idx'));
+        if ((ev.qtyRows?.length || 0) <= 1) {
+          this.showToast('Phải giữ lại ít nhất 1 công việc chuyên môn!', 'warning');
+          return;
+        }
+        ['qtyRows', 'qualRows', 'timeRows'].forEach((sec) => {
+          if (Array.isArray(ev[sec]) && idx >= 0 && idx < ev[sec].length) {
+            ev[sec].splice(idx, 1);
+          }
+        });
+        syncEmpKpiTasksFromEv();
+        this.saveLocal();
+        rerender();
+      });
     });
 
     if (mode === 'week' && week) {
@@ -2484,10 +2573,17 @@ export class OfficeManager {
         if (!row) return;
         if (field === 'weight') {
           row[field] = Number(e.target.value) || 0;
+          if (sec === 'qtyRows') syncEmpKpiTasksFromEv();
         } else if (isPct) {
           row[field] = (Number(e.target.value) || 0) / 100;
         } else {
           row[field] = e.target.value;
+          if (field === 'title' && (sec === 'qtyRows' || sec === 'qualRows' || sec === 'timeRows')) {
+            ['qtyRows', 'qualRows', 'timeRows'].forEach((sKey) => {
+              if (ev[sKey]?.[idx]) ev[sKey][idx].title = e.target.value;
+            });
+            syncEmpKpiTasksFromEv();
+          }
         }
         this.saveLocal();
         rerender();
