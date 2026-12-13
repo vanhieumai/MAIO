@@ -4795,27 +4795,29 @@ export class ContractsManager {
                 </div>
               </div>
 
-              <div class="contract-meta">
-                <span>
+              <div class="contract-meta" style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+                <div>
                   <i class="fa-solid fa-handshake"></i> Bên A:
                   ${c.tax_code_a ? ` <span class="badge" style="font-size: 0.72rem; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code_a}</span>` : ''}
                   <strong>${c.company_a || 'Chủ đầu tư'}</strong>
                   ${c.code_a ? ` <span class="badge" style="font-size: 0.68rem; background: #e0f2fe; color: #0369a1; padding: 1px 5px; font-family: monospace;">${c.code_a}</span>` : ''}
-                </span>
-                <span>
-                  <i class="fa-solid fa-building"></i> Bên B:
-                  ${c.tax_code ? ` <span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code}</span>` : ''}
-                  <strong>${c.company_b || 'Đơn vị thực hiện'}</strong>
-                  ${c.code_b || c.company_code ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b || c.company_code}</span>` : ''}
-                  ${c.company_b2 ? ` & ${c.tax_code_b2 ? `<span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-right: 4px; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code_b2}</span>` : ''}<strong>${c.company_b2}</strong>${c.code_b2 ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b2}</span>` : ''} <span class="badge" style="font-size: 0.68rem; background: #e0e7ff; color: #4338ca; padding: 1px 5px; vertical-align: middle;">Liên danh</span>` : ''}
-                </span>
-                ${
-                  c.linked_contract_id
-                    ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${c.linked_contract_id}" title="Nhấp để chuyển nhanh đến hợp đồng liên kết" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-left: 4px;">
-                        <i class="fa-solid fa-link"></i> HĐ liên kết: <strong>${(this.contracts.find((tc) => tc.id === c.linked_contract_id)?.contract_no) || c.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.68rem;"></i>
-                      </button>`
-                    : ''
-                }
+                </div>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px;">
+                  <span>
+                    <i class="fa-solid fa-building"></i> Bên B:
+                    ${c.tax_code ? ` <span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code}</span>` : ''}
+                    <strong>${c.company_b || 'Đơn vị thực hiện'}</strong>
+                    ${c.code_b || c.company_code ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b || c.company_code}</span>` : ''}
+                    ${c.company_b2 ? ` & ${c.tax_code_b2 ? `<span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-right: 4px; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code_b2}</span>` : ''}<strong>${c.company_b2}</strong>${c.code_b2 ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b2}</span>` : ''} <span class="badge" style="font-size: 0.68rem; background: #e0e7ff; color: #4338ca; padding: 1px 5px; vertical-align: middle;">Liên danh</span>` : ''}
+                  </span>
+                  ${
+                    c.linked_contract_id
+                      ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${c.linked_contract_id}" title="Nhấp để chuyển nhanh đến hợp đồng liên kết" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-left: 4px;">
+                          <i class="fa-solid fa-link"></i> HĐ liên kết: <strong>${(this.contracts.find((tc) => tc.id === c.linked_contract_id)?.contract_no) || c.linked_contract_id}</strong> <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 0.68rem;"></i>
+                        </button>`
+                      : ''
+                  }
+                </div>
               </div>
 
               <div class="contract-stats">
