@@ -606,7 +606,7 @@ body {
 /* Main Container */
 .main-content {
   flex: 1;
-  padding: 16px 20px;
+  padding: 0 20px 16px 20px;
   max-width: 1400px;
   width: 100%;
   margin: 0 auto;
@@ -1250,7 +1250,7 @@ body {
     font-size: 0.775rem;
   }
   .main-content {
-    padding: 10px 8px;
+    padding: 0 8px 10px 8px;
   }
   .top-header-banner {
     flex-direction: column;
