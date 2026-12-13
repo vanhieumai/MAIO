@@ -3177,40 +3177,40 @@ export class OfficeManager {
     modal.className = 'modal-overlay';
     modal.style.zIndex = '11500';
     modal.innerHTML = `
-      <div class="modal-content" style="max-width: 560px; width: 94%; padding: 0; overflow: hidden;">
-        <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
-          <h3 style="margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px;">
+      <div class="modal-content" style="max-width: 560px; width: 94%; padding: 0; overflow: hidden; background: #ffffff; color: #0f172a; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);">
+        <div class="modal-header" style="padding: 14px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-file-pdf" style="color: #dc2626;"></i> Tùy chọn Xuất PDF KPI (${employees.length} thành viên)
           </h3>
-          <button type="button" id="kpi-pdf-modal-close" class="btn-icon" style="font-size: 1.1rem;" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+          <button type="button" id="kpi-pdf-modal-close" style="border: none; background: transparent; color: #64748b; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem;" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
         </div>
 
-        <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem;">
-          <label style="display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer;">
-            <input type="radio" name="kpi-pdf-mode" value="merged" checked style="margin-top: 3px;">
+        <div style="padding: 16px 18px; background: #ffffff; display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem;">
+          <label class="kpi-pdf-mode-card" data-mode="merged" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: #eff6ff; border: 1.5px solid #3b82f6; border-radius: 8px; cursor: pointer; transition: all 0.15s ease;">
+            <input type="radio" name="kpi-pdf-mode" value="merged" checked style="margin-top: 3px; accent-color: #2563eb;">
             <div>
               <div style="font-weight: 700; color: #0f172a;">Xuất gộp 1 file PDF tổng hợp (Mở hộp thoại In / Lưu PDF)</div>
-              <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">Gồm Bảng tổng hợp + Đánh giá T${m}/${y} + Kế hoạch T${nextM}/${nextY} của ${employees.length} người.</div>
+              <div style="font-size: 0.78rem; color: #475569; margin-top: 3px;">Gồm Bảng tổng hợp + Đánh giá T${m}/${y} + Kế hoạch T${nextM}/${nextY} của ${employees.length} người.</div>
             </div>
           </label>
 
-          <label style="display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer;">
-            <input type="radio" name="kpi-pdf-mode" value="separate" style="margin-top: 3px;">
-            <div style="flex: 1;">
+          <label class="kpi-pdf-mode-card" data-mode="separate" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 8px; cursor: pointer; transition: all 0.15s ease;">
+            <input type="radio" name="kpi-pdf-mode" value="separate" style="margin-top: 3px; accent-color: #2563eb;">
+            <div style="flex: 1; min-width: 0;">
               <div style="font-weight: 700; color: #0f172a;">Xuất lẻ file PDF từng người (Tự động tải về máy)</div>
-              <div style="font-size: 0.78rem; color: #64748b; margin-top: 2px;">Đặt tên tự động theo định dạng <code>YYMM Họ và tên.pdf</code>:</div>
-              <div id="kpi-pdf-separate-opts" style="margin-top: 9px; padding: 9px 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; display: flex; flex-direction: column; gap: 6px; opacity: 0.55; pointer-events: none;">
-                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
-                  <input type="checkbox" id="chk-kpi-sep-eval" checked>
-                  <span>Đánh giá T${m}/${y}: <code>${yy}${m} ${escapeHtml(sampleName)}.pdf</code></span>
+              <div style="font-size: 0.78rem; color: #475569; margin-top: 3px;">Đặt tên tự động theo định dạng <code style="background: #f1f5f9; color: #0f172a; padding: 1px 5px; border-radius: 4px; border: 1px solid #e2e8f0;">YYMM Họ và tên.pdf</code>:</div>
+              <div id="kpi-pdf-separate-opts" style="margin-top: 9px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; display: flex; flex-direction: column; gap: 7px; opacity: 0.55; pointer-events: none;">
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; color: #1e293b;">
+                  <input type="checkbox" id="chk-kpi-sep-eval" checked style="accent-color: #2563eb;">
+                  <span>Đánh giá T${m}/${y}: <code style="background: #eef2ff; color: #1e40af; padding: 1px 5px; border-radius: 4px;">${yy}${m} ${escapeHtml(sampleName)}.pdf</code></span>
                 </label>
-                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
-                  <input type="checkbox" id="chk-kpi-sep-plan" checked>
-                  <span>Kế hoạch T${nextM}/${nextY}: <code>${nextYy}${nextM} ${escapeHtml(sampleName)}.pdf</code></span>
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; color: #1e293b;">
+                  <input type="checkbox" id="chk-kpi-sep-plan" checked style="accent-color: #2563eb;">
+                  <span>Kế hoạch T${nextM}/${nextY}: <code style="background: #eef2ff; color: #1e40af; padding: 1px 5px; border-radius: 4px;">${nextYy}${nextM} ${escapeHtml(sampleName)}.pdf</code></span>
                 </label>
-                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer;">
-                  <input type="checkbox" id="chk-kpi-sep-summary">
-                  <span>Kèm Bảng tổng hợp: <code>${yy}${m} Bảng tổng hợp KPI.pdf</code></span>
+                <label style="display: flex; align-items: center; gap: 7px; cursor: pointer; color: #1e293b;">
+                  <input type="checkbox" id="chk-kpi-sep-summary" style="accent-color: #2563eb;">
+                  <span>Kèm Bảng tổng hợp: <code style="background: #f1f5f9; color: #334155; padding: 1px 5px; border-radius: 4px;">${yy}${m} Bảng tổng hợp KPI.pdf</code></span>
                 </label>
               </div>
             </div>
@@ -3240,7 +3240,13 @@ export class OfficeManager {
     const sepBox = modal.querySelector('#kpi-pdf-separate-opts');
     modal.querySelectorAll('input[name="kpi-pdf-mode"]').forEach((r) => {
       r.addEventListener('change', () => {
-        const isSep = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value === 'separate';
+        const mode = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value || 'merged';
+        const isSep = mode === 'separate';
+        modal.querySelectorAll('.kpi-pdf-mode-card').forEach((card) => {
+          const active = card.getAttribute('data-mode') === mode;
+          card.style.background = active ? '#eff6ff' : '#ffffff';
+          card.style.borderColor = active ? '#3b82f6' : '#cbd5e1';
+        });
         if (sepBox) {
           sepBox.style.opacity = isSep ? '1' : '0.55';
           sepBox.style.pointerEvents = isSep ? 'auto' : 'none';
