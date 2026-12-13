@@ -5341,39 +5341,61 @@ export class ContractsManager {
                 }
               </div>
 
-              <!-- Hàng 2: Các bên ký kết hợp đồng (hiển thị lần lượt, thẳng hàng) -->
-              <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; padding: 10px 0; border-bottom: 1px dashed var(--border-color);">
-                <div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
-                  <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên A (Chủ đầu tư / Tổng thầu):</span>
-                  <span style="color: var(--text-main); font-weight: 500;">${contract.company_a || '—'} ${contract.code_a ? `[${contract.code_a}]` : ''} ${contract.tax_code_a ? `— MST: ${contract.tax_code_a}` : ''} ${contract.rep_a ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_a})</span>` : ''}</span>
+              <!-- Hàng 2: Các bên ký kết hợp đồng (Bên A liệt kê xuống -> Bên B liệt kê xuống) -->
+              <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.8rem; padding-top: 12px;">
+                <!-- KHỐI BÊN A -->
+                <div style="background: rgba(37, 99, 235, 0.06); border: 1px solid rgba(37, 99, 235, 0.24); border-left: 4px solid #2563eb; border-radius: 8px; padding: 10px 14px;">
+                  <div style="font-weight: 700; font-size: 0.82rem; color: #1d4ed8; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-building"></i> Bên A (Chủ đầu tư / Tổng thầu)
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 5px;">
+                    <div style="display: flex; gap: 8px; align-items: baseline;">
+                      <span style="min-width: 130px; font-size: 0.74rem; font-weight: 600; color: var(--text-muted); flex-shrink: 0;">Đơn vị:</span>
+                      <span style="color: var(--text-main); font-weight: 600;">${contract.company_a || '—'} ${contract.code_a ? `<span class="badge" style="background: #dbeafe; color: #1e40af; font-size: 0.7rem; margin-left: 4px;">${contract.code_a}</span>` : ''}</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 16px;">
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Mã số thuế:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.tax_code_a || '—'}</span></div>
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người đại diện:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.rep_a || '—'}</span></div>
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người liên hệ:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.contact_person_a || '—'}</span></div>
+                    </div>
+                  </div>
                 </div>
-                <div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
-                  <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên B1 (Nhà thầu chính):</span>
-                  <span style="color: var(--text-main); font-weight: 500;">${contract.company_b || '—'} ${contract.code_b || contract.company_code ? `[${contract.code_b || contract.company_code}]` : ''} ${contract.tax_code ? `— MST: ${contract.tax_code}` : ''} ${contract.rep_b ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_b})</span>` : ''}</span>
-                </div>
-                ${
-                  contract.company_b2
-                    ? `<div style="display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
-                        <span style="min-width: 195px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); flex-shrink: 0;">Bên B2 (Nhà thầu Liên danh):</span>
-                        <span style="color: var(--text-main); font-weight: 500;">${contract.company_b2} ${contract.code_b2 ? `[${contract.code_b2}]` : ''} ${contract.tax_code_b2 ? `— MST: ${contract.tax_code_b2}` : ''} ${contract.rep_b2 ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(Đại diện: ${contract.rep_b2})</span>` : ''}</span>
-                      </div>`
-                    : ''
-                }
-              </div>
 
-              <!-- Hàng 3: Thông tin thanh toán & liên hệ (cân đối 3 cột) -->
-              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; font-size: 0.8rem; padding-top: 10px;">
-                <div>
-                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Đơn vị thụ hưởng</div>
-                  <div style="color: var(--text-main);">${contract.payee || contract.company_b || '—'}</div>
-                </div>
-                <div>
-                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Tài khoản ngân hàng</div>
-                  <div style="color: var(--text-main);">${contract.bank_account || '—'} ${contract.bank_name ? `<span style="color: var(--text-muted); font-size: 0.75rem;">(${contract.bank_name})</span>` : ''}</div>
-                </div>
-                <div>
-                  <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Người liên hệ</div>
-                  <div style="color: var(--text-main);">${[contract.contact_person_a ? `Bên A: ${contract.contact_person_a}` : '', contract.contact_person_b ? `Bên B: ${contract.contact_person_b}` : ''].filter(Boolean).join(' | ') || '—'}</div>
+                <!-- KHỐI BÊN B -->
+                <div style="background: rgba(245, 158, 11, 0.07); border: 1px solid rgba(245, 158, 11, 0.28); border-left: 4px solid #d97706; border-radius: 8px; padding: 10px 14px;">
+                  <div style="font-weight: 700; font-size: 0.82rem; color: #b45309; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-users-gear"></i> Bên B (${contract.group === 'A' ? 'Tổng thầu / Đơn vị thực hiện' : 'Nhà thầu phụ / Nhà cung cấp'})
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 5px;">
+                    <div style="display: flex; gap: 8px; align-items: baseline;">
+                      <span style="min-width: 130px; font-size: 0.74rem; font-weight: 600; color: var(--text-muted); flex-shrink: 0;">${contract.company_b2 ? 'Nhà thầu B1 (Chính):' : 'Đơn vị:'}</span>
+                      <span style="color: var(--text-main); font-weight: 600;">${contract.company_b || '—'} ${contract.code_b || contract.company_code ? `<span class="badge" style="background: #fef3c7; color: #92400e; font-size: 0.7rem; margin-left: 4px;">${contract.code_b || contract.company_code}</span>` : ''}</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 16px;">
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Mã số thuế:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.tax_code || '—'}</span></div>
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người đại diện:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.rep_b || '—'}</span></div>
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người liên hệ:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.contact_person_b || '—'}</span></div>
+                    </div>
+                    ${
+                      contract.company_b2
+                        ? `<div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(217, 119, 6, 0.35); display: flex; flex-direction: column; gap: 5px;">
+                            <div style="display: flex; gap: 8px; align-items: baseline;">
+                              <span style="min-width: 130px; font-size: 0.74rem; font-weight: 600; color: var(--text-muted); flex-shrink: 0;">Nhà thầu B2 (Liên danh):</span>
+                              <span style="color: var(--text-main); font-weight: 600;">${contract.company_b2} ${contract.code_b2 ? `<span class="badge" style="background: #fef3c7; color: #92400e; font-size: 0.7rem; margin-left: 4px;">${contract.code_b2}</span>` : ''}</span>
+                            </div>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 16px;">
+                              <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Mã số thuế B2:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.tax_code_b2 || '—'}</span></div>
+                              <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người đại diện B2:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.rep_b2 || '—'}</span></div>
+                              <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Người liên hệ B2:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.contact_person_b2 || '—'}</span></div>
+                            </div>
+                          </div>`
+                        : ''
+                    }
+                    <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(217, 119, 6, 0.35); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 16px;">
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Đơn vị thụ hưởng:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.payee || contract.company_b || '—'}</span></div>
+                      <div><span style="font-size: 0.74rem; font-weight: 600; color: var(--text-muted);">Tài khoản ngân hàng:</span> <span style="color: var(--text-main); font-weight: 500;">${contract.bank_account || '—'} ${contract.bank_name ? `<span style="color: var(--text-muted); font-size: 0.74rem;">(${contract.bank_name})</span>` : ''}</span></div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
