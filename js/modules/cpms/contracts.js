@@ -12521,33 +12521,10 @@ export class ContractsManager {
       driveDocPath = targetContract ? this.getDriveDocPathForContract(targetContract) : '';
     }
 
-    // 1. HTML cho Link Local + nút mở file/thư mục Local inline
-    const localLinkHtml = `
-      <div class="reminder-link-row-flex">
-        <div class="reminder-link-text">
-          ${locLink
-            ? `<span class="font-mono text-muted" style="font-size: 0.78rem; word-break: break-all;" title="${locLink}">${locLink}</span>`
-            : '<span style="color: #94a3b8;">—</span>'}
-        </div>
-        <div class="reminder-link-actions-row">
-          ${locLink
-            ? `<button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-local" data-path="${encodeURIComponent(locLink)}" title="Sao chép đường dẫn máy tính">
-                 <i class="fa-regular fa-copy"></i>
-               </button>`
-            : ''}
-          <div class="reminder-link-btn-group">
-            <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
-              <i class="fa-solid fa-file-lines"></i>
-            </button>
-            <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
-              <i class="fa-solid fa-folder-open"></i>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
+    // 1. HTML cho Link Local + nút mở file/thư mục Local inline (ẩn text dài, hover mới hiện)
+    const localLinkHtml = this.buildLocalLinkRowHtml(locLink);
 
-    // 2. HTML cho Link Drive + nút mở file/thư mục Drive inline
+    // 2. HTML cho Link Drive + nút mở file/thư mục Drive inline (ẩn text dài, hover mới hiện)
     const driveLinkHtml = this.buildDriveLinkRowHtml(selectedDoc, locLink, drvLink, driveDocPath);
 
     // Render toàn bộ layout 2 cột
@@ -12842,30 +12819,7 @@ export class ContractsManager {
       driveDocPath = targetContract ? this.getDriveDocPathForContract(targetContract) : '';
     }
 
-    const localLinkHtml = `
-      <div class="reminder-link-row-flex">
-        <div class="reminder-link-text">
-          ${locLink
-            ? `<span class="font-mono text-muted" style="font-size: 0.78rem; word-break: break-all;" title="${locLink}">${locLink}</span>`
-            : '<span style="color: #94a3b8;">—</span>'}
-        </div>
-        <div class="reminder-link-actions-row">
-          ${locLink
-            ? `<button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-local" data-path="${encodeURIComponent(locLink)}" title="Sao chép đường dẫn máy tính">
-                 <i class="fa-regular fa-copy"></i>
-               </button>`
-            : ''}
-          <div class="reminder-link-btn-group">
-            <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
-              <i class="fa-solid fa-file-lines"></i>
-            </button>
-            <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
-              <i class="fa-solid fa-folder-open"></i>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
+    const localLinkHtml = this.buildLocalLinkRowHtml(locLink);
 
     const driveLinkHtml = this.buildDriveLinkRowHtml(selectedDoc, locLink, drvLink, driveDocPath);
 
@@ -13207,34 +13161,51 @@ export class ContractsManager {
       .join('')}</div>`;
   }
 
+  buildLocalLinkRowHtml(locLink = '') {
+    const cleanLoc = String(locLink || '').trim();
+    const escapedLoc = this.escapeHtml ? this.escapeHtml(cleanLoc) : cleanLoc.replace(/"/g, '&quot;');
+    return `
+      <div class="reminder-link-compact-wrap" ${cleanLoc ? `data-hover-link="${escapedLoc}"` : ''} style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        ${cleanLoc
+          ? `<button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-local" data-path="${encodeURIComponent(cleanLoc)}" title="Sao chép đường dẫn máy tính">
+               <i class="fa-regular fa-copy"></i>
+             </button>`
+          : '<span style="color: #94a3b8; font-size: 0.78rem; margin-right: 4px;">—</span>'}
+        <button type="button" id="btn-reminder-open-file-local" class="button button-outline btn-reminder-inline-icon btn-action-local" title="Mở file trên máy tính">
+          <i class="fa-solid fa-file-lines"></i>
+        </button>
+        <button type="button" id="btn-reminder-open-folder-local" class="button button-outline btn-reminder-inline-icon btn-action-local-folder" title="Mở thư mục trên máy tính">
+          <i class="fa-solid fa-folder-open"></i>
+        </button>
+      </div>
+    `;
+  }
+
   buildDriveLinkRowHtml(doc, locLink = '', drvLink = '', driveDocPath = '') {
     const cleanDrv = String(drvLink || '').trim();
     const hasActualDrive = Boolean(cleanDrv && /https?:\/\/(drive|docs)\.google\.com\//i.test(cleanDrv));
     if (!hasActualDrive) {
       return `
-        <div class="reminder-link-row-flex">
-          <div class="reminder-link-text">
-            <span style="color: #94a3b8; font-style: italic;">Chưa tải lên Drive</span>
-          </div>
+        <div class="reminder-link-compact-wrap" style="display: flex; align-items: center; gap: 6px;">
+          <span style="color: #94a3b8; font-style: italic; font-size: 0.78rem;">Chưa tải lên Drive</span>
         </div>
         <div id="reminder-drive-sync-badge" style="margin-top: 4px; font-size: 0.74rem;"></div>
       `;
     }
     const fileName = this.getBaseName(locLink) || doc?.doc_no || doc?.title || 'Tệp tin';
     const fullDriveDisplay = driveDocPath ? `${driveDocPath}${fileName}` : (fileName || cleanDrv);
+    const hoverText = `${fullDriveDisplay}\n${cleanDrv}`.replace(/"/g, '&quot;');
     return `
-      <div class="reminder-link-row-flex">
-        <div class="reminder-link-text">
-          <a href="${cleanDrv}" target="_blank" class="font-mono" style="font-size: 0.78rem; color: #0284c7; word-break: break-all; text-decoration: none;" title="${cleanDrv}">${fullDriveDisplay}</a>
-        </div>
-        <div class="reminder-link-btn-group">
-          <button type="button" id="btn-reminder-open-file-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-file" title="Mở file trên Google Drive">
-            <i class="fa-solid fa-file-lines"></i>
-          </button>
-          <button type="button" id="btn-reminder-open-folder-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-folder" title="Mở thư mục trên Google Drive">
-            <i class="fa-solid fa-folder-open"></i>
-          </button>
-        </div>
+      <div class="reminder-link-compact-wrap" data-hover-link="${hoverText}" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="button button-outline btn-reminder-inline-icon btn-copy-doc-drive" data-url="${encodeURIComponent(cleanDrv)}" title="Sao chép link Google Drive">
+          <i class="fa-regular fa-copy"></i>
+        </button>
+        <button type="button" id="btn-reminder-open-file-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-file" title="Mở file trên Google Drive">
+          <i class="fa-solid fa-file-lines"></i>
+        </button>
+        <button type="button" id="btn-reminder-open-folder-drive" class="button button-outline btn-reminder-inline-icon btn-action-drive-folder" title="Mở thư mục trên Google Drive">
+          <i class="fa-solid fa-folder-open"></i>
+        </button>
       </div>
       <div id="reminder-drive-sync-badge" style="margin-top: 4px; font-size: 0.74rem;"></div>
     `;
@@ -13406,6 +13377,65 @@ export class ContractsManager {
               prompt('Đường dẫn file trên máy tính (sao chép Ctrl+C):', p);
             });
         }
+      });
+    });
+
+    rightCol.querySelectorAll('.btn-copy-doc-drive').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const url = decodeURIComponent(btn.getAttribute('data-url') || '');
+        if (url) {
+          navigator.clipboard
+            .writeText(url)
+            .then(() => {
+              const orig = btn.innerHTML;
+              btn.innerHTML = '<i class="fa-solid fa-check" style="color: var(--success);"></i>';
+              this.showToast('Đã sao chép link Google Drive!', 'success');
+              setTimeout(() => {
+                btn.innerHTML = orig;
+              }, 1500);
+            })
+            .catch(() => {
+              prompt('Link Google Drive (sao chép Ctrl+C):', url);
+            });
+        }
+      });
+    });
+
+    let remLinkTooltip = document.getElementById('maio-rem-link-tooltip');
+    if (!remLinkTooltip) {
+      remLinkTooltip = document.createElement('div');
+      remLinkTooltip.id = 'maio-rem-link-tooltip';
+      remLinkTooltip.style.cssText = 'position:fixed;z-index:99999;display:none;max-width:460px;padding:8px 11px;border-radius:8px;background:#1e293b;color:#f8fafc;font-family:monospace;font-size:0.75rem;line-height:1.45;box-shadow:0 8px 24px rgba(15,23,42,0.28);pointer-events:none;white-space:pre-wrap;word-break:break-all;';
+      document.body.appendChild(remLinkTooltip);
+    }
+    const positionRemLinkTooltip = (e) => {
+      const offset = 12;
+      const rect = remLinkTooltip.getBoundingClientRect();
+      let left = e.clientX + offset;
+      let top = e.clientY + offset;
+      if (left + rect.width > window.innerWidth - 10) {
+        left = Math.max(10, window.innerWidth - rect.width - 10);
+      }
+      if (top + rect.height > window.innerHeight - 10) {
+        top = Math.max(10, e.clientY - rect.height - offset);
+      }
+      remLinkTooltip.style.left = `${left}px`;
+      remLinkTooltip.style.top = `${top}px`;
+    };
+    rightCol.querySelectorAll('.reminder-link-compact-wrap[data-hover-link]').forEach((wrap) => {
+      wrap.addEventListener('mouseenter', (e) => {
+        const text = wrap.getAttribute('data-hover-link') || '';
+        if (!text) return;
+        remLinkTooltip.textContent = text;
+        remLinkTooltip.style.display = 'block';
+        positionRemLinkTooltip(e);
+      });
+      wrap.addEventListener('mousemove', (e) => {
+        if (remLinkTooltip.style.display === 'block') positionRemLinkTooltip(e);
+      });
+      wrap.addEventListener('mouseleave', () => {
+        remLinkTooltip.style.display = 'none';
       });
     });
 
