@@ -3434,30 +3434,30 @@ export class OfficeManager {
       @page { size: A4 portrait; margin: 0; }
       * { box-sizing: border-box; }
       body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .pdf-page { width: 100%; padding: 10mm 11mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+      .pdf-page { width: 210mm; padding: 7mm 10mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
       .page-break { page-break-before: always; }
       .sum-title { text-align: center; font-size: 13pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
       .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
       .pdf-page table { width: 100%; border-collapse: collapse; }
-      .pdf-page th, .pdf-page td { border: 1px solid #000; padding: 3px 4px; vertical-align: middle; }
+      .pdf-page th, .pdf-page td { border: 1px solid #000; padding: 2px 4px; vertical-align: middle; }
       .sum-tbl { font-size: 10.5pt; }
       .sum-tbl th { font-weight: bold; text-align: center; padding: 5px 4px; }
       .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; text-align: center; font-size: 10.5pt; }
-      .kpi-top-hdr { font-size: 8.5pt; line-height: 1.3; margin-bottom: 4px; }
+      .kpi-top-hdr { font-size: 8.5pt; line-height: 1.25; margin-bottom: 3px; }
       .kpi-main-title { text-align: center; font-size: 11.5pt; font-weight: bold; }
-      .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 4px; }
-      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 4px; padding: 0 16px; }
-      .kpi-detail-tbl { font-size: 7.4pt; line-height: 1.2; }
+      .kpi-sub-month { text-align: center; font-size: 9.5pt; font-style: italic; color: #b91c1c; margin-bottom: 3px; }
+      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9pt; margin-bottom: 3px; padding: 0 14px; }
+      .kpi-detail-tbl { font-size: 7.2pt; line-height: 1.15; }
       .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
       .grp-peach td { background: #fde9d9 !important; font-style: italic; }
       .tc { text-align: center; }
       .tl { text-align: left; }
       .tr { text-align: right; }
-      .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 6px; padding-right: 14px; }
-      .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
-      .sig-role { font-size: 8pt; font-weight: bold; min-height: 22px; }
-      .sig-img-wrap { height: 68px; display: flex; align-items: center; justify-content: center; margin: 3px 0; }
-      .sig-img-wrap img { max-height: 64px; max-width: 150px; object-fit: contain; }
+      .kpi-date-right { text-align: right; font-size: 8.5pt; font-style: italic; margin-top: 4px; padding-right: 14px; }
+      .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 2px; }
+      .sig-role { font-size: 8pt; font-weight: bold; min-height: 20px; }
+      .sig-img-wrap { height: 58px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
+      .sig-img-wrap img { max-height: 54px; max-width: 145px; object-fit: contain; }
       .sum-sig-grid .sig-img-wrap { height: 84px; }
       .sum-sig-grid .sig-img-wrap img { max-height: 78px; max-width: 185px; }
       .sig-name { font-size: 8.5pt; font-weight: bold; }
@@ -3726,7 +3726,7 @@ export class OfficeManager {
 
   createPdfRenderHost(cssText) {
     const host = document.createElement('div');
-    host.style.cssText = 'position: absolute; left: 0; top: 0; width: 210mm; background: #fff; opacity: 0.001; pointer-events: none; z-index: -1;';
+    host.style.cssText = 'position: fixed; left: 0; top: 0; width: 210mm; background: #fff; pointer-events: none; z-index: -9999;';
     host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
     document.body.appendChild(host);
     return { host, slot: host.querySelector('#kpi-pdf-single-slot') };
@@ -3735,14 +3735,13 @@ export class OfficeManager {
   async renderSingleKpiPageToPdfBlob(html2pdfLib, slot, html, noteConfig = null, collectNotes = false) {
     slot.innerHTML = html;
     const pageEl = slot.querySelector('.pdf-page') || slot;
-    const maxPx = 1110;
-    if (pageEl.scrollHeight > maxPx) {
-      pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
-    }
+    pageEl.style.maxHeight = '296mm';
+    pageEl.style.overflow = 'hidden';
     const notes = collectNotes ? this.collectPdfNotesFromElement(pageEl, noteConfig) : [];
     const blob = await html2pdfLib()
       .set({
         margin: 0,
+        pagebreak: { mode: ['avoid-all'] },
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
           scale: 2,
@@ -3750,8 +3749,6 @@ export class OfficeManager {
           logging: false,
           scrollX: 0,
           scrollY: 0,
-          windowWidth: Math.ceil(pageEl.scrollWidth || 794),
-          windowHeight: Math.ceil(pageEl.scrollHeight || 1123),
         },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       })
