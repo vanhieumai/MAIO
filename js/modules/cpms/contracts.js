@@ -3848,12 +3848,21 @@ export class ContractsManager {
       await this.syncToLocalFile();
 
       // Nếu modal chi tiết đang hiển thị -> làm mới lại modal chi tiết của chính đối tượng vừa di chuyển
-      const detailModal = document.getElementById('contract-detail-modal');
-      if (detailModal && !detailModal.classList.contains('hidden')) {
-        this.openContractDetail(sourceContract.id);
-      }
+      this.refreshContractDetailIfOpen(sourceContract.id);
       this.showToast(`Đã di chuyển "${sourceContract.contract_no || sourceContract.id}" thành công!`, 'success');
     });
+  }
+
+  /**
+   * Làm mới modal chi tiết hợp đồng chỉ khi modal đang thực sự mở (tránh tự bật lại khi người dùng đã đóng trong lúc chờ lưu Online).
+   */
+  refreshContractDetailIfOpen(contractId, afterOpen = null) {
+    if (!contractId) return false;
+    const detailModal = document.getElementById('contract-detail-modal');
+    if (!detailModal || detailModal.classList.contains('hidden')) return false;
+    this.openContractDetail(contractId);
+    if (typeof afterOpen === 'function') afterOpen();
+    return true;
   }
 
   openCloneContractModal(sourceContractId) {
@@ -6088,7 +6097,7 @@ export class ContractsManager {
           await db.delete('documents', docId);
           await this.loadData();
           await this.syncToLocalFile();
-          this.openContractDetail(contract.id);
+          this.refreshContractDetailIfOpen(contract.id);
         }
       });
     });
@@ -6148,9 +6157,10 @@ export class ContractsManager {
             await this.deletePaymentSafe(payId);
             await this.loadData();
             await this.syncToLocalFile();
-            this.openContractDetail(contract.id);
-            const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
-            tabIpcBtn?.click();
+            this.refreshContractDetailIfOpen(contract.id, () => {
+              const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
+              tabIpcBtn?.click();
+            });
             this.showToast('Đã xóa đợt thanh toán thành công!', 'success');
           },
         });
@@ -8480,9 +8490,10 @@ export class ContractsManager {
         await appInst.updateDashboardStats();
       }
       closeSubModal();
+      this.refreshContractDetailIfOpen(updatedData.id);
       await this.syncToLocalFile();
       this.showToast('Đã lưu dữ liệu Hợp đồng thành công!', 'success');
-      this.openContractDetail(updatedData.id);
+      this.refreshContractDetailIfOpen(updatedData.id);
     });
   }
 
@@ -9100,10 +9111,11 @@ export class ContractsManager {
       await this.syncToLocalFile();
       this.updateReminderBadge();
       closeSubModal();
-      this.openContractDetail(targetContract.id);
-      setTimeout(() => {
-        document.querySelector('.modal-tab-btn[data-target="m-tab-docs"]')?.click();
-      }, 60);
+      this.refreshContractDetailIfOpen(targetContract.id, () => {
+        setTimeout(() => {
+          document.querySelector('.modal-tab-btn[data-target="m-tab-docs"]')?.click();
+        }, 60);
+      });
       this.showLocalSaveStatus(`Đã xóa hồ sơ "${editDoc.doc_no || editDoc.id}"!`);
     });
 
@@ -10082,11 +10094,10 @@ export class ContractsManager {
       this.render();
       this.renderDisbursementsTab();
       await this.syncToLocalFile();
-      if (document.getElementById('contract-detail-modal') && !document.getElementById('contract-detail-modal').classList.contains('hidden')) {
-        this.openContractDetail(actualContract.id);
+      this.refreshContractDetailIfOpen(actualContract.id, () => {
         const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
         tabIpcBtn?.click();
-      }
+      });
       this.showToast(isActualCpb ? 'Đã ghi sổ thành công đợt Chi phí Ban!' : 'Đã ghi sổ thành công đợt Giải ngân!', 'success');
     });
   }
@@ -10246,11 +10257,10 @@ export class ContractsManager {
           this.render();
           this.renderDisbursementsTab();
           await this.syncToLocalFile();
-          if (document.getElementById('contract-detail-modal') && !document.getElementById('contract-detail-modal').classList.contains('hidden')) {
-            this.openContractDetail(targetContract.id);
+          this.refreshContractDetailIfOpen(targetContract.id, () => {
             const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
             tabIpcBtn?.click();
-          }
+          });
           this.showToast(`Đã xóa thành công đợt thanh toán ${dnLabel}!`, 'success');
         },
       });
@@ -10375,11 +10385,10 @@ export class ContractsManager {
       this.render();
       this.renderDisbursementsTab();
       await this.syncToLocalFile();
-      if (document.getElementById('contract-detail-modal') && !document.getElementById('contract-detail-modal').classList.contains('hidden')) {
-        this.openContractDetail(destContract.id);
+      this.refreshContractDetailIfOpen(destContract.id, () => {
         const tabIpcBtn = document.querySelector('#contract-detail-modal [data-target="m-tab-ipc"]');
         tabIpcBtn?.click();
-      }
+      });
       this.showToast(
         isMovedContract
           ? `Đã chuyển ${this.formatDnNo(payment.payment_no)} sang HĐ ${destContract.contract_no || destContract.id} và đồng bộ Data Ledger!`
