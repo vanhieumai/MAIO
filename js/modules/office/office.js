@@ -3110,11 +3110,12 @@ export class OfficeManager {
   }
 
   async ensurePdfLib() {
-    if (window.PDFLIB) return window.PDFLIB;
+    const getLib = () => window.PDFLib || window.PDFLIB;
+    if (getLib()) return getLib();
     await new Promise((resolve, reject) => {
       const existing = document.querySelector('script[data-pdf-lib="pdflib"], script[data-lib="pdflib"]');
       if (existing) {
-        if (window.PDFLIB) { resolve(); return; }
+        if (getLib()) { resolve(); return; }
         existing.addEventListener('load', () => resolve(), { once: true });
         existing.addEventListener('error', () => reject(new Error('Không tải được pdf-lib')), { once: true });
         return;
@@ -3127,7 +3128,9 @@ export class OfficeManager {
       s.onerror = () => reject(new Error('Không tải được pdf-lib từ CDN'));
       document.head.appendChild(s);
     });
-    return window.PDFLIB;
+    const lib = getLib();
+    if (!lib) throw new Error('Không khởi tạo được thư viện pdf-lib');
+    return lib;
   }
 
   collectPdfNotesFromElement(pageEl, noteConfig = null) {
@@ -3149,7 +3152,9 @@ export class OfficeManager {
   }
 
   appendNotesToPdfPage(doc, page, notes) {
-    const { PDFName, PDFArray, PDFHexString } = window.PDFLIB;
+    const lib = window.PDFLib || window.PDFLIB;
+    if (!lib) return;
+    const { PDFName, PDFArray, PDFHexString } = lib;
     const { width, height } = page.getSize();
     let annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
     if (!annots) {
