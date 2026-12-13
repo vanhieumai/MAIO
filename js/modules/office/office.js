@@ -9,7 +9,6 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.2';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -742,10 +741,6 @@ export class OfficeManager {
     if (this.currentTab === 'attendance') this.renderAttendanceTab(body);
     else if (this.currentTab === 'kpi-week') this.renderKpiWeekTab(body);
     else if (this.currentTab === 'kpi-month') this.renderKpiMonthTab(body);
-    else if (this.currentTab === 'pdf-note') {
-      if (!this.pdfAnnotator) this.pdfAnnotator = new PdfAnnotatorTool(this);
-      this.pdfAnnotator.render(body);
-    }
     else if (this.currentTab === 'setup') this.renderSetupTab(body);
   }
 
@@ -3135,18 +3130,22 @@ export class OfficeManager {
     return window.PDFLIB;
   }
 
-  collectPdfNotesFromElement(pageEl) {
+  collectPdfNotesFromElement(pageEl, noteConfig = null) {
     if (!pageEl) return [];
     const pRect = pageEl.getBoundingClientRect();
     if (!pRect.width || !pRect.height) return [];
-    return Array.from(pageEl.querySelectorAll('[data-pdf-note]')).map((el) => {
+    return Array.from(pageEl.querySelectorAll('[data-pdf-note-key]')).map((el) => {
+      const key = el.getAttribute('data-pdf-note-key') || '';
+      const cfg = noteConfig?.[key];
+      const text = cfg ? (cfg.enabled ? String(cfg.text || '').trim() : '') : (el.getAttribute('data-pdf-note') || '');
+      if (!text) return null;
       const r = el.getBoundingClientRect();
       return {
-        text: el.getAttribute('data-pdf-note') || '',
-        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.15) / pRect.width)),
-        yPct: Math.max(0, Math.min(0.95, (r.top - pRect.top + r.height * 0.25) / pRect.height)),
+        text,
+        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.35) / pRect.width)),
+        yPct: Math.max(0, Math.min(0.95, (r.top - pRect.top + r.height * 0.3) / pRect.height)),
       };
-    }).filter((n) => n.text);
+    }).filter(Boolean);
   }
 
   appendNotesToPdfPage(doc, page, notes) {
@@ -3363,30 +3362,32 @@ export class OfficeManager {
             </tbody>
           </table>
 
-          <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 3px;">
+            <div data-pdf-note-key="initial" data-pdf-note="Ký nháy" style="width: 24px; height: 14px; margin-left: 32%;"></div>
+            <div class="kpi-date-right" style="margin-top: 0;">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+          </div>
           <div class="sig-grid-4">
             <div class="sig-col">
               <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
-              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Phòng Nhân sự và Quan hệ công chúng (${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')})">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
-              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng ban Đầu tư và Quản lý dự án (${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')})">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">Trưởng ban ĐH dự án</div>
-              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng ban ĐH dự án (${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')})">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="Ký">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: ${isPlan ? 'Người lập' : 'Cán bộ nhân viên'} (${escapeHtml(emp.name)})">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="Ký">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(emp.name)}</div>
             </div>
           </div>
-          <div data-pdf-note="Vị trí ký nháy (${escapeHtml(emp.name)})" style="width: 24px; height: 18px; margin-left: auto; margin-top: 2px;"></div>
         </div>
       `;
     };
@@ -3414,17 +3415,17 @@ export class OfficeManager {
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
             <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
-            <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng Ban ĐHDA (${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')})">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="Ký">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
             <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
-            <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Ban Đầu Tư &amp; Quản Lý Dự Án (${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')})">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
         </div>
-        <div data-pdf-note="Vị trí ký nháy (Bảng tổng hợp)" style="width: 24px; height: 18px; margin-left: auto; margin-top: 4px;"></div>
+        <div data-pdf-note-key="initial" data-pdf-note="2" style="width: 24px; height: 14px; margin-left: auto; margin-top: 4px;"></div>
       </div>
     `;
 
@@ -3514,10 +3515,43 @@ export class OfficeManager {
             </div>
           </label>
 
-          <label style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; cursor: pointer; font-size: 0.82rem; color: #92400e; font-weight: 600;">
-            <input type="checkbox" id="chk-kpi-add-pdf-notes" checked style="accent-color: #d97706;">
-            <span><i class="fa-solid fa-note-sticky"></i> Tự động gắn Note vị trí ký &amp; vị trí ký nháy vào file PDF</span>
-          </label>
+          <div style="padding: 10px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; display: flex; flex-direction: column; gap: 8px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.82rem; color: #92400e; font-weight: 700;">
+              <input type="checkbox" id="chk-kpi-add-pdf-notes" checked style="accent-color: #d97706;">
+              <span><i class="fa-solid fa-note-sticky"></i> Gắn Note vào các vị trí ký &amp; ký nháy trên file PDF</span>
+            </label>
+            <div id="kpi-pdf-note-config-box" style="display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding-top: 4px; border-top: 1px dashed #fcd34d; font-size: 0.78rem; color: #78350f;">
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="deptHead" checked style="accent-color: #d97706;">
+                <span>Trưởng ban ĐT &amp; QLDA (${escapeHtml(this.data.settings?.signers?.deptHeadName || 'Trịnh Thái Toàn')})</span>
+              </label>
+              <input type="text" class="inp-kpi-note-text" data-note-key="deptHead" value="1" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="initial" checked style="accent-color: #d97706;">
+                <span>Vị trí Ký nháy (dưới bảng)</span>
+              </label>
+              <input type="text" class="inp-kpi-note-text" data-note-key="initial" value="2" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="hr" checked style="accent-color: #d97706;">
+                <span>Phòng NS &amp; QHCC (${escapeHtml(this.data.settings?.signers?.hrName || 'Đoàn Thu Thủy')})</span>
+              </label>
+              <input type="text" class="inp-kpi-note-text" data-note-key="hr" value="3" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="director" style="accent-color: #d97706;">
+                <span>Trưởng ban ĐHDA (${escapeHtml(this.data.settings?.signers?.directorName || 'Nguyễn Hiếu Thảo')})</span>
+              </label>
+              <input type="text" class="inp-kpi-note-text" data-note-key="director" value="" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+
+              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="employee" style="accent-color: #d97706;">
+                <span>CBNV / Người lập</span>
+              </label>
+              <input type="text" class="inp-kpi-note-text" data-note-key="employee" value="" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+            </div>
+          </div>
 
           <div id="kpi-pdf-export-progress" style="display: none; padding: 9px 12px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.8rem; font-weight: 600;"></div>
         </div>
@@ -3557,9 +3591,28 @@ export class OfficeManager {
       });
     });
 
+    const noteCfgBox = modal.querySelector('#kpi-pdf-note-config-box');
+    modal.querySelector('#chk-kpi-add-pdf-notes')?.addEventListener('change', (e) => {
+      if (noteCfgBox) {
+        noteCfgBox.style.opacity = e.target.checked ? '1' : '0.45';
+        noteCfgBox.style.pointerEvents = e.target.checked ? 'auto' : 'none';
+      }
+    });
+
+    const readNoteConfig = () => {
+      const cfg = {};
+      modal.querySelectorAll('.chk-kpi-note-pos').forEach((chk) => {
+        const k = chk.getAttribute('data-note-key');
+        const txt = modal.querySelector(`.inp-kpi-note-text[data-note-key="${k}"]`)?.value ?? '';
+        cfg[k] = { enabled: Boolean(chk.checked), text: txt };
+      });
+      return cfg;
+    };
+
     modal.querySelector('#kpi-pdf-modal-confirm')?.addEventListener('click', async () => {
       const mode = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value || 'merged';
       const addPdfNotes = Boolean(modal.querySelector('#chk-kpi-add-pdf-notes')?.checked);
+      const noteConfig = addPdfNotes ? readNoteConfig() : null;
       const confirmBtn = modal.querySelector('#kpi-pdf-modal-confirm');
       const cancelBtn = modal.querySelector('#kpi-pdf-modal-cancel');
       const progEl = modal.querySelector('#kpi-pdf-export-progress');
@@ -3573,7 +3626,7 @@ export class OfficeManager {
         if (confirmBtn) confirmBtn.disabled = true;
         if (cancelBtn) cancelBtn.disabled = true;
         try {
-          await this.exportKpiMonthMergedWithNotes(assets, (done, total, label) => {
+          await this.exportKpiMonthMergedWithNotes(assets, noteConfig, (done, total, label) => {
             if (progEl) {
               progEl.style.display = 'block';
               progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo file PDF tổng hợp (${done}/${total}): <strong>${escapeHtml(label)}</strong>`;
@@ -3601,7 +3654,7 @@ export class OfficeManager {
       if (cancelBtn) cancelBtn.disabled = true;
 
       try {
-        await this.exportKpiMonthSeparatePdfs(assets, { includeEval, includePlan, includeSummary, addPdfNotes }, (done, total, fileName) => {
+        await this.exportKpiMonthSeparatePdfs(assets, { includeEval, includePlan, includeSummary, addPdfNotes, noteConfig }, (done, total, fileName) => {
           if (progEl) {
             progEl.style.display = 'block';
             progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo & tải file ${done}/${total}: <strong>${escapeHtml(fileName)}</strong>`;
@@ -3617,7 +3670,7 @@ export class OfficeManager {
     });
   }
 
-  async exportKpiMonthMergedWithNotes(assets, onProgress) {
+  async exportKpiMonthMergedWithNotes(assets, noteConfig, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
     const { PDFDocument } = await this.ensurePdfLib();
     const { m, y, yy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
@@ -3645,7 +3698,7 @@ export class OfficeManager {
         if (pageEl.scrollHeight > maxPx) {
           pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
         }
-        const notes = this.collectPdfNotesFromElement(pageEl);
+        const notes = this.collectPdfNotesFromElement(pageEl, noteConfig);
         const blob = await html2pdfLib()
           .set({
             margin: 0,
@@ -3723,7 +3776,7 @@ export class OfficeManager {
         if (pageEl.scrollHeight > maxPx) {
           pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
         }
-        const notes = opts.addPdfNotes ? this.collectPdfNotesFromElement(pageEl) : [];
+        const notes = opts.addPdfNotes ? this.collectPdfNotesFromElement(pageEl, opts.noteConfig) : [];
 
         let blob = await html2pdfLib()
           .set({
