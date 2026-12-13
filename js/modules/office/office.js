@@ -3145,10 +3145,11 @@ export class OfficeManager {
       const text = cfg ? (cfg.enabled ? String(cfg.text || '').trim() : '') : (el.getAttribute('data-pdf-note') || '');
       if (!text) return null;
       const r = el.getBoundingClientRect();
+      const isInit = key.endsWith('Initial');
       return {
         text,
-        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.45) / pRect.width)),
-        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * 0.5) / paperPxHeight)),
+        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * (isInit ? 0.5 : 0.45)) / pRect.width)),
+        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * (isInit ? 0.1 : 0.25)) / paperPxHeight)),
       };
     }).filter(Boolean);
   }
@@ -3339,25 +3340,25 @@ export class OfficeManager {
         <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div class="sig-grid-4">
           <div class="sig-col">
-            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
             <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
             <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban ĐH dự án</div>
             <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
+            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
             <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(emp.name)}</div>
@@ -3435,32 +3436,32 @@ export class OfficeManager {
       @page { size: A4 landscape; margin: 0; }
       * { box-sizing: border-box; }
       body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .pdf-page { width: 297mm; padding: 10mm 13mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+      .pdf-page { width: 297mm; padding: 8mm 12mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
       .page-break { page-break-before: always; }
       .sum-title { text-align: center; font-size: 13.5pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
       .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
       .pdf-page table { width: 100%; border-collapse: collapse; }
-      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 4.5px 6px; vertical-align: middle; }
+      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 3.2px 5px; vertical-align: middle; }
       .sum-tbl { font-size: 10.5pt; }
       .sum-tbl th { font-weight: bold; text-align: center; padding: 5px; }
       .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 10.5pt; }
-      .kpi-top-hdr { font-size: 10.5pt; line-height: 1.35; margin-bottom: 6px; }
-      .kpi-main-title { text-align: center; font-size: 13pt; font-weight: bold; }
-      .kpi-sub-month { text-align: center; font-size: 10.5pt; font-style: italic; color: #b91c1c; margin-bottom: 6px; }
-      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 10pt; margin-bottom: 6px; padding: 0 36px; }
-      .kpi-detail-tbl { font-size: 9.2pt; line-height: 1.32; }
+      .kpi-top-hdr { font-size: 10pt; line-height: 1.3; margin-bottom: 4px; }
+      .kpi-main-title { text-align: center; font-size: 12.5pt; font-weight: bold; }
+      .kpi-sub-month { text-align: center; font-size: 10pt; font-style: italic; color: #b91c1c; margin-bottom: 4px; }
+      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 9.8pt; margin-bottom: 5px; padding: 0 36px; }
+      .kpi-detail-tbl { font-size: 8.8pt; line-height: 1.24; }
       .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
       .grp-peach td { background: #fde9d9 !important; font-style: italic; }
       .tc { text-align: center; }
       .tl { text-align: left; }
       .tr { text-align: right; }
-      .kpi-date-right { text-align: right; font-size: 9.5pt; font-style: italic; margin-top: 8px; padding-right: 24px; }
+      .kpi-date-right { text-align: right; font-size: 9.5pt; font-style: italic; margin-top: 6px; padding-right: 24px; }
       .sig-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; text-align: center; margin-top: 2px; }
       .sig-role { font-size: 9.5pt; font-weight: bold; min-height: 20px; }
-      .sig-img-wrap { height: 64px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
-      .sig-img-wrap img { max-height: 60px; max-width: 170px; object-fit: contain; }
-      .sum-sig-grid .sig-img-wrap { height: 76px; }
-      .sum-sig-grid .sig-img-wrap img { max-height: 70px; max-width: 195px; }
+      .sig-img-wrap { height: 80px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+      .sig-img-wrap img { max-height: 76px; max-width: 215px; object-fit: contain; }
+      .sum-sig-grid .sig-img-wrap { height: 86px; }
+      .sum-sig-grid .sig-img-wrap img { max-height: 82px; max-width: 225px; }
       .sig-name { font-size: 9.5pt; font-weight: bold; }
     `;
 
@@ -3740,7 +3741,6 @@ export class OfficeManager {
     const blob = await html2pdfLib()
       .set({
         margin: 0,
-        pagebreak: { mode: ['avoid-all'] },
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
           scale: 2,
