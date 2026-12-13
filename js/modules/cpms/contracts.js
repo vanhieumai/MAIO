@@ -5127,7 +5127,6 @@ export class ContractsManager {
             <td class="col-app-no" style="padding-left: ${14 + indentPx}px;">
               ${indentLevel > 0 ? '<span style="color: var(--primary); margin-right: 4px;">↳</span>' : '<span style="color: var(--text-muted); margin-right: 4px;">↳</span>'}
               <strong>${child.contract_no}</strong>
-              ${hasSub ? '<small style="color: var(--primary); display:block; font-size:0.7rem;">(Gói cha tổng)</small>' : ''}
             </td>
             <td class="col-app-scope">
               ${hasSub ? '<strong>' + child.scope_of_work + '</strong>' : child.scope_of_work || 'Phụ lục hợp đồng'}
