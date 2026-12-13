@@ -4930,7 +4930,7 @@ export class ContractsManager {
               <div class="accordion-toggle-bar" data-toggle-appendix="${c.id}">
                 <span>
                   <i class="fa-solid ${isExpanded ? 'fa-folder-open' : 'fa-folder'}"></i>
-                  <span>${isExpanded ? 'Thu gọn' : 'Xem danh sách'} <strong>${directChildren.length} phụ lục con</strong></span>
+                  <span>${isExpanded ? 'Thu gọn' : 'Xem danh sách'} <strong>${directChildren.length} Phụ lục Hợp đồng</strong></span>
                 </span>
                 <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
               </div>
