@@ -14850,17 +14850,17 @@ export class ContractsManager {
         pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
       });
       ws.columns = [
-        { width: 7 }, { width: 24 }, { width: 16 }, { width: 24 }, { width: 10 },
+        { width: 7 }, { width: 24 }, { width: 24 }, { width: 10 },
         { width: 38 }, { width: 10 }, { width: 10 }, { width: 13 }, { width: 13 }, { width: 13 }, { width: 26 }, { width: 26 },
       ];
       const r1 = ws.addRow([`THEO DÕI HỒ SƠ & CHỨNG TỪ (${periodText}) - ${prjTitle}`]);
-      ws.mergeCells('A1:M1');
+      ws.mergeCells('A1:L1');
       r1.height = 28;
       r1.getCell(1).font = { ...baseFont, size: 13, bold: true };
       r1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
 
       const hRow = ws.addRow([
-        'TT', 'Số hiệu HĐ', 'Mã HS', 'Số công văn / HS', 'Loại',
+        'TT', 'Số hiệu HĐ', 'Số công văn / HS', 'Loại',
         'Tiêu đề tài liệu', 'Bên gửi', 'Bên nhận', 'Ngày nhận', 'Ngày HT', 'Tình trạng', 'Hồ sơ kèm theo', 'Ghi chú',
       ]);
       styleHeaderRow(hRow);
@@ -14883,7 +14883,6 @@ export class ContractsManager {
         const rowValues = [
           docSeq,
           c?.contract_no || d.contract_id || '',
-          d.id || '',
           d.doc_no || '',
           d.category || '',
           d.title || '',
@@ -14897,12 +14896,12 @@ export class ContractsManager {
         ];
         const row = ws.addRow(rowValues);
         row.height = calcWrappedRowHeight(ws, rowValues, 24, 15);
-        for (let col = 1; col <= 13; col++) {
+        for (let col = 1; col <= 12; col++) {
           const cell = row.getCell(col);
           cell.font = { ...baseFont, size: 10 };
           cell.border = thinBorder;
           cell.alignment = {
-            horizontal: [1, 5, 7, 8, 9, 10, 11].includes(col) ? 'center' : 'left',
+            horizontal: [1, 4, 6, 7, 8, 9, 10].includes(col) ? 'center' : 'left',
             vertical: 'middle',
             wrapText: true,
           };
