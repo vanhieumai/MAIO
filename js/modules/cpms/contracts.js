@@ -4764,10 +4764,10 @@ export class ContractsManager {
                 <div class="contract-header-left">
                   <div class="contract-no">
                     <span class="badge badge-contract-stt" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-weight: 700; font-size: 0.8rem; padding: 2px 7px; border-radius: 4px;" title="Số thứ tự hợp đồng">#${index + 1}</span>
+                    <span class="badge" style="background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; font-weight: 600; font-size: 0.78rem; padding: 2px 7px; border-radius: 4px;" title="Ngày ký hợp đồng"><i class="fa-solid fa-calendar-check" style="color: #0284c7; margin-right: 4px;"></i>${this.formatDate(c.signing_date)}</span>
+                    ${c.category ? `<span class="badge" style="background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; font-weight: 600;"><i class="fa-solid fa-tag"></i> ${c.category}</span>` : ''}
                     <i class="fa-solid fa-file-signature"></i>
                     <span class="contract-no-text">${c.contract_no || c.id}</span>
-                    <span class="badge ${c.group === 'A' ? 'badge-primary' : 'badge-warning'}">Nhóm ${c.group}</span>
-                    ${c.category ? `<span class="badge" style="background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; font-weight: 600;"><i class="fa-solid fa-tag"></i> ${c.category}</span>` : ''}
                     ${this.getContractStatusBadgeHtml(c.status)}
                   </div>
                   <div class="contract-title">${c.scope_of_work || 'Hợp đồng thực hiện dự án'}</div>
@@ -4807,7 +4807,6 @@ export class ContractsManager {
                   ${c.tax_code ? `<span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-left: 4px; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code}</span>` : ''}
                   ${c.company_b2 ? ` & <strong>${c.company_b2}</strong>${c.code_b2 ? ` <span class="badge" style="font-size: 0.68rem; background: #f1f5f9; color: #475569; padding: 1px 5px; font-family: monospace;">${c.code_b2}</span>` : ''}${c.tax_code_b2 ? ` <span class="badge" style="font-size: 0.72rem; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; margin-left: 4px; padding: 1px 5px;"><i class="fa-solid fa-barcode"></i> MST: ${c.tax_code_b2}</span>` : ''} <span class="badge" style="font-size: 0.68rem; background: #e0e7ff; color: #4338ca; padding: 1px 5px; vertical-align: middle;">Liên danh</span>` : ''}
                 </span>
-                <span><i class="fa-solid fa-calendar-check"></i> Ngày ký: <strong>${this.formatDate(c.signing_date)}</strong></span>
                 ${
                   c.linked_contract_id
                     ? `<button type="button" class="btn-jump-linked-contract" data-jump-id="${c.linked_contract_id}" title="Nhấp để chuyển nhanh đến hợp đồng liên kết" style="border: 1px solid #c7d2fe; background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-left: 4px;">
