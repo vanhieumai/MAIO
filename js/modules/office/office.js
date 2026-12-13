@@ -3279,19 +3279,19 @@ export class OfficeManager {
         <thead>
           <tr>
             <th rowspan="2" style="width:36px;">STT</th>
-            <th rowspan="2">Nội dung</th>
-            <th rowspan="2" style="width:66px;">Trọng số (%)</th>
-            <th rowspan="2" style="width:92px;">Đơn vị tính</th>
-            <th colspan="2" style="width:128px;">KPI</th>
-            <th rowspan="2" style="width:66px;">% thực hiện</th>
-            <th colspan="2" style="width:148px;">Điểm đánh giá</th>
-            <th rowspan="2" style="width:66px;">Điểm KPI</th>
+            <th rowspan="2" style="width:32%;">Nội dung</th>
+            <th rowspan="2" style="width:72px;">Trọng số (%)</th>
+            <th rowspan="2" style="width:105px;">Đơn vị tính</th>
+            <th colspan="2" style="width:152px;">KPI</th>
+            <th rowspan="2" style="width:78px;">% thực hiện</th>
+            <th colspan="2" style="width:168px;">Điểm đánh giá</th>
+            <th rowspan="2" style="width:76px;">Điểm KPI</th>
           </tr>
           <tr>
-            <th style="width:64px;">Đầu tháng</th>
-            <th style="width:64px;">Cuối tháng</th>
-            <th style="width:74px;">Người đánh giá 1</th>
-            <th style="width:74px;">Người đánh giá 2</th>
+            <th style="width:76px;">Đầu tháng</th>
+            <th style="width:76px;">Cuối tháng</th>
+            <th style="width:84px;">Người đánh giá 1</th>
+            <th style="width:84px;">Người đánh giá 2</th>
           </tr>
         </thead>
       `;
@@ -3366,9 +3366,9 @@ export class OfficeManager {
         </div>
       `;
 
-      // Nếu bảng có trên 18 dòng, tách thành 2 trang A4 ngang giống mẫu (Trang 1 hết dòng 4.2, Trang 2 lặp lại tiêu đề bảng + TỔNG CỘNG + Chữ ký)
-      if (bodyRows.length > 18) {
-        const splitIdx = Math.min(bodyRows.length - 8, 18);
+      // Nếu người ít công việc (<= 21 dòng), xuất gọn 1 trang; nếu nhiều công việc, tách 2 trang (hoặc đo DOM thực tế khi xuất PDF)
+      if (bodyRows.length > 21) {
+        const splitIdx = Math.min(bodyRows.length - 6, 18);
         const page1Html = `
           <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
             ${headerBlockHtml}
@@ -3391,6 +3391,131 @@ export class OfficeManager {
           ${footerSigHtml}
         </div>
       `];
+    };
+
+    const getEmpKpiParts = (emp, isPlan) => {
+      const ev = monthKpi.evaluations?.[emp.id] || this.getDefaultKpiEvalForEmp(emp, 'Tháng', daysCount);
+      const scores = this.computeKpiScores(ev);
+      const secMax = this.getEvalSectionMaxScores(ev);
+      const tasks = Array.isArray(emp.kpiTasks) && emp.kpiTasks.length
+        ? emp.kpiTasks
+        : (ev.qtyRows || []).map((x) => ({ title: x.title }));
+      const empSig = this.getEmployeeSignature(emp);
+      const renderRowsArr = (stt, rows, maxPts, unitDef, isPct, isTextRule) =>
+        (rows || []).map((row, idx) => {
+          const ratio = this.calcKpiRowRatio(row.plan, row.actual);
+          const pts = maxPts * (Number(row.weight) || 0) * ratio;
+          const fmtPlan = isPlan
+            ? (isPct ? '100%' : ((stt === 4 || (stt === 5 && idx < 3)) ? nextDays : 'tốt'))
+            : (isPct ? `${Math.round(Number(row.plan || 0) * 100)}%` : escapeHtml(row.plan));
+          const fmtAct = isPlan ? '' : (isPct ? `${Math.round(Number(row.actual || 0) * 100)}%` : escapeHtml(row.actual));
+          const judgeVal = isPlan ? '' : (isTextRule && (String(row.actual).toLowerCase() === 'tốt' || String(row.actual).toLowerCase() === 'tot')
+            ? '100'
+            : (ratio * 100).toFixed(2).replace(/\.00$/, '').replace('.', ','));
+          return `
+            <tr>
+              <td class="tc">${stt},${idx + 1}</td>
+              <td class="tl">${escapeHtml(row.title)}</td>
+              <td class="tc">${Math.round((Number(row.weight) || 0) * 100)}%</td>
+              <td class="tc">${escapeHtml(row.unit || unitDef)}</td>
+              <td class="tc">${fmtPlan}</td>
+              <td class="tc">${fmtAct}</td>
+              <td class="tc">${isPlan ? '' : `${Math.round(ratio * 100)}%`}</td>
+              <td class="tc">${judgeVal}</td>
+              <td class="tc"></td>
+              <td class="tr">${isPlan ? '' : pts.toFixed(2).replace('.', ',')}</td>
+            </tr>
+          `;
+        });
+      const coopRatio = this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual);
+      const tableHeadHtml = `
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:36px;">STT</th>
+            <th rowspan="2" style="width:32%;">Nội dung</th>
+            <th rowspan="2" style="width:72px;">Trọng số (%)</th>
+            <th rowspan="2" style="width:105px;">Đơn vị tính</th>
+            <th colspan="2" style="width:152px;">KPI</th>
+            <th rowspan="2" style="width:78px;">% thực hiện</th>
+            <th colspan="2" style="width:168px;">Điểm đánh giá</th>
+            <th rowspan="2" style="width:76px;">Điểm KPI</th>
+          </tr>
+          <tr>
+            <th style="width:76px;">Đầu tháng</th>
+            <th style="width:76px;">Cuối tháng</th>
+            <th style="width:84px;">Người đánh giá 1</th>
+            <th style="width:84px;">Người đánh giá 2</th>
+          </tr>
+        </thead>
+      `;
+      const bodyRows = [
+        `<tr class="grp-peach"><td class="tc"><strong>1</strong></td><td colspan="9"><strong>Công việc chuyên môn đảm nhiệm</strong></td></tr>`,
+        ...tasks.map((t, i) => `<tr><td class="tc">1,${i + 1}</td><td class="tl" colspan="9">${escapeHtml(t.title || t)}</td></tr>`),
+        `<tr class="grp-peach"><td class="tc"><strong>2</strong></td><td colspan="8"><strong>Khối lượng công việc hoàn thành (${secMax.qtyMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.qtyScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(2, ev.qtyRows, secMax.qtyMax, '% (Hoàn thành)', true, false),
+        `<tr class="grp-peach"><td class="tc"><strong>3</strong></td><td colspan="8"><strong>Chất lượng công việc hoàn thành (${secMax.qualMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.qualScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(3, ev.qualRows, secMax.qualMax, '% (Đạt yêu cầu)', true, false),
+        `<tr class="grp-peach"><td class="tc"><strong>4</strong></td><td colspan="8"><strong>Thời gian hoàn thành công việc (${secMax.timeMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.timeScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(4, ev.timeRows, secMax.timeMax, 'Ngày', false, false),
+        `<tr class="grp-peach"><td class="tc"><strong>5</strong></td><td colspan="8"><strong>Tuân thủ nội quy lao động và thời gian làm việc (${secMax.ruleMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.ruleScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        ...renderRowsArr(5, ev.ruleRows, secMax.ruleMax, 'Ngày', false, true),
+        `<tr class="grp-peach"><td class="tc"><strong>6</strong></td><td colspan="8"><strong>Tính hợp tác trong công việc (${secMax.coopMax} điểm)</strong></td><td class="tr"><strong>${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+        `<tr>
+          <td class="tc"></td>
+          <td class="tl"></td>
+          <td class="tc">${Math.round((Number(ev.coopRow?.weight) || 1) * 100)}%</td>
+          <td class="tc">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
+          <td class="tc">${isPlan ? 'tốt' : escapeHtml(ev.coopRow?.plan || 'tốt')}</td>
+          <td class="tc">${isPlan ? '' : escapeHtml(ev.coopRow?.actual || 'tốt')}</td>
+          <td class="tc">${isPlan ? '' : `${Math.round(coopRatio * 100)}%`}</td>
+          <td class="tc">${isPlan ? '' : Math.round(coopRatio * 100)}</td>
+          <td class="tc"></td>
+          <td class="tr">${isPlan ? '' : scores.coopScore.toFixed(2).replace('.', ',')}</td>
+        </tr>`,
+        `<tr><td colspan="9" class="tl"><strong>TỔNG CỘNG</strong></td><td class="tr"><strong>${isPlan ? '' : scores.totalScore.toFixed(2).replace('.', ',')}</strong></td></tr>`,
+      ];
+      const headerBlockHtml = `
+        <div class="kpi-top-hdr">
+          <div><strong>${escapeHtml(this.data.settings.companyName || '')}</strong></div>
+          <div><strong>${escapeHtml((this.data.settings.projectName || '').toUpperCase())} (CHC1)</strong></div>
+        </div>
+        <div class="kpi-main-title">${isPlan ? 'BẢNG KẾ HOẠCH KPI' : 'BẢNG ĐÁNH GIÁ KPI'}</div>
+        <div class="kpi-sub-month">(Tháng ${isPlan ? `${nextM}/${nextY}` : `${m}/${y}`})</div>
+        <div class="kpi-emp-meta">
+          <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
+          <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
+        </div>
+      `;
+      const footerSigHtml = `
+        <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
+        <div class="sig-grid-4">
+          <div class="sig-col">
+            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
+            <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
+            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+          </div>
+          <div class="sig-col">
+            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
+            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+          </div>
+          <div class="sig-col">
+            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
+            <div class="sig-role">Trưởng ban ĐH dự án</div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+          </div>
+          <div class="sig-col">
+            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
+            <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+            <div class="sig-name">${escapeHtml(emp.name)}</div>
+          </div>
+        </div>
+      `;
+      return { headerBlockHtml, tableHeadHtml, bodyRows, footerSigHtml };
     };
 
     const buildEmpKpiPageHtml = (emp, isPlan, withPageBreak = true) => buildEmpKpiPages(emp, isPlan, withPageBreak).join('');
@@ -3465,7 +3590,7 @@ export class OfficeManager {
       .sig-name { font-size: 9.5pt; font-weight: bold; }
     `;
 
-    return { y, m, yy, nextY, nextM, nextYy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml, buildEmpKpiPages };
+    return { y, m, yy, nextY, nextM, nextYy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml, buildEmpKpiPages, getEmpKpiParts };
   }
 
   openKpiPdfExportModal(ym, selectedIds = null) {
@@ -3756,24 +3881,65 @@ export class OfficeManager {
     return { blob, notes };
   }
 
+  paginateEmpKpiHtmlWithDom(slot, parts) {
+    const { headerBlockHtml, tableHeadHtml, bodyRows, footerSigHtml } = parts;
+    const singleHtml = `
+      <div class="pdf-page">
+        ${headerBlockHtml}
+        <table class="kpi-detail-tbl">${tableHeadHtml}<tbody>${bodyRows.join('')}</tbody></table>
+        ${footerSigHtml}
+      </div>
+    `;
+    slot.innerHTML = singleHtml;
+    const fullPage = slot.querySelector('.pdf-page');
+    const paperHeightPx = (fullPage.getBoundingClientRect().width * 210) / 297 || 793;
+    if (fullPage.scrollHeight <= paperHeightPx - 14) {
+      return [singleHtml];
+    }
+
+    slot.innerHTML = `
+      <div class="pdf-page">
+        ${headerBlockHtml}
+        <table class="kpi-detail-tbl">${tableHeadHtml}<tbody>${bodyRows.join('')}</tbody></table>
+      </div>
+    `;
+    const p1El = slot.querySelector('.pdf-page');
+    const p1Top = p1El.getBoundingClientRect().top;
+    const trs = Array.from(p1El.querySelectorAll('tbody tr'));
+    const maxBottomPx = paperHeightPx - 28;
+    let splitIdx = 1;
+    for (let i = 0; i < trs.length; i += 1) {
+      const bottom = trs[i].getBoundingClientRect().bottom - p1Top;
+      if (bottom <= maxBottomPx) {
+        splitIdx = i + 1;
+      } else {
+        break;
+      }
+    }
+    splitIdx = Math.max(4, Math.min(bodyRows.length - 4, splitIdx));
+    return [
+      `<div class="pdf-page">${headerBlockHtml}<table class="kpi-detail-tbl">${tableHeadHtml}<tbody>${bodyRows.slice(0, splitIdx).join('')}</tbody></table></div>`,
+      `<div class="pdf-page"><table class="kpi-detail-tbl" style="margin-top: 6px;">${tableHeadHtml}<tbody>${bodyRows.slice(splitIdx).join('')}</tbody></table>${footerSigHtml}</div>`,
+    ];
+  }
+
   async exportKpiMonthMergedWithNotes(assets, noteConfig, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
     const { PDFDocument } = await this.ensurePdfLib();
-    const { m, y, yy, employees, cssText, summaryPageHtml, buildEmpKpiPages } = assets;
+    const { m, y, yy, employees, cssText, summaryPageHtml, getEmpKpiParts } = assets;
 
+    const { host, slot } = this.createPdfRenderHost(cssText);
     const jobs = [{ label: 'Bảng tổng hợp KPI', html: summaryPageHtml }];
     employees.forEach((emp) => {
-      buildEmpKpiPages(emp, false, false).forEach((pHtml, idx) => {
+      this.paginateEmpKpiHtmlWithDom(slot, getEmpKpiParts(emp, false)).forEach((pHtml, idx) => {
         jobs.push({ label: `Đánh giá ${emp.name} (T${idx + 1})`, html: pHtml });
       });
     });
     employees.forEach((emp) => {
-      buildEmpKpiPages(emp, true, false).forEach((pHtml, idx) => {
+      this.paginateEmpKpiHtmlWithDom(slot, getEmpKpiParts(emp, true)).forEach((pHtml, idx) => {
         jobs.push({ label: `Kế hoạch ${emp.name} (T${idx + 1})`, html: pHtml });
       });
     });
-
-    const { host, slot } = this.createPdfRenderHost(cssText);
 
     try {
       const mergedDoc = await PDFDocument.create();
@@ -3808,8 +3974,9 @@ export class OfficeManager {
   async exportKpiMonthSeparatePdfs(assets, opts, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
     const { PDFDocument } = await this.ensurePdfLib();
-    const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, buildEmpKpiPages } = assets;
+    const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, getEmpKpiParts } = assets;
 
+    const { host, slot } = this.createPdfRenderHost(cssText);
     const jobs = [];
     if (opts.includeSummary) {
       jobs.push({
@@ -3822,18 +3989,16 @@ export class OfficeManager {
       if (opts.includeEval) {
         jobs.push({
           fileName: `${yy}${m} ${cleanName}.pdf`,
-          pagesHtml: buildEmpKpiPages(emp, false, false),
+          pagesHtml: this.paginateEmpKpiHtmlWithDom(slot, getEmpKpiParts(emp, false)),
         });
       }
       if (opts.includePlan) {
         jobs.push({
           fileName: `${nextYy}${nextM} ${cleanName}.pdf`,
-          pagesHtml: buildEmpKpiPages(emp, true, false),
+          pagesHtml: this.paginateEmpKpiHtmlWithDom(slot, getEmpKpiParts(emp, true)),
         });
       }
     });
-
-    const { host, slot } = this.createPdfRenderHost(cssText);
 
     try {
       for (let i = 0; i < jobs.length; i += 1) {
