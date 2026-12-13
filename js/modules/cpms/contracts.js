@@ -7525,7 +7525,7 @@ export class ContractsManager {
               </div>
             </div>
 
-            <div class="form-grid-2">
+            <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label">Số hiệu hợp đồng / Phụ lục *</label>
                 <input type="text" class="form-control" name="contract_no" id="input-contract-no" value="${editContract?.contract_no || (isAddingAppendix ? `APP-${String((this.getDirectChildren(parentContract.id).length || 0) + 1).padStart(2, '0')}` : '')}" placeholder="Vd: 114/2023/HĐXD/VINAE&C-CTC hoặc APP-08" required>
@@ -7542,6 +7542,22 @@ export class ContractsManager {
                         <option value="Sub-Package" ${defaultContractType === 'Sub-Package' ? 'selected' : ''}>Gói thầu con (Sub-Package)</option>
                       `
                   }
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Phân loại hợp đồng</label>
+                <select class="form-control" name="category" id="select-category">
+                  <option value="Construction" ${(editContract?.category || baseSource.category) === 'Construction' ? 'selected' : ''}>Thi công / Xây lắp (Construction)</option>
+                  <option value="Procurement" ${(editContract?.category || baseSource.category) === 'Procurement' ? 'selected' : ''}>Mua sắm vật tư (Procurement)</option>
+                  <option value="Consultancy" ${(editContract?.category || baseSource.category) === 'Consultancy' ? 'selected' : ''}>Tư vấn giám sát / Thẩm tra (Consultancy)</option>
+                  <option value="Design" ${(editContract?.category || baseSource.category) === 'Design' ? 'selected' : ''}>Thiết kế / Khảo sát (Design)</option>
+                  <option value="Equipment" ${(editContract?.category || baseSource.category) === 'Equipment' ? 'selected' : ''}>Thiết bị MEP / Cơ điện (Equipment)</option>
+                  <option value="Service" ${(editContract?.category || baseSource.category) === 'Service' ? 'selected' : ''}>Dịch vụ thí nghiệm / Vệ sinh (Service)</option>
+                  <option value="Maintenance" ${(editContract?.category || baseSource.category) === 'Maintenance' ? 'selected' : ''}>Bảo trì / Vận hành (Maintenance)</option>
+                  <option value="Rental" ${(editContract?.category || baseSource.category) === 'Rental' ? 'selected' : ''}>Thuê thiết bị / Nhân công (Rental)</option>
+                  <option value="Design & Build" ${(editContract?.category || baseSource.category) === 'Design & Build' ? 'selected' : ''}>Tổng thầu EPC / D&B (Design & Build)</option>
+                  <option value="Khác" ${(editContract?.category || baseSource.category) === 'Khác' || !(editContract?.category || baseSource.category) ? 'selected' : ''}>Khác / Chưa phân loại</option>
                 </select>
               </div>
             </div>
@@ -7801,22 +7817,6 @@ export class ContractsManager {
                   <input type="text" class="form-control" id="input-converted-vnd" readonly style="background: #f0fdf4; border-color: #86efac; color: #15803d; font-weight: 800; font-family: monospace; cursor: not-allowed;" value="0 đ">
                   <small style="color: #16a34a; font-size: 0.72rem;">= Giá trị ký kết × Tỷ giá</small>
                 </div>
-              </div>
-
-              <div class="form-group" style="margin-top: 10px; margin-bottom: 0;">
-                <label class="form-label">Phân loại hợp đồng</label>
-                <select class="form-control" name="category" id="select-category">
-                  <option value="Construction" ${(editContract?.category || baseSource.category) === 'Construction' ? 'selected' : ''}>Thi công / Xây lắp (Construction)</option>
-                  <option value="Procurement" ${(editContract?.category || baseSource.category) === 'Procurement' ? 'selected' : ''}>Mua sắm vật tư (Procurement)</option>
-                  <option value="Consultancy" ${(editContract?.category || baseSource.category) === 'Consultancy' ? 'selected' : ''}>Tư vấn giám sát / Thẩm tra (Consultancy)</option>
-                  <option value="Design" ${(editContract?.category || baseSource.category) === 'Design' ? 'selected' : ''}>Thiết kế / Khảo sát (Design)</option>
-                  <option value="Equipment" ${(editContract?.category || baseSource.category) === 'Equipment' ? 'selected' : ''}>Thiết bị MEP / Cơ điện (Equipment)</option>
-                  <option value="Service" ${(editContract?.category || baseSource.category) === 'Service' ? 'selected' : ''}>Dịch vụ thí nghiệm / Vệ sinh (Service)</option>
-                  <option value="Maintenance" ${(editContract?.category || baseSource.category) === 'Maintenance' ? 'selected' : ''}>Bảo trì / Vận hành (Maintenance)</option>
-                  <option value="Rental" ${(editContract?.category || baseSource.category) === 'Rental' ? 'selected' : ''}>Thuê thiết bị / Nhân công (Rental)</option>
-                  <option value="Design & Build" ${(editContract?.category || baseSource.category) === 'Design & Build' ? 'selected' : ''}>Tổng thầu EPC / D&B (Design & Build)</option>
-                  <option value="Khác" ${(editContract?.category || baseSource.category) === 'Khác' || !(editContract?.category || baseSource.category) ? 'selected' : ''}>Khác / Chưa phân loại</option>
-                </select>
               </div>
 
               ${
