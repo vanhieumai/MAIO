@@ -1770,6 +1770,12 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
   max-width: 220px !important;
 }
 
+.cpms-sticky-filter-row select#disburse-repa-filter.disburse-filter-select {
+  width: auto !important;
+  min-width: 130px !important;
+  max-width: 175px !important;
+}
+
 .btn-reset-filters {
   height: 34px !important;
   padding: 0 10px !important;
@@ -1806,72 +1812,87 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
   }
   .cpms-sticky-filter-row {
     flex-wrap: nowrap;
-    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+  .cpms-sticky-filter-row::-webkit-scrollbar {
+    display: none;
   }
   .search-input-wrap {
-    flex: 1 1 120px;
-    min-width: 95px;
-    max-width: 220px;
+    flex: 1 1 95px;
+    min-width: 85px;
+    max-width: 130px;
+    overflow: hidden;
   }
   .search-input-wrap .search-input {
+    min-width: 0 !important;
+    width: 100% !important;
     height: 30px !important;
-    padding: 4px 24px 4px 26px !important;
-    font-size: 0.76rem !important;
+    padding: 4px 22px 4px 24px !important;
+    font-size: 0.75rem !important;
   }
   .disburse-dn-checkbox {
     height: 30px !important;
-    padding: 0 6px !important;
-    font-size: 0.74rem !important;
+    padding: 0 5px !important;
+    font-size: 0.72rem !important;
     flex-shrink: 0;
   }
   .disburse-filters-right-group {
     margin-left: auto;
     width: auto;
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-width: 0;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    overflow: visible;
     justify-content: flex-end;
     gap: 4px;
-  }
-  .disburse-filters-right-group::-webkit-scrollbar {
-    display: none;
   }
   .cpms-sticky-filter-row select.disburse-filter-select,
   .cpms-sticky-filter-row input.disburse-filter-date,
   .btn-reset-filters {
     height: 30px !important;
     line-height: 28px !important;
-    font-size: 0.74rem !important;
+    font-size: 0.72rem !important;
   }
   .cpms-sticky-filter-row select#disburse-filter-year.disburse-filter-select {
-    width: 76px !important;
-    min-width: 76px !important;
-    max-width: 76px !important;
-    padding: 0 14px 0 5px !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    max-width: 64px !important;
+    padding: 0 12px 0 4px !important;
   }
   .cpms-sticky-filter-row select#disburse-filter-month.disburse-filter-select {
-    width: 80px !important;
-    min-width: 80px !important;
-    max-width: 80px !important;
-    padding: 0 14px 0 5px !important;
+    width: 70px !important;
+    min-width: 70px !important;
+    max-width: 70px !important;
+    padding: 0 12px 0 4px !important;
   }
   .disburse-date-input-wrap {
-    width: 96px;
-    flex: 0 0 96px;
+    width: 108px;
+    flex: 0 0 108px;
   }
   .disburse-date-input-wrap input.disburse-filter-date {
-    padding: 2px 20px 2px 4px !important;
+    padding: 2px 16px 2px 4px !important;
+    letter-spacing: -0.2px;
+  }
+  .disburse-date-input-wrap .disburse-date-icon {
+    right: 4px;
+    font-size: 0.76rem;
   }
   .cpms-sticky-filter-row select#disburse-category-filter.disburse-filter-select {
-    width: 112px !important;
-    min-width: 100px !important;
-    max-width: 125px !important;
-    padding: 0 14px 0 5px !important;
+    width: 92px !important;
+    min-width: 85px !important;
+    max-width: 100px !important;
+    padding: 0 12px 0 4px !important;
+  }
+  .cpms-sticky-filter-row select#disburse-repa-filter.disburse-filter-select {
+    width: 92px !important;
+    min-width: 85px !important;
+    max-width: 100px !important;
+    padding: 0 12px 0 4px !important;
   }
   .btn-reset-filters {
-    padding: 0 7px !important;
+    padding: 0 6px !important;
   }
 }
 
