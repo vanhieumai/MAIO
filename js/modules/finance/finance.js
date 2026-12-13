@@ -2601,6 +2601,9 @@ class FinanceManager {
           <div class="finance-card-header" style="flex-wrap: wrap; gap: 8px;">
             <h3 class="finance-card-title"><i class="fa-solid fa-list-check" style="color: var(--success);"></i> Sổ Nhật ký Thu – Chi & Lũy kế (${filtered.length})</h3>
             <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+              <button type="button" id="btn-expand-fund-ledger" class="button button-outline button-sm" title="Phóng to Sổ Nhật ký để xem đầy đủ & sửa nhanh">
+                <i class="fa-solid fa-up-right-and-down-left-from-center"></i> Phóng to
+              </button>
               <button type="button" id="btn-export-filtered-report" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Xuất bảng kê báo cáo Thu - Chi theo bộ lọc hiện tại (mẫu Xuat_BaoCao)">
                 <i class="fa-solid fa-file-export"></i> Xuất báo cáo lọc (.xlsx)
               </button>
@@ -2883,6 +2886,241 @@ class FinanceManager {
     ledgerFileInput?.addEventListener('change', async (e) => {
       const f = e.target.files?.[0];
       if (f) await this.importFundLedgerFromExcel(f, tabContainer);
+    });
+
+    bodyEl.querySelector('#btn-expand-fund-ledger')?.addEventListener('click', () => {
+      this.openExpandedFundLedgerModal(ledgerStats, tabContainer);
+    });
+
+    if (document.getElementById('finance-expanded-ledger-modal')) {
+      this.openExpandedFundLedgerModal(ledgerStats, tabContainer);
+    }
+  }
+
+  openExpandedFundLedgerModal(ledgerStats, tabContainer) {
+    document.getElementById('finance-expanded-ledger-modal')?.remove();
+    const accounts = ledgerStats?.accounts || this.fundData.fund_accounts || [];
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const { filtered, sumThu, sumChi } = this.getFilteredFundLedgerRows(ledgerStats);
+
+    const modal = document.createElement('div');
+    modal.id = 'finance-expanded-ledger-modal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:1200; background:rgba(15,23,42,0.62); display:flex; align-items:center; justify-content:center; padding:12px;';
+    modal.innerHTML = `
+      <style>
+        #finance-expanded-ledger-modal .exp-ledger-table th,
+        #finance-expanded-ledger-modal .exp-ledger-table td {
+          padding: 4px 8px;
+          font-size: 0.78rem;
+          line-height: 1.25;
+        }
+        #finance-expanded-ledger-modal .exp-ledger-table tbody tr:hover {
+          background: rgba(2, 132, 199, 0.05);
+        }
+      </style>
+      <div class="card" style="width:97vw; max-width:1460px; max-height:94vh; display:flex; flex-direction:column; padding:14px 18px; overflow:hidden;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:10px; border-bottom:1px solid var(--border); flex-wrap:wrap;">
+          <div>
+            <h3 style="margin:0; font-size:1.02rem; font-weight:700; color:var(--text-main);">
+              <i class="fa-solid fa-list-check" style="color:var(--success); margin-right:6px;"></i>
+              Sổ Nhật ký Thu – Chi & Lũy kế (${filtered.length} giao dịch)
+            </h3>
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
+              Nhấp đúp dòng để sửa nhanh trực tiếp • Hoặc bấm <i class="fa-solid fa-pen"></i> để sửa chi tiết &amp; chứng từ đính kèm
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btn-exp-fl-export" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;">
+              <i class="fa-solid fa-file-export"></i> Xuất báo cáo lọc (.xlsx)
+            </button>
+            <button type="button" id="btn-close-exp-fl" class="button button-outline button-sm">
+              <i class="fa-solid fa-xmark"></i> Đóng
+            </button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:center; padding:7px 12px; margin:8px 0; border-radius:8px; background:var(--bg-card-subtle); font-size:0.8rem;">
+          <span>Khớp: <strong>${filtered.length}</strong> giao dịch</span>
+          <span style="color:var(--success);">Tổng Thu: <strong>+${this.formatMoney(sumThu)}</strong></span>
+          <span style="color:var(--danger);">Tổng Chi: <strong>-${this.formatMoney(sumChi)}</strong></span>
+          <span style="color:var(--primary);">Chênh lệch: <strong>${this.formatMoney(sumThu - sumChi)}</strong></span>
+        </div>
+
+        <div class="finance-table-wrap" style="flex:1; overflow:auto; border:1px solid var(--border); border-radius:8px;">
+          <table class="finance-table exp-ledger-table" style="width:100%;">
+            <thead style="position:sticky; top:0; z-index:3; background:var(--bg-card-subtle);">
+              <tr>
+                <th style="width:92px;">Ngày</th>
+                <th style="width:68px; text-align:center;">Loại</th>
+                <th>Quỹ / TK</th>
+                <th>Danh mục</th>
+                <th>Nội dung diễn giải</th>
+                <th>Đối tượng / Người nhận</th>
+                <th>Ghi chú</th>
+                <th style="text-align:right;">Số tiền</th>
+                <th style="text-align:right;">Tồn lũy kế</th>
+                <th style="text-align:center; width:108px;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length === 0 ? `
+                <tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Không có giao dịch nào khớp bộ lọc.</td></tr>
+              ` : filtered.map((tx) => {
+                const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+                const toAccName = tx.toAccountId ? (accMap.get(tx.toAccountId)?.name || tx.toAccountId) : '';
+                const badge = tx.type === 'Thu'
+                  ? '<span class="fin-badge fin-badge-success" style="padding:1px 6px; font-size:0.71rem;">Thu</span>'
+                  : tx.type === 'Chi'
+                    ? '<span class="fin-badge fin-badge-danger" style="padding:1px 6px; font-size:0.71rem;">Chi</span>'
+                    : '<span class="fin-badge fin-badge-info" style="padding:1px 6px; font-size:0.71rem;">Chuyển</span>';
+                const amtColor = tx.type === 'Thu' ? 'var(--success)' : tx.type === 'Chi' ? 'var(--danger)' : 'var(--primary)';
+                const sign = tx.type === 'Thu' ? '+' : tx.type === 'Chi' ? '-' : '⇄ ';
+                const attCount = Array.isArray(tx.attachments) ? tx.attachments.length : 0;
+                return `
+                  <tr class="exp-fl-row" data-id="${this.escapeHtml(tx.id)}" style="cursor:pointer;">
+                    <td style="white-space:nowrap;">${this.formatDateVN(tx.date)}</td>
+                    <td style="text-align:center;">${badge}</td>
+                    <td style="white-space:nowrap;">${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</td>
+                    <td><strong>${this.escapeHtml(tx.category)}</strong></td>
+                    <td>
+                      <strong>${this.escapeHtml(tx.content)}</strong>
+                      ${attCount > 0 ? `<span class="fin-badge fin-badge-info" style="margin-left:4px; font-size:0.68rem;" title="Có ${attCount} tệp đính kèm"><i class="fa-solid fa-paperclip"></i> ${attCount}</span>` : ''}
+                    </td>
+                    <td style="color:var(--text-muted);">${this.escapeHtml(tx.party || '—')}</td>
+                    <td style="color:var(--text-muted);">${this.escapeHtml(tx.note || '')}</td>
+                    <td style="text-align:right; font-weight:700; color:${amtColor}; white-space:nowrap;">${sign}${this.formatMoney(tx.amount)}</td>
+                    <td style="text-align:right; font-weight:700; white-space:nowrap;">${this.formatMoney(tx.runningBalance)}</td>
+                    <td style="text-align:center; white-space:nowrap;">
+                      ${tx.type === 'Thu' ? `<button type="button" class="button button-outline button-sm btn-exp-fl-print" data-id="${this.escapeHtml(tx.id)}" style="padding:2px 6px; color:#0284c7; border-color:transparent;" title="In Phiếu Thu"><i class="fa-solid fa-print"></i></button>` : ''}
+                      <button type="button" class="button button-outline button-sm btn-exp-fl-edit" data-id="${this.escapeHtml(tx.id)}" style="padding:2px 6px; color:var(--primary); border-color:transparent;" title="Sửa chi tiết"><i class="fa-solid fa-pen"></i></button>
+                      <button type="button" class="button button-outline button-sm btn-exp-fl-del" data-id="${this.escapeHtml(tx.id)}" style="padding:2px 6px; color:var(--danger); border-color:transparent;" title="Xóa giao dịch"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    const close = () => {
+      document.removeEventListener('keydown', onEsc);
+      modal.remove();
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onEsc);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) close();
+    });
+    modal.querySelector('#btn-close-exp-fl').onclick = close;
+    modal.querySelector('#btn-exp-fl-export').onclick = () => this.exportFilteredFundReportExcel(ledgerStats);
+
+    modal.querySelectorAll('.btn-exp-fl-print').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id') || '';
+        const tx = (this.fundData.fund_ledger || []).find((t) => t.id === id);
+        if (tx) this.openLedgerReceiptModal(tx, accMap, tabContainer);
+      };
+    });
+
+    modal.querySelectorAll('.btn-exp-fl-edit').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id') || '';
+        if (id) this.openEditFundLedgerModal(id, tabContainer);
+      };
+    });
+
+    modal.querySelectorAll('.btn-exp-fl-del').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id') || '';
+        this.deleteFundLedgerTx(id, tabContainer);
+      };
+    });
+
+    modal.querySelectorAll('.exp-fl-row').forEach((tr) => {
+      tr.ondblclick = () => {
+        const id = tr.getAttribute('data-id') || '';
+        const tx = (this.fundData.fund_ledger || []).find((t) => t.id === id);
+        if (!tx || tr.dataset.editing === '1') return;
+        tr.dataset.editing = '1';
+        const accName = accMap.get(tx.accountId)?.name || tx.accountId;
+        const toAccName = tx.toAccountId ? (accMap.get(tx.toAccountId)?.name || tx.toAccountId) : '';
+        const badge = tx.type === 'Thu'
+          ? '<span class="fin-badge fin-badge-success" style="padding:1px 6px; font-size:0.71rem;">Thu</span>'
+          : tx.type === 'Chi'
+            ? '<span class="fin-badge fin-badge-danger" style="padding:1px 6px; font-size:0.71rem;">Chi</span>'
+            : '<span class="fin-badge fin-badge-info" style="padding:1px 6px; font-size:0.71rem;">Chuyển</span>';
+        tr.innerHTML = `
+          <td><input type="date" class="form-control exp-fl-in-date" value="${this.escapeHtml(tx.date || todayIso())}" style="padding:2px 4px; font-size:0.76rem; width:115px;"></td>
+          <td style="text-align:center;">${badge}</td>
+          <td style="white-space:nowrap;">${this.escapeHtml(toAccName ? `${accName} → ${toAccName}` : accName)}</td>
+          <td><input type="text" class="form-control exp-fl-in-cat" value="${this.escapeHtml(tx.category || '')}" style="padding:2px 6px; font-size:0.76rem;"></td>
+          <td><input type="text" class="form-control exp-fl-in-content" value="${this.escapeHtml(tx.content || '')}" style="padding:2px 6px; font-size:0.76rem; font-weight:700;"></td>
+          <td><input type="text" class="form-control exp-fl-in-party" value="${this.escapeHtml(tx.party || '')}" placeholder="Đối tượng" style="padding:2px 6px; font-size:0.76rem;"></td>
+          <td><input type="text" class="form-control exp-fl-in-note" value="${this.escapeHtml(tx.note || '')}" placeholder="Ghi chú" style="padding:2px 6px; font-size:0.76rem;"></td>
+          <td><input type="text" class="form-control exp-fl-in-amount" value="${this.formatNumberDots(tx.amount)}" style="padding:2px 6px; font-size:0.76rem; text-align:right; font-weight:700; min-width:95px;"></td>
+          <td style="text-align:right; font-weight:700; white-space:nowrap;">${this.formatMoney(tx.runningBalance)}</td>
+          <td style="text-align:center; white-space:nowrap;">
+            <button type="button" class="button button-primary button-sm btn-exp-fl-inline-save" style="padding:2px 7px; font-size:0.72rem;" title="Lưu (Enter)">
+              <i class="fa-solid fa-check"></i> Lưu
+            </button>
+            <button type="button" class="button button-outline button-sm btn-exp-fl-inline-cancel" style="padding:2px 6px; font-size:0.72rem;" title="Hủy (Esc)">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </td>
+        `;
+        const amtInp = tr.querySelector('.exp-fl-in-amount');
+        this.bindMoneyInput(amtInp);
+        const contentInp = tr.querySelector('.exp-fl-in-content');
+        contentInp?.focus();
+        contentInp?.select();
+
+        const saveInline = () => {
+          const newAmt = this.parseFormattedNumber(amtInp?.value);
+          const newContent = contentInp?.value?.trim() || '';
+          if (newAmt <= 0 || !newContent) {
+            this.showToast('Số tiền phải > 0 và Nội dung không được để trống.', 'error');
+            return;
+          }
+          tx.date = tr.querySelector('.exp-fl-in-date')?.value || tx.date;
+          tx.category = tr.querySelector('.exp-fl-in-cat')?.value?.trim() || tx.category;
+          tx.content = newContent;
+          tx.party = tr.querySelector('.exp-fl-in-party')?.value?.trim() || '';
+          tx.note = tr.querySelector('.exp-fl-in-note')?.value?.trim() || '';
+          tx.amount = newAmt;
+          this.saveFundLocal();
+          if (tabContainer) this.renderFundTab(tabContainer);
+          this.showToast('Đã cập nhật giao dịch!', 'success');
+        };
+
+        tr.querySelector('.btn-exp-fl-inline-save').onclick = (e) => {
+          e.stopPropagation();
+          saveInline();
+        };
+        tr.querySelector('.btn-exp-fl-inline-cancel').onclick = (e) => {
+          e.stopPropagation();
+          this.openExpandedFundLedgerModal(ledgerStats, tabContainer);
+        };
+        tr.querySelectorAll('input').forEach((inp) => {
+          inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              saveInline();
+            } else if (ev.key === 'Escape') {
+              ev.stopPropagation();
+              this.openExpandedFundLedgerModal(ledgerStats, tabContainer);
+            }
+          });
+        });
+      };
     });
   }
 
@@ -5337,6 +5575,7 @@ class FinanceManager {
     const modal = document.createElement('div');
     modal.id = 'fin-detail-ledger-modal';
     modal.className = 'modal-overlay';
+    modal.style.zIndex = '10050';
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 680px; width: 94vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
@@ -5437,6 +5676,7 @@ class FinanceManager {
     const modal = document.createElement('div');
     modal.id = 'fin-edit-ledger-modal';
     modal.className = 'modal-overlay';
+    modal.style.zIndex = '10050';
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 540px; width: 92vw;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
