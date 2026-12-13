@@ -2907,7 +2907,10 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
 
 @media (max-width: 1024px) {
   .reminder-main-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reminder-right-col {
+    position: static;
   }
 }
 
@@ -2916,12 +2919,16 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .reminder-filter-card,
 .reminder-table-card,
 .reminder-detail-card {
   margin-bottom: 0 !important;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .reminder-filter-card {
@@ -3325,6 +3332,8 @@ html[data-theme="dark"] .reminder-party-name {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .reminder-history-card {
@@ -3630,7 +3639,7 @@ html[data-theme="dark"] .reminder-history-time-edit .inp-hist-dt {
 
 .reminder-field-row {
   display: grid;
-  grid-template-columns: 130px 1fr;
+  grid-template-columns: 130px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   padding-bottom: 3px;
@@ -3653,6 +3662,8 @@ html[data-theme="dark"] .reminder-history-time-edit .inp-hist-dt {
 .reminder-field-value {
   color: #1e293b;
   word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
   line-height: 1.4;
 }
 
@@ -4615,6 +4626,25 @@ html[data-compact-header="true"] .reminder-table-scroll {
   .cpms-subtab-btn {
     padding: 5px 7px;
     font-size: 0.74rem;
+    gap: 4px;
+  }
+  .reminder-filter-inner {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reminder-filter-vdivider {
+    display: none;
+  }
+  .reminder-search-wrap {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .reminder-field-row {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .reminder-list-footer {
+    flex-wrap: wrap;
     gap: 4px;
   }
 }
