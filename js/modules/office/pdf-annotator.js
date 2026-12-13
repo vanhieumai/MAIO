@@ -61,8 +61,18 @@ export class PdfAnnotatorTool {
 
   async ensureLibs() {
     await loadScriptOnce(PDFJS_CDN, 'pdfjs');
-    if (window.pdfjsLib && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
+    if (window.pdfjsLib && !this._workerReady) {
+      try {
+        const res = await fetch(PDFJS_WORKER_CDN);
+        if (res.ok) {
+          const blob = await res.blob();
+          this._workerBlobUrl = URL.createObjectURL(blob);
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = this._workerBlobUrl;
+          this._workerReady = true;
+        }
+      } catch (_) {
+        this._useDisableWorker = true;
+      }
     }
     await loadScriptOnce(PDFLIB_CDN, 'pdflib');
     if (!window.pdfjsLib || !window.PDFLIB) {
@@ -262,7 +272,18 @@ export class PdfAnnotatorTool {
         this.fileName = file.name;
         this.annotations = [];
         this.selectedId = null;
-        this.pdfDoc = await window.pdfjsLib.getDocument({ data: this.pdfBytes.slice() }).promise;
+        try {
+          this.pdfDoc = await window.pdfjsLib.getDocument({
+            data: this.pdfBytes.slice(),
+            disableWorker: Boolean(this._useDisableWorker),
+          }).promise;
+        } catch (workerErr) {
+          this._useDisableWorker = true;
+          this.pdfDoc = await window.pdfjsLib.getDocument({
+            data: this.pdfBytes.slice(),
+            disableWorker: true,
+          }).promise;
+        }
         this.numPages = this.pdfDoc.numPages;
         this.pageSizes = [];
         for (let p = 1; p <= this.numPages; p += 1) {

@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.0';
+import { PdfAnnotatorTool } from './pdf-annotator.js?v=1.1';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -3114,6 +3114,68 @@ export class OfficeManager {
     return emp.signature || this.data?.empSignatures?.[emp.id] || '';
   }
 
+  async ensurePdfLib() {
+    if (window.PDFLIB) return window.PDFLIB;
+    await new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-pdf-lib="pdflib"], script[data-lib="pdflib"]');
+      if (existing) {
+        if (window.PDFLIB) { resolve(); return; }
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Không tải được pdf-lib')), { once: true });
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+      s.async = true;
+      s.setAttribute('data-pdf-lib', 'pdflib');
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Không tải được pdf-lib từ CDN'));
+      document.head.appendChild(s);
+    });
+    return window.PDFLIB;
+  }
+
+  collectPdfNotesFromElement(pageEl) {
+    if (!pageEl) return [];
+    const pRect = pageEl.getBoundingClientRect();
+    if (!pRect.width || !pRect.height) return [];
+    return Array.from(pageEl.querySelectorAll('[data-pdf-note]')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        text: el.getAttribute('data-pdf-note') || '',
+        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.15) / pRect.width)),
+        yPct: Math.max(0, Math.min(0.95, (r.top - pRect.top + r.height * 0.25) / pRect.height)),
+      };
+    }).filter((n) => n.text);
+  }
+
+  appendNotesToPdfPage(doc, page, notes) {
+    const { PDFName, PDFArray, PDFHexString } = window.PDFLIB;
+    const { width, height } = page.getSize();
+    let annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    if (!annots) {
+      annots = doc.context.obj([]);
+      page.node.set(PDFName.of('Annots'), annots);
+    }
+    (notes || []).forEach((n) => {
+      const x = Math.max(12, Math.min(width - 28, n.xPct * width));
+      const y = Math.max(14, Math.min(height - 28, height - n.yPct * height - 18));
+      const annotRef = doc.context.register(
+        doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Text',
+          Rect: [x, y, x + 20, y + 20],
+          Contents: PDFHexString.fromText(n.text),
+          T: PDFHexString.fromText('MAIO'),
+          Name: 'Comment',
+          C: [1, 0.85, 0.15],
+          Open: false,
+        })
+      );
+      annots.push(annotRef);
+    });
+  }
+
   async ensureHtml2Pdf() {
     if (window.html2pdf) return window.html2pdf;
     await new Promise((resolve, reject) => {
@@ -3305,25 +3367,26 @@ export class OfficeManager {
           <div class="sig-grid-4">
             <div class="sig-col">
               <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
-              <div class="sig-img-wrap">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Phòng Nhân sự và Quan hệ công chúng (${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')})">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
-              <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng ban Đầu tư và Quản lý dự án (${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')})">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">Trưởng ban ĐH dự án</div>
-              <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng ban ĐH dự án (${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')})">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
             </div>
             <div class="sig-col">
               <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-              <div class="sig-img-wrap">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note="Vị trí ký: ${isPlan ? 'Người lập' : 'Cán bộ nhân viên'} (${escapeHtml(emp.name)})">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(emp.name)}</div>
             </div>
           </div>
+          <div data-pdf-note="Vị trí ký nháy (${escapeHtml(emp.name)})" style="width: 24px; height: 18px; margin-left: auto; margin-top: 2px;"></div>
         </div>
       `;
     };
@@ -3351,16 +3414,17 @@ export class OfficeManager {
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
             <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
-            <div class="sig-img-wrap">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Trưởng Ban ĐHDA (${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')})">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
             <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
-            <div class="sig-img-wrap">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note="Vị trí ký: Ban Đầu Tư &amp; Quản Lý Dự Án (${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')})">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
         </div>
+        <div data-pdf-note="Vị trí ký nháy (Bảng tổng hợp)" style="width: 24px; height: 18px; margin-left: auto; margin-top: 4px;"></div>
       </div>
     `;
 
@@ -3450,6 +3514,11 @@ export class OfficeManager {
             </div>
           </label>
 
+          <label style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; cursor: pointer; font-size: 0.82rem; color: #92400e; font-weight: 600;">
+            <input type="checkbox" id="chk-kpi-add-pdf-notes" checked style="accent-color: #d97706;">
+            <span><i class="fa-solid fa-note-sticky"></i> Tự động gắn Note vị trí ký &amp; vị trí ký nháy vào file PDF</span>
+          </label>
+
           <div id="kpi-pdf-export-progress" style="display: none; padding: 9px 12px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.8rem; font-weight: 600;"></div>
         </div>
 
@@ -3490,9 +3559,33 @@ export class OfficeManager {
 
     modal.querySelector('#kpi-pdf-modal-confirm')?.addEventListener('click', async () => {
       const mode = modal.querySelector('input[name="kpi-pdf-mode"]:checked')?.value || 'merged';
+      const addPdfNotes = Boolean(modal.querySelector('#chk-kpi-add-pdf-notes')?.checked);
+      const confirmBtn = modal.querySelector('#kpi-pdf-modal-confirm');
+      const cancelBtn = modal.querySelector('#kpi-pdf-modal-cancel');
+      const progEl = modal.querySelector('#kpi-pdf-export-progress');
+
       if (mode === 'merged') {
-        closeModal();
-        this.exportKpiMonthPdf(ym, selectedIds);
+        if (!addPdfNotes) {
+          closeModal();
+          this.exportKpiMonthPdf(ym, selectedIds);
+          return;
+        }
+        if (confirmBtn) confirmBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        try {
+          await this.exportKpiMonthMergedWithNotes(assets, (done, total, label) => {
+            if (progEl) {
+              progEl.style.display = 'block';
+              progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo file PDF tổng hợp (${done}/${total}): <strong>${escapeHtml(label)}</strong>`;
+            }
+          });
+          closeModal();
+        } catch (err) {
+          console.error('Lỗi xuất PDF tổng hợp có Note:', err);
+          this.showToast(`Lỗi xuất PDF: ${err.message || err}`, 'error');
+          if (confirmBtn) confirmBtn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+        }
         return;
       }
 
@@ -3504,14 +3597,11 @@ export class OfficeManager {
         return;
       }
 
-      const confirmBtn = modal.querySelector('#kpi-pdf-modal-confirm');
-      const cancelBtn = modal.querySelector('#kpi-pdf-modal-cancel');
-      const progEl = modal.querySelector('#kpi-pdf-export-progress');
       if (confirmBtn) confirmBtn.disabled = true;
       if (cancelBtn) cancelBtn.disabled = true;
 
       try {
-        await this.exportKpiMonthSeparatePdfs(assets, { includeEval, includePlan, includeSummary }, (done, total, fileName) => {
+        await this.exportKpiMonthSeparatePdfs(assets, { includeEval, includePlan, includeSummary, addPdfNotes }, (done, total, fileName) => {
           if (progEl) {
             progEl.style.display = 'block';
             progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo & tải file ${done}/${total}: <strong>${escapeHtml(fileName)}</strong>`;
@@ -3527,8 +3617,71 @@ export class OfficeManager {
     });
   }
 
+  async exportKpiMonthMergedWithNotes(assets, onProgress) {
+    const html2pdfLib = await this.ensureHtml2Pdf();
+    const { PDFDocument } = await this.ensurePdfLib();
+    const { m, y, yy, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
+
+    const jobs = [
+      { label: 'Bảng tổng hợp KPI', html: summaryPageHtml },
+      ...employees.map((emp) => ({ label: `Đánh giá ${emp.name}`, html: buildEmpKpiPageHtml(emp, false, false) })),
+      ...employees.map((emp) => ({ label: `Kế hoạch ${emp.name}`, html: buildEmpKpiPageHtml(emp, true, false) })),
+    ];
+
+    const host = document.createElement('div');
+    host.style.cssText = 'position: fixed; left: -12000px; top: 0; width: 210mm; background: #fff; z-index: -1;';
+    host.innerHTML = `<style>${cssText}</style><div id="kpi-pdf-single-slot"></div>`;
+    document.body.appendChild(host);
+    const slot = host.querySelector('#kpi-pdf-single-slot');
+
+    try {
+      const mergedDoc = await PDFDocument.create();
+      for (let i = 0; i < jobs.length; i += 1) {
+        const job = jobs[i];
+        onProgress?.(i + 1, jobs.length, job.label);
+        slot.innerHTML = job.html;
+        const pageEl = slot.querySelector('.pdf-page') || slot;
+        const maxPx = 1110;
+        if (pageEl.scrollHeight > maxPx) {
+          pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
+        }
+        const notes = this.collectPdfNotesFromElement(pageEl);
+        const blob = await html2pdfLib()
+          .set({
+            margin: 0,
+            image: { type: 'jpeg', quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          })
+          .from(pageEl)
+          .outputPdf('blob');
+
+        const srcDoc = await PDFDocument.load(await blob.arrayBuffer());
+        const [copiedPage] = await mergedDoc.copyPages(srcDoc, [0]);
+        const addedPage = mergedDoc.addPage(copiedPage);
+        this.appendNotesToPdfPage(mergedDoc, addedPage, notes);
+      }
+
+      const outBytes = await mergedDoc.save();
+      const outBlob = new Blob([outBytes], { type: 'application/pdf' });
+      const fileName = `${yy}${m} Danh_gia_KPI_thang_${m}_${y}.pdf`;
+      const url = URL.createObjectURL(outBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      this.showToast(`Đã xuất file ${fileName} (kèm Note vị trí ký & ký nháy)!`, 'success');
+    } finally {
+      host.remove();
+    }
+  }
+
   async exportKpiMonthSeparatePdfs(assets, opts, onProgress) {
     const html2pdfLib = await this.ensureHtml2Pdf();
+    if (opts.addPdfNotes) await this.ensurePdfLib();
     const { yy, m, nextYy, nextM, employees, cssText, summaryPageHtml, buildEmpKpiPageHtml } = assets;
 
     const jobs = [];
@@ -3570,8 +3723,9 @@ export class OfficeManager {
         if (pageEl.scrollHeight > maxPx) {
           pageEl.style.zoom = String(Math.max(0.75, maxPx / pageEl.scrollHeight));
         }
+        const notes = opts.addPdfNotes ? this.collectPdfNotesFromElement(pageEl) : [];
 
-        const blob = await html2pdfLib()
+        let blob = await html2pdfLib()
           .set({
             margin: 0,
             filename: job.fileName,
@@ -3581,6 +3735,16 @@ export class OfficeManager {
           })
           .from(pageEl)
           .outputPdf('blob');
+
+        if (opts.addPdfNotes && notes.length > 0 && window.PDFLIB) {
+          const doc = await window.PDFLIB.PDFDocument.load(await blob.arrayBuffer());
+          const pages = doc.getPages();
+          if (pages[0]) {
+            this.appendNotesToPdfPage(doc, pages[0], notes);
+            const outBytes = await doc.save();
+            blob = new Blob([outBytes], { type: 'application/pdf' });
+          }
+        }
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
