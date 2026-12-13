@@ -1805,42 +1805,73 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
     white-space: nowrap;
   }
   .cpms-sticky-filter-row {
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
   }
   .search-input-wrap {
-    flex: 1 1 180px;
-    min-width: 120px;
+    flex: 1 1 120px;
+    min-width: 95px;
+    max-width: 220px;
+  }
+  .search-input-wrap .search-input {
+    height: 30px !important;
+    padding: 4px 24px 4px 26px !important;
+    font-size: 0.76rem !important;
+  }
+  .disburse-dn-checkbox {
+    height: 30px !important;
+    padding: 0 6px !important;
+    font-size: 0.74rem !important;
+    flex-shrink: 0;
   }
   .disburse-filters-right-group {
-    margin-left: 0;
-    width: 100%;
+    margin-left: auto;
+    width: auto;
+    flex: 0 1 auto;
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    justify-content: flex-start;
-    gap: 5px;
+    justify-content: flex-end;
+    gap: 4px;
   }
   .disburse-filters-right-group::-webkit-scrollbar {
     display: none;
   }
+  .cpms-sticky-filter-row select.disburse-filter-select,
+  .cpms-sticky-filter-row input.disburse-filter-date,
+  .btn-reset-filters {
+    height: 30px !important;
+    line-height: 28px !important;
+    font-size: 0.74rem !important;
+  }
   .cpms-sticky-filter-row select#disburse-filter-year.disburse-filter-select {
-    width: 88px !important;
-    min-width: 88px !important;
-    max-width: 88px !important;
+    width: 76px !important;
+    min-width: 76px !important;
+    max-width: 76px !important;
+    padding: 0 14px 0 5px !important;
   }
   .cpms-sticky-filter-row select#disburse-filter-month.disburse-filter-select {
-    width: 92px !important;
-    min-width: 92px !important;
-    max-width: 92px !important;
+    width: 80px !important;
+    min-width: 80px !important;
+    max-width: 80px !important;
+    padding: 0 14px 0 5px !important;
   }
   .disburse-date-input-wrap {
-    width: 108px;
-    flex: 0 0 108px;
+    width: 96px;
+    flex: 0 0 96px;
+  }
+  .disburse-date-input-wrap input.disburse-filter-date {
+    padding: 2px 20px 2px 4px !important;
   }
   .cpms-sticky-filter-row select#disburse-category-filter.disburse-filter-select {
-    min-width: 130px !important;
-    max-width: 170px !important;
+    width: 112px !important;
+    min-width: 100px !important;
+    max-width: 125px !important;
+    padding: 0 14px 0 5px !important;
+  }
+  .btn-reset-filters {
+    padding: 0 7px !important;
   }
 }
 
@@ -1854,11 +1885,13 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
     padding-bottom: 3px;
   }
   .cpms-sticky-filter-row {
+    flex-wrap: wrap;
     gap: 5px;
   }
   .search-input-wrap {
     flex: 1 1 calc(100% - 62px);
     min-width: 0;
+    max-width: none;
   }
   .search-input-wrap .search-input {
     height: 30px !important;
