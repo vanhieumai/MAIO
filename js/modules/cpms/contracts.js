@@ -4518,11 +4518,11 @@ export class ContractsManager {
     const counted = parentProv || child?.is_additive === true || child?.is_additive === 1 || child?.is_additive === '1';
     if (counted) {
       const tip = parentProv
-        ? 'Hợp đồng cha đang ở chế độ Tạm tính — phụ lục mặc định cộng dồn vào giá trị HĐ'
-        : 'Cộng dồn vào HĐ cha';
+        ? 'Hợp đồng gốc đang ở chế độ Tạm tính — phụ lục mặc định cộng dồn vào giá trị HĐ'
+        : 'Cộng dồn vào HĐ gốc';
       return `<span class="badge badge-success" style="font-size: 0.65rem; margin-left: 4px;" title="${tip}">+ Cộng dồn</span>`;
     }
-    return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng</span>';
+    return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ gốc">Không cộng</span>';
   }
 
   parseLinkedContractIds(raw) {
@@ -5300,7 +5300,7 @@ export class ContractsManager {
                 ? `
               <div class="modal-breadcrumb" style="margin-bottom: 4px;">
                 <span class="breadcrumb-link" id="btn-back-to-parent" data-parent-id="${parentContract.id}">
-                  <i class="fa-solid fa-arrow-left"></i> ${parentContract.contract_no || parentContract.id} (${parentContract.parent_id ? 'Phụ lục cha' : 'Hợp đồng cha'})
+                  <i class="fa-solid fa-arrow-left"></i> ${parentContract.contract_no || parentContract.id} (${parentContract.parent_id ? 'Phụ lục cha' : 'Hợp đồng gốc'})
                 </span>
                 <span>/</span>
                 <span><strong>${contract.contract_no}</strong></span>
@@ -5398,7 +5398,7 @@ export class ContractsManager {
                   <div style="font-weight: 700; color: var(--primary);">
                     ${this.formatCurrency(stats.baseVal)}
                     ${contract.exchange_rate && contract.exchange_rate !== 1 ? `<small style="font-weight: normal; color: var(--text-muted); display: block; font-size: 0.72rem;">(${this.formatNumberWithDots(contract.contract_val)} nguyên tệ × Tỷ giá ${contract.exchange_rate})</small>` : ''}
-                    ${!isMain ? (this.isAppendixCountedInParent(contract, parentContract) ? `<span class="badge badge-success" style="font-size: 0.68rem; margin-top: 2px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ cha</span>` : `<span class="badge" style="font-size: 0.68rem; margin-top: 2px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ cha</span>`) : ''}
+                    ${!isMain ? (this.isAppendixCountedInParent(contract, parentContract) ? `<span class="badge badge-success" style="font-size: 0.68rem; margin-top: 2px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ gốc</span>` : `<span class="badge" style="font-size: 0.68rem; margin-top: 2px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ gốc</span>`) : ''}
                   </div>
                 </div>
                 ${
