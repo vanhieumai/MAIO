@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="css/main.css?v=6.0">
-  <link rel="stylesheet" href="css/modules/cpms.css?v=11.2">
+  <link rel="stylesheet" href="css/modules/cpms.css?v=11.3">
   <link rel="stylesheet" href="css/modules/finance.css?v=1.3">
   <link rel="stylesheet" href="css/modules/office.css?v=1.0">
   <script>
@@ -245,7 +245,7 @@
         <!-- SUB-TAB 1: TỔNG QUAN DỰ ÁN -->
         <div id="cpms-tab-overview" class="cpms-tab-pane">
           <!-- DASHBOARD TIẾN ĐỘ THANH TOÁN MẶC ĐỊNH: ALL A & ALL B -->
-          <div id="overview-ab-payment-dashboard" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; margin-bottom: 20px;"></div>
+          <div id="overview-ab-payment-dashboard" class="overview-ab-payment-grid"></div>
 
           <!-- Bộ lọc Tìm kiếm Công ty & Tổng hợp Dòng tiền / Xuất Báo cáo -->
           <div id="overview-company-report-card" class="card overview-company-card">
@@ -254,13 +254,13 @@
                 <i class="fa-solid fa-building-magnifying-glass" style="color: var(--primary);"></i>
                 Tra cứu Công ty & Tổng hợp Dòng tiền Hợp đồng
               </h2>
-              <div class="overview-company-actions" style="display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0;">
+              <div class="overview-company-actions">
                 <div class="overview-group-filter-pills" style="display: inline-flex; align-items: center; background: transparent; border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; gap: 2px; flex-shrink: 0;">
                   <button type="button" class="btn-overview-group-filter active" data-group="ALL" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">Tất cả</button>
                   <button type="button" class="btn-overview-group-filter" data-group="A" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">All A</button>
                   <button type="button" class="btn-overview-group-filter" data-group="B" style="padding: 4px 10px; font-size: 0.76rem; border: none; border-radius: 4px; cursor: pointer; white-space: nowrap;">All B</button>
                 </div>
-                <select id="overview-filter-category" class="form-control" style="width: 165px !important; min-width: 140px; max-width: 190px; height: 30px; padding: 3px 8px; font-size: 0.78rem; flex-shrink: 0;" title="Lọc theo loại hợp đồng">
+                <select id="overview-filter-category" class="form-control overview-filter-cat-select" title="Lọc theo loại hợp đồng">
                   <option value="ALL">Tất cả loại HĐ</option>
                 </select>
                 <button type="button" id="btn-export-company-report" class="button button-primary button-sm" disabled style="white-space: nowrap; flex-shrink: 0;" title="Chọn công ty / bộ lọc và ít nhất 1 hợp đồng để xuất báo cáo">
