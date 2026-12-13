@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.0';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
 
 export class ContractsManager {
   constructor() {
@@ -183,7 +183,15 @@ export class ContractsManager {
     }
 
     if (typeof window.__MAIO_APP__?.refreshOnlineDriveProjects === 'function') {
-      await window.__MAIO_APP__.refreshOnlineDriveProjects();
+      const onlineList = await window.__MAIO_APP__.refreshOnlineDriveProjects();
+      const matched = (onlineList || []).find((o) => o.projectId === curPrjId || o.parentFolderId === cached.cpmsFolderId);
+      if (curPrj && matched?.modifiedTime) {
+        curPrj.drive_synced_at = matched.modifiedTime;
+        curPrj.updated_at = matched.modifiedTime;
+        curPrj.pending_drive_sync = false;
+        curPrj.sync_schema_version = '7.1';
+        await db.put('projects', curPrj);
+      }
       this.updateProjectSelectorUI();
     }
 
@@ -211,7 +219,17 @@ export class ContractsManager {
     const isDriveOnline = Boolean(gdriveSvc && gdriveSvc.isSignedIn());
 
     if (isDriveOnline && !skipDriveUpload) {
-      this.scheduleAutoSaveToDrive(isManual || Boolean(options?.immediateDriveSync));
+      if (options?.debounceDriveSync) {
+        this.scheduleAutoSaveToDrive(isManual || Boolean(options?.immediateDriveSync));
+      } else {
+        clearTimeout(this._driveAutoSaveTimer);
+        try {
+          await this.saveProjectCPMSOnline();
+        } catch (err) {
+          console.warn('Lỗi lưu Online lên Google Drive trước khi lưu Local:', err);
+          this.showLocalSaveStatus(`Lỗi lưu Online lên Drive: ${err.message || err}`, true);
+        }
+      }
     }
 
     if (!this.activeFileHandle && this.currentProjectId) {

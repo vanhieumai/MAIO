@@ -428,7 +428,21 @@ export class CPMSImporterExporter {
           });
         }
 
-        const resolvedGroup = hierarchy.group || currentGroup;
+        const explicitParentRaw = r[32] !== undefined && r[32] !== null ? String(r[32]).trim() : '';
+        const hasExplicitParent = explicitParentRaw !== '';
+        const resolvedParentId = hasExplicitParent
+          ? (explicitParentRaw === '__ROOT__' ? null : explicitParentRaw)
+          : hierarchy.parentId;
+
+        const explicitLevelRaw = r[33] !== undefined && r[33] !== null ? String(r[33]).trim() : '';
+        const parsedLevel = explicitLevelRaw !== '' && !Number.isNaN(Number(explicitLevelRaw))
+          ? parseInt(explicitLevelRaw, 10)
+          : hierarchy.level;
+
+        const explicitGroupRaw = r[34] !== undefined && r[34] !== null ? String(r[34]).trim().toUpperCase() : '';
+        const resolvedGroup = (explicitGroupRaw === 'A' || explicitGroupRaw === 'B')
+          ? explicitGroupRaw
+          : (hierarchy.group || currentGroup);
         if (resolvedGroup === 'B' && (!codeA || (clientCode && codeA.toUpperCase() === clientCode))) {
           codeA = mainconCode || 'EC';
         }
@@ -437,10 +451,10 @@ export class CPMSImporterExporter {
           id: c1,
           project_id: projectId,
           group: resolvedGroup,
-          parent_id: hierarchy.parentId,
-          level: hierarchy.level,
+          parent_id: resolvedParentId,
+          level: parsedLevel,
           contract_no: String(r[1] || c1),
-          contract_type: String(r[2] || (hierarchy.level === 0 ? 'MAIN' : 'Appendix')),
+          contract_type: String(r[2] || (parsedLevel === 0 ? 'MAIN' : 'Appendix')),
           signing_date: this.parseExcelDate(r[3]),
           end_date: this.parseExcelDate(r[4]),
           status: String(r[5] || 'Active'),
@@ -806,7 +820,8 @@ export class CPMSImporterExporter {
       'Company1', 'Company2', 'Company3', 'RepB2', 'ScopeOfWork', 'temp2', 'ExchangeRate',
       'EstimatedValue', 'ContractValue', 'RepA', 'RepB', 'Categories', 'Payee', 'BankAccountNo.',
       'BankName', 'ContactPersonB', 'CreatedDate', 'DisplayNo', 'SortOrder',
-      'CompanyCode', 'TaxCode', 'LinkedContractID', 'TaxCodeA', 'TaxCodeB2', 'IsAdditive', 'IsProvisionalVal'
+      'CompanyCode', 'TaxCode', 'LinkedContractID', 'TaxCodeA', 'TaxCodeB2', 'IsAdditive', 'IsProvisionalVal',
+      'ParentID', 'HierarchyLevel', 'Group'
     ];
     const contractRows = [contractHeaders];
 
@@ -836,7 +851,10 @@ export class CPMSImporterExporter {
         c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
         formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
-        (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0'
+        (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0',
+        c.parent_id ? String(c.parent_id) : '__ROOT__',
+        String(c.level ?? (c.parent_id ? 1 : 0)),
+        c.group || 'A'
       ]);
     });
 
@@ -852,7 +870,10 @@ export class CPMSImporterExporter {
         c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
         formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
-        (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0'
+        (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0',
+        c.parent_id ? String(c.parent_id) : '__ROOT__',
+        String(c.level ?? (c.parent_id ? 1 : 0)),
+        c.group || 'B'
       ]);
     });
 

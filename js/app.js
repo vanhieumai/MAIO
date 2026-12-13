@@ -3,10 +3,10 @@
  * Quản lý khởi tạo IndexedDB, nạp dữ liệu hạt giống CHC1, điều hướng phân hệ và kết nối đồng bộ.
  */
 
-import { gdrive } from './core/gdrive.js?v=7.0';
+import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=26.6';
+import { contractsManager } from './modules/cpms/contracts.js?v=26.7';
 import { financeManager } from './modules/finance/finance.js?v=6.3';
 import { officeManager } from './modules/office/office.js?v=3.4';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.5';
@@ -2481,12 +2481,12 @@ class App {
       if (preferCpms) {
         const blob = await gdrive.downloadBlobFile(matchedItem.cpmsFileId || fileId);
         const fileObj = new File([blob], matchedItem.cpmsFileName || matchedItem.fileName || `${projectId}.cpms`);
-        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.0');
+        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.1');
         const result = await CPMSImporterExporter.importCPMSFile(fileObj);
         result.projectData.data_origin = 'online';
         result.projectData.source = 'drive_sync';
         result.projectData.drive_synced = true;
-        result.projectData.sync_schema_version = '7.0';
+        result.projectData.sync_schema_version = '7.1';
         result.projectData.drive_synced_at = matchedItem?.modifiedTime || '';
         await db.put('projects', result.projectData);
         for (const c of (result.contracts || [])) await db.put('contracts', c);
@@ -2511,7 +2511,7 @@ class App {
           prj.source = 'drive_sync';
           prj.drive_synced = true;
           prj.online_unlinked = false;
-          prj.sync_schema_version = '7.0';
+          prj.sync_schema_version = '7.1';
           if (matchedItem?.modifiedTime) prj.drive_synced_at = matchedItem.modifiedTime;
           prj.linked_online_file_id = fileId;
           const prevLinked = Array.isArray(prj.linked_online_file_ids) ? prj.linked_online_file_ids : [];
@@ -2562,6 +2562,15 @@ class App {
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
 
+      if (curPrj.pending_drive_sync) {
+        try {
+          await contractsManager.saveProjectCPMSOnline();
+          return;
+        } catch (pushErr) {
+          console.warn('Không thể đẩy thay đổi Local đang chờ lên Drive:', pushErr);
+        }
+      }
+
       const linkedIds = new Set([
         projectId,
         curPrj.linked_online_file_id,
@@ -2574,7 +2583,7 @@ class App {
       const localMs = new Date(curPrj.updated_at || curPrj.source_file_updated || curPrj.created_at || 0).getTime();
 
       // Drive luôn là nguồn mới nhất: khi vừa đăng nhập (forcePull) hoặc Drive mới hơn/khác mốc đồng bộ -> kéo từ Drive về Local
-      const needsSchemaUpgrade = curPrj.sync_schema_version !== '7.0';
+      const needsSchemaUpgrade = curPrj.sync_schema_version !== '7.1';
       const shouldPullFromDrive = forcePull
         ? (needsSchemaUpgrade || driveMs > localMs + 1000 || curPrj.drive_synced_at !== matched.modifiedTime)
         : (needsSchemaUpgrade || driveMs > localMs + 3000);
@@ -2586,7 +2595,7 @@ class App {
         if (matched.cpmsFileId && (matched.sourceType === 'cpms' || cpmsMs > snapMs + 3000)) {
           const blob = await gdrive.downloadBlobFile(matched.cpmsFileId);
           const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.0');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.1');
           const result = await CPMSImporterExporter.importCPMSFile(fileObj);
           const prevDocs = await db.getAll('documents');
           const prevHistMap = new Map(
@@ -2598,7 +2607,7 @@ class App {
           result.projectData.source = 'drive_sync';
           result.projectData.drive_synced = true;
           result.projectData.pending_drive_sync = false;
-          result.projectData.sync_schema_version = '7.0';
+          result.projectData.sync_schema_version = '7.1';
           result.projectData.drive_synced_at = matched.modifiedTime;
           result.projectData.updated_at = matched.modifiedTime;
           await db.put('projects', result.projectData);
@@ -2620,7 +2629,7 @@ class App {
             updatedPrj.drive_synced_at = matched.modifiedTime;
             updatedPrj.pending_drive_sync = false;
             updatedPrj.drive_synced = true;
-            updatedPrj.sync_schema_version = '7.0';
+            updatedPrj.sync_schema_version = '7.1';
             updatedPrj.data_origin = 'online';
             await db.put('projects', updatedPrj);
           }
@@ -2980,7 +2989,7 @@ class App {
       modal.querySelectorAll('.btn-pm-export').forEach((btn) => {
         btn.addEventListener('click', async () => {
           await switchToProject(btn.dataset.id);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.0');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.1');
           const fileName = await CPMSImporterExporter.exportToCPMSFormat(btn.dataset.id, 'cpms');
           contractsManager.showToast(`Đã xuất file "${fileName}" thành công!`, 'success');
         });
@@ -3071,7 +3080,7 @@ class App {
 
       const file = await handle.getFile();
       contractsManager.showLocalSaveStatus(`Đang đọc dữ liệu từ "${handle.name}" để so sánh...`);
-      const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.0');
+      const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.1');
       const parsedLocal = await CPMSImporterExporter.importCPMSFile(file, { dryRun: true });
       contractsManager.showLocalSaveStatus('');
 
