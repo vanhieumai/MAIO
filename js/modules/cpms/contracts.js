@@ -14725,6 +14725,7 @@ export class ContractsManager {
     };
 
     const treeRowsAll = this.buildCompanyContractTreeRows(contractsToExport);
+    const contractByIdMap = new Map((this.contracts || []).map((c) => [c.id, c]));
 
     // MẪU 1: Contract Information
     if (tables.includes('contract_info')) {
@@ -14733,23 +14734,30 @@ export class ContractsManager {
       });
       ws.columns = [
         { width: 7 }, { width: 28 }, { width: 10 }, { width: 15 }, { width: 40 },
-        { width: 32 }, { width: 32 }, { width: 13 }, { width: 13 }, { width: 20 }, { width: 13 }, { width: 24 },
+        { width: 32 }, { width: 22 }, { width: 16 }, { width: 32 }, { width: 22 }, { width: 16 },
+        { width: 13 }, { width: 13 }, { width: 20 }, { width: 13 }, { width: 24 },
       ];
       const r1 = ws.addRow([`DANH MỤC THÔNG TIN HỢP ĐỒNG & PHỤ LỤC - ${prjTitle}`]);
-      ws.mergeCells('A1:L1');
+      ws.mergeCells('A1:P1');
       r1.height = 28;
       r1.getCell(1).font = { ...baseFont, size: 13, bold: true };
       r1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
 
       const hRow = ws.addRow([
         'TT', 'Số hiệu HĐ / Phụ lục', 'Nhóm', 'Loại HĐ', 'Phạm vi công việc',
-        'Bên A (Chủ đầu tư / Tổng thầu)', 'Bên B (Nhà thầu / NCC)', 'Ngày ký', 'Hết hạn',
-        'Giá trị ký kết (VNĐ)', 'Tình trạng', 'Tài khoản ngân hàng',
+        'Bên A (Chủ đầu tư / Tổng thầu)', 'Người đại diện Bên A', 'MST Bên A',
+        'Bên B (Nhà thầu / NCC)', 'Người đại diện Bên B', 'MST Bên B',
+        'Ngày ký', 'Hết hạn', 'Giá trị ký kết (VNĐ)', 'Tình trạng', 'Tài khoản ngân hàng',
       ]);
       styleHeaderRow(hRow);
 
       treeRowsAll.forEach(({ contract: c, level, treeNo }) => {
         const st = this.calculateTotals(c);
+        const parentC = c.parent_id ? contractByIdMap.get(c.parent_id) : null;
+        const repA = c.rep_a || parentC?.rep_a || '';
+        const mstA = c.tax_code_a || parentC?.tax_code_a || '';
+        const repB = [c.rep_b || parentC?.rep_b, c.rep_b2 || parentC?.rep_b2].filter(Boolean).join(' / ');
+        const mstB = c.tax_code || parentC?.tax_code || '';
         const rowValues = [
           treeNo,
           `${level > 0 ? '  ↳ ' : ''}${c.contract_no || c.id}`,
@@ -14757,7 +14765,11 @@ export class ContractsManager {
           c.category || '',
           c.scope_of_work || '',
           c.company_a || '',
+          repA,
+          mstA,
           [c.company_b, c.company_b2].filter(Boolean).join(' / '),
+          repB,
+          mstB,
           c.signing_date ? this.formatDate(c.signing_date) : '',
           c.end_date ? this.formatDate(c.end_date) : '',
           st.baseVal || 0,
@@ -14766,13 +14778,13 @@ export class ContractsManager {
         ];
         const row = ws.addRow(rowValues);
         row.height = calcWrappedRowHeight(ws, rowValues, 24, 15.5);
-        for (let col = 1; col <= 12; col++) {
+        for (let col = 1; col <= 16; col++) {
           const cell = row.getCell(col);
           cell.font = { ...baseFont, size: 10.5, bold: level === 0 };
           cell.border = thinBorder;
-          if (col === 1 || col === 3 || col === 8 || col === 9 || col === 11) {
+          if ([1, 3, 8, 11, 12, 13, 15].includes(col)) {
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-          } else if (col === 10) {
+          } else if (col === 14) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '#,##0';
           } else {
