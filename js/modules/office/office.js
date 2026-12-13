@@ -2396,11 +2396,19 @@ export class OfficeManager {
     const scores = this.computeKpiScores(ev);
     const secMax = this.getEvalSectionMaxScores(ev);
     const totalMaxScore = Math.round((secMax.qtyMax + secMax.qualMax + secMax.timeMax + secMax.ruleMax + secMax.coopMax) * 10) / 10;
+    const isMaxScoreMismatch = Math.abs(totalMaxScore - 100) > 0.05;
     const fmtPctInput = (v) => {
       const n = Number(v);
       if (!Number.isFinite(n)) return 0;
       return Math.round(n * 1000) / 10;
     };
+    const sumWeightPct = (rows) =>
+      Math.round((rows || []).reduce((acc, r) => acc + (Number(r.weight) || 0) * 100, 0) * 10) / 10;
+    const weightWarningHtml = (pct) => {
+      if (Math.abs(pct - 100) <= 0.05) return '';
+      return `<span style="margin-left:8px;padding:1px 7px;border-radius:999px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;font-size:0.72rem;font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Tổng trọng số: ${pct}% (cần 100%)</span>`;
+    };
+    const secMaxBorderStyle = isMaxScoreMismatch ? 'border-color:#dc2626;background:#fef2f2;color:#b91c1c;' : '';
     const taskList = (ev.qtyRows && ev.qtyRows.length > 0)
       ? ev.qtyRows.map((r, i) => ({
           title: (Array.isArray(activeEmp?.kpiTasks) && activeEmp.kpiTasks[i]?.title) ? activeEmp.kpiTasks[i].title : r.title,
@@ -2419,7 +2427,7 @@ export class OfficeManager {
             <td><input type="text" class="kpi-input-inline" data-kpi-sec="${secKey}" data-idx="${i}" data-field="title" value="${escapeHtml(r.title)}"></td>
             <td>
               <div style="display:inline-flex;align-items:center;gap:2px;">
-                <input type="number" step="0.5" min="0" max="100" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" data-is-pct="1" value="${fmtPctInput(r.weight)}" style="width:48px;">
+                <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" data-is-pct="1" value="${fmtPctInput(r.weight)}" style="width:46px;text-align:center;">
                 <span style="font-size:0.74rem;color:var(--text-muted);">%</span>
               </div>
             </td>
@@ -2516,35 +2524,35 @@ export class OfficeManager {
 
               <tr class="kpi-group-row">
                 <td style="text-align: center;">2</td>
-                <td colspan="6">Khối lượng công việc hoàn thành (<input type="number" step="0.5" min="0" max="${totalMaxScore}" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="qtyMax" value="${secMax.qtyMax}" style="width:46px;font-weight:700;text-align:center;"> điểm)</td>
+                <td colspan="6">Khối lượng công việc hoàn thành (<input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="qtyMax" value="${secMax.qtyMax}" style="width:44px;font-weight:700;text-align:center;${secMaxBorderStyle}"> điểm)${weightWarningHtml(sumWeightPct(ev.qtyRows))}</td>
                 <td style="text-align: right;">${scores.qtyScore.toFixed(2)}</td>
               </tr>
               ${renderSectionRows('qtyRows', ev.qtyRows, secMax.qtyMax, '% (Hoàn thành)')}
 
               <tr class="kpi-group-row">
                 <td style="text-align: center;">3</td>
-                <td colspan="6">Chất lượng công việc hoàn thành (<input type="number" step="0.5" min="0" max="${totalMaxScore}" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="qualMax" value="${secMax.qualMax}" style="width:46px;font-weight:700;text-align:center;"> điểm)</td>
+                <td colspan="6">Chất lượng công việc hoàn thành (<input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="qualMax" value="${secMax.qualMax}" style="width:44px;font-weight:700;text-align:center;${secMaxBorderStyle}"> điểm)${weightWarningHtml(sumWeightPct(ev.qualRows))}</td>
                 <td style="text-align: right;">${scores.qualScore.toFixed(2)}</td>
               </tr>
               ${renderSectionRows('qualRows', ev.qualRows, secMax.qualMax, '% (Đạt yêu cầu)')}
 
               <tr class="kpi-group-row">
                 <td style="text-align: center;">4</td>
-                <td colspan="6">Thời gian hoàn thành công việc (<input type="number" step="0.5" min="0" max="${totalMaxScore}" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="timeMax" value="${secMax.timeMax}" style="width:46px;font-weight:700;text-align:center;"> điểm)</td>
+                <td colspan="6">Thời gian hoàn thành công việc (<input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="timeMax" value="${secMax.timeMax}" style="width:44px;font-weight:700;text-align:center;${secMaxBorderStyle}"> điểm)${weightWarningHtml(sumWeightPct(ev.timeRows))}</td>
                 <td style="text-align: right;">${scores.timeScore.toFixed(2)}</td>
               </tr>
               ${renderSectionRows('timeRows', ev.timeRows, secMax.timeMax, 'Ngày')}
 
               <tr class="kpi-group-row">
                 <td style="text-align: center;">5</td>
-                <td colspan="6">Tuân thủ nội quy lao động và thời gian làm việc (<input type="number" step="0.5" min="0" max="${totalMaxScore}" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="ruleMax" value="${secMax.ruleMax}" style="width:46px;font-weight:700;text-align:center;"> điểm)</td>
+                <td colspan="6">Tuân thủ nội quy lao động và thời gian làm việc (<input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="ruleMax" value="${secMax.ruleMax}" style="width:44px;font-weight:700;text-align:center;${secMaxBorderStyle}"> điểm)${weightWarningHtml(sumWeightPct(ev.ruleRows))}</td>
                 <td style="text-align: right;">${scores.ruleScore.toFixed(2)}</td>
               </tr>
               ${renderSectionRows('ruleRows', ev.ruleRows, secMax.ruleMax, 'Ngày')}
 
               <tr class="kpi-group-row">
                 <td style="text-align: center;">6</td>
-                <td colspan="6">Tính hợp tác trong công việc (<input type="number" step="0.5" min="0" max="${totalMaxScore}" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="coopMax" value="${secMax.coopMax}" style="width:46px;font-weight:700;text-align:center;"> điểm)</td>
+                <td colspan="6">Tính hợp tác trong công việc (<input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec-max="coopMax" value="${secMax.coopMax}" style="width:44px;font-weight:700;text-align:center;${secMaxBorderStyle}"> điểm)${weightWarningHtml(fmtPctInput(ev.coopRow?.weight ?? 1))}</td>
                 <td style="text-align: right;">${scores.coopScore.toFixed(2)}</td>
               </tr>
               <tr>
@@ -2552,7 +2560,7 @@ export class OfficeManager {
                 <td>Đánh giá mức độ hợp tác phối hợp công việc</td>
                 <td>
                   <div style="display:inline-flex;align-items:center;gap:2px;">
-                    <input type="number" step="1" min="100" max="100" class="kpi-input-inline kpi-input-num" data-kpi-coop="weight" data-is-pct="1" value="${fmtPctInput(ev.coopRow?.weight ?? 1)}" style="width:48px;" readonly title="Tổng trọng số mục 6 luôn là 100%">
+                    <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-coop="weight" data-is-pct="1" value="${fmtPctInput(ev.coopRow?.weight ?? 1)}" style="width:46px;text-align:center;">
                     <span style="font-size:0.74rem;color:var(--text-muted);">%</span>
                   </div>
                 </td>
@@ -2564,7 +2572,10 @@ export class OfficeManager {
               </tr>
 
               <tr class="kpi-total-row">
-                <td colspan="7" style="text-align: right;">TỔNG CỘNG ĐIỂM KPI (Tối đa ${totalMaxScore} điểm) — Xếp loại ${this.getGradeFromScore(scores.totalScore)}:</td>
+                <td colspan="7" style="text-align: right;">
+                  ${isMaxScoreMismatch ? `<span style="margin-right:10px;padding:2px 8px;border-radius:999px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;font-size:0.76rem;font-weight:700;"><i class="fa-solid fa-triangle-exclamation"></i> Tổng điểm tối đa đang là ${totalMaxScore}/100 điểm</span>` : ''}
+                  TỔNG CỘNG ĐIỂM KPI (Tối đa ${totalMaxScore} điểm) — Xếp loại ${this.getGradeFromScore(scores.totalScore)}:
+                </td>
                 <td style="text-align: right;">${scores.totalScore.toFixed(2)}</td>
               </tr>
             </tbody>
@@ -2651,10 +2662,21 @@ export class OfficeManager {
       bindW('#inp-week-ipc-actual', 'ipcActual');
     }
 
+    const parseDec = (val) => {
+      const n = Number(String(val ?? '').replace(',', '.').trim());
+      return Number.isFinite(n) ? Math.max(0, n) : 0;
+    };
+
     container.querySelectorAll('[data-kpi-sec-max]').forEach((inp) => {
       inp.addEventListener('change', (e) => {
         const key = inp.getAttribute('data-kpi-sec-max');
-        this.rebalanceSectionMaxScores(ev, key, Number(e.target.value) || 0);
+        const cur = this.getEvalSectionMaxScores(ev);
+        cur[key] = parseDec(e.target.value);
+        ev.sectionMaxScores = cur;
+        const sumMax = Math.round((cur.qtyMax + cur.qualMax + cur.timeMax + cur.ruleMax + cur.coopMax) * 10) / 10;
+        if (Math.abs(sumMax - 100) > 0.05) {
+          this.showToast(`Cảnh báo: Tổng điểm tối đa các mục đang là ${sumMax} điểm (cần bằng 100 điểm)!`, 'warning');
+        }
         this.saveLocal();
         rerender();
       });
@@ -2669,9 +2691,13 @@ export class OfficeManager {
         const row = ev[sec]?.[idx];
         if (!row) return;
         if (field === 'weight') {
-          const pctVal = isPct ? (Number(e.target.value) || 0) : ((Number(e.target.value) || 0) * 100);
-          this.rebalanceWeightsTo100(ev[sec], idx, pctVal);
+          const pctVal = isPct ? parseDec(e.target.value) : (parseDec(e.target.value) * 100);
+          row.weight = Number((pctVal / 100).toFixed(4));
           if (sec === 'qtyRows') syncEmpKpiTasksFromEv();
+          const sumPct = Math.round((ev[sec] || []).reduce((acc, r) => acc + (Number(r.weight) || 0) * 100, 0) * 10) / 10;
+          if (Math.abs(sumPct - 100) > 0.05) {
+            this.showToast(`Cảnh báo: Tổng trọng số của mục này đang là ${sumPct}% (cần bằng 100%)!`, 'warning');
+          }
         } else if (isPct) {
           row[field] = (Number(e.target.value) || 0) / 100;
         } else {
@@ -2693,7 +2719,11 @@ export class OfficeManager {
         const field = inp.getAttribute('data-kpi-coop');
         if (!ev.coopRow) ev.coopRow = { weight: 1, unit: 'Tháng', plan: 'Tốt', actual: 'Tốt' };
         if (field === 'weight') {
-          ev.coopRow.weight = 1;
+          const pctVal = parseDec(e.target.value);
+          ev.coopRow.weight = Number((pctVal / 100).toFixed(4));
+          if (Math.abs(pctVal - 100) > 0.05) {
+            this.showToast(`Cảnh báo: Tổng trọng số mục 6 đang là ${pctVal}% (cần bằng 100%)!`, 'warning');
+          }
         } else {
           ev.coopRow[field] = e.target.value;
         }
