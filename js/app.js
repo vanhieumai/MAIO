@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.0';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=25.3';
+import { contractsManager } from './modules/cpms/contracts.js?v=25.4';
 import { financeManager } from './modules/finance/finance.js?v=6.3';
 import { officeManager } from './modules/office/office.js?v=3.4';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.5';
@@ -4180,5 +4180,6 @@ class App {
 document.addEventListener('DOMContentLoaded', () => {
   const app = new App();
   window.__MAIO_APP__ = app;
+  window.app = app;
   app.init();
 });

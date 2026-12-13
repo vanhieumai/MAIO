@@ -456,7 +456,7 @@ export class ContractsManager {
       if (projectInfoBar) projectInfoBar.style.display = '';
 
       // Hiển thị tab đang chọn
-      const activeTab = currentTab || window.app?.currentCpmsTab || 'overview';
+      const activeTab = currentTab || window.__MAIO_APP__?.currentCpmsTab || window.app?.currentCpmsTab || this.currentCpmsTab || 'overview';
       if (overviewPane) {
         if (activeTab === 'overview') overviewPane.classList.remove('hidden');
         else overviewPane.classList.add('hidden');
@@ -6808,8 +6808,9 @@ export class ContractsManager {
       await this.loadData();
       this.render();
       this.updateEmptyStateUI();
-      if (window.app) {
-        await window.app.updateDashboardStats();
+      const appInst = window.__MAIO_APP__ || window.app;
+      if (appInst) {
+        await appInst.updateDashboardStats();
       }
       closeSubModal();
       alert(`Đã tạo thành công dự án "${newName}" kèm mục Chi phí Ban (CPB) quản lý nội bộ!`);
@@ -8326,8 +8327,9 @@ export class ContractsManager {
       await this.loadData();
       this.render();
       this.updateEmptyStateUI();
-      if (window.app) {
-        await window.app.updateDashboardStats();
+      const appInst = window.__MAIO_APP__ || window.app;
+      if (appInst) {
+        await appInst.updateDashboardStats();
       }
       closeSubModal();
       await this.syncToLocalFile();
