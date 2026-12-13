@@ -3137,6 +3137,8 @@ export class OfficeManager {
     if (!pageEl) return [];
     const pRect = pageEl.getBoundingClientRect();
     if (!pRect.width || !pRect.height) return [];
+    // Khổ A4 ngang có tỷ lệ chiều cao/rộng = 210 / 297; dùng làm mẫu số chuẩn để khớp 100% với trang PDF xuất ra
+    const paperPxHeight = Math.max(pRect.height, (pRect.width * 210) / 297);
     return Array.from(pageEl.querySelectorAll('[data-pdf-note-key]')).map((el) => {
       const key = el.getAttribute('data-pdf-note-key') || '';
       const cfg = noteConfig?.[key];
@@ -3145,8 +3147,8 @@ export class OfficeManager {
       const r = el.getBoundingClientRect();
       return {
         text,
-        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.35) / pRect.width)),
-        yPct: Math.max(0, Math.min(0.95, (r.top - pRect.top + r.height * 0.3) / pRect.height)),
+        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * 0.45) / pRect.width)),
+        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * 0.5) / paperPxHeight)),
       };
     }).filter(Boolean);
   }
@@ -3363,9 +3365,9 @@ export class OfficeManager {
         </div>
       `;
 
-      // Nếu bảng có trên 18 dòng, tách thành 2 trang A4 ngang giống mẫu (Trang 2 lặp lại tiêu đề bảng + TỔNG CỘNG + Chữ ký)
+      // Nếu bảng có trên 18 dòng, tách thành 2 trang A4 ngang giống mẫu (Trang 1 hết dòng 4.2, Trang 2 lặp lại tiêu đề bảng + TỔNG CỘNG + Chữ ký)
       if (bodyRows.length > 18) {
-        const splitIdx = Math.min(bodyRows.length - 8, 16);
+        const splitIdx = Math.min(bodyRows.length - 8, 18);
         const page1Html = `
           <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
             ${headerBlockHtml}
@@ -3374,7 +3376,7 @@ export class OfficeManager {
         `;
         const page2Html = `
           <div class="pdf-page${withPageBreak ? ' page-break' : ''}">
-            <table class="kpi-detail-tbl" style="margin-top: 4px;">${tableHeadHtml}<tbody>${bodyRows.slice(splitIdx).join('')}</tbody></table>
+            <table class="kpi-detail-tbl" style="margin-top: 6px;">${tableHeadHtml}<tbody>${bodyRows.slice(splitIdx).join('')}</tbody></table>
             ${footerSigHtml}
           </div>
         `;
@@ -3433,20 +3435,20 @@ export class OfficeManager {
       @page { size: A4 landscape; margin: 0; }
       * { box-sizing: border-box; }
       body { margin: 0; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .pdf-page { width: 297mm; padding: 9mm 13mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
+      .pdf-page { width: 297mm; padding: 10mm 13mm; font-family: "Times New Roman", Times, serif; color: #000; background: #fff; }
       .page-break { page-break-before: always; }
       .sum-title { text-align: center; font-size: 13.5pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
       .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
       .pdf-page table { width: 100%; border-collapse: collapse; }
-      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 3.5px 5px; vertical-align: middle; }
+      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 4.5px 6px; vertical-align: middle; }
       .sum-tbl { font-size: 10.5pt; }
       .sum-tbl th { font-weight: bold; text-align: center; padding: 5px; }
       .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 10.5pt; }
-      .kpi-top-hdr { font-size: 10.5pt; line-height: 1.3; margin-bottom: 6px; }
+      .kpi-top-hdr { font-size: 10.5pt; line-height: 1.35; margin-bottom: 6px; }
       .kpi-main-title { text-align: center; font-size: 13pt; font-weight: bold; }
       .kpi-sub-month { text-align: center; font-size: 10.5pt; font-style: italic; color: #b91c1c; margin-bottom: 6px; }
-      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 10pt; margin-bottom: 5px; padding: 0 36px; }
-      .kpi-detail-tbl { font-size: 9pt; line-height: 1.25; }
+      .kpi-emp-meta { display: flex; justify-content: space-between; font-size: 10pt; margin-bottom: 6px; padding: 0 36px; }
+      .kpi-detail-tbl { font-size: 9.2pt; line-height: 1.32; }
       .kpi-detail-tbl th { font-weight: bold; text-align: center; background: #f8fafc; }
       .grp-peach td { background: #fde9d9 !important; font-style: italic; }
       .tc { text-align: center; }
