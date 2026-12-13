@@ -7587,11 +7587,15 @@ export class ContractsManager {
 
               <!-- Dropdown Tìm kiếm Hợp đồng Liên kết -->
               <div id="linked-contract-search-panel" class="hidden" style="margin-top: 8px; background: #ffffff; border: 1px solid #c7d2fe; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); padding: 10px;">
-                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
                   <div style="position: relative; flex: 1;">
                     <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 10px; top: 10px; color: #94a3b8; font-size: 0.85rem;"></i>
                     <input type="text" id="input-search-linked-term" class="form-control" style="padding-left: 32px; font-size: 0.85rem;" placeholder="Tìm theo số hiệu HĐ, đối tác, nội dung gói thầu (gõ không dấu)...">
                   </div>
+                  <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; color: #334155; cursor: pointer; white-space: nowrap; user-select: none;">
+                    <input type="checkbox" id="chk-linked-show-all" style="cursor: pointer;">
+                    <span>Tất cả</span>
+                  </label>
                   <button type="button" class="button button-outline" id="btn-close-linked-search" style="padding: 4px 10px; font-size: 0.8rem;">Đóng</button>
                 </div>
                 <div id="linked-contracts-list" style="max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
@@ -8162,9 +8166,13 @@ export class ContractsManager {
       if (!linkedList) return;
       const cleanTerm = this.removeAccents(filterTerm).toLowerCase();
       const selectedSet = new Set(this.parseLinkedContractIds(linkedInput?.value));
+      const showAllGroups = Boolean(modal.querySelector('#chk-linked-show-all')?.checked);
+      const activeGroup = modal.querySelector('#contract-select-group')?.value || currentSelectGroup || 'B';
+      const oppositeGroup = activeGroup === 'A' ? 'B' : 'A';
 
       const matchedContracts = candidateContracts.filter((c) => {
         if (selectedSet.has(c.id)) return false;
+        if (!showAllGroups && (c.group || 'B') !== oppositeGroup) return false;
         if (!cleanTerm) return true;
         const searchTarget = this.removeAccents(
           `${c.id} ${c.contract_no || ''} ${c.company_a || ''} ${c.company_b || ''} ${c.scope_of_work || ''} ${c.code_a || ''} ${c.code_b || ''}`
@@ -8240,6 +8248,16 @@ export class ContractsManager {
 
     linkedSearchTerm?.addEventListener('input', (e) => {
       renderLinkedOptions(e.target.value);
+    });
+
+    modal.querySelector('#chk-linked-show-all')?.addEventListener('change', () => {
+      renderLinkedOptions(linkedSearchTerm?.value || '');
+    });
+
+    modal.querySelector('#contract-select-group')?.addEventListener('change', () => {
+      if (linkedSearchPanel && !linkedSearchPanel.classList.contains('hidden')) {
+        renderLinkedOptions(linkedSearchTerm?.value || '');
+      }
     });
 
     // Khởi tạo hiển thị ban đầu cho Hợp đồng liên kết
