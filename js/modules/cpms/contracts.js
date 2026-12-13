@@ -5407,12 +5407,7 @@ export class ContractsManager {
                         <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Tổng giá trị Phụ lục đã giao</div>
                         <div style="font-weight: 700; color: #0284c7;">${this.formatCurrency(stats.appendixSum)}</div>
                       </div>`
-                    : (!isMain
-                        ? `<div>
-                            <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted); margin-bottom: 2px;">Thuộc HĐ / Phụ lục cha</div>
-                            <div style="color: var(--primary); font-weight: 600;">${parentContract?.contract_no || contract.parent_id}</div>
-                          </div>`
-                        : '')
+                    : ''
                 }
                 ${
                   contract.linked_contract_id
