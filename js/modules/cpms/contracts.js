@@ -3847,8 +3847,9 @@ export class ContractsManager {
       }
       await this.syncToLocalFile();
 
-      // Nếu modal chi tiết đang mở -> làm mới lại modal chi tiết của chính đối tượng vừa di chuyển
-      if (document.getElementById('contract-detail-modal')) {
+      // Nếu modal chi tiết đang hiển thị -> làm mới lại modal chi tiết của chính đối tượng vừa di chuyển
+      const detailModal = document.getElementById('contract-detail-modal');
+      if (detailModal && !detailModal.classList.contains('hidden')) {
         this.openContractDetail(sourceContract.id);
       }
       this.showToast(`Đã di chuyển "${sourceContract.contract_no || sourceContract.id}" thành công!`, 'success');
