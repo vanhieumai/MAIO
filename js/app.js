@@ -8,7 +8,7 @@ import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=28.2';
 import { financeManager } from './modules/finance/finance.js?v=6.4';
-import { officeManager } from './modules/office/office.js?v=4.5';
+import { officeManager } from './modules/office/office.js?v=4.6';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.6';
 
 class App {

@@ -3362,29 +3362,30 @@ export class OfficeManager {
             </tbody>
           </table>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 3px;">
-            <div data-pdf-note-key="initial" data-pdf-note="Ký nháy" style="width: 24px; height: 14px; margin-left: 32%;"></div>
-            <div class="kpi-date-right" style="margin-top: 0;">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
-          </div>
+          <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
           <div class="sig-grid-4">
             <div class="sig-col">
+              <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
               <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
               <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
             </div>
             <div class="sig-col">
+              <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
               <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
               <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
             </div>
             <div class="sig-col">
+              <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
               <div class="sig-role">Trưởng ban ĐH dự án</div>
-              <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="Ký">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
             </div>
             <div class="sig-col">
+              <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 8px; margin: 0 auto 2px;"></div>
               <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-              <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="Ký">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+              <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
               <div class="sig-name">${escapeHtml(emp.name)}</div>
             </div>
           </div>
@@ -3469,6 +3470,54 @@ export class OfficeManager {
     const assets = this.buildKpiPdfAssets(ym, selectedIds);
     const { m, y, yy, nextM, nextY, nextYy, employees } = assets;
     const sampleName = employees[0]?.name || 'Nguyễn Văn A';
+    const sig = this.data.settings?.signers || {};
+    const hasHrSig = Boolean(sig.hrSig);
+    const hasDeptHeadSig = Boolean(sig.deptHeadSig);
+    const hasDirectorSig = Boolean(sig.directorSig);
+    const hasAllEmpSig = employees.length > 0 && employees.every((e) => Boolean(this.getEmployeeSignature(e)));
+
+    const signerNoteRows = [
+      {
+        label: `Phòng NS & QHCC (${sig.hrName || 'Đoàn Thu Thủy'})`,
+        mainKey: 'hr',
+        mainHasSig: hasHrSig,
+        mainDefaultOn: !hasHrSig,
+        mainDefaultText: !hasHrSig ? '3' : '',
+        initKey: 'hrInitial',
+        initDefaultOn: true,
+        initDefaultText: '2',
+      },
+      {
+        label: `Trưởng ban ĐT & QLDA (${sig.deptHeadName || 'Trịnh Thái Toàn'})`,
+        mainKey: 'deptHead',
+        mainHasSig: hasDeptHeadSig,
+        mainDefaultOn: !hasDeptHeadSig,
+        mainDefaultText: !hasDeptHeadSig ? '1' : '',
+        initKey: 'deptHeadInitial',
+        initDefaultOn: false,
+        initDefaultText: '',
+      },
+      {
+        label: `Trưởng ban ĐHDA (${sig.directorName || 'Nguyễn Hiếu Thảo'})`,
+        mainKey: 'director',
+        mainHasSig: hasDirectorSig,
+        mainDefaultOn: false,
+        mainDefaultText: '',
+        initKey: 'directorInitial',
+        initDefaultOn: false,
+        initDefaultText: '',
+      },
+      {
+        label: 'CBNV / Người lập',
+        mainKey: 'employee',
+        mainHasSig: hasAllEmpSig,
+        mainDefaultOn: false,
+        mainDefaultText: '',
+        initKey: 'employeeInitial',
+        initDefaultOn: false,
+        initDefaultText: '',
+      },
+    ];
 
     document.getElementById('kpi-pdf-export-modal')?.remove();
     const modal = document.createElement('div');
@@ -3476,7 +3525,7 @@ export class OfficeManager {
     modal.className = 'modal-overlay';
     modal.style.zIndex = '11500';
     modal.innerHTML = `
-      <div class="modal-content" style="max-width: 560px; width: 94%; padding: 0; overflow: hidden; background: #ffffff; color: #0f172a; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);">
+      <div class="modal-content" style="max-width: 620px; width: 95%; padding: 0; overflow: hidden; background: #ffffff; color: #0f172a; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);">
         <div class="modal-header" style="padding: 14px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 1rem; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-file-pdf" style="color: #dc2626;"></i> Tùy chọn Xuất PDF KPI (${employees.length} thành viên)
@@ -3518,38 +3567,43 @@ export class OfficeManager {
           <div style="padding: 10px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; display: flex; flex-direction: column; gap: 8px;">
             <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.82rem; color: #92400e; font-weight: 700;">
               <input type="checkbox" id="chk-kpi-add-pdf-notes" checked style="accent-color: #d97706;">
-              <span><i class="fa-solid fa-note-sticky"></i> Gắn Note vào các vị trí ký &amp; ký nháy trên file PDF</span>
+              <span><i class="fa-solid fa-note-sticky"></i> Gắn Note vào các vị trí ký chính &amp; ký nháy trên file PDF</span>
             </label>
-            <div id="kpi-pdf-note-config-box" style="display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding-top: 4px; border-top: 1px dashed #fcd34d; font-size: 0.78rem; color: #78350f;">
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="deptHead" checked style="accent-color: #d97706;">
-                <span>Trưởng ban ĐT &amp; QLDA (${escapeHtml(this.data.settings?.signers?.deptHeadName || 'Trịnh Thái Toàn')})</span>
-              </label>
-              <input type="text" class="inp-kpi-note-text" data-note-key="deptHead" value="1" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
-
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="initial" checked style="accent-color: #d97706;">
-                <span>Vị trí Ký nháy (dưới bảng)</span>
-              </label>
-              <input type="text" class="inp-kpi-note-text" data-note-key="initial" value="2" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
-
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="hr" checked style="accent-color: #d97706;">
-                <span>Phòng NS &amp; QHCC (${escapeHtml(this.data.settings?.signers?.hrName || 'Đoàn Thu Thủy')})</span>
-              </label>
-              <input type="text" class="inp-kpi-note-text" data-note-key="hr" value="3" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
-
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="director" style="accent-color: #d97706;">
-                <span>Trưởng ban ĐHDA (${escapeHtml(this.data.settings?.signers?.directorName || 'Nguyễn Hiếu Thảo')})</span>
-              </label>
-              <input type="text" class="inp-kpi-note-text" data-note-key="director" value="" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
-
-              <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" class="chk-kpi-note-pos" data-note-key="employee" style="accent-color: #d97706;">
-                <span>CBNV / Người lập</span>
-              </label>
-              <input type="text" class="inp-kpi-note-text" data-note-key="employee" value="" placeholder="Nội dung Note..." style="width: 110px; padding: 3px 7px; border: 1px solid #fcd34d; border-radius: 5px; background: #fff; font-size: 0.78rem;">
+            <div id="kpi-pdf-note-config-box" style="padding-top: 6px; border-top: 1px dashed #fcd34d; font-size: 0.77rem; color: #78350f;">
+              <table style="width: 100%; border-collapse: collapse;">
+                <thead>
+                  <tr style="color: #92400e; font-weight: 700; text-align: left;">
+                    <th style="padding: 3px 4px;">Thành phần ký</th>
+                    <th style="padding: 3px 4px; width: 145px;">Ký chính</th>
+                    <th style="padding: 3px 4px; width: 130px;">Ký nháy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${signerNoteRows.map((row) => `
+                    <tr style="border-top: 1px solid rgba(252, 211, 77, 0.35);">
+                      <td style="padding: 5px 4px; font-weight: 600;">${escapeHtml(row.label)}</td>
+                      <td style="padding: 5px 4px;">
+                        ${row.mainHasSig
+                          ? `<label style="display: inline-flex; align-items: center; gap: 5px; opacity: 0.55; cursor: not-allowed;" title="Thành phần này đã có ảnh chữ ký trên file PDF">
+                              <input type="checkbox" class="chk-kpi-note-pos" data-note-key="${row.mainKey}" disabled>
+                              <span style="font-size: 0.72rem;">Đã có chữ ký</span>
+                            </label>`
+                          : `<div style="display: inline-flex; align-items: center; gap: 5px;">
+                              <input type="checkbox" class="chk-kpi-note-pos" data-note-key="${row.mainKey}" ${row.mainDefaultOn ? 'checked' : ''} style="accent-color: #d97706;">
+                              <input type="text" class="inp-kpi-note-text" data-note-key="${row.mainKey}" value="${escapeHtml(row.mainDefaultText)}" placeholder="Note..." style="width: 90px; padding: 2px 6px; border: 1px solid #fcd34d; border-radius: 4px; background: #fff; font-size: 0.76rem;">
+                            </div>`
+                        }
+                      </td>
+                      <td style="padding: 5px 4px;">
+                        <div style="display: inline-flex; align-items: center; gap: 5px;">
+                          <input type="checkbox" class="chk-kpi-note-pos" data-note-key="${row.initKey}" ${row.initDefaultOn ? 'checked' : ''} style="accent-color: #d97706;">
+                          <input type="text" class="inp-kpi-note-text" data-note-key="${row.initKey}" value="${escapeHtml(row.initDefaultText)}" placeholder="Note..." style="width: 90px; padding: 2px 6px; border: 1px solid #fcd34d; border-radius: 4px; background: #fff; font-size: 0.76rem;">
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
             </div>
           </div>
 
