@@ -2892,32 +2892,23 @@ class FinanceManager {
 
     const wsList = wb.addWorksheet('DanhSachThuPhi');
     wsList.columns = [
-      { width: 6 },
+      { width: 7 },
       { width: 24 },
-      { width: 18 },
-      { width: 12 },
-      { width: 20 },
-      { width: 14 },
-      { width: 14 },
+      { width: 24 },
       { width: 22 },
       { width: 22 },
-      { width: 18 },
-      { width: 32 },
+      { width: 34 },
     ];
     wsList.addRow(['BẢNG TỔNG HỢP THEO DÕI THU PHÍ / QUỸ THEO ĐƠN VỊ']);
     const hdr = wsList.addRow([
       'STT',
       'Đơn vị thi công (*)',
-      'Chi phí/tháng (VNĐ)',
-      'Số tháng',
       'Thành tiền phải thu (VNĐ)',
-      'Từ ngày',
-      'Đến ngày',
-      'Đại diện xác nhận',
-      'Trạng thái phiếu',
+      'Đại diện',
       'Số tiền đã nộp (VNĐ)',
-      'Ghi chú rà soát',
+      'Ghi chú',
     ]);
+    hdr.height = 30;
     hdr.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
@@ -2925,13 +2916,13 @@ class FinanceManager {
     });
 
     const samples = [
-      [1, 'TID', 300000, 7, { formula: 'C3*D3', result: 2100000 }, '01/12/2026', '30/06/2027', 'Trần Văn Thắng', 'Đã ký xác nhận', 0, 'Đủ thông tin, đã ký'],
-      [2, 'Trường Phát', 500000, 7, { formula: 'C4*D4', result: 3500000 }, '01/12/2026', '30/06/2027', 'Mai Xuân Đạt', 'Đã ký xác nhận', 3500000, 'Đã nộp đủ'],
-      [3, 'NSH', 300000, 4, { formula: 'C5*D5', result: 1200000 }, '01/12/2026', '31/03/2027', '', 'Đủ số liệu - Chưa ký', 0, 'Chờ đơn vị ký xác nhận'],
+      [1, 'TID', 2100000, 'Trần Văn Thắng', 0, 'Đủ thông tin, đã ký'],
+      [2, 'Trường Phát', 3500000, 'Mai Xuân Đạt', 3500000, 'Đã nộp đủ'],
+      [3, 'NSH', 1200000, '', 0, 'Chờ đơn vị ký xác nhận'],
     ];
     samples.forEach((row) => {
       const r = wsList.addRow(row);
-      [3, 5, 10].forEach((ci) => {
+      [3, 5].forEach((ci) => {
         r.getCell(ci).numFmt = '#,##0';
       });
     });
@@ -3243,7 +3234,7 @@ class FinanceManager {
       const cExpected = findCol((h) => h.includes('tinh dung') || h.includes('phai thu') || h.includes('thanh tien'));
       const cFrom = findCol((h) => h.includes('tu ngay'));
       const cTo = findCol((h) => h.includes('den ngay'));
-      const cSigner = findCol((h) => h.includes('dai dien') || h.includes('nguoi ky'));
+      const cSigner = findCol((h) => h.includes('dai dien') || h.includes('nguoi ky') || h.includes('nguoi nop'));
       const cStatus = findCol((h) => h.includes('trang thai phieu'));
       const cPaid = findCol((h) => h.includes('da nop') || h.includes('da thu'));
       const cNote = findCol((h) => h.includes('ghi chu') || h.includes('ra soat'));
@@ -3275,6 +3266,7 @@ class FinanceManager {
         const expectedAmount = (cExpected >= 0 ? parseExcelNum(r[cExpected]) : 0) || monthlyFee * months;
         const paidAmount = cPaid >= 0 ? parseExcelNum(r[cPaid]) : 0;
 
+        const signerName = cSigner >= 0 ? String(r[cSigner] ?? '').trim() : '';
         items.push({
           unitName,
           monthlyFee,
@@ -3282,8 +3274,10 @@ class FinanceManager {
           expectedAmount,
           fromDate: cFrom >= 0 ? this.parseFlexibleDateToIso(r[cFrom]) : '',
           toDate: cTo >= 0 ? this.parseFlexibleDateToIso(r[cTo]) : '',
-          signer: cSigner >= 0 ? String(r[cSigner] ?? '').trim() : '',
-          voucherStatus: cStatus >= 0 && r[cStatus] ? String(r[cStatus]).trim() : 'Đủ số liệu - Chưa ký',
+          signer: signerName,
+          voucherStatus: cStatus >= 0 && r[cStatus]
+            ? String(r[cStatus]).trim()
+            : (paidAmount > 0 && paidAmount >= expectedAmount ? 'Đã nộp đủ' : 'Đủ số liệu'),
           note: cNote >= 0 ? String(r[cNote] ?? '').trim() : '',
         });
 
@@ -3294,6 +3288,8 @@ class FinanceManager {
             receiptNo: `PT-${new Date().getFullYear()}-${String(nextNum).padStart(3, '0')}`,
             campaignId,
             memberName: unitName,
+            payerDisplayName: signerName || unitName,
+            payerSigner: signerName,
             amount: paidAmount,
             paidDate: todayIso(),
             method: 'CK',
