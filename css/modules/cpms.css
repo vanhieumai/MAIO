@@ -1784,46 +1784,133 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
 
 /* Responsive cho thanh Bộ lọc khi màn hình hẹp hoặc dọc */
 @media (max-width: 1024px) {
+  .cpms-sticky-tabs-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .cpms-sticky-tabs-row::-webkit-scrollbar {
+    display: none;
+  }
+  .cpms-sticky-tabs-row .tab-nav,
+  .cpms-sticky-tabs-row > div:last-child {
+    flex-wrap: nowrap !important;
+    flex-shrink: 0;
+  }
+  .cpms-sticky-tabs-row .tab-btn,
+  .cpms-sticky-tabs-row .button-sm {
+    padding: 4px 8px !important;
+    font-size: 0.74rem !important;
+    white-space: nowrap;
+  }
   .cpms-sticky-filter-row {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
   }
   .search-input-wrap {
-    flex: 1 1 200px;
-    min-width: 140px;
+    flex: 1 1 180px;
+    min-width: 120px;
   }
   .disburse-filters-right-group {
     margin-left: 0;
     width: 100%;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     justify-content: flex-start;
-    gap: 6px;
+    gap: 5px;
+  }
+  .disburse-filters-right-group::-webkit-scrollbar {
+    display: none;
+  }
+  .cpms-sticky-filter-row select#disburse-filter-year.disburse-filter-select {
+    width: 88px !important;
+    min-width: 88px !important;
+    max-width: 88px !important;
+  }
+  .cpms-sticky-filter-row select#disburse-filter-month.disburse-filter-select {
+    width: 92px !important;
+    min-width: 92px !important;
+    max-width: 92px !important;
+  }
+  .disburse-date-input-wrap {
+    width: 108px;
+    flex: 0 0 108px;
+  }
+  .cpms-sticky-filter-row select#disburse-category-filter.disburse-filter-select {
+    min-width: 130px !important;
+    max-width: 170px !important;
   }
 }
 
 @media (max-width: 640px) {
+  .cpms-sticky-controls {
+    padding: 4px 8px 6px 8px;
+    margin-bottom: 6px;
+  }
+  .cpms-sticky-tabs-row {
+    margin-bottom: 5px;
+    padding-bottom: 3px;
+  }
+  .cpms-sticky-filter-row {
+    gap: 5px;
+  }
   .search-input-wrap {
-    width: calc(100% - 66px);
-    flex: 1 1 auto;
+    flex: 1 1 calc(100% - 62px);
     min-width: 0;
+  }
+  .search-input-wrap .search-input {
+    height: 30px !important;
+    padding: 4px 26px 4px 28px !important;
+    font-size: 0.78rem !important;
   }
   .disburse-dn-checkbox {
     flex: 0 0 auto;
+    height: 30px !important;
+    padding: 0 7px !important;
+    font-size: 0.75rem !important;
   }
   .disburse-filters-right-group {
     width: 100%;
-    gap: 6px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 5px;
   }
-  .cpms-sticky-filter-row select#disburse-filter-year.disburse-filter-select,
-  .cpms-sticky-filter-row select#disburse-filter-month.disburse-filter-select {
-    flex: 1 1 calc(50% - 3px);
+  .cpms-sticky-filter-row select.disburse-filter-select,
+  .cpms-sticky-filter-row input.disburse-filter-date,
+  .btn-reset-filters {
+    height: 30px !important;
+    line-height: 28px !important;
+    font-size: 0.74rem !important;
+  }
+  .cpms-sticky-filter-row select#disburse-filter-year.disburse-filter-select {
+    flex: 1 1 72px;
     width: auto !important;
-    min-width: 0 !important;
+    min-width: 68px !important;
+    max-width: none !important;
+    padding: 0 16px 0 6px !important;
+  }
+  .cpms-sticky-filter-row select#disburse-filter-month.disburse-filter-select {
+    flex: 1 1 78px;
+    width: auto !important;
+    min-width: 72px !important;
+    max-width: none !important;
+    padding: 0 16px 0 6px !important;
+  }
+  .cpms-sticky-filter-row select#disburse-category-filter.disburse-filter-select {
+    flex: 1.5 1 115px;
+    width: auto !important;
+    min-width: 100px !important;
+    max-width: none !important;
+    padding: 0 16px 0 6px !important;
   }
   .disburse-date-range-wrap {
-    width: 100%;
+    flex: 1 1 calc(100% - 76px);
+    min-width: 0;
     display: flex;
     align-items: center;
+    gap: 3px;
   }
   .disburse-date-input-wrap {
     flex: 1 1 0;
@@ -1832,14 +1919,11 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
   }
   .disburse-date-input-wrap input.disburse-filter-date {
     width: 100% !important;
-  }
-  .cpms-sticky-filter-row select#disburse-category-filter.disburse-filter-select {
-    flex: 1 1 calc(100% - 85px);
-    width: auto !important;
-    max-width: none !important;
+    padding: 2px 20px 2px 5px !important;
   }
   .btn-reset-filters {
     flex: 0 0 auto;
+    padding: 0 8px !important;
   }
 }
 
