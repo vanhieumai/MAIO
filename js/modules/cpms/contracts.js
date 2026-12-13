@@ -14708,6 +14708,21 @@ export class ContractsManager {
         cell.border = thinBorder;
       });
     };
+    const calcWrappedRowHeight = (ws, values, minHeight = 24, lineHeight = 15.5) => {
+      let maxLines = 1;
+      (values || []).forEach((val, idx) => {
+        const text = String(val ?? '').trim();
+        if (!text) return;
+        const colW = Number(ws.columns?.[idx]?.width) || 20;
+        const charsPerLine = Math.max(8, Math.floor((colW - 2) * 0.92));
+        let lines = 0;
+        text.split(/\r?\n/).forEach((para) => {
+          lines += Math.max(1, Math.ceil(para.length / charsPerLine));
+        });
+        if (lines > maxLines) maxLines = lines;
+      });
+      return Math.max(minHeight, maxLines * lineHeight + 8);
+    };
 
     const treeRowsAll = this.buildCompanyContractTreeRows(contractsToExport);
 
@@ -14735,7 +14750,7 @@ export class ContractsManager {
 
       treeRowsAll.forEach(({ contract: c, level, treeNo }) => {
         const st = this.calculateTotals(c);
-        const row = ws.addRow([
+        const rowValues = [
           treeNo,
           `${level > 0 ? '  ↳ ' : ''}${c.contract_no || c.id}`,
           `Nhóm ${c.group || 'B'}`,
@@ -14748,8 +14763,9 @@ export class ContractsManager {
           st.baseVal || 0,
           c.status || '',
           [c.bank_account, c.bank_name].filter(Boolean).join(' - '),
-        ]);
-        row.height = 22;
+        ];
+        const row = ws.addRow(rowValues);
+        row.height = calcWrappedRowHeight(ws, rowValues, 24, 15.5);
         for (let col = 1; col <= 12; col++) {
           const cell = row.getCell(col);
           cell.font = { ...baseFont, size: 10.5, bold: level === 0 };
@@ -14802,7 +14818,7 @@ export class ContractsManager {
         const c = contractMap.get(d.contract_id);
         const rec = this.getDocReceivedDate(d, c);
         const comp = this.getDocCompletedDate(d, c);
-        const row = ws.addRow([
+        const rowValues = [
           docSeq,
           c?.contract_no || d.contract_id || '',
           d.id || '',
@@ -14816,8 +14832,9 @@ export class ContractsManager {
           d.status || '',
           d.supporting_docs || '',
           d.notes || d.note || '',
-        ]);
-        row.height = 22;
+        ];
+        const row = ws.addRow(rowValues);
+        row.height = calcWrappedRowHeight(ws, rowValues, 24, 15);
         for (let col = 1; col <= 13; col++) {
           const cell = row.getCell(col);
           cell.font = { ...baseFont, size: 10 };
@@ -14880,7 +14897,7 @@ export class ContractsManager {
         }
 
         const partner = (c.group === 'A' ? c.company_a : c.company_b || c.company_a) || '';
-        const row = ws.addRow([
+        const rowValues = [
           treeNo,
           `${level > 0 ? '  ↳ ' : ''}${c.contract_no || c.id}`,
           partner,
@@ -14894,8 +14911,9 @@ export class ContractsManager {
           remVnd,
           `${rate}%`,
           `${realPayments.length} đợt`,
-        ]);
-        row.height = 22;
+        ];
+        const row = ws.addRow(rowValues);
+        row.height = calcWrappedRowHeight(ws, rowValues, 24, 15.5);
         for (let col = 1; col <= 13; col++) {
           const cell = row.getCell(col);
           cell.font = { ...baseFont, size: 10.5, bold: level === 0 };
