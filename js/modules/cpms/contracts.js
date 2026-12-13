@@ -7510,10 +7510,9 @@ export class ContractsManager {
               <div class="form-group">
                 <label class="form-label" style="display: flex; justify-content: space-between;">
                   <span>Mã hợp đồng *</span>
-                  <span style="font-weight: normal; color: var(--danger); font-size: 0.75rem;"><i class="fa-solid fa-lock"></i> Tự động nhảy</span>
+                  <span style="font-weight: normal; color: var(--danger); font-size: 0.75rem;"><i class="fa-solid fa-lock"></i> Tự động</span>
                 </label>
                 <input type="text" class="form-control" id="contract-input-id" name="id" value="${formId}" readonly style="background: #f1f5f9; color: #334155; font-weight: 700; font-family: monospace; cursor: not-allowed;" required>
-                <small style="color: var(--text-muted); font-size: 0.72rem;">Chuẩn CPMS: Root (A-2026-01) ➔ Cấp 1 (A-2026-01-08) ➔ Cấp 2 (A-2026-01-08-01)</small>
               </div>
 
               <div class="form-group">
@@ -7547,6 +7546,12 @@ export class ContractsManager {
               </div>
             </div>
 
+            <!-- NỘI DUNG / PHẠM VI CÔNG VIỆC -->
+            <div class="form-group">
+              <label class="form-label">Nội dung / Phạm vi công việc</label>
+              <textarea class="form-control" name="scope_of_work" id="input-scope-of-work" rows="2" placeholder="Tên hạng mục thi công, mua sắm thiết bị, tư vấn...">${editContract?.scope_of_work || (isAddingAppendix ? `Phụ lục bổ sung khối lượng cho ${parentContract.contract_no}` : '')}</textarea>
+            </div>
+
             <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label">Ngày ký *</label>
@@ -7574,7 +7579,7 @@ export class ContractsManager {
               <input type="hidden" name="linked_contract_id" id="input-linked-contract-id" value="${currentLinkedId}">
               <label class="form-label" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <span style="font-weight: 700; color: #4338ca;"><i class="fa-solid fa-link" style="color: #6366f1;"></i> Hợp đồng liên kết tương tự</span>
-                <small style="color: var(--text-muted); font-size: 0.75rem;">Liên kết 2 chiều giữa HĐ Bên A (Chủ đầu tư) và HĐ Bên B (Thầu phụ) để chuyển đổi nhanh</small>
+                <small style="color: var(--text-muted); font-size: 0.75rem;">Liên kết HĐ nhóm A-B</small>
               </label>
 
               <!-- Box hiển thị trạng thái hợp đồng đã liên kết -->
@@ -7763,12 +7768,6 @@ export class ContractsManager {
                   </div>
                 </div>
               </div>
-            </div>
-
-            <!-- NỘI DUNG / PHẠM VI CÔNG VIỆC -->
-            <div class="form-group">
-              <label class="form-label">Nội dung / Phạm vi công việc</label>
-              <textarea class="form-control" name="scope_of_work" id="input-scope-of-work" rows="2" placeholder="Tên hạng mục thi công, mua sắm thiết bị, tư vấn...">${editContract?.scope_of_work || (isAddingAppendix ? `Phụ lục bổ sung khối lượng cho ${parentContract.contract_no}` : '')}</textarea>
             </div>
 
             <!-- KHỐI GIÁ TRỊ HỢP ĐỒNG, TỶ GIÁ & PHÂN LOẠI -->
