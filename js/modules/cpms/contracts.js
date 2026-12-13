@@ -4471,6 +4471,32 @@ export class ContractsManager {
     return this.documents.filter((d) => familyIds.includes(d.contract_id));
   }
 
+  isParentProvisionalForAppendix(parentContract) {
+    if (!parentContract) return false;
+    const pProv = parentContract.is_provisional_val === true || parentContract.is_provisional_val === 1 || parentContract.is_provisional_val === '1';
+    const pBase = Math.round((Number(parentContract.contract_val) || 0) * (Number(parentContract.exchange_rate) || 1.0));
+    return pProv || pBase <= 0;
+  }
+
+  isAppendixCountedInParent(child, parentContract = null) {
+    const p = parentContract || (child?.parent_id ? (this.contracts || []).find((x) => x.id === child.parent_id) : null);
+    if (this.isParentProvisionalForAppendix(p)) return true;
+    return child?.is_additive === true || child?.is_additive === 1 || child?.is_additive === '1';
+  }
+
+  getAppendixAdditiveBadgeHtml(child, parentContract = null) {
+    const p = parentContract || (child?.parent_id ? (this.contracts || []).find((x) => x.id === child.parent_id) : null);
+    const parentProv = this.isParentProvisionalForAppendix(p);
+    const counted = parentProv || child?.is_additive === true || child?.is_additive === 1 || child?.is_additive === '1';
+    if (counted) {
+      const tip = parentProv
+        ? 'Hợp đồng cha đang ở chế độ Tạm tính — phụ lục mặc định cộng dồn vào giá trị HĐ'
+        : 'Cộng dồn vào HĐ cha';
+      return `<span class="badge badge-success" style="font-size: 0.65rem; margin-left: 4px;" title="${tip}">+ Cộng dồn</span>`;
+    }
+    return '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng dồn</span>';
+  }
+
   /**
    * TÍNH TOÁN TÀI CHÍNH CHUẨN XÁC:
    * - Đối với Giá trị HĐ:
@@ -5062,7 +5088,7 @@ export class ContractsManager {
             </td>
             <td class="col-app-val">
               ${this.formatCurrency(this.calculateTotals(child).totalSigned)}
-              ${child.is_additive ? '<span class="badge badge-success" style="font-size: 0.65rem; margin-left: 4px;" title="Cộng dồn vào HĐ cha">+ Cộng dồn</span>' : '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;" title="Không cộng dồn vào HĐ cha">Không cộng dồn</span>'}
+              ${this.getAppendixAdditiveBadgeHtml(child)}
             </td>
             <td class="col-app-paid">${this.formatCurrency(childStats.totalPaid)}</td>
           </tr>
@@ -5314,7 +5340,7 @@ export class ContractsManager {
                   <div style="font-weight: 700; color: var(--primary);">
                     ${this.formatCurrency(stats.baseVal)}
                     ${contract.exchange_rate && contract.exchange_rate !== 1 ? `<small style="font-weight: normal; color: var(--text-muted); display: block; font-size: 0.72rem;">(${this.formatNumberWithDots(contract.contract_val)} nguyên tệ × Tỷ giá ${contract.exchange_rate})</small>` : ''}
-                    ${!isMain ? (contract.is_additive ? `<span class="badge badge-success" style="font-size: 0.68rem; margin-top: 2px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ cha</span>` : `<span class="badge" style="font-size: 0.68rem; margin-top: 2px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ cha</span>`) : ''}
+                    ${!isMain ? (this.isAppendixCountedInParent(contract, parentContract) ? `<span class="badge badge-success" style="font-size: 0.68rem; margin-top: 2px; display: inline-block;"><i class="fa-solid fa-plus-circle"></i> Có cộng dồn vào HĐ cha</span>` : `<span class="badge" style="font-size: 0.68rem; margin-top: 2px; display: inline-block; background: #f1f5f9; color: #64748b;"><i class="fa-solid fa-circle-info"></i> Không cộng dồn vào HĐ cha</span>`) : ''}
                   </div>
                 </div>
                 ${
@@ -5437,7 +5463,7 @@ export class ContractsManager {
                           <td style="text-align: center;">${this.getContractStatusBadgeHtml(a.status)}</td>
                           <td class="num-col" style="color: var(--primary); font-weight: 700;">
                             ${this.formatCurrency(this.calculateTotals(a).totalSigned)}
-                            ${a.is_additive ? '<span class="badge badge-success" style="font-size: 0.65rem; margin-left: 4px;">+ Cộng dồn</span>' : '<span class="badge" style="font-size: 0.65rem; margin-left: 4px; background: #f1f5f9; color: #64748b;">Không cộng dồn</span>'}
+                            ${this.getAppendixAdditiveBadgeHtml(a, contract)}
                           </td>
                           <td style="text-align: center;">${this.formatDate(a.signing_date)}</td>
                         </tr>
@@ -7297,9 +7323,13 @@ export class ContractsManager {
       ? (editContract.contract_type || (isAppendix ? 'Appendix' : 'MAIN'))
       : 'MAIN';
 
-    const isAdditive = editContract
+    const effectiveParentForAdditive = parentContract || (editContract?.parent_id ? (this.contracts || []).find((x) => x.id === editContract.parent_id) : null);
+    const parentIsProvisional = this.isParentProvisionalForAppendix(effectiveParentForAdditive);
+    const isAdditive = parentIsProvisional
+      ? true
+      : editContract
       ? (editContract.is_additive === true || editContract.is_additive === 1 || editContract.is_additive === '1')
-      : false; // Mặc định phụ lục mới là Không cộng dồn
+      : false; // Mặc định phụ lục mới của HĐ cố định là Không cộng dồn
 
     const curPrj = this.projects.find((p) => p.id === this.currentProjectId) || {};
 
