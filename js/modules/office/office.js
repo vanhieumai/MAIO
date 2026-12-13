@@ -2427,7 +2427,7 @@ export class OfficeManager {
             <td><input type="text" class="kpi-input-inline" data-kpi-sec="${secKey}" data-idx="${i}" data-field="title" value="${escapeHtml(r.title)}"></td>
             <td>
               <div style="display:inline-flex;align-items:center;gap:2px;">
-                <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" data-is-pct="1" value="${fmtPctInput(r.weight)}" style="width:46px;text-align:center;">
+                <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="weight" data-is-pct="1" value="${fmtPctInput(r.weight)}" style="width:56px;padding:3px 4px;text-align:center;">
                 <span style="font-size:0.74rem;color:var(--text-muted);">%</span>
               </div>
             </td>
@@ -2490,10 +2490,10 @@ export class OfficeManager {
               <tr>
                 <th style="width: 52px;">STT</th>
                 <th>Nội dung</th>
-                <th style="width: 82px;">Trọng số</th>
+                <th style="width: 96px;">Trọng số</th>
                 <th style="width: 105px;">Đơn vị tính</th>
-                <th style="width: 82px;">Đầu kỳ</th>
-                <th style="width: 82px;">Cuối kỳ</th>
+                <th style="width: 90px;">Đầu kỳ</th>
+                <th style="width: 90px;">Cuối kỳ</th>
                 <th style="width: 82px;">% TH</th>
                 <th style="width: 86px;">Điểm KPI</th>
               </tr>
@@ -2560,7 +2560,7 @@ export class OfficeManager {
                 <td>Đánh giá mức độ hợp tác phối hợp công việc</td>
                 <td>
                   <div style="display:inline-flex;align-items:center;gap:2px;">
-                    <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-coop="weight" data-is-pct="1" value="${fmtPctInput(ev.coopRow?.weight ?? 1)}" style="width:46px;text-align:center;">
+                    <input type="text" inputmode="decimal" class="kpi-input-inline kpi-input-num" data-kpi-coop="weight" data-is-pct="1" value="${fmtPctInput(ev.coopRow?.weight ?? 1)}" style="width:56px;padding:3px 4px;text-align:center;">
                     <span style="font-size:0.74rem;color:var(--text-muted);">%</span>
                   </div>
                 </td>
