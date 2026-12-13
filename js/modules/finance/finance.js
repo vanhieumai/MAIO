@@ -2922,7 +2922,7 @@ class FinanceManager {
     const modal = document.createElement('div');
     modal.id = 'finance-expanded-cmp-modal';
     modal.className = 'modal-overlay';
-    modal.style.cssText = 'position:fixed; inset:0; z-index:9000; background:rgba(15,23,42,0.62); display:flex; align-items:center; justify-content:center; padding:12px;';
+    modal.style.cssText = 'position:fixed; inset:0; z-index:1200; background:rgba(15,23,42,0.62); display:flex; align-items:center; justify-content:center; padding:12px;';
     modal.innerHTML = `
       <style>
         #finance-expanded-cmp-modal .exp-cmp-table th,
@@ -3066,7 +3066,89 @@ class FinanceManager {
     modal.querySelectorAll('.exp-cmp-row').forEach((tr) => {
       tr.ondblclick = () => {
         const unitName = tr.getAttribute('data-member') || '';
-        if (tabContainer) this.openEditCampaignItemModal(campaign, unitName, tabContainer);
+        const rowObj = rowsData.find((x) => x.it.unitName === unitName);
+        if (!rowObj || tr.dataset.editing === '1') return;
+        tr.dataset.editing = '1';
+        const it = rowObj.it;
+        tr.innerHTML = `
+          <td style="text-align:center; color:var(--text-muted);">${rowObj.idx}</td>
+          <td><input type="text" class="form-control exp-inline-unit" value="${this.escapeHtml(it.unitName)}" style="padding:3px 6px; font-size:0.78rem; font-weight:700;"></td>
+          <td><input type="text" class="form-control exp-inline-expected" value="${this.formatNumberDots(it.expectedAmount)}" style="padding:3px 6px; font-size:0.78rem; text-align:right; font-weight:700; min-width:95px;"></td>
+          <td><input type="text" class="form-control exp-inline-signer" value="${this.escapeHtml(it.signer || '')}" placeholder="Đại diện" style="padding:3px 6px; font-size:0.78rem;"></td>
+          <td>${rowObj.payBadge}</td>
+          <td style="text-align:right; font-weight:700; color:var(--success); white-space:nowrap;">${this.formatMoney(rowObj.paid)}</td>
+          <td style="text-align:right; font-weight:700; color:${rowObj.remaining > 0 ? 'var(--danger)' : 'var(--text-muted)'}; white-space:nowrap;">${this.formatMoney(rowObj.remaining)}</td>
+          <td style="white-space:nowrap;">${this.escapeHtml(rowObj.paidDateText || '—')}</td>
+          <td><input type="text" class="form-control exp-inline-note" value="${this.escapeHtml(it.note || '')}" placeholder="Ghi chú" style="padding:3px 6px; font-size:0.78rem;"></td>
+          <td style="text-align:center; white-space:nowrap;">
+            <button type="button" class="button button-primary button-sm btn-exp-inline-save" style="padding:2px 8px; font-size:0.72rem;" title="Lưu (Enter)">
+              <i class="fa-solid fa-check"></i> Lưu
+            </button>
+            <button type="button" class="button button-outline button-sm btn-exp-inline-cancel" style="padding:2px 6px; font-size:0.72rem;" title="Hủy (Esc)">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </td>
+        `;
+        const expInput = tr.querySelector('.exp-inline-expected');
+        this.bindMoneyInput(expInput);
+        const unitInput = tr.querySelector('.exp-inline-unit');
+        unitInput?.focus();
+        unitInput?.select();
+
+        const saveInline = () => {
+          if (!Array.isArray(campaign.items)) {
+            campaign.items = this.getCampaignItemsNormalized(campaign);
+          }
+          const targetItem = campaign.items.find((x) => x.unitName === unitName);
+          if (!targetItem) return;
+          const newUnit = unitInput?.value?.trim() || '';
+          if (!newUnit) {
+            this.showToast('Tên đơn vị không được để trống.', 'error');
+            return;
+          }
+          if (newUnit !== unitName) {
+            const dup = campaign.items.some((x) => x !== targetItem && x.unitName.trim().toLowerCase() === newUnit.toLowerCase());
+            if (dup) {
+              this.showToast(`Đơn vị "${newUnit}" đã tồn tại trong đợt thu này.`, 'error');
+              return;
+            }
+            targetItem.unitName = newUnit;
+            if (Array.isArray(campaign.members)) {
+              campaign.members = campaign.members.map((m) => (m === unitName ? newUnit : m));
+            }
+            (this.fundData.fund_receipts || []).forEach((r) => {
+              if (r.campaignId === campaign.id && r.memberName === unitName) {
+                r.memberName = newUnit;
+              }
+            });
+          }
+          targetItem.expectedAmount = this.parseFormattedNumber(expInput?.value);
+          targetItem.signer = tr.querySelector('.exp-inline-signer')?.value?.trim() || '';
+          targetItem.note = tr.querySelector('.exp-inline-note')?.value?.trim() || '';
+          this.saveFundLocal();
+          if (tabContainer) this.renderFundTab(tabContainer);
+          this.showToast(`Đã cập nhật "${newUnit}"!`, 'success');
+        };
+
+        tr.querySelector('.btn-exp-inline-save').onclick = (e) => {
+          e.stopPropagation();
+          saveInline();
+        };
+        tr.querySelector('.btn-exp-inline-cancel').onclick = (e) => {
+          e.stopPropagation();
+          this.openExpandedCampaignTableModal(campaign, tabContainer);
+        };
+        tr.querySelectorAll('input').forEach((inp) => {
+          inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              saveInline();
+            } else if (ev.key === 'Escape') {
+              ev.stopPropagation();
+              this.openExpandedCampaignTableModal(campaign, tabContainer);
+            }
+          });
+        });
       };
     });
     modal.querySelectorAll('.btn-exp-collect').forEach((btn) => {
@@ -4423,6 +4505,7 @@ class FinanceManager {
     const modal = document.createElement('div');
     modal.id = 'fin-edit-cmp-item-modal';
     modal.className = 'modal-overlay';
+    modal.style.zIndex = '10050';
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 500px; width: 92vw;">
         <div class="modal-header" style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
@@ -4435,25 +4518,9 @@ class FinanceManager {
               <label>Tên đơn vị / Thành viên *</label>
               <input type="text" id="eci-unit" class="form-control" value="${this.escapeHtml(item.unitName)}" required style="font-weight: 700;">
             </div>
-            <div class="finance-form-group">
-              <label>Chi phí / tháng (VNĐ)</label>
-              <input type="text" id="eci-monthly" class="form-control" value="${this.formatNumberDots(item.monthlyFee)}">
-            </div>
-            <div class="finance-form-group">
-              <label>Số tháng</label>
-              <input type="number" id="eci-months" class="form-control" value="${item.months}">
-            </div>
             <div class="finance-form-group full">
               <label>Thành tiền phải thu (VNĐ)</label>
               <input type="text" id="eci-expected" class="form-control" value="${this.formatNumberDots(item.expectedAmount)}" style="font-weight: 700;">
-            </div>
-            <div class="finance-form-group">
-              <label>Từ ngày</label>
-              <input type="date" id="eci-from" class="form-control" value="${item.fromDate || ''}">
-            </div>
-            <div class="finance-form-group">
-              <label>Đến ngày</label>
-              <input type="date" id="eci-to" class="form-control" value="${item.toDate || ''}">
             </div>
             <div class="finance-form-group">
               <label>Đại diện xác nhận</label>
@@ -4480,18 +4547,8 @@ class FinanceManager {
     document.body.appendChild(modal);
     const close = () => modal.remove();
     modal.querySelectorAll('.btn-close-eci').forEach((b) => b.addEventListener('click', close));
-    const mEl = modal.querySelector('#eci-monthly');
-    const nEl = modal.querySelector('#eci-months');
     const eEl = modal.querySelector('#eci-expected');
-    this.bindMoneyInput(mEl);
     this.bindMoneyInput(eEl);
-    const autoCalc = () => {
-      const m = this.parseFormattedNumber(mEl?.value);
-      const n = Number(nEl?.value) || 0;
-      if (eEl && m > 0 && n > 0) eEl.value = this.formatNumberDots(m * n);
-    };
-    mEl?.addEventListener('input', autoCalc);
-    nEl?.addEventListener('input', autoCalc);
 
     modal.querySelector('#form-edit-cmp-item')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -4518,11 +4575,7 @@ class FinanceManager {
         });
       }
 
-      item.monthlyFee = this.parseFormattedNumber(mEl?.value);
-      item.months = Number(nEl?.value) || 0;
       item.expectedAmount = this.parseFormattedNumber(eEl?.value);
-      item.fromDate = modal.querySelector('#eci-from')?.value || '';
-      item.toDate = modal.querySelector('#eci-to')?.value || '';
       item.signer = modal.querySelector('#eci-signer')?.value?.trim() || '';
       item.voucherStatus = modal.querySelector('#eci-status')?.value || 'Đủ số liệu - Chưa ký';
       item.note = modal.querySelector('#eci-note')?.value?.trim() || '';
