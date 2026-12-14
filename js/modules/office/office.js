@@ -3217,8 +3217,9 @@ export class OfficeManager {
       const isInit = key.endsWith('Initial');
       return {
         text,
+        isInitial: isInit,
         xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * (isInit ? 0.15 : 0.45)) / pRect.width)),
-        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * (isInit ? 0.5 : 0.25)) / paperPxHeight)),
+        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + (isInit ? 0 : r.height * 0.25)) / paperPxHeight)),
       };
     }).filter(Boolean);
   }
@@ -3235,7 +3236,7 @@ export class OfficeManager {
     }
     (notes || []).forEach((n) => {
       const x = Math.max(12, Math.min(width - 28, n.xPct * width));
-      const y = Math.max(14, Math.min(height - 28, height - n.yPct * height - 10));
+      const y = Math.max(14, Math.min(height - 28, height - n.yPct * height + (n.isInitial ? 2 : -10)));
       const annotRef = doc.context.register(
         doc.context.obj({
           Type: PDFName.of('Annot'),
