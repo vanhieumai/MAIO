@@ -3146,7 +3146,7 @@ export class OfficeManager {
               const g = data[i + 1];
               const b = data[i + 2];
               const a = data[i + 3];
-              const isInk = a > 20 && (r < 242 || g < 242 || b < 242);
+              const isInk = a > 25 && (r < 232 || g < 232 || b < 232);
               if (isInk) {
                 if (x < minX) minX = x;
                 if (x > maxX) maxX = x;
@@ -3217,8 +3217,8 @@ export class OfficeManager {
       const isInit = key.endsWith('Initial');
       return {
         text,
-        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * (isInit ? 0.5 : 0.45)) / pRect.width)),
-        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * (isInit ? 0.1 : 0.25)) / paperPxHeight)),
+        xPct: Math.max(0, Math.min(0.95, (r.left - pRect.left + r.width * (isInit ? 0.15 : 0.45)) / pRect.width)),
+        yPct: Math.max(0, Math.min(0.96, (r.top - pRect.top + r.height * (isInit ? 0.5 : 0.25)) / paperPxHeight)),
       };
     }).filter(Boolean);
   }
@@ -3235,7 +3235,7 @@ export class OfficeManager {
     }
     (notes || []).forEach((n) => {
       const x = Math.max(12, Math.min(width - 28, n.xPct * width));
-      const y = Math.max(14, Math.min(height - 28, height - n.yPct * height - 18));
+      const y = Math.max(14, Math.min(height - 28, height - n.yPct * height - 10));
       const annotRef = doc.context.register(
         doc.context.obj({
           Type: PDFName.of('Annot'),
@@ -3405,9 +3405,11 @@ export class OfficeManager {
         </div>
       `;
 
-      const sigImgStyle = (scalePct, baseH = 54, baseW = 160) => {
-        const ratio = Math.max(40, Math.min(180, Number(scalePct) || 100)) / 100;
-        return `max-height:${Math.round(baseH * ratio)}px; max-width:${Math.round(baseW * ratio)}px;`;
+      const sigImgStyle = (scalePct, baseH = 70, baseW = 195) => {
+        const ratio = Math.max(40, Math.min(200, Number(scalePct) || 100)) / 100;
+        const h = Math.round(baseH * ratio);
+        const w = Math.round(baseW * ratio);
+        return `height:${h}px; max-height:${h}px; max-width:${w}px; width:auto; object-fit:contain;`;
       };
       const hrScale = this.getSignerSigScale('hr');
       const deptHeadScale = this.getSignerSigScale('deptHead');
@@ -3418,26 +3420,22 @@ export class OfficeManager {
         <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div class="sig-grid-4">
           <div class="sig-col">
-            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
+            <div class="sig-role">Phòng Nhân sự và Quan hệ công <span data-pdf-note-key="hrInitial" data-pdf-note="2">chúng</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" style="${sigImgStyle(hrScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
+            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự <span data-pdf-note-key="deptHeadInitial" data-pdf-note="">án</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="${sigImgStyle(deptHeadScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Trưởng ban ĐH dự án</div>
+            <div class="sig-role">Trưởng ban ĐH dự <span data-pdf-note-key="directorInitial" data-pdf-note="">án</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" style="${sigImgStyle(directorScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
+            <div class="sig-role">${isPlan ? 'Người <span data-pdf-note-key="employeeInitial" data-pdf-note="">lập</span>' : 'Cán bộ nhân <span data-pdf-note-key="employeeInitial" data-pdf-note="">viên</span>'}</div>
             <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" style="${sigImgStyle(empScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(emp.name)}</div>
           </div>
@@ -3564,9 +3562,11 @@ export class OfficeManager {
           <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
         </div>
       `;
-      const sigImgStyle = (scalePct, baseH = 54, baseW = 160) => {
-        const ratio = Math.max(40, Math.min(180, Number(scalePct) || 100)) / 100;
-        return `max-height:${Math.round(baseH * ratio)}px; max-width:${Math.round(baseW * ratio)}px;`;
+      const sigImgStyle = (scalePct, baseH = 70, baseW = 195) => {
+        const ratio = Math.max(40, Math.min(200, Number(scalePct) || 100)) / 100;
+        const h = Math.round(baseH * ratio);
+        const w = Math.round(baseW * ratio);
+        return `height:${h}px; max-height:${h}px; max-width:${w}px; width:auto; object-fit:contain;`;
       };
       const hrScale = this.getSignerSigScale('hr');
       const deptHeadScale = this.getSignerSigScale('deptHead');
@@ -3577,26 +3577,22 @@ export class OfficeManager {
         <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div class="sig-grid-4">
           <div class="sig-col">
-            <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
+            <div class="sig-role">Phòng Nhân sự và Quan hệ công <span data-pdf-note-key="hrInitial" data-pdf-note="2">chúng</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" style="${sigImgStyle(hrScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
+            <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự <span data-pdf-note-key="deptHeadInitial" data-pdf-note="">án</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="${sigImgStyle(deptHeadScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">Trưởng ban ĐH dự án</div>
+            <div class="sig-role">Trưởng ban ĐH dự <span data-pdf-note-key="directorInitial" data-pdf-note="">án</span></div>
             <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" style="${sigImgStyle(directorScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div class="sig-col">
-            <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
-            <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
+            <div class="sig-role">${isPlan ? 'Người <span data-pdf-note-key="employeeInitial" data-pdf-note="">lập</span>' : 'Cán bộ nhân <span data-pdf-note-key="employeeInitial" data-pdf-note="">viên</span>'}</div>
             <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" style="${sigImgStyle(empScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(emp.name)}</div>
           </div>
