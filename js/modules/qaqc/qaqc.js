@@ -31,6 +31,22 @@ import {
   openGlobalSearchModal,
   openRoleModulesPicker,
 } from './hscl-views.js?v=1.0';
+import {
+  renderMyTasks,
+  bindMyTasks,
+  renderSubmissions,
+  bindSubmissions,
+  renderMaterials,
+  bindMaterials,
+  renderAcceptance,
+  bindAcceptance,
+  renderMinutesIndex,
+  bindMinutesIndex,
+  renderTests,
+  bindTests,
+  renderNcr,
+  bindNcr,
+} from './hscl-quality.js?v=1.0';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -1693,14 +1709,25 @@ export class QaqcManager {
     let contentHtml = '';
     if (this.activeTab === 'overview') {
       contentHtml = renderHsclOverview(this);
+    } else if (this.activeTab === 'my-tasks') {
+      contentHtml = renderMyTasks(this);
+    } else if (this.activeTab === 'submissions') {
+      contentHtml = renderSubmissions(this);
+    } else if (this.activeTab === 'materials') {
+      contentHtml = renderMaterials(this);
+    } else if (this.activeTab === 'acceptance') {
+      contentHtml = renderAcceptance(this);
+    } else if (this.activeTab === 'minutes-index') {
+      contentHtml = renderMinutesIndex(this);
+    } else if (this.activeTab === 'tests') {
+      contentHtml = renderTests(this);
+    } else if (this.activeTab === 'ncr') {
+      contentHtml = renderNcr(this);
     } else if (this.activeTab === 'settings') {
       contentHtml = renderHsclSettings(this);
     } else {
       const label = currentItem?.label || 'Mục đang phát triển';
       const icon = currentItem?.icon || 'fa-layer-group';
-      const batchNote = ['submissions', 'materials', 'acceptance', 'minutes-index', 'tests', 'ncr', 'my-tasks'].includes(this.activeTab)
-        ? 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 2 (Lõi Hồ sơ Chất lượng).'
-        : 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 3 (Quản lý Thi công & Thư viện).';
       contentHtml = `
         <div class="hscl-breadcrumb">Sổ HSCL &rsaquo; ${escapeHtml(label)}</div>
         <div class="hscl-page-header">
@@ -1708,7 +1735,7 @@ export class QaqcManager {
             <h1 class="hscl-page-title">${escapeHtml(label)}</h1>
           </div>
         </div>
-        ${this.renderPlaceholderTab(icon, label, `${batchNote} Công cụ Checklist kiểm tra hiện đang được đặt tại phân hệ Thư viện → Checklist.`)}
+        ${this.renderPlaceholderTab(icon, label, 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 3 (Quản lý Thi công & Thư viện).')}
       `;
     }
 
@@ -1830,6 +1857,14 @@ export class QaqcManager {
         this.render();
       });
     });
+
+    if (this.activeTab === 'my-tasks') bindMyTasks(this, root);
+    else if (this.activeTab === 'submissions') bindSubmissions(this, root);
+    else if (this.activeTab === 'materials') bindMaterials(this, root);
+    else if (this.activeTab === 'acceptance') bindAcceptance(this, root);
+    else if (this.activeTab === 'minutes-index') bindMinutesIndex(this, root);
+    else if (this.activeTab === 'tests') bindTests(this, root);
+    else if (this.activeTab === 'ncr') bindNcr(this, root);
 
     if (this.activeTab !== 'settings') return;
 

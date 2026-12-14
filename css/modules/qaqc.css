@@ -661,3 +661,142 @@
     overflow-x: auto;
   }
 }
+
+/* ===== Đợt 2: Hồ sơ trình ký, Vật liệu, Nghiệm thu, Thí nghiệm, NCR ===== */
+.hscl-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--hscl-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+
+.hscl-filter-bar input,
+.hscl-filter-bar select {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card-subtle);
+  color: var(--text-main);
+  font-size: 0.82rem;
+}
+
+.hscl-filter-bar input {
+  min-width: 220px;
+  flex: 1;
+}
+
+.hscl-group-row td {
+  background: var(--bg-card-subtle);
+  font-weight: 800;
+  font-size: 0.8rem;
+  color: var(--text-main);
+}
+
+.hscl-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--bg-card-subtle);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hscl-pill.success {
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.hscl-pill.info {
+  background: rgba(37, 99, 235, 0.14);
+  color: #2563eb;
+}
+
+.hscl-pill.danger {
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+}
+
+.hscl-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card-subtle);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hscl-step-dot.done {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: #10b981;
+  color: #059669;
+}
+
+.hscl-alert-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.06);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.hscl-alert-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: var(--hscl-surface);
+  color: var(--danger);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hscl-alert-pill.active {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+}
+
+.hscl-doc-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.hscl-doc-tag.ok {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+.hscl-doc-tag.miss {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+}
+
+.hscl-acc-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .hscl-acc-2col {
+    grid-template-columns: 1fr;
+  }
+}
