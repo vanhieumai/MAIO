@@ -2432,16 +2432,16 @@ export class OfficeManager {
               </div>
             </td>
             <td style="text-align: center;">${escapeHtml(r.unit || unitLabel)}</td>
-            <td>
+            <td style="text-align: center;">
               ${isPctSection
-                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" data-is-pct="1" value="${fmtPctInput(r.plan)}" style="width:52px;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
-                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" value="${escapeHtml(r.plan)}">`
+                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" data-is-pct="1" value="${fmtPctInput(r.plan)}" style="width:52px;text-align:center;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
+                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="plan" value="${escapeHtml(r.plan)}" style="text-align:center;">`
               }
             </td>
-            <td>
+            <td style="text-align: center;">
               ${isPctSection
-                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" data-is-pct="1" value="${fmtPctInput(r.actual)}" style="width:52px;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
-                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" value="${escapeHtml(r.actual)}">`
+                ? `<div style="display:inline-flex;align-items:center;gap:2px;"><input type="number" step="0.1" min="0" max="200" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" data-is-pct="1" value="${fmtPctInput(r.actual)}" style="width:52px;text-align:center;"><span style="font-size:0.74rem;color:var(--text-muted);">%</span></div>`
+                : `<input type="text" class="kpi-input-inline kpi-input-num" data-kpi-sec="${secKey}" data-idx="${i}" data-field="actual" value="${escapeHtml(r.actual)}" style="text-align:center;">`
               }
             </td>
             <td style="text-align: center;">${(ratio * 100).toFixed(1)}%</td>
@@ -2565,8 +2565,8 @@ export class OfficeManager {
                   </div>
                 </td>
                 <td style="text-align: center;">${escapeHtml(ev.coopRow?.unit || 'Tháng')}</td>
-                <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="plan" value="${escapeHtml(ev.coopRow?.plan || 'Tốt')}"></td>
-                <td><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="actual" value="${escapeHtml(ev.coopRow?.actual || 'Tốt')}"></td>
+                <td style="text-align: center;"><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="plan" value="${escapeHtml(ev.coopRow?.plan || 'Tốt')}" style="text-align:center;"></td>
+                <td style="text-align: center;"><input type="text" class="kpi-input-inline kpi-input-num" data-kpi-coop="actual" value="${escapeHtml(ev.coopRow?.actual || 'Tốt')}" style="text-align:center;"></td>
                 <td style="text-align: center;">${(this.calcKpiRowRatio(ev.coopRow?.plan, ev.coopRow?.actual) * 100).toFixed(0)}%</td>
                 <td style="text-align: right;"><strong>${scores.coopScore.toFixed(2)}</strong></td>
               </tr>
