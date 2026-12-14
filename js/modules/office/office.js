@@ -3625,18 +3625,17 @@ export class OfficeManager {
         <div class="sum-sig-grid">
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
-            <div style="font-weight:bold;">Trưởng Ban ĐHDA</div>
-            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="Ký">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div style="font-weight:bold;">Trưởng Ban <span data-pdf-note-key="directorInitial" data-pdf-note="">ĐHDA</span></div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" style="height:${Math.round(74 * this.getSignerSigScale('director') / 100)}px; max-height:${Math.round(74 * this.getSignerSigScale('director') / 100)}px; max-width:${Math.round(210 * this.getSignerSigScale('director') / 100)}px; width:auto; object-fit:contain;" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div>
             <div style="font-style:italic; margin-bottom:4px;">Ngày …… tháng …… năm ${y}</div>
-            <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự Án</div>
-            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div style="font-weight:bold;">Ban Đầu Tư &amp; Quản Lý Dự <span data-pdf-note-key="deptHeadInitial" data-pdf-note="">Án</span></div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="height:${Math.round(74 * this.getSignerSigScale('deptHead') / 100)}px; max-height:${Math.round(74 * this.getSignerSigScale('deptHead') / 100)}px; max-width:${Math.round(210 * this.getSignerSigScale('deptHead') / 100)}px; width:auto; object-fit:contain;" alt="">` : ''}</div>
             <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
         </div>
-        <div data-pdf-note-key="initial" data-pdf-note="2" style="width: 24px; height: 14px; margin-left: auto; margin-top: 4px;"></div>
       </div>
     `;
 
