@@ -873,18 +873,19 @@ export class OfficeManager {
           </div>
         ` : `
           <div class="att-palette">
-          <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Chọn ô / kéo vùng rồi bấm ký hiệu để chấm:</span>
           ${ATT_CODES.map((c) => `
             <button type="button" class="att-code-chip" data-pick-code="${c.code}">
               <strong>${c.short}</strong> <span>${c.label.includes('—') ? c.label.split('—')[1].trim() : ''}</span>
             </button>
           `).join('')}
-          <span id="att-selection-badge" style="margin-left: auto; font-size: 0.76rem; font-weight: 700; color: var(--primary); background: rgba(37,99,235,0.1); padding: 3px 9px; border-radius: 999px; ${this.selectedAttCells.size ? '' : 'display:none;'}">
-            Đang chọn ${this.selectedAttCells.size} ô
+          <span id="att-selection-actions" style="margin-left: auto; display: ${this.selectedAttCells.size ? 'inline-flex' : 'none'}; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
+            <span id="att-selection-badge" style="font-size: 0.76rem; font-weight: 700; color: var(--primary); background: rgba(37,99,235,0.1); padding: 3px 9px; border-radius: 999px;">
+              Đang chọn ${this.selectedAttCells.size} ô
+            </span>
+            <button type="button" id="btn-att-clear-selection" class="button button-outline button-sm" style="padding: 3px 9px; font-size: 0.74rem; white-space: nowrap;">
+              <i class="fa-solid fa-xmark"></i> Bỏ chọn
+            </button>
           </span>
-          <button type="button" id="btn-att-clear-selection" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem; ${this.selectedAttCells.size ? '' : 'display:none;'}">
-            <i class="fa-solid fa-xmark"></i> Bỏ chọn
-          </button>
         </div>
 
         <div class="att-sheet-header">
@@ -1032,16 +1033,11 @@ export class OfficeManager {
         const key = `${cell.getAttribute('data-emp-id')}|${cell.getAttribute('data-day')}`;
         cell.classList.toggle('is-selected', this.selectedAttCells.has(key));
       });
+      const actions = container.querySelector('#att-selection-actions');
       const badge = container.querySelector('#att-selection-badge');
-      const btnClear = container.querySelector('#btn-att-clear-selection');
       const count = this.selectedAttCells.size;
-      if (badge) {
-        badge.textContent = `Đang chọn ${count} ô`;
-        badge.style.display = count > 0 ? '' : 'none';
-      }
-      if (btnClear) {
-        btnClear.style.display = count > 0 ? '' : 'none';
-      }
+      if (badge) badge.textContent = `Đang chọn ${count} ô`;
+      if (actions) actions.style.display = count > 0 ? 'inline-flex' : 'none';
     };
 
     const selectRect = (r1, c1, r2, c2, additive = false) => {
