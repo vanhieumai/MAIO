@@ -47,6 +47,22 @@ import {
   renderNcr,
   bindNcr,
 } from './hscl-quality.js?v=1.0';
+import {
+  renderSchedule,
+  bindSchedule,
+  renderDrawings,
+  bindDrawings,
+  renderSiteTeam,
+  bindSiteTeam,
+  renderDailyLog,
+  bindDailyLog,
+  renderStandards,
+  bindStandards,
+  renderTemplates,
+  bindTemplates,
+  renderAuditLog,
+  bindAuditLog,
+} from './hscl-construction.js?v=1.0';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -1723,20 +1739,26 @@ export class QaqcManager {
       contentHtml = renderTests(this);
     } else if (this.activeTab === 'ncr') {
       contentHtml = renderNcr(this);
+    } else if (this.activeTab === 'schedule') {
+      contentHtml = renderSchedule(this);
+    } else if (this.activeTab === 'drawings') {
+      contentHtml = renderDrawings(this, false);
+    } else if (this.activeTab === 'drawings-index') {
+      contentHtml = renderDrawings(this, true);
+    } else if (this.activeTab === 'site-team') {
+      contentHtml = renderSiteTeam(this);
+    } else if (this.activeTab === 'daily-log') {
+      contentHtml = renderDailyLog(this);
+    } else if (this.activeTab === 'standards') {
+      contentHtml = renderStandards(this);
+    } else if (this.activeTab === 'templates') {
+      contentHtml = renderTemplates(this);
+    } else if (this.activeTab === 'audit-log') {
+      contentHtml = renderAuditLog(this);
     } else if (this.activeTab === 'settings') {
       contentHtml = renderHsclSettings(this);
     } else {
-      const label = currentItem?.label || 'Mục đang phát triển';
-      const icon = currentItem?.icon || 'fa-layer-group';
-      contentHtml = `
-        <div class="hscl-breadcrumb">Sổ HSCL &rsaquo; ${escapeHtml(label)}</div>
-        <div class="hscl-page-header">
-          <div>
-            <h1 class="hscl-page-title">${escapeHtml(label)}</h1>
-          </div>
-        </div>
-        ${this.renderPlaceholderTab(icon, label, 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 3 (Quản lý Thi công & Thư viện).')}
-      `;
+      contentHtml = renderHsclOverview(this);
     }
 
     root.innerHTML = renderHsclShell(this, contentHtml);
@@ -1865,6 +1887,13 @@ export class QaqcManager {
     else if (this.activeTab === 'minutes-index') bindMinutesIndex(this, root);
     else if (this.activeTab === 'tests') bindTests(this, root);
     else if (this.activeTab === 'ncr') bindNcr(this, root);
+    else if (this.activeTab === 'schedule') bindSchedule(this, root);
+    else if (this.activeTab === 'drawings' || this.activeTab === 'drawings-index') bindDrawings(this, root);
+    else if (this.activeTab === 'site-team') bindSiteTeam(this, root);
+    else if (this.activeTab === 'daily-log') bindDailyLog(this, root);
+    else if (this.activeTab === 'standards') bindStandards(this, root);
+    else if (this.activeTab === 'templates') bindTemplates(this, root);
+    else if (this.activeTab === 'audit-log') bindAuditLog(this, root);
 
     if (this.activeTab !== 'settings') return;
 

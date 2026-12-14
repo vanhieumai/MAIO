@@ -31,7 +31,6 @@ export const HSCL_SIDEBAR_GROUPS = [
       { id: 'drawings', label: 'Bản vẽ', icon: 'fa-pen-ruler' },
       { id: 'drawings-index', label: 'Danh mục bản vẽ', icon: 'fa-table-list' },
       { id: 'site-team', label: 'Ban chỉ huy', icon: 'fa-users' },
-      { id: 'contracts', label: 'Hợp đồng & Thanh toán', icon: 'fa-dollar-sign' },
       { id: 'daily-log', label: 'Nhật ký', icon: 'fa-book', badgeKey: 'dailyLog' },
     ],
   },

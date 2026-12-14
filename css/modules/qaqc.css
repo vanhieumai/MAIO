@@ -800,3 +800,56 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Đợt 3: Tiến độ Gantt Chart ===== */
+.hscl-sch-inp {
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.78rem;
+}
+
+.hscl-sch-inp.dep-violation {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+  color: #dc2626;
+}
+
+.hscl-gantt-bar {
+  position: absolute;
+  top: 15px;
+  height: 12px;
+  border-radius: 4px;
+  background: #94a3b8;
+  z-index: 2;
+}
+
+.hscl-gantt-bar.submitted {
+  background: #3b82f6;
+}
+
+.hscl-gantt-bar.signed {
+  background: #10b981;
+}
+
+.hscl-gantt-bar.failed {
+  background: #ef4444;
+}
+
+.hscl-gantt-bar.dep-violation {
+  outline: 2px solid #ef4444;
+  outline-offset: 1px;
+}
+
+.hscl-gantt-diamond {
+  position: absolute;
+  top: 16px;
+  width: 9px;
+  height: 9px;
+  background: #d97706;
+  border: 1.5px solid #ffffff;
+  transform: rotate(45deg);
+  z-index: 3;
+}
