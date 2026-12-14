@@ -112,6 +112,9 @@ export class OfficeManager {
     this.selectedWeekId = '';
     this.selectedKpiEmpId = 'EMP-01';
     this.activeAttCode = 'x';
+    this.selectedAttCells = new Set();
+    this.attSelectionAnchor = null;
+    this._attSelectionMonth = null;
     this.editingAttendanceMonth = null;
     this.editingKpiMonth = null;
     this.data = null;
@@ -747,6 +750,11 @@ export class OfficeManager {
   // ==================== TAB 1: CHẤM CÔNG & ĂN CA ====================
   renderAttendanceTab(container) {
     const ym = this.selectedMonth || currentMonthIso();
+    if (this._attSelectionMonth !== ym) {
+      this.selectedAttCells.clear();
+      this.attSelectionAnchor = null;
+      this._attSelectionMonth = ym;
+    }
     const monthObj = this.data.attendanceByMonth?.[ym] || null;
     const daysCount = getDaysInMonth(ym);
     const [yearStr, monthStr] = ym.split('-');
@@ -865,12 +873,18 @@ export class OfficeManager {
           </div>
         ` : `
           <div class="att-palette">
-          <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Chọn ký hiệu rồi bấm vào ô ngày:</span>
+          <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary);">Chọn ô / kéo vùng rồi bấm ký hiệu để chấm:</span>
           ${ATT_CODES.map((c) => `
-            <button type="button" class="att-code-chip ${this.activeAttCode === c.code ? 'active' : ''}" data-pick-code="${c.code}">
+            <button type="button" class="att-code-chip" data-pick-code="${c.code}">
               <strong>${c.short}</strong> <span>${c.label.includes('—') ? c.label.split('—')[1].trim() : ''}</span>
             </button>
           `).join('')}
+          <span id="att-selection-badge" style="margin-left: auto; font-size: 0.76rem; font-weight: 700; color: var(--primary); background: rgba(37,99,235,0.1); padding: 3px 9px; border-radius: 999px; ${this.selectedAttCells.size ? '' : 'display:none;'}">
+            Đang chọn ${this.selectedAttCells.size} ô
+          </span>
+          <button type="button" id="btn-att-clear-selection" class="button button-outline button-sm" style="padding: 2px 8px; font-size: 0.74rem; ${this.selectedAttCells.size ? '' : 'display:none;'}">
+            <i class="fa-solid fa-xmark"></i> Bỏ chọn
+          </button>
         </div>
 
         <div class="att-sheet-header">
@@ -897,10 +911,10 @@ export class OfficeManager {
                 `}
               </tr>
               <tr>
-                ${dayHeaders.map((h) => `<th class="${h.isSunday ? 'is-sunday' : ''}">${h.label}</th>`).join('')}
+                ${dayHeaders.map((h, colIdx) => `<th class="${h.isSunday ? 'is-sunday' : ''}" data-select-col="${colIdx}" title="Bấm để chọn cả cột ngày ${h.key}/${monthStr}">${h.label}</th>`).join('')}
               </tr>
               <tr>
-                ${dayHeaders.map((h) => `<th class="${h.isSunday ? 'is-sunday' : ''}">${h.key}</th>`).join('')}
+                ${dayHeaders.map((h, colIdx) => `<th class="${h.isSunday ? 'is-sunday' : ''}" data-select-col="${colIdx}" title="Bấm để chọn cả cột ngày ${h.key}/${monthStr}">${h.key}</th>`).join('')}
               </tr>
             </thead>
             <tbody>
@@ -921,11 +935,13 @@ export class OfficeManager {
                 return `
                   <tr>
                     <td class="sticky-col-1">${idx + 1}</td>
-                    <td class="sticky-col-2">${escapeHtml(emp.name)}</td>
-                    ${dayHeaders.map((h) => {
+                    <td class="sticky-col-2" data-select-row="${idx}" title="Bấm để chọn cả hàng của ${escapeHtml(emp.name)}">${escapeHtml(emp.name)}</td>
+                    ${dayHeaders.map((h, colIdx) => {
                       const rawVal = dayMap[h.key] ?? '';
                       const val = rawVal === 'X' ? 'x' : rawVal;
-                      return `<td class="att-day-cell ${h.isSunday ? 'is-sunday' : ''}" data-emp-id="${emp.id}" data-day="${h.key}" data-code="${escapeHtml(val)}" title="${escapeHtml(emp.name)} — Ngày ${h.key}/${monthStr}">${escapeHtml(val)}</td>`;
+                      const selKey = `${emp.id}|${h.key}`;
+                      const isSel = this.selectedAttCells.has(selKey);
+                      return `<td class="att-day-cell ${h.isSunday ? 'is-sunday' : ''} ${isSel ? 'is-selected' : ''}" data-emp-id="${emp.id}" data-day="${h.key}" data-row-idx="${idx}" data-col-idx="${colIdx}" data-code="${escapeHtml(val)}" title="${escapeHtml(emp.name)} — Ngày ${h.key}/${monthStr}">${escapeHtml(val)}</td>`;
                     }).join('')}
                     ${isMeal ? `
                       <td><strong>${totalDays}</strong></td>
@@ -1011,26 +1027,136 @@ export class OfficeManager {
       });
     });
 
-    container.querySelectorAll('[data-pick-code]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.activeAttCode = btn.getAttribute('data-pick-code') ?? '';
-        container.querySelectorAll('[data-pick-code]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
+    const syncSelectionUI = () => {
+      container.querySelectorAll('.att-day-cell').forEach((cell) => {
+        const key = `${cell.getAttribute('data-emp-id')}|${cell.getAttribute('data-day')}`;
+        cell.classList.toggle('is-selected', this.selectedAttCells.has(key));
+      });
+      const badge = container.querySelector('#att-selection-badge');
+      const btnClear = container.querySelector('#btn-att-clear-selection');
+      const count = this.selectedAttCells.size;
+      if (badge) {
+        badge.textContent = `Đang chọn ${count} ô`;
+        badge.style.display = count > 0 ? '' : 'none';
+      }
+      if (btnClear) {
+        btnClear.style.display = count > 0 ? '' : 'none';
+      }
+    };
+
+    const selectRect = (r1, c1, r2, c2, additive = false) => {
+      if (!additive) this.selectedAttCells.clear();
+      const minR = Math.max(0, Math.min(r1, r2));
+      const maxR = Math.min(employees.length - 1, Math.max(r1, r2));
+      const minC = Math.max(0, Math.min(c1, c2));
+      const maxC = Math.min(dayHeaders.length - 1, Math.max(c1, c2));
+      for (let r = minR; r <= maxR; r++) {
+        const emp = employees[r];
+        if (!emp) continue;
+        for (let c = minC; c <= maxC; c++) {
+          const dayH = dayHeaders[c];
+          if (!dayH) continue;
+          this.selectedAttCells.add(`${emp.id}|${dayH.key}`);
+        }
+      }
+    };
+
+    let isDraggingSelection = false;
+    if (this._attMouseUpHandler) {
+      document.removeEventListener('mouseup', this._attMouseUpHandler);
+    }
+    this._attMouseUpHandler = () => {
+      isDraggingSelection = false;
+    };
+    document.addEventListener('mouseup', this._attMouseUpHandler);
+
+    container.querySelectorAll('.att-day-cell').forEach((cell) => {
+      cell.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const row = Number(cell.getAttribute('data-row-idx'));
+        const col = Number(cell.getAttribute('data-col-idx'));
+        const empId = cell.getAttribute('data-emp-id');
+        const dayKey = cell.getAttribute('data-day');
+        if (Number.isNaN(row) || Number.isNaN(col) || !empId || !dayKey) return;
+
+        if (e.shiftKey && this.attSelectionAnchor) {
+          selectRect(this.attSelectionAnchor.row, this.attSelectionAnchor.col, row, col, e.ctrlKey || e.metaKey);
+        } else if (e.ctrlKey || e.metaKey) {
+          const k = `${empId}|${dayKey}`;
+          if (this.selectedAttCells.has(k)) this.selectedAttCells.delete(k);
+          else this.selectedAttCells.add(k);
+          this.attSelectionAnchor = { row, col };
+        } else {
+          isDraggingSelection = true;
+          this.attSelectionAnchor = { row, col };
+          selectRect(row, col, row, col, false);
+        }
+        syncSelectionUI();
+      });
+
+      cell.addEventListener('mouseenter', () => {
+        if (!isDraggingSelection || !this.attSelectionAnchor) return;
+        const row = Number(cell.getAttribute('data-row-idx'));
+        const col = Number(cell.getAttribute('data-col-idx'));
+        if (Number.isNaN(row) || Number.isNaN(col)) return;
+        selectRect(this.attSelectionAnchor.row, this.attSelectionAnchor.col, row, col, false);
+        syncSelectionUI();
       });
     });
 
-    container.querySelectorAll('.att-day-cell').forEach((cell) => {
-      cell.addEventListener('click', () => {
+    container.querySelectorAll('th[data-select-col]').forEach((th) => {
+      th.addEventListener('click', (e) => {
+        const col = Number(th.getAttribute('data-select-col'));
+        if (Number.isNaN(col) || !employees.length) return;
+        if (e.shiftKey && this.attSelectionAnchor) {
+          selectRect(0, this.attSelectionAnchor.col, employees.length - 1, col, e.ctrlKey || e.metaKey);
+        } else {
+          this.attSelectionAnchor = { row: 0, col };
+          selectRect(0, col, employees.length - 1, col, e.ctrlKey || e.metaKey);
+        }
+        syncSelectionUI();
+      });
+    });
+
+    container.querySelectorAll('td[data-select-row]').forEach((td) => {
+      td.addEventListener('click', (e) => {
+        const row = Number(td.getAttribute('data-select-row'));
+        if (Number.isNaN(row) || !dayHeaders.length) return;
+        if (e.shiftKey && this.attSelectionAnchor) {
+          selectRect(this.attSelectionAnchor.row, 0, row, dayHeaders.length - 1, e.ctrlKey || e.metaKey);
+        } else {
+          this.attSelectionAnchor = { row, col: 0 };
+          selectRect(row, 0, row, dayHeaders.length - 1, e.ctrlKey || e.metaKey);
+        }
+        syncSelectionUI();
+      });
+    });
+
+    container.querySelector('#btn-att-clear-selection')?.addEventListener('click', () => {
+      this.selectedAttCells.clear();
+      this.attSelectionAnchor = null;
+      syncSelectionUI();
+    });
+
+    container.querySelectorAll('[data-pick-code]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.getAttribute('data-pick-code') ?? '';
+        if (!this.selectedAttCells.size) {
+          this.showToast('Hãy click hoặc kéo chọn vùng ô ngày trên bảng trước rồi bấm ký hiệu để chấm!', 'info');
+          return;
+        }
         if (!isAttEditable) {
           this.showToast('Tháng này đã lưu lịch sử. Hãy bấm nút "Chỉnh sửa" ở trên để sửa đổi!', 'warning');
           return;
         }
-        const empId = cell.getAttribute('data-emp-id');
-        const dayKey = cell.getAttribute('data-day');
-        if (!empId || !dayKey) return;
-        const rec = monthObj.records[empId] || (monthObj.records[empId] = { workDays: {}, mealDays: {} });
-        const targetMap = isMeal ? (rec.mealDays || (rec.mealDays = {})) : (rec.workDays || (rec.workDays = {}));
-        targetMap[dayKey] = this.activeAttCode;
+        this.selectedAttCells.forEach((cellKey) => {
+          const [empId, dayKey] = cellKey.split('|');
+          if (!empId || !dayKey) return;
+          const rec = monthObj.records[empId] || (monthObj.records[empId] = { workDays: {}, mealDays: {} });
+          const targetMap = isMeal ? (rec.mealDays || (rec.mealDays = {})) : (rec.workDays || (rec.workDays = {}));
+          targetMap[dayKey] = code;
+        });
         monthObj.updatedAt = new Date().toISOString();
         this.saveLocal();
         this.renderAttendanceTab(container);

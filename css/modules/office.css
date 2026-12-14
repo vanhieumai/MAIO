@@ -127,6 +127,16 @@
   transition: all 0.12s ease;
 }
 
+.att-code-chip:hover {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--primary);
+}
+
+.att-code-chip:active {
+  transform: scale(0.96);
+}
+
 .att-code-chip.active {
   border-color: var(--primary);
   background: rgba(37, 99, 235, 0.12);
@@ -244,6 +254,34 @@
 .att-day-cell:hover {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
+}
+
+.att-day-cell.is-selected {
+  background: rgba(37, 99, 235, 0.16) !important;
+  box-shadow: inset 0 0 0 1.5px #2563eb;
+}
+
+.att-day-cell.is-sunday.is-selected {
+  background: rgba(37, 99, 235, 0.28) !important;
+  color: #1e3a8a !important;
+  box-shadow: inset 0 0 0 1.5px #2563eb;
+}
+
+.att-day-cell.is-selected:hover {
+  outline: none;
+}
+
+.att-table thead th[data-select-col],
+.att-table tbody td.sticky-col-2[data-select-row] {
+  cursor: pointer;
+}
+
+.att-table thead th[data-select-col]:hover {
+  background: #e2e8f0;
+}
+
+.att-table tbody td.sticky-col-2[data-select-row]:hover {
+  background: rgba(37, 99, 235, 0.08);
 }
 
 .att-day-cell[data-code="P"],
