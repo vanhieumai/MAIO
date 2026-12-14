@@ -9,7 +9,8 @@ import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=28.3';
 import { financeManager } from './modules/finance/finance.js?v=6.5';
 import { officeManager } from './modules/office/office.js?v=6.1';
-import { qaqcManager } from './modules/qaqc/qaqc.js?v=1.6';
+import { qaqcManager } from './modules/qaqc/qaqc.js?v=2.0';
+import { libraryManager } from './modules/qaqc/library.js?v=1.0';
 
 class App {
   constructor() {
@@ -476,13 +477,6 @@ class App {
       btn.addEventListener('click', toggleSideMenu);
     });
 
-    document.querySelectorAll('#library-subnav-bar [data-lib-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#library-subnav-bar [data-lib-tab]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-      });
-    });
-
     closeMenuBtn?.addEventListener('click', () => {
       mobileDrawer?.classList.add('hidden');
     });
@@ -641,6 +635,8 @@ class App {
       } else {
         financeManager.render();
       }
+    } else if (viewName === 'library') {
+      libraryManager.init();
     }
   }
 

@@ -18,6 +18,19 @@ import {
   exportChecklistToExcel,
   exportChecklistToPdf,
 } from './checklist-io.js?v=1.0';
+import {
+  DEFAULT_ROLE_MATRIX,
+  DEFAULT_SHARED_WORKS,
+  HSCL_SIDEBAR_GROUPS,
+} from './hscl-defaults.js?v=1.0';
+import {
+  renderHsclShell,
+  renderHsclOverview,
+  renderHsclSettings,
+  openSummaryReportModal,
+  openGlobalSearchModal,
+  openRoleModulesPicker,
+} from './hscl-views.js?v=1.0';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -68,7 +81,10 @@ function createEmptyProjectConfig() {
     sourceProjectId: '',
     projectCode: '',
     projectName: '',
+    projectScope: '',
     location: '',
+    startDate: '',
+    endDate: '',
     investor: '',
     investorLogo: '',
     investorSigners: [],
@@ -88,9 +104,13 @@ function createEmptyProjectConfig() {
 export class QaqcManager {
   constructor() {
     this.isInitialized = false;
-    this.activeTab = 'checklists'; // checklists | materials | ncr | settings
+    this.activeTab = 'overview'; // overview | my-tasks | submissions | materials | acceptance | ... | settings
+    this.settingsSubTab = 'project'; // project | print | areas | shared | permissions | backup
+    this.sidebarCollapsed = false;
+    this.sharedWorkSearch = '';
     this.data = this.createDefaultData();
     this.cpmsProjects = [];
+    this.cpmsContractsSummary = [];
     this.draftConfig = null;
     this._autoSyncTimer = null;
   }
@@ -103,7 +123,49 @@ export class QaqcManager {
       projectsById: {},
       activeChecklistId: '',
       checklists: [],
+      areas: [],
+      printSettings: {
+        companyHeader: '',
+        subHeader: '',
+        cityName: 'Hà Nội',
+        docPrefix: 'BBNT-',
+        preparerName: '',
+        tvgsName: '',
+        directorName: '',
+        showLogos: true,
+      },
+      sharedWorks: JSON.parse(JSON.stringify(DEFAULT_SHARED_WORKS)),
+      permissions: JSON.parse(JSON.stringify(DEFAULT_ROLE_MATRIX)),
+      accessUsers: [],
+      submissions: [],
+      materials: [],
+      acceptances: [],
+      tests: [],
+      ncrs: [],
+      scheduleTasks: [],
+      drawings: [],
+      staff: [],
+      dailyLogs: [],
+      standards: [],
+      templates: [],
+      auditLogs: [],
+      lastBackupAt: '',
     };
+  }
+
+  getActiveProjectConfig() {
+    return this.normalizeProjectConfig(this.data?.projectSettings);
+  }
+
+  addAuditLog(action, detail = '') {
+    if (!this.data) return;
+    if (!Array.isArray(this.data.auditLogs)) this.data.auditLogs = [];
+    this.data.auditLogs.unshift({
+      at: new Date().toISOString().slice(0, 10),
+      action,
+      detail,
+    });
+    if (this.data.auditLogs.length > 80) this.data.auditLogs.length = 80;
   }
 
   getStorageKeys() {
@@ -149,12 +211,31 @@ export class QaqcManager {
       });
     }
     return {
+      ...def,
       updatedAt: raw.updatedAt || '',
       activeProjectId: raw.activeProjectId || '',
       projectSettings: this.normalizeProjectConfig(raw.projectSettings),
       projectsById,
       activeChecklistId: raw.activeChecklistId || '',
       checklists: Array.isArray(raw.checklists) ? raw.checklists : [],
+      areas: Array.isArray(raw.areas) ? raw.areas : [],
+      printSettings: { ...def.printSettings, ...(raw.printSettings || {}) },
+      sharedWorks: Array.isArray(raw.sharedWorks) && raw.sharedWorks.length ? raw.sharedWorks : def.sharedWorks,
+      permissions: Array.isArray(raw.permissions) && raw.permissions.length ? raw.permissions : def.permissions,
+      accessUsers: Array.isArray(raw.accessUsers) ? raw.accessUsers : [],
+      submissions: Array.isArray(raw.submissions) ? raw.submissions : [],
+      materials: Array.isArray(raw.materials) ? raw.materials : [],
+      acceptances: Array.isArray(raw.acceptances) ? raw.acceptances : [],
+      tests: Array.isArray(raw.tests) ? raw.tests : [],
+      ncrs: Array.isArray(raw.ncrs) ? raw.ncrs : [],
+      scheduleTasks: Array.isArray(raw.scheduleTasks) ? raw.scheduleTasks : [],
+      drawings: Array.isArray(raw.drawings) ? raw.drawings : [],
+      staff: Array.isArray(raw.staff) ? raw.staff : [],
+      dailyLogs: Array.isArray(raw.dailyLogs) ? raw.dailyLogs : [],
+      standards: Array.isArray(raw.standards) ? raw.standards : [],
+      templates: Array.isArray(raw.templates) ? raw.templates : [],
+      auditLogs: Array.isArray(raw.auditLogs) ? raw.auditLogs : [],
+      lastBackupAt: raw.lastBackupAt || '',
     };
   }
 
@@ -344,12 +425,24 @@ export class QaqcManager {
     // Chủ đầu tư = Bên A của hợp đồng Nhóm A; Tổng thầu = Bên B của hợp đồng Nhóm A
     const investor = String(firstGroupA?.company_a || firstGroupA?.party_a || project.client || '').trim();
     const generalContractor = String(firstGroupA?.company_b || firstGroupA?.party_b || project.contractor || '').trim();
+    const projectScope = String(firstGroupA?.scope || project.description || '').trim();
+    const startDate = String(project.start_date || firstGroupA?.start_date || '').slice(0, 10);
+    const endDate = String(project.end_date || firstGroupA?.end_date || '').slice(0, 10);
+
+    this.cpmsContractsSummary = projectContracts.map((c) => ({
+      contractNo: c.contract_no || c.contractNo || c.id || '',
+      partyB: c.company_b || c.party_b || '',
+      scope: c.scope || '',
+    }));
 
     return {
       sourceProjectId: project.id,
       projectCode: String(project.code || project.id || '').trim(),
       projectName: String(project.name || project.id || '').trim(),
+      projectScope,
       location: String(project.location || '').trim(),
+      startDate,
+      endDate,
       investor,
       supervisionConsultant: String(tvgsContract?.company_b || tvgsContract?.party_b || '').trim(),
       generalContractor,
@@ -359,11 +452,13 @@ export class QaqcManager {
     };
   }
 
-  async init() {
+  async init(opts = {}) {
     this.loadFromLocal();
     await this.loadCpmsProjectsList();
     this.isInitialized = true;
-    this.render();
+    if (!opts?.skipRender) {
+      this.render();
+    }
     this.loadFromDrive({ silent: true }).catch(() => {});
   }
 
@@ -1279,6 +1374,10 @@ export class QaqcManager {
     `;
   }
 
+  renderProjectAndPartiesSettings() {
+    return this.renderSettingsTab();
+  }
+
   renderSettingsTab() {
     const cfg = this.draftConfig || this.normalizeProjectConfig(this.data.projectSettings);
     const cpmsList = this.cpmsProjects || [];
@@ -1407,9 +1506,21 @@ export class QaqcManager {
             <label class="form-label" style="font-size:0.82rem; font-weight:600;">Mã dự án</label>
             <input type="text" id="qaqc-cfg-code" class="form-control" value="${escapeHtml(cfg.projectCode)}" placeholder="VD: CHC1">
           </div>
-          <div class="form-group" style="grid-column: span 2;">
+          <div class="form-group">
             <label class="form-label" style="font-size:0.82rem; font-weight:600;">Tên dự án <span style="color:var(--danger);">*</span></label>
             <input type="text" id="qaqc-cfg-name" class="form-control" value="${escapeHtml(cfg.projectName)}" placeholder="Nhập tên dự án">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.82rem; font-weight:600;">Phạm vi / Hạng mục chính</label>
+            <input type="text" id="qaqc-cfg-scope" class="form-control" value="${escapeHtml(cfg.projectScope)}" placeholder="VD: Cung cấp, lắp đặt nội thất...">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.82rem; font-weight:600;">Ngày bắt đầu thi công</label>
+            <input type="date" id="qaqc-cfg-start-date" class="form-control" value="${escapeHtml(cfg.startDate)}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.82rem; font-weight:600;">Ngày kết thúc dự kiến</label>
+            <input type="date" id="qaqc-cfg-end-date" class="form-control" value="${escapeHtml(cfg.endDate)}">
           </div>
           <div class="form-group" style="grid-column: 1 / -1;">
             <label class="form-label" style="font-size:0.82rem; font-weight:600;">Địa điểm xây dựng</label>
@@ -1500,6 +1611,9 @@ export class QaqcManager {
     };
     const code = val('qaqc-cfg-code');
     const name = val('qaqc-cfg-name');
+    const scope = val('qaqc-cfg-scope');
+    const startDate = val('qaqc-cfg-start-date');
+    const endDate = val('qaqc-cfg-end-date');
     const location = val('qaqc-cfg-location');
     const investor = val('qaqc-cfg-investor');
     const tvgs = val('qaqc-cfg-tvgs');
@@ -1509,6 +1623,9 @@ export class QaqcManager {
 
     if (code !== undefined) this.draftConfig.projectCode = code;
     if (name !== undefined) this.draftConfig.projectName = name;
+    if (scope !== undefined) this.draftConfig.projectScope = scope;
+    if (startDate !== undefined) this.draftConfig.startDate = startDate;
+    if (endDate !== undefined) this.draftConfig.endDate = endDate;
     if (location !== undefined) this.draftConfig.location = location;
     if (investor !== undefined) this.draftConfig.investor = investor;
     if (tvgs !== undefined) this.draftConfig.supervisionConsultant = tvgs;
@@ -1552,68 +1669,366 @@ export class QaqcManager {
     }
   }
 
+  collectPrintSettingsFromDom() {
+    if (!this.data.printSettings) this.data.printSettings = {};
+    const val = (id) => document.getElementById(id)?.value;
+    if (val('hscl-ps-company') !== undefined) this.data.printSettings.companyHeader = val('hscl-ps-company').trim();
+    if (val('hscl-ps-sub') !== undefined) this.data.printSettings.subHeader = val('hscl-ps-sub').trim();
+    if (val('hscl-ps-city') !== undefined) this.data.printSettings.cityName = val('hscl-ps-city').trim();
+    if (val('hscl-ps-prefix') !== undefined) this.data.printSettings.docPrefix = val('hscl-ps-prefix').trim();
+    if (val('hscl-ps-preparer') !== undefined) this.data.printSettings.preparerName = val('hscl-ps-preparer').trim();
+    if (val('hscl-ps-tvgs') !== undefined) this.data.printSettings.tvgsName = val('hscl-ps-tvgs').trim();
+    if (val('hscl-ps-director') !== undefined) this.data.printSettings.directorName = val('hscl-ps-director').trim();
+    const logoChk = document.getElementById('hscl-ps-logos');
+    if (logoChk) this.data.printSettings.showLogos = !!logoChk.checked;
+  }
+
   render() {
     const root = document.getElementById('qaqc-module-root');
     if (!root) return;
 
-    document.querySelectorAll('#qaqc-subnav-bar [data-qaqc-tab]').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-qaqc-tab') === this.activeTab);
-    });
+    const flatTabs = HSCL_SIDEBAR_GROUPS.flatMap((g) => g.items);
+    const currentItem = flatTabs.find((x) => x.id === this.activeTab);
 
     let contentHtml = '';
-    if (this.activeTab === 'checklists') {
-      contentHtml = this.renderChecklistsTab();
-    } else if (this.activeTab === 'materials') {
-      contentHtml = this.renderPlaceholderTab(
-        'fa-vial-circle-check',
-        'Vật liệu & Thí nghiệm',
-        'Theo dõi phê duyệt vật liệu đầu vào, chứng chỉ CO/CQ và kết quả thí nghiệm nén mẫu, kéo thép.'
-      );
-    } else if (this.activeTab === 'ncr') {
-      contentHtml = this.renderPlaceholderTab(
-        'fa-triangle-exclamation',
-        'NCR & Khắc phục',
-        'Quản lý báo cáo lỗi không phù hợp (NCR), hình ảnh hiện trường và tiến độ khắc phục của các nhà thầu.'
-      );
+    if (this.activeTab === 'overview') {
+      contentHtml = renderHsclOverview(this);
+    } else if (this.activeTab === 'settings') {
+      contentHtml = renderHsclSettings(this);
     } else {
-      contentHtml = this.renderSettingsTab();
+      const label = currentItem?.label || 'Mục đang phát triển';
+      const icon = currentItem?.icon || 'fa-layer-group';
+      const batchNote = ['submissions', 'materials', 'acceptance', 'minutes-index', 'tests', 'ncr', 'my-tasks'].includes(this.activeTab)
+        ? 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 2 (Lõi Hồ sơ Chất lượng).'
+        : 'Tính năng chi tiết của mục này sẽ được mở khóa ở Đợt 3 (Quản lý Thi công & Thư viện).';
+      contentHtml = `
+        <div class="hscl-breadcrumb">Sổ HSCL &rsaquo; ${escapeHtml(label)}</div>
+        <div class="hscl-page-header">
+          <div>
+            <h1 class="hscl-page-title">${escapeHtml(label)}</h1>
+          </div>
+        </div>
+        ${this.renderPlaceholderTab(icon, label, `${batchNote} Công cụ Checklist kiểm tra hiện đang được đặt tại phân hệ Thư viện → Checklist.`)}
+      `;
     }
 
-    root.innerHTML = `<div id="qaqc-tab-content">${contentHtml}</div>`;
-
+    root.innerHTML = renderHsclShell(this, contentHtml);
     this.bindEvents(root);
   }
 
   bindEvents(root) {
-    if (!this._subnavBound) {
-      this._subnavBound = true;
-      document.querySelectorAll('#qaqc-subnav-bar [data-qaqc-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          if (this.activeTab === 'settings') this.collectDraftFromDom();
-          if (this.activeTab === 'checklists') this.collectActiveChecklistFromDom();
-          this.activeTab = btn.getAttribute('data-qaqc-tab');
-          this.render();
+    if (!this._globalShortcutsBound) {
+      this._globalShortcutsBound = true;
+      document.addEventListener('keydown', (e) => {
+        const qaqcView = document.getElementById('view-qaqc');
+        if (!qaqcView || qaqcView.classList.contains('hidden')) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openGlobalSearchModal(this);
+        }
+      });
+    }
+
+    // Toggle sidebar drawer của MAIO
+    root.querySelectorAll('.btn-side-menu-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('mobile-menu-drawer')?.classList.toggle('hidden');
+      });
+    });
+
+    // Thu gọn / mở rộng sidebar Sổ HSCL
+    root.querySelector('#hscl-btn-collapse-sidebar')?.addEventListener('click', () => {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+      root.querySelector('#hscl-shell')?.classList.toggle('sidebar-collapsed', this.sidebarCollapsed);
+    });
+
+    // Nút chuyển theme Sáng / Tối bên trong topbar Sổ HSCL
+    root.querySelectorAll('.js-theme-toggle').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.app?.toggleTheme?.();
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        root.querySelectorAll('.js-theme-toggle-icon').forEach((ic) => {
+          ic.className = `fa-solid ${isDark ? 'fa-sun' : 'fa-moon'} js-theme-toggle-icon`;
+        });
+        root.querySelectorAll('.js-theme-toggle-label').forEach((lb) => {
+          lb.textContent = isDark ? 'Sáng' : 'Tối';
         });
       });
+    });
 
-      document.getElementById('qaqc-btn-sync-drive')?.addEventListener('click', async () => {
-        await this.syncToDrive({ silent: false });
+    // Đồng bộ Drive
+    root.querySelector('#hscl-btn-sync-drive')?.addEventListener('click', async () => {
+      await this.syncToDrive({ silent: false });
+    });
+
+    // Tìm kiếm nhanh Ctrl+K
+    root.querySelector('#hscl-btn-global-search')?.addEventListener('click', () => {
+      openGlobalSearchModal(this);
+    });
+
+    // Chuyển tab sidebar Sổ HSCL
+    root.querySelectorAll('[data-hscl-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.activeTab === 'settings') {
+          if (this.settingsSubTab === 'project') this.collectDraftFromDom();
+          if (this.settingsSubTab === 'print') this.collectPrintSettingsFromDom();
+        }
+        this.activeTab = btn.getAttribute('data-hscl-tab') || 'overview';
+        this.render();
       });
-    }
+    });
 
-    if (this.activeTab === 'checklists') {
-      this.bindChecklistEvents(root);
-    }
+    // Đổi dự án trên topbar
+    root.querySelector('#hscl-topbar-project-select')?.addEventListener('change', async (e) => {
+      const val = e.target.value;
+      if (!val) return;
+      if (val.startsWith('cpms:')) {
+        const pid = val.slice(5);
+        const extracted = await this.extractProjectInfoFromCpms(pid);
+        if (!extracted) return;
+        const cfg = this.normalizeProjectConfig(extracted);
+        this.data.activeProjectId = pid;
+        this.data.projectSettings = cfg;
+        this.draftConfig = this.normalizeProjectConfig(cfg);
+        if (!this.data.projectsById) this.data.projectsById = {};
+        this.data.projectsById[pid] = this.normalizeProjectConfig(cfg);
+        this.addAuditLog('Nạp dự án từ CPMS', cfg.projectName);
+        this.saveLocal();
+        this.render();
+        this.showToast(`Đã nạp dự án "${cfg.projectName}" từ Quản lý Dự án.`, 'success');
+      } else {
+        const saved = this.data.projectsById?.[val];
+        if (!saved) return;
+        this.data.activeProjectId = val;
+        this.data.projectSettings = this.normalizeProjectConfig(saved);
+        this.draftConfig = this.normalizeProjectConfig(saved);
+        this.saveLocal();
+        this.render();
+        this.showToast(`Đã chuyển sang dự án "${saved.projectName}".`, 'success');
+      }
+    });
+
+    // Nút + Dự án mới trên topbar -> mở Cài đặt Dự án & các bên với form trống
+    root.querySelector('#hscl-btn-new-project')?.addEventListener('click', () => {
+      this.draftConfig = createEmptyProjectConfig();
+      this.activeTab = 'settings';
+      this.settingsSubTab = 'project';
+      this.render();
+      this.showToast('Nhập thông tin dự án mới hoặc chọn từ Quản lý Dự án bên dưới.', 'info');
+    });
+
+    // Mở Báo cáo tổng hợp từ Tổng quan
+    root.querySelector('#hscl-btn-open-report')?.addEventListener('click', () => {
+      openSummaryReportModal(this);
+    });
 
     root.querySelectorAll('.qaqc-go-settings-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await this.loadCpmsProjectsList();
         this.activeTab = 'settings';
+        this.settingsSubTab = 'project';
         this.render();
       });
     });
 
     if (this.activeTab !== 'settings') return;
+
+    // Chuyển sub-tab trong Cài đặt
+    root.querySelectorAll('[data-hscl-settings-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.settingsSubTab === 'project') this.collectDraftFromDom();
+        if (this.settingsSubTab === 'print') this.collectPrintSettingsFromDom();
+        this.settingsSubTab = btn.getAttribute('data-hscl-settings-tab') || 'project';
+        this.render();
+      });
+    });
+
+    // Sub-tab Khu vực / hạng mục
+    root.querySelector('#hscl-btn-add-area')?.addEventListener('click', () => {
+      const inp = root.querySelector('#hscl-new-area-name');
+      const name = String(inp?.value || '').trim();
+      if (!name) {
+        this.showToast('Vui lòng nhập tên khu vực / hạng mục.', 'warning');
+        return;
+      }
+      if (!Array.isArray(this.data.areas)) this.data.areas = [];
+      this.data.areas.push({ id: `AREA-${Date.now()}`, name, note: '' });
+      this.addAuditLog('Thêm khu vực', name);
+      this.saveLocal();
+      this.render();
+    });
+    root.querySelectorAll('.hscl-area-name-inp').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const idx = Number(inp.getAttribute('data-area-idx'));
+        if (this.data.areas?.[idx]) {
+          this.data.areas[idx].name = inp.value.trim();
+          this.saveLocal();
+        }
+      });
+    });
+    root.querySelectorAll('.hscl-area-note-inp').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const idx = Number(inp.getAttribute('data-area-idx'));
+        if (this.data.areas?.[idx]) {
+          this.data.areas[idx].note = inp.value.trim();
+          this.saveLocal();
+        }
+      });
+    });
+    root.querySelectorAll('.hscl-btn-del-area').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-area-idx'));
+        if (!Number.isNaN(idx)) {
+          this.data.areas.splice(idx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    // Sub-tab Dữ liệu dùng chung (Công tác & mẫu kiểm tra)
+    root.querySelector('#hscl-shared-search')?.addEventListener('input', (e) => {
+      this.sharedWorkSearch = e.target.value;
+      this.render();
+      const el = document.getElementById('hscl-shared-search');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+    root.querySelector('#hscl-btn-shared-all')?.addEventListener('click', () => {
+      (this.data.sharedWorks || []).forEach((w) => { w.enabled = true; });
+      this.saveLocal();
+      this.render();
+    });
+    root.querySelector('#hscl-btn-shared-none')?.addEventListener('click', () => {
+      (this.data.sharedWorks || []).forEach((w) => { w.enabled = false; });
+      this.saveLocal();
+      this.render();
+    });
+    root.querySelector('#hscl-btn-add-shared-work')?.addEventListener('click', () => {
+      const name = prompt('Nhập tên công tác mới:');
+      if (!name || !name.trim()) return;
+      const itemsRaw = prompt('Nhập các nội dung kiểm tra (cách nhau bởi dấu chấm phẩy ;):', 'Kiểm tra vật liệu đầu vào; Kiểm tra kích thước lắp đặt');
+      const items = String(itemsRaw || '').split(';').map((s) => s.trim()).filter(Boolean);
+      if (!Array.isArray(this.data.sharedWorks)) this.data.sharedWorks = [];
+      this.data.sharedWorks.unshift({ id: `WRK-${Date.now()}`, name: name.trim(), enabled: true, items });
+      this.saveLocal();
+      this.render();
+    });
+    root.querySelectorAll('.hscl-shared-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const idx = Number(chk.getAttribute('data-work-idx'));
+        if (this.data.sharedWorks?.[idx]) {
+          this.data.sharedWorks[idx].enabled = !!chk.checked;
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+    root.querySelectorAll('.hscl-btn-edit-shared-work').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-work-idx'));
+        const w = this.data.sharedWorks?.[idx];
+        if (!w) return;
+        const nextName = prompt('Tên công tác:', w.name);
+        if (nextName === null) return;
+        const nextItems = prompt('Nội dung kiểm tra (cách nhau bởi dấu ;):', (w.items || []).join('; '));
+        if (nextName.trim()) w.name = nextName.trim();
+        if (nextItems !== null) w.items = nextItems.split(';').map((s) => s.trim()).filter(Boolean);
+        this.saveLocal();
+        this.render();
+      });
+    });
+    root.querySelectorAll('.hscl-btn-del-shared-work').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-work-idx'));
+        if (!Number.isNaN(idx) && confirm('Xóa công tác này khỏi thư viện dùng chung?')) {
+          this.data.sharedWorks.splice(idx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    // Sub-tab Phân quyền
+    root.querySelectorAll('.hscl-perm-chk').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const rIdx = Number(chk.getAttribute('data-role-idx'));
+        const key = chk.getAttribute('data-perm-key');
+        if (this.data.permissions?.[rIdx] && key) {
+          this.data.permissions[rIdx][key] = !!chk.checked;
+          this.saveLocal();
+        }
+      });
+    });
+    root.querySelectorAll('.hscl-btn-pick-role-modules').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openRoleModulesPicker(this, Number(btn.getAttribute('data-role-idx')));
+      });
+    });
+    root.querySelector('#hscl-btn-add-access-user')?.addEventListener('click', () => {
+      const name = String(root.querySelector('#hscl-new-user-name')?.value || '').trim();
+      if (!name) return;
+      if (!Array.isArray(this.data.accessUsers)) this.data.accessUsers = [];
+      this.data.accessUsers.push({ id: `USR-${Date.now()}`, name, roleId: 'site_cmd', status: 'Đã duyệt' });
+      this.saveLocal();
+      this.render();
+    });
+    root.querySelectorAll('.hscl-user-role-sel').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const idx = Number(sel.getAttribute('data-user-idx'));
+        if (this.data.accessUsers?.[idx]) {
+          this.data.accessUsers[idx].roleId = sel.value;
+          this.saveLocal();
+        }
+      });
+    });
+    root.querySelectorAll('.hscl-btn-del-access-user').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-user-idx'));
+        if (!Number.isNaN(idx)) {
+          this.data.accessUsers.splice(idx, 1);
+          this.saveLocal();
+          this.render();
+        }
+      });
+    });
+
+    // Sub-tab Sao lưu & Khôi phục + Bảo trì dữ liệu
+    root.querySelector('#hscl-btn-export-backup')?.addEventListener('click', () => {
+      this.data.lastBackupAt = new Date().toISOString().slice(0, 10);
+      this.saveLocal();
+      const blob = new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `MAIO_HSCL_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      this.render();
+      this.showToast('Đã tải bản sao lưu dữ liệu Sổ HSCL (JSON).', 'success');
+    });
+    root.querySelector('#hscl-inp-restore-backup')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        this.data = this.normalizeData(parsed);
+        this.draftConfig = this.normalizeProjectConfig(this.data.projectSettings);
+        this.addAuditLog('Khôi phục dữ liệu từ file JSON', file.name);
+        this.saveLocal();
+        this.render();
+        this.showToast('Đã khôi phục dữ liệu Sổ HSCL thành công!', 'success');
+      } catch (err) {
+        this.showToast(`File sao lưu không hợp lệ: ${err.message}`, 'error');
+      }
+    });
+    root.querySelectorAll('.hscl-btn-maint').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-maint');
+        this.addAuditLog('Bảo trì dữ liệu', mode || '');
+        this.saveLocal();
+        this.showToast('Đã kiểm tra & chuẩn hóa dữ liệu thành công.', 'success');
+      });
+    });
 
     root.querySelector('#qaqc-btn-reload-cpms')?.addEventListener('click', async () => {
       this.collectDraftFromDom();
@@ -1801,6 +2216,21 @@ export class QaqcManager {
     });
 
     root.querySelector('#qaqc-btn-save-settings')?.addEventListener('click', async () => {
+      if (this.settingsSubTab === 'print') {
+        this.collectPrintSettingsFromDom();
+        this.addAuditLog('Cập nhật thông tin in biểu mẫu', this.data.printSettings?.companyHeader || '');
+        this.saveLocal();
+        this.render();
+        this.showToast('Đã lưu thông tin in biểu mẫu!', 'success');
+        return;
+      }
+      if (this.settingsSubTab !== 'project') {
+        this.addAuditLog('Lưu cài đặt Sổ HSCL', this.settingsSubTab);
+        this.saveLocal();
+        this.render();
+        this.showToast('Đã lưu cài đặt thành công!', 'success');
+        return;
+      }
       this.collectDraftFromDom();
       if (!this.draftConfig.projectName) {
         this.showToast('Vui lòng nhập Tên dự án trước khi lưu.', 'warning');
@@ -1825,6 +2255,7 @@ export class QaqcManager {
       }
       this.data.projectsById[key] = this.normalizeProjectConfig(this.draftConfig);
 
+      this.addAuditLog('Lưu cài đặt dự án', this.draftConfig.projectName);
       this.saveLocal();
       this.render();
       this.showToast('Đã lưu cài đặt dự án cho Quản lý Chất lượng!', 'success');

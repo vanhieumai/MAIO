@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/modules/cpms.css?v=11.7">
   <link rel="stylesheet" href="css/modules/finance.css?v=1.4">
   <link rel="stylesheet" href="css/modules/office.css?v=1.2">
+  <link rel="stylesheet" href="css/modules/qaqc.css?v=1.0">
   <script>
     (function () {
       try {
@@ -482,37 +483,8 @@
         </div>
       </div>
 
-      <!-- 2B. PHÂN HỆ QUẢN LÝ CHẤT LƯỢNG -->
+      <!-- 2B. PHÂN HỆ QUẢN LÝ CHẤT LƯỢNG (SỔ HSCL) -->
       <div id="view-qaqc" class="view-panel hidden">
-        <div id="qaqc-subnav-bar" class="cpms-subnav-tabs">
-          <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
-            <i class="fa-solid fa-bars"></i>
-          </button>
-          <span class="subnav-divider" aria-hidden="true"></span>
-          <button type="button" class="cpms-subtab-btn active" data-qaqc-tab="checklists">
-            <i class="fa-solid fa-list-check"></i> Nghiệm thu
-          </button>
-          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="materials">
-            <i class="fa-solid fa-vial-circle-check"></i> Vật liệu & TN
-          </button>
-          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="ncr">
-            <i class="fa-solid fa-triangle-exclamation"></i> NCR
-          </button>
-          <button type="button" class="cpms-subtab-btn" data-qaqc-tab="settings">
-            <i class="fa-solid fa-gear"></i> Cài đặt
-          </button>
-          <div class="subnav-right-actions">
-            <button type="button" id="qaqc-btn-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Chất lượng lên Google Drive">
-              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
-              <span>Đồng bộ</span>
-            </button>
-            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
-              <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
-              <span class="js-theme-toggle-label">Tối</span>
-            </button>
-          </div>
-        </div>
-
         <div id="qaqc-module-root"></div>
       </div>
 
@@ -585,7 +557,10 @@
             <i class="fa-solid fa-bars"></i>
           </button>
           <span class="subnav-divider" aria-hidden="true"></span>
-          <button type="button" class="cpms-subtab-btn active" data-lib-tab="rules">
+          <button type="button" class="cpms-subtab-btn active" data-lib-tab="checklist">
+            <i class="fa-solid fa-clipboard-check"></i> Checklist
+          </button>
+          <button type="button" class="cpms-subtab-btn" data-lib-tab="rules">
             <i class="fa-solid fa-book"></i> Quy chuẩn
           </button>
           <button type="button" class="cpms-subtab-btn" data-lib-tab="templates">
@@ -602,13 +577,7 @@
           </div>
         </div>
 
-        <div class="card" style="text-align: center; padding: 48px;">
-          <i class="fa-solid fa-book-open" style="font-size: 3rem; color: var(--primary); margin-bottom: 16px;"></i>
-          <h2 style="font-size: 1.3rem; font-weight: 700; margin-bottom: 8px;">Phân hệ Thư viện đang sẵn sàng</h2>
-          <p style="color: var(--text-muted); max-width: 600px; margin: 0 auto 20px;">
-            Không gian tập trung tài liệu, biểu mẫu và hướng dẫn dùng chung cho các phân hệ. Sẽ tiếp tục mở rộng kết nối đồng bộ thư mục tại <code>MAIO_Data/04_ThuVien/</code>.
-          </p>
-        </div>
+        <div id="library-module-root"></div>
       </div>
 
       <!-- 5. HỒ SƠ CÁ NHÂN (POPUP MODAL) -->
@@ -761,6 +730,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=45.5"></script>
+  <script type="module" src="js/app.js?v=46.0"></script>
 </body>
 </html>
