@@ -3109,6 +3109,75 @@ export class OfficeManager {
     return emp.signature || this.data?.empSignatures?.[emp.id] || '';
   }
 
+  getEmployeeSigScale(emp) {
+    if (!emp) return 100;
+    const v = Number(emp.sigScale ?? this.data?.empSigScales?.[emp.id] ?? 100);
+    return Number.isFinite(v) ? Math.max(40, Math.min(180, v)) : 100;
+  }
+
+  getSignerSigScale(key) {
+    const v = Number(this.data?.settings?.signers?.[`${key}SigScale`] ?? 100);
+    return Number.isFinite(v) ? Math.max(40, Math.min(180, v)) : 100;
+  }
+
+  async trimSignatureImageDataUrl(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return dataUrl;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          if (!w || !h) { resolve(dataUrl); return; }
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const { data } = ctx.getImageData(0, 0, w, h);
+          let minX = w;
+          let minY = h;
+          let maxX = -1;
+          let maxY = -1;
+          for (let y = 0; y < h; y += 1) {
+            for (let x = 0; x < w; x += 1) {
+              const i = (y * w + x) * 4;
+              const r = data[i];
+              const g = data[i + 1];
+              const b = data[i + 2];
+              const a = data[i + 3];
+              const isInk = a > 20 && (r < 242 || g < 242 || b < 242);
+              if (isInk) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX < minX || maxY < minY) { resolve(dataUrl); return; }
+          const pad = 4;
+          minX = Math.max(0, minX - pad);
+          minY = Math.max(0, minY - pad);
+          maxX = Math.min(w - 1, maxX + pad);
+          maxY = Math.min(h - 1, maxY + pad);
+          const cw = maxX - minX + 1;
+          const ch = maxY - minY + 1;
+          const out = document.createElement('canvas');
+          out.width = cw;
+          out.height = ch;
+          const octx = out.getContext('2d');
+          octx.drawImage(c, minX, minY, cw, ch, 0, 0, cw, ch);
+          resolve(out.toDataURL('image/png'));
+        } catch (_) {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
   async ensurePdfLib() {
     const getLib = () => window.PDFLib || window.PDFLIB;
     if (getLib()) return getLib();
@@ -3336,31 +3405,40 @@ export class OfficeManager {
         </div>
       `;
 
+      const sigImgStyle = (scalePct, baseH = 54, baseW = 160) => {
+        const ratio = Math.max(40, Math.min(180, Number(scalePct) || 100)) / 100;
+        return `max-height:${Math.round(baseH * ratio)}px; max-width:${Math.round(baseW * ratio)}px;`;
+      };
+      const hrScale = this.getSignerSigScale('hr');
+      const deptHeadScale = this.getSignerSigScale('deptHead');
+      const directorScale = this.getSignerSigScale('director');
+      const empScale = this.getEmployeeSigScale(emp);
+
       const footerSigHtml = `
         <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div class="sig-grid-4">
           <div class="sig-col">
             <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
-            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" style="${sigImgStyle(hrScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
-            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="${sigImgStyle(deptHeadScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban ĐH dự án</div>
-            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" style="${sigImgStyle(directorScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" style="${sigImgStyle(empScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(emp.name)}</div>
           </div>
         </div>
@@ -3486,31 +3564,40 @@ export class OfficeManager {
           <div>Chức danh: <strong>${escapeHtml(emp.role || '')}</strong></div>
         </div>
       `;
+      const sigImgStyle = (scalePct, baseH = 54, baseW = 160) => {
+        const ratio = Math.max(40, Math.min(180, Number(scalePct) || 100)) / 100;
+        return `max-height:${Math.round(baseH * ratio)}px; max-width:${Math.round(baseW * ratio)}px;`;
+      };
+      const hrScale = this.getSignerSigScale('hr');
+      const deptHeadScale = this.getSignerSigScale('deptHead');
+      const directorScale = this.getSignerSigScale('director');
+      const empScale = this.getEmployeeSigScale(emp);
+
       const footerSigHtml = `
         <div class="kpi-date-right">Hà Nội, ngày ${pad2(daysCount)} tháng ${m} năm ${y}</div>
         <div class="sig-grid-4">
           <div class="sig-col">
             <div data-pdf-note-key="hrInitial" data-pdf-note="2" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Phòng Nhân sự và Quan hệ công chúng</div>
-            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="hr" data-pdf-note="3">${sig.hrSig ? `<img src="${sig.hrSig}" style="${sigImgStyle(hrScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="deptHeadInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban Đầu tư và Quản lý dự án</div>
-            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="deptHead" data-pdf-note="1">${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="${sigImgStyle(deptHeadScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="directorInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">Trưởng ban ĐH dự án</div>
-            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="director" data-pdf-note="">${sig.directorSig ? `<img src="${sig.directorSig}" style="${sigImgStyle(directorScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
           </div>
           <div class="sig-col">
             <div data-pdf-note-key="employeeInitial" data-pdf-note="" style="width: 20px; height: 10px; margin: -6px -14px 4px auto;"></div>
             <div class="sig-role">${isPlan ? 'Người lập' : 'Cán bộ nhân viên'}</div>
-            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" alt="">` : ''}</div>
+            <div class="sig-img-wrap" data-pdf-note-key="employee" data-pdf-note="">${empSig ? `<img src="${empSig}" style="${sigImgStyle(empScale)}" alt="">` : ''}</div>
             <div class="sig-name">${escapeHtml(emp.name)}</div>
           </div>
         </div>
@@ -3565,8 +3652,8 @@ export class OfficeManager {
       .page-break { page-break-before: always; }
       .sum-title { text-align: center; font-size: 13.5pt; font-weight: bold; line-height: 1.35; margin: 6px 0 12px; }
       .sum-meta { font-size: 10.5pt; line-height: 1.5; margin-bottom: 12px; }
-      .pdf-page table { width: 100%; border-collapse: collapse; }
-      .pdf-page th, .pdf-page td { border: 0.5pt solid #64748b; padding: 3.2px 5px; vertical-align: middle; }
+      .pdf-page table { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 1px solid #334155; border-left: 1px solid #334155; }
+      .pdf-page th, .pdf-page td { border: none; border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 3.2px 5px; vertical-align: middle; }
       .sum-tbl { font-size: 10.5pt; }
       .sum-tbl th { font-weight: bold; text-align: center; padding: 5px; }
       .sum-sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; text-align: center; font-size: 10.5pt; }
@@ -4103,8 +4190,17 @@ export class OfficeManager {
           <input type="text" data-sig-field="${keyPrefix}Name" value="${escapeHtml(nameVal || '')}">
         </div>
         <div class="sig-preview-box" style="margin-bottom: 8px;">
-          ${sigVal ? `<img src="${sigVal}" alt="Chữ ký">` : '<span style="font-size: 0.75rem; color: var(--text-muted);">Chưa có ảnh chữ ký</span>'}
+          ${sigVal ? `<img src="${sigVal}" style="max-height:${Math.round(54 * this.getSignerSigScale(keyPrefix) / 100)}px; max-width:${Math.round(160 * this.getSignerSigScale(keyPrefix) / 100)}px; object-fit:contain;" alt="Chữ ký">` : '<span style="font-size: 0.75rem; color: var(--text-muted);">Chưa có ảnh chữ ký</span>'}
         </div>
+        ${sigVal ? `
+          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 0.75rem;">
+            <span style="color: var(--text-muted); white-space: nowrap;">Cỡ: <strong id="lbl-sig-scale-${keyPrefix}">${this.getSignerSigScale(keyPrefix)}%</strong></span>
+            <input type="range" min="50" max="150" step="5" class="inp-sig-scale" data-sig-key="${keyPrefix}" value="${this.getSignerSigScale(keyPrefix)}" style="flex: 1; accent-color: #2563eb;">
+            <button type="button" class="button button-outline button-sm btn-trim-sig" data-sig-key="${keyPrefix}" title="Tự động cắt viền trắng thừa quanh chữ ký" style="padding: 2px 7px; font-size: 0.72rem;">
+              <i class="fa-solid fa-crop-simple"></i> Cắt viền
+            </button>
+          </div>
+        ` : ''}
         <div style="display: flex; gap: 6px;">
           <input type="file" id="inp-sig-file-${keyPrefix}" accept="image/png,image/jpeg,image/jpg" style="display: none;">
           <button type="button" class="button button-outline button-sm btn-upload-sig" data-sig-key="${keyPrefix}" style="flex: 1;">
@@ -4278,6 +4374,8 @@ export class OfficeManager {
                       <input type="file" id="inp-emp-sig-${idx}" accept="image/png,image/jpeg,image/jpg" style="display:none;" data-emp-sig-file="${idx}">
                       ${empSig
                         ? `<img src="${empSig}" alt="Chữ ký" style="max-height:26px; max-width:68px; object-fit:contain; border:1px solid var(--border-color); border-radius:4px; background:#fff; padding:1px;">
+                           <button type="button" class="button button-outline button-sm btn-emp-sig-trim" data-emp-idx="${idx}" title="Cắt viền trắng thừa quanh chữ ký" style="padding:2px 5px; font-size:0.7rem;"><i class="fa-solid fa-crop-simple"></i></button>
+                           <input type="number" min="50" max="150" step="5" class="kpi-input-inline kpi-input-num inp-emp-sig-scale" data-emp-idx="${idx}" value="${this.getEmployeeSigScale(emp)}" title="Tỷ lệ kích thước chữ ký khi xuất PDF (%)" style="width:44px; padding:2px 3px; text-align:center; font-size:0.72rem;">%
                            <button type="button" class="button button-outline button-sm btn-emp-sig-upload" data-emp-idx="${idx}" title="Đổi ảnh chữ ký" style="padding:2px 6px;"><i class="fa-solid fa-pen"></i></button>
                            <button type="button" class="button button-outline button-sm btn-emp-sig-clear" data-emp-idx="${idx}" title="Xóa chữ ký" style="color:var(--danger); border-color:#fecaca; padding:2px 6px;"><i class="fa-solid fa-xmark"></i></button>`
                         : `<button type="button" class="button button-outline button-sm btn-emp-sig-upload" data-emp-idx="${idx}" style="font-size:0.72rem; padding:2px 7px;"><i class="fa-solid fa-signature"></i> Tải</button>`
@@ -4384,13 +4482,42 @@ export class OfficeManager {
         if (!file) return;
         const key = inp.id.replace('inp-sig-file-', '');
         const reader = new FileReader();
-        reader.onload = () => {
-          s.signers[`${key}Sig`] = reader.result;
+        reader.onload = async () => {
+          s.signers[`${key}Sig`] = await this.trimSignatureImageDataUrl(reader.result);
           this.saveLocal();
           this.renderSetupTab(container);
-          this.showToast('Đã tải ảnh chữ ký & lưu đồng bộ!', 'success');
+          this.showToast('Đã tải ảnh chữ ký, tự động cắt viền & lưu đồng bộ!', 'success');
         };
         reader.readAsDataURL(file);
+      });
+    });
+
+    container.querySelectorAll('.inp-sig-scale').forEach((rng) => {
+      rng.addEventListener('input', (e) => {
+        const key = rng.getAttribute('data-sig-key');
+        const val = Math.max(50, Math.min(150, Number(e.target.value) || 100));
+        s.signers[`${key}SigScale`] = val;
+        const lbl = container.querySelector(`#lbl-sig-scale-${key}`);
+        if (lbl) lbl.textContent = `${val}%`;
+        const img = rng.closest('.office-card')?.querySelector('.sig-preview-box img');
+        if (img) {
+          img.style.maxHeight = `${Math.round(54 * val / 100)}px`;
+          img.style.maxWidth = `${Math.round(160 * val / 100)}px`;
+        }
+      });
+      rng.addEventListener('change', () => {
+        this.saveLocal();
+      });
+    });
+
+    container.querySelectorAll('.btn-trim-sig').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-sig-key');
+        if (!s.signers[`${key}Sig`]) return;
+        s.signers[`${key}Sig`] = await this.trimSignatureImageDataUrl(s.signers[`${key}Sig`]);
+        this.saveLocal();
+        this.renderSetupTab(container);
+        this.showToast('Đã cắt viền trắng thừa của chữ ký!', 'success');
       });
     });
 
@@ -4470,13 +4597,50 @@ export class OfficeManager {
         const emp = monthList[idx];
         if (!emp) return;
         const reader = new FileReader();
-        reader.onload = () => {
-          syncEmpSigAcrossMonths(emp.id, reader.result);
+        reader.onload = async () => {
+          const trimmed = await this.trimSignatureImageDataUrl(reader.result);
+          syncEmpSigAcrossMonths(emp.id, trimmed);
           this.saveLocal();
           this.renderSetupTab(container);
-          this.showToast(`Đã lưu chữ ký cho ${emp.name} (áp dụng cho cả xuất PDF/Excel)!`, 'success');
+          this.showToast(`Đã lưu chữ ký cho ${emp.name} (đã cắt viền thừa)!`, 'success');
         };
         reader.readAsDataURL(file);
+      });
+    });
+
+    container.querySelectorAll('.btn-emp-sig-trim').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.getAttribute('data-emp-idx'));
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
+        if (!emp) return;
+        const curSig = this.getEmployeeSignature(emp);
+        if (!curSig) return;
+        const trimmed = await this.trimSignatureImageDataUrl(curSig);
+        syncEmpSigAcrossMonths(emp.id, trimmed);
+        this.saveLocal();
+        this.renderSetupTab(container);
+        this.showToast(`Đã cắt viền trắng chữ ký cho ${emp.name}!`, 'success');
+      });
+    });
+
+    container.querySelectorAll('.inp-emp-sig-scale').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-emp-idx'));
+        const monthList = this.ensureMonthEmployeesWritable(empYm);
+        const emp = monthList[idx];
+        if (!emp) return;
+        const val = Math.max(50, Math.min(150, Number(e.target.value) || 100));
+        if (!this.data.empSigScales || typeof this.data.empSigScales !== 'object') {
+          this.data.empSigScales = {};
+        }
+        this.data.empSigScales[emp.id] = val;
+        emp.sigScale = val;
+        (this.data.employees || []).forEach((x) => { if (x.id === emp.id) x.sigScale = val; });
+        Object.values(this.data.employeesByMonth || {}).forEach((list) => {
+          if (Array.isArray(list)) list.forEach((x) => { if (x.id === emp.id) x.sigScale = val; });
+        });
+        this.saveLocal();
       });
     });
 
