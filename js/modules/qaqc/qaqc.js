@@ -1719,6 +1719,11 @@ export class QaqcManager {
     const root = document.getElementById('qaqc-module-root');
     if (!root) return;
 
+    const prevNav = root.querySelector('.hscl-nav-scroll');
+    if (prevNav) this.navScrollLeft = prevNav.scrollLeft;
+    const prevSetNav = root.querySelector('.hscl-settings-nav');
+    if (prevSetNav) this.settingsNavScrollLeft = prevSetNav.scrollLeft;
+
     const flatTabs = HSCL_SIDEBAR_GROUPS.flatMap((g) => g.items);
     const currentItem = flatTabs.find((x) => x.id === this.activeTab);
 
@@ -1762,6 +1767,10 @@ export class QaqcManager {
     }
 
     root.innerHTML = renderHsclShell(this, contentHtml);
+    const nextNav = root.querySelector('.hscl-nav-scroll');
+    if (nextNav && this.navScrollLeft) nextNav.scrollLeft = this.navScrollLeft;
+    const nextSetNav = root.querySelector('.hscl-settings-nav');
+    if (nextSetNav && this.settingsNavScrollLeft) nextSetNav.scrollLeft = this.settingsNavScrollLeft;
     this.bindEvents(root);
   }
 
@@ -1815,9 +1824,20 @@ export class QaqcManager {
       openGlobalSearchModal(this);
     });
 
+    // Ghi nhớ vị trí cuộn ngang tab bar trên điện thoại
+    const navEl = root.querySelector('.hscl-nav-scroll');
+    navEl?.addEventListener('scroll', () => {
+      this.navScrollLeft = navEl.scrollLeft;
+    }, { passive: true });
+    const setNavEl = root.querySelector('.hscl-settings-nav');
+    setNavEl?.addEventListener('scroll', () => {
+      this.settingsNavScrollLeft = setNavEl.scrollLeft;
+    }, { passive: true });
+
     // Chuyển tab sidebar Sổ HSCL
     root.querySelectorAll('[data-hscl-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (navEl) this.navScrollLeft = navEl.scrollLeft;
         if (this.activeTab === 'settings') {
           if (this.settingsSubTab === 'project') this.collectDraftFromDom();
           if (this.settingsSubTab === 'print') this.collectPrintSettingsFromDom();

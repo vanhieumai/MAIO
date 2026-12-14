@@ -138,6 +138,10 @@ export function renderHsclShell(mgr, bodyHtml) {
           <span class="hscl-nav-label">Thu gọn menu</span>
         </button>
 
+        <button type="button" class="hscl-mobile-menu-btn btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+
         <nav class="hscl-nav-scroll">
           ${HSCL_SIDEBAR_GROUPS.map((grp) => `
             ${grp.title ? `<div class="hscl-nav-group-title">${grp.title}</div>` : ''}
