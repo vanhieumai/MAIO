@@ -2347,7 +2347,7 @@ class FinanceManager {
             Hạn hoàn thành: <strong>${this.formatDateVN(campaign.dueDate)}</strong>
           </div>
         </div>
-        <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap;">
+        <div class="finance-card-header-actions" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%;">
           <button type="button" id="btn-expand-cmp-table" class="button button-outline button-sm" title="Phóng to để xem toàn bộ bảng danh sách">
             <i class="fa-solid fa-up-right-and-down-left-from-center"></i> Phóng to
           </button>

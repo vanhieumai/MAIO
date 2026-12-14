@@ -549,12 +549,14 @@ html {
   }
 
   .finance-drive-badge {
-    width: 100%;
+    width: auto;
+    max-width: 120px;
     justify-content: center;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
+    padding: 3px 7px;
   }
 
   .finance-sync-bar .button {
@@ -616,6 +618,20 @@ html {
   .finance-card-header {
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .finance-card-header > *,
+  .finance-split-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .finance-card-header-actions {
+    width: 100%;
+  }
+  .finance-card-header-actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 5px 8px;
+    font-size: 0.75rem;
   }
 
   .receipt-paper {
