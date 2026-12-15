@@ -13045,6 +13045,7 @@ export class ContractsManager {
       { key: 'sent_tvgs', label: 'Chuyển TVGS', icon: 'fa-paper-plane', color: '#0891b2' },
       { key: 'bdh_confirmed', label: 'BĐH đã xác nhận', icon: 'fa-circle-check', color: '#16a34a' },
       { key: 'tvgs_confirmed', label: 'TVGS đã xác nhận', icon: 'fa-stamp', color: '#059669' },
+      { key: 'transferred_next_step', label: 'Chuyển/Trả HS chuyển bước', icon: 'fa-share-from-square', color: '#2563eb' },
     ];
   }
 
