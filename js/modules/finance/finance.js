@@ -7,6 +7,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.7';
+import { normalizeUtilitiesData, renderUtilitiesArea } from './utilities.js?v=1.0';
 
 const PERSONAL_CATEGORIES = {
   expense: ['Ăn uống', 'Di chuyển', 'Hóa đơn & Tiện ích', 'Mua sắm', 'Nhà ở', 'Sức khỏe', 'Giải trí', 'Hiếu hỉ / Quà tặng', 'Khác'],
@@ -263,6 +264,7 @@ class FinanceManager {
       fund_campaigns: [],
       fund_receipts: [],
       fund_expenses: [],
+      fund_utilities: normalizeUtilitiesData(null),
     };
   }
 
@@ -423,6 +425,7 @@ class FinanceManager {
       fund_campaigns: campaigns,
       fund_receipts: receipts,
       fund_expenses: Array.isArray(parsed?.fund_expenses) ? parsed.fund_expenses : [],
+      fund_utilities: normalizeUtilitiesData(parsed?.fund_utilities),
       fund_settings: parsed?.fund_settings && typeof parsed.fund_settings === 'object' ? parsed.fund_settings : {},
     };
   }
@@ -1706,6 +1709,9 @@ class FinanceManager {
           <button type="button" class="button ${area === 'ledger' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="ledger">
             <i class="fa-solid fa-book"></i> 3. Sổ Nhật ký Thu - Chi (${(this.fundData.fund_ledger || []).length})
           </button>
+          <button type="button" class="button ${area === 'utilities' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="utilities">
+            <i class="fa-solid fa-table-list"></i> 4. Tiện ích & Phân bổ (${(this.fundData.fund_utilities?.sheets || []).length})
+          </button>
         </div>
 
         <div class="finance-fund-actions">
@@ -1746,6 +1752,8 @@ class FinanceManager {
         nextWrap.scrollLeft = savedTableScrollLeft;
       }
       this._lastRenderedCampaignId = this.selectedCampaignId;
+    } else if (area === 'utilities') {
+      renderUtilitiesArea(this, bodyEl, container);
     } else {
       this.renderFundLedgerArea(bodyEl, ledgerStats, container);
     }

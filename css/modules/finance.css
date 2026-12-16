@@ -667,3 +667,73 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== Tab 4: Bảng Chi tiết Tiện ích & Phân bổ ===== */
+.util-alloc-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.util-alloc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.util-alloc-divider {
+  color: var(--border-color);
+}
+
+.util-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+  min-width: 1180px;
+}
+
+.util-table th,
+.util-table td {
+  border-bottom: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  padding: 6px 7px;
+  vertical-align: middle;
+}
+
+.util-table th {
+  background: var(--bg-card-subtle);
+  color: var(--text-main);
+  font-weight: 700;
+  text-align: center;
+  font-size: 0.72rem;
+}
+
+.util-group-row td {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--text-main);
+}
+
+.util-grand-row td {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--text-main);
+  font-size: 0.82rem;
+}
+
+.util-mode-pill {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 0.69rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
