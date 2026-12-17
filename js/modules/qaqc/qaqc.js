@@ -30,7 +30,7 @@ import {
   openSummaryReportModal,
   openGlobalSearchModal,
   openRoleModulesPicker,
-} from './hscl-views.js?v=1.1';
+} from './hscl-views.js?v=1.2';
 import {
   renderMyTasks,
   bindMyTasks,
@@ -1824,11 +1824,63 @@ export class QaqcManager {
       openGlobalSearchModal(this);
     });
 
-    // Ghi nhớ vị trí cuộn ngang tab bar trên điện thoại
+    // Ghi nhớ vị trí cuộn ngang tab bar & hỗ trợ kéo chuột / lăn chuột / nút mũi tên
     const navEl = root.querySelector('.hscl-nav-scroll');
-    navEl?.addEventListener('scroll', () => {
-      this.navScrollLeft = navEl.scrollLeft;
-    }, { passive: true });
+    let suppressTabClick = false;
+    if (navEl) {
+      navEl.addEventListener('scroll', () => {
+        this.navScrollLeft = navEl.scrollLeft;
+      }, { passive: true });
+
+      navEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          navEl.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+
+      let isDown = false;
+      let startX = 0;
+      let startScrollLeft = 0;
+      let movedDist = 0;
+      navEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        isDown = true;
+        movedDist = 0;
+        startX = e.pageX;
+        startScrollLeft = navEl.scrollLeft;
+        navEl.classList.add('is-dragging');
+      });
+      const onMouseMove = (e) => {
+        if (!isDown) return;
+        const dx = e.pageX - startX;
+        movedDist = Math.abs(dx);
+        if (movedDist > 4) navEl.scrollLeft = startScrollLeft - dx;
+      };
+      const onMouseUp = () => {
+        if (!isDown) return;
+        isDown = false;
+        navEl.classList.remove('is-dragging');
+        if (movedDist > 5) {
+          suppressTabClick = true;
+          setTimeout(() => { suppressTabClick = false; }, 60);
+        }
+      };
+      if (this._navDragMove) window.removeEventListener('mousemove', this._navDragMove);
+      if (this._navDragUp) window.removeEventListener('mouseup', this._navDragUp);
+      this._navDragMove = onMouseMove;
+      this._navDragUp = onMouseUp;
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+
+    root.querySelector('#hscl-nav-prev')?.addEventListener('click', () => {
+      navEl?.scrollBy({ left: -240, behavior: 'smooth' });
+    });
+    root.querySelector('#hscl-nav-next')?.addEventListener('click', () => {
+      navEl?.scrollBy({ left: 240, behavior: 'smooth' });
+    });
+
     const setNavEl = root.querySelector('.hscl-settings-nav');
     setNavEl?.addEventListener('scroll', () => {
       this.settingsNavScrollLeft = setNavEl.scrollLeft;
@@ -1837,6 +1889,7 @@ export class QaqcManager {
     // Chuyển tab sidebar Sổ HSCL
     root.querySelectorAll('[data-hscl-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (suppressTabClick) return;
         if (navEl) this.navScrollLeft = navEl.scrollLeft;
         if (this.activeTab === 'settings') {
           if (this.settingsSubTab === 'project') this.collectDraftFromDom();

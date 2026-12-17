@@ -4,35 +4,23 @@
  * ========================================================= */
 
 :root {
-  --hscl-accent: #0f766e;
-  --hscl-accent-hover: #0d625b;
-  --hscl-accent-light: rgba(15, 118, 110, 0.12);
-  --hscl-accent-text: #0f766e;
-  --hscl-sidebar-bg: #0f171e;
-  --hscl-sidebar-border: #1e293b;
-  --hscl-sidebar-text: #cbd5e1;
-  --hscl-sidebar-muted: #64748b;
-  --hscl-sidebar-active-bg: rgba(20, 184, 166, 0.14);
-  --hscl-sidebar-active-text: #2dd4bf;
-  --hscl-topbar-bg: #ffffff;
-  --hscl-surface: #ffffff;
-  --hscl-surface-subtle: #f8fafc;
+  --hscl-accent: var(--primary, #2563eb);
+  --hscl-accent-hover: var(--primary-hover, #1d4ed8);
+  --hscl-accent-light: var(--primary-subtle, #eff6ff);
+  --hscl-accent-text: var(--primary-text, #1e40af);
+  --hscl-topbar-bg: var(--bg-card, #ffffff);
+  --hscl-surface: var(--bg-card, #ffffff);
+  --hscl-surface-subtle: var(--bg-card-subtle, #f8fafc);
 }
 
 :root[data-theme="dark"] {
-  --hscl-accent: #14b8a6;
-  --hscl-accent-hover: #0d9488;
-  --hscl-accent-light: rgba(20, 184, 166, 0.16);
-  --hscl-accent-text: #2dd4bf;
-  --hscl-sidebar-bg: #090e14;
-  --hscl-sidebar-border: #1e293b;
-  --hscl-sidebar-text: #cbd5e1;
-  --hscl-sidebar-muted: #64748b;
-  --hscl-sidebar-active-bg: rgba(20, 184, 166, 0.16);
-  --hscl-sidebar-active-text: #5eead4;
-  --hscl-topbar-bg: #111827;
-  --hscl-surface: #111827;
-  --hscl-surface-subtle: #182232;
+  --hscl-accent: var(--primary, #3b82f6);
+  --hscl-accent-hover: var(--primary-hover, #2563eb);
+  --hscl-accent-light: var(--primary-subtle, rgba(59, 130, 246, 0.16));
+  --hscl-accent-text: var(--primary-text, #93c5fd);
+  --hscl-topbar-bg: var(--bg-card, #111827);
+  --hscl-surface: var(--bg-card, #111827);
+  --hscl-surface-subtle: var(--bg-card-subtle, #1e293b);
 }
 
 /* Shell tổng thể Sổ HSCL */
@@ -58,8 +46,36 @@
   align-items: center;
   gap: 4px;
   overflow-x: auto;
-  padding: 2px 0;
+  padding: 2px 4px;
+  cursor: grab;
+  user-select: none;
   scrollbar-width: none;
+}
+
+.hscl-tabbar .hscl-nav-scroll.is-dragging {
+  cursor: grabbing;
+}
+
+.hscl-nav-arrow-btn {
+  width: 26px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card-subtle);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.hscl-nav-arrow-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-subtle);
 }
 
 .hscl-tabbar .hscl-nav-scroll::-webkit-scrollbar {
@@ -206,9 +222,13 @@
   gap: 12px;
   padding: 5px 12px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #065f46, #0f766e);
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
   color: #ffffff;
   font-size: 0.72rem;
+}
+
+:root[data-theme="dark"] .hscl-duration-pill {
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
 }
 
 .hscl-duration-col {
