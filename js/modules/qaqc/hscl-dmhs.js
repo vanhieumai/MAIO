@@ -1,5 +1,11 @@
 /**
  * MAIO — VBA HSCL: Tiến độ (MS Project) & Danh mục Hồ sơ (DMHS) tự động liên kết
+ * Hỗ trợ:
+ *  - Auto-Scheduling theo Predecessors (FS, SS, FF, +/- ngày, nhiều phụ thuộc)
+ *  - Summary Tasks (nhóm cha thu gọn/mở rộng + thanh Gantt đen 2 móc)
+ *  - Critical Path (đường găng màu đỏ) & SVG đường nối phụ thuộc
+ *  - Kéo thả (Drag & Drop) sắp xếp thứ tự công việc & tự động remap STT phụ thuộc
+ *  - Xuất file Tiến độ Project Excel (.xlsx) có tô màu Gantt theo ngày bằng ExcelJS
  */
 
 import { SAMPLE_VBA_SCHEDULE_ROWS } from './hscl-defaults.js?v=1.1';
@@ -33,10 +39,123 @@ function diffDays(aIso, bIso) {
   return Math.round((b - a) / 86400000);
 }
 
-function parseDepExpr(expr) {
-  const m = String(expr || '').trim().toUpperCase().match(/^(\d+)\s*(FS|SS|FF)\s*([+-]\s*\d+)?$/);
-  if (!m) return null;
-  return { stt: Number(m[1]), type: m[2], lag: m[3] ? Number(m[3].replace(/\s+/g, '')) : 0 };
+function parsePredecessors(expr) {
+  const raw = String(expr || '').trim();
+  if (!raw) return [];
+  return raw.split(/[,;]+/).map((part) => {
+    const m = part.trim().toUpperCase().match(/^(\d+)\s*(FS|SS|FF)?\s*([+-]\s*\d+)?$/);
+    if (!m) return null;
+    return {
+      stt: Number(m[1]),
+      type: m[2] || 'FS',
+      lag: m[3] ? Number(m[3].replace(/\s+/g, '')) : 0,
+    };
+  }).filter(Boolean);
+}
+
+/**
+ * Tự động tính lịch MS Project (Forward Pass + Critical Path đơn giản)
+ */
+export function computeProjectSchedule(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  const computed = list.map((t, idx) => {
+    const days = Math.max(0, Number(t.days ?? 1));
+    const start = t.startDate || new Date().toISOString().slice(0, 10);
+    const end = days === 0 ? start : addDays(start, Math.max(0, days - 1));
+    return { ...t, stt: idx + 1, days, startDate: start, endDate: end, deps: parsePredecessors(t.dep), isCritical: false };
+  });
+
+  // Forward pass (lặp tối đa 3 lần để lan truyền chuỗi phụ thuộc)
+  for (let pass = 0; pass < 3; pass++) {
+    computed.forEach((task) => {
+      if (!task.deps.length) return;
+      let maxReqStart = '';
+      task.deps.forEach((d) => {
+        const pred = computed[d.stt - 1];
+        if (!pred) return;
+        let candidateStart = '';
+        if (d.type === 'FS') {
+          candidateStart = addDays(pred.endDate, 1 + d.lag);
+        } else if (d.type === 'SS') {
+          candidateStart = addDays(pred.startDate, d.lag);
+        } else if (d.type === 'FF') {
+          const reqEnd = addDays(pred.endDate, d.lag);
+          candidateStart = task.days === 0 ? reqEnd : addDays(reqEnd, -(Math.max(0, task.days - 1)));
+        }
+        if (candidateStart && (!maxReqStart || candidateStart > maxReqStart)) {
+          maxReqStart = candidateStart;
+        }
+      });
+      if (maxReqStart) {
+        task.startDate = maxReqStart;
+        task.endDate = task.days === 0 ? maxReqStart : addDays(maxReqStart, Math.max(0, task.days - 1));
+      }
+    });
+  }
+
+  // Đồng bộ ngược lại startDate/endDate vào mảng tasks gốc
+  computed.forEach((c, i) => {
+    if (list[i]) {
+      list[i].startDate = c.startDate;
+      list[i].endDate = c.endDate;
+    }
+  });
+
+  // Xác định Critical Path (Backward trace từ task kết thúc muộn nhất)
+  let maxProjectEnd = '';
+  computed.forEach((c) => {
+    if (c.endDate && (!maxProjectEnd || c.endDate > maxProjectEnd)) maxProjectEnd = c.endDate;
+  });
+  const criticalSet = new Set();
+  computed.forEach((c) => {
+    if (c.endDate === maxProjectEnd) criticalSet.add(c.stt);
+  });
+  for (let pass = 0; pass < computed.length; pass++) {
+    let changed = false;
+    computed.forEach((c) => {
+      if (!criticalSet.has(c.stt)) return;
+      c.deps.forEach((d) => {
+        const pred = computed[d.stt - 1];
+        if (!pred || criticalSet.has(pred.stt)) return;
+        const expectedStart = d.type === 'FS'
+          ? addDays(pred.endDate, 1 + d.lag)
+          : d.type === 'SS'
+            ? addDays(pred.startDate, d.lag)
+            : c.startDate;
+        if (diffDays(expectedStart, c.startDate) <= 0) {
+          criticalSet.add(pred.stt);
+          changed = true;
+        }
+      });
+    });
+    if (!changed) break;
+  }
+  computed.forEach((c) => {
+    c.isCritical = criticalSet.has(c.stt);
+  });
+
+  return { computed, maxProjectEnd };
+}
+
+/**
+ * Khi kéo thả đổi thứ tự dòng, tự động cập nhật lại STT trong cột Phụ thuộc theo ID công việc
+ */
+function remapPredecessorsAfterMove(tasks, oldOrderIds) {
+  const newSttById = new Map();
+  tasks.forEach((t, i) => newSttById.set(t.id, i + 1));
+
+  tasks.forEach((t) => {
+    const deps = parsePredecessors(t.dep);
+    if (!deps.length) return;
+    const updated = deps.map((d) => {
+      const targetId = oldOrderIds[d.stt - 1];
+      const nextStt = targetId ? newSttById.get(targetId) : null;
+      if (!nextStt || nextStt === newSttById.get(t.id)) return null;
+      const lagStr = d.lag > 0 ? `+${d.lag}` : d.lag < 0 ? String(d.lag) : '';
+      return `${nextStt}${d.type}${lagStr}`;
+    }).filter(Boolean);
+    t.dep = updated.join(', ');
+  });
 }
 
 /**
@@ -44,6 +163,7 @@ function parseDepExpr(expr) {
  */
 export function syncDmhsFromSchedule(mgr) {
   const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  computeProjectSchedule(tasks);
   const existingDmhs = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
   const prevByTaskId = new Map(existingDmhs.map((r) => [r.taskId, r]));
   const docCounters = new Map();
@@ -54,8 +174,8 @@ export function syncDmhsFromSchedule(mgr) {
     docCounters.set(loc, count);
     const autoNo = t.docNo ? String(t.docNo) : String(count).padStart(2, '0');
     const start = t.startDate || '';
-    const days = Math.max(1, Number(t.days || 1));
-    const end = t.endDate || (start ? addDays(start, days - 1) : '');
+    const days = Math.max(0, Number(t.days ?? 1));
+    const end = t.endDate || (start ? addDays(start, Math.max(0, days - 1)) : '');
     const isMat = (t.section || 'B') === 'A';
     const hasTest = Boolean(String(t.testContent || '').trim());
 
@@ -90,111 +210,232 @@ export function syncDmhsFromSchedule(mgr) {
   return nextDmhs;
 }
 
-// ==================== TAB 3: TIẾN ĐỘ (PROJECT) ====================
+// ==================== TAB 3: TIẾN ĐỘ (MS PROJECT) ====================
 export function renderVbaSchedule(mgr) {
   const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  const { computed } = computeProjectSchedule(tasks);
   const dmhsCount = (mgr.data.dmhsRows || []).length;
+  const collapsedGroups = mgr.collapsedScheduleGroups || new Set();
 
   let minDate = '';
   let maxDate = '';
-  const byStt = new Map();
-  tasks.forEach((t, idx) => {
-    const end = t.endDate || (t.startDate ? addDays(t.startDate, Math.max(0, Number(t.days || 1) - 1)) : '');
+  computed.forEach((t) => {
     if (t.startDate && (!minDate || t.startDate < minDate)) minDate = t.startDate;
-    if (end && (!maxDate || end > maxDate)) maxDate = end;
-    byStt.set(idx + 1, { ...t, endDate: end });
+    if (t.endDate && (!maxDate || t.endDate > maxDate)) maxDate = t.endDate;
   });
   if (!minDate) minDate = new Date().toISOString().slice(0, 10);
   if (!maxDate || maxDate < minDate) maxDate = addDays(minDate, 20);
-  const totalSpan = Math.max(14, diffDays(minDate, maxDate) + 3);
-  const pxPerDay = 14;
+  const totalSpan = Math.max(16, diffDays(minDate, maxDate) + 4);
+  const pxPerDay = 20;
   const ganttW = totalSpan * pxPerDay;
 
+  // Gom nhóm Summary Tasks theo (section + groupTitle)
+  const groups = [];
+  const groupMap = new Map();
+  computed.forEach((t, rawIdx) => {
+    const gKey = `${t.section || 'B'}|||${t.groupTitle || 'CHUNG'}`;
+    if (!groupMap.has(gKey)) {
+      const grp = { key: gKey, section: t.section || 'B', title: t.groupTitle || 'CHUNG', items: [], minStart: t.startDate, maxEnd: t.endDate };
+      groupMap.set(gKey, grp);
+      groups.push(grp);
+    }
+    const g = groupMap.get(gKey);
+    g.items.push({ ...t, rawIdx });
+    if (t.startDate && (!g.minStart || t.startDate < g.minStart)) g.minStart = t.startDate;
+    if (t.endDate && (!g.maxEnd || t.endDate > g.maxEnd)) g.maxEnd = t.endDate;
+  });
+
+  // Đếm tọa độ từng dòng hiển thị để vẽ SVG đường nối phụ thuộc
+  const rowHeight = 36;
+  const visibleRows = [];
+  const rowPosByStt = new Map();
+  groups.forEach((g) => {
+    const gDays = g.minStart && g.maxEnd ? Math.max(1, diffDays(g.minStart, g.maxEnd) + 1) : 1;
+    visibleRows.push({ type: 'summary', group: g, days: gDays });
+    if (!collapsedGroups.has(g.key)) {
+      g.items.forEach((t) => {
+        const yCenter = visibleRows.length * rowHeight + rowHeight / 2;
+        const xStart = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
+        const barW = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
+        rowPosByStt.set(t.stt, { xStart, xEnd: xStart + barW, yCenter });
+        visibleRows.push({ type: 'task', task: t });
+      });
+    }
+  });
+
+  // Sinh các đường SVG nối phụ thuộc
+  const svgPaths = [];
+  computed.forEach((t) => {
+    const toPos = rowPosByStt.get(t.stt);
+    if (!toPos || !t.deps.length) return;
+    t.deps.forEach((d) => {
+      const fromPos = rowPosByStt.get(d.stt);
+      if (!fromPos) return;
+      const sx = d.type === 'SS' ? fromPos.xStart : fromPos.xEnd;
+      const sy = fromPos.yCenter;
+      const ex = d.type === 'FF' ? toPos.xEnd : toPos.xStart;
+      const ey = toPos.yCenter;
+      const midX = sx + 6;
+      const color = t.isCritical ? '#ef4444' : '#3b82f6';
+      const pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
+      svgPaths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.3" />`);
+      svgPaths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
+    });
+  });
+
+  // Header ngày trên Gantt
+  const dayCells = [];
+  for (let i = 0; i < totalSpan; i++) {
+    const dt = addDays(minDate, i);
+    const parts = dt.split('-');
+    dayCells.push({ label: `${parts[2]}/${parts[1]}`, isWeekStart: i % 7 === 0 });
+  }
+  const totalBodyHeight = visibleRows.length * rowHeight;
+
   return `
-    <div class="hscl-breadcrumb">Hồ sơ chất lượng &rsaquo; 3. Tiến độ (Project)</div>
+    <div class="hscl-breadcrumb">Hồ sơ chất lượng &rsaquo; 3. Tiến độ (MS Project)</div>
     <div class="hscl-page-header">
       <div>
         <h1 class="hscl-page-title">Tiến độ công việc (MS Project)</h1>
-        <p class="hscl-page-subtitle">Nhập tiến độ Phần A (Vật liệu đầu vào) &amp; Phần B (Nghiệm thu công việc) để tự động sinh <strong>Danh mục Hồ sơ (DMHS)</strong>.</p>
+        <p class="hscl-page-subtitle">Kéo thả tay nắm <code>⋮⋮</code> để sắp xếp công việc; nhập <code>Phụ thuộc</code> (VD: <code>7FS</code>, <code>8FF</code>, <code>5SS+2</code>) để tự động tính lịch &amp; đường găng đỏ.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="vba-sch-seed" class="button button-outline button-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Nạp tiến độ mẫu</button>
+        <button type="button" id="vba-sch-seed" class="button button-outline button-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Nạp mẫu</button>
         <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls" style="display:none;">
         <button type="button" id="vba-sch-import" class="button button-outline button-sm"><i class="fa-solid fa-file-import"></i> Nhập Excel</button>
+        <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add" class="button button-outline button-sm"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
-        <button type="button" id="vba-sch-sync-dmhs" class="hscl-btn-accent"><i class="fa-solid fa-bolt"></i> Tạo / Cập nhật DMHS (${dmhsCount})</button>
+        <button type="button" id="vba-sch-sync-dmhs" class="hscl-btn-accent"><i class="fa-solid fa-bolt"></i> Đồng bộ DMHS (${dmhsCount})</button>
       </div>
     </div>
 
-    <div class="hscl-settings-card" style="padding:0; overflow-x:auto;">
-      <table class="hscl-table hscl-gantt-table">
-        <thead>
-          <tr>
-            <th style="width:40px; text-align:center;">TT</th>
-            <th style="width:52px; text-align:center;">Phần</th>
-            <th style="min-width:140px;">Nhóm / Hạng mục</th>
-            <th style="width:58px; text-align:center;">Vị trí</th>
-            <th style="width:54px; text-align:center;">Số BB</th>
-            <th style="min-width:210px;">Nội dung công việc</th>
-            <th style="min-width:130px;">Nội dung TN</th>
-            <th style="width:82px;">Phụ thuộc</th>
-            <th style="width:118px;">Từ ngày</th>
-            <th style="width:58px; text-align:center;">Ngày</th>
-            <th style="width:90px;">Đến ngày</th>
-            <th style="min-width:${Math.min(360, ganttW)}px;">Biểu đồ Gantt</th>
-            <th style="width:46px; text-align:center;">Xóa</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${tasks.length === 0 ? `
-            <tr><td colspan="13" style="text-align:center; padding:32px; color:var(--text-muted);">
-              Chưa có dòng tiến độ nào. Bấm <strong>Nạp tiến độ mẫu</strong>, <strong>Nhập Excel</strong> hoặc <strong>+ Thêm dòng</strong>.
-            </td></tr>
-          ` : tasks.map((t, idx) => {
-            const stt = idx + 1;
-            const end = t.endDate || (t.startDate ? addDays(t.startDate, Math.max(0, Number(t.days || 1) - 1)) : '');
-            const dep = parseDepExpr(t.dep);
-            let isViolation = false;
-            if (dep && byStt.has(dep.stt)) {
-              const pred = byStt.get(dep.stt);
-              if (dep.type === 'FS' && t.startDate && pred.endDate && t.startDate < addDays(pred.endDate, 1 + dep.lag)) isViolation = true;
-              if (dep.type === 'SS' && t.startDate && pred.startDate && t.startDate < addDays(pred.startDate, dep.lag)) isViolation = true;
-              if (dep.type === 'FF' && end && pred.endDate && end < addDays(pred.endDate, dep.lag)) isViolation = true;
-            }
-            const startOff = t.startDate ? Math.max(0, diffDays(minDate, t.startDate) * pxPerDay) : 0;
-            const barW = Math.max(pxPerDay, Number(t.days || 1) * pxPerDay);
-            return `
+    ${tasks.length === 0 ? `
+      <div class="hscl-settings-card" style="text-align:center; padding:36px; color:var(--text-muted);">
+        Chưa có công việc nào. Bấm <strong>Nạp mẫu</strong>, <strong>Nhập Excel</strong> hoặc <strong>+ Thêm dòng</strong> để lập tiến độ MS Project.
+      </div>
+    ` : `
+      <div class="msp-split-wrap">
+        <div class="msp-grid-pane">
+          <table class="msp-table">
+            <thead>
               <tr>
-                <td style="text-align:center; font-weight:700;">${stt}</td>
-                <td style="text-align:center;">
-                  <select class="hscl-sch-inp" data-idx="${idx}" data-field="section" style="width:48px;">
-                    <option value="A" ${(t.section || 'B') === 'A' ? 'selected' : ''}>A</option>
-                    <option value="B" ${(t.section || 'B') === 'B' ? 'selected' : ''}>B</option>
-                  </select>
-                </td>
-                <td><input type="text" class="hscl-sch-inp" data-idx="${idx}" data-field="groupTitle" value="${esc(t.groupTitle || '')}" style="width:100%;"></td>
-                <td><input type="text" class="hscl-sch-inp" data-idx="${idx}" data-field="locationCode" value="${esc(t.locationCode || '')}" style="width:52px; text-align:center; font-weight:700;"></td>
-                <td><input type="text" class="hscl-sch-inp" data-idx="${idx}" data-field="docNo" value="${esc(t.docNo || '')}" placeholder="Auto" style="width:48px; text-align:center;"></td>
-                <td><input type="text" class="hscl-sch-inp" data-idx="${idx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;"></td>
-                <td><input type="text" class="hscl-sch-inp" data-idx="${idx}" data-field="testContent" value="${esc(t.testContent || '')}" placeholder="Nếu có TN" style="width:100%;"></td>
-                <td><input type="text" class="hscl-sch-inp ${isViolation ? 'dep-violation' : ''}" data-idx="${idx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:74px;"></td>
-                <td><input type="date" class="hscl-sch-inp" data-idx="${idx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:112px;"></td>
-                <td><input type="number" class="hscl-sch-inp" data-idx="${idx}" data-field="days" value="${Number(t.days || 1)}" min="1" style="width:52px; text-align:center;"></td>
-                <td style="white-space:nowrap;">${fmtDate(end)}</td>
-                <td style="padding:0; position:relative; height:36px;">
-                  <div style="position:relative; width:${ganttW}px; height:100%;">
-                    <div class="hscl-gantt-bar ${(t.section || 'B') === 'A' ? 'submitted' : 'signed'} ${isViolation ? 'dep-violation' : ''}" style="left:${startOff}px; width:${barW}px; top:12px;"></div>
-                  </div>
-                </td>
-                <td style="text-align:center;">
-                  <button type="button" class="button button-outline button-sm vba-sch-del" data-idx="${idx}" style="padding:3px 6px; color:var(--danger);"><i class="fa-solid fa-trash"></i></button>
-                </td>
+                <th style="width:26px;"></th>
+                <th style="width:36px; text-align:center;">TT</th>
+                <th style="width:42px; text-align:center;">Phần</th>
+                <th style="width:48px; text-align:center;">VT</th>
+                <th style="min-width:190px;">Task Name (Công việc)</th>
+                <th style="width:54px; text-align:center;">Ngày</th>
+                <th style="width:108px;">Start</th>
+                <th style="width:82px;">Finish</th>
+                <th style="width:74px;">Phụ thuộc</th>
+                <th style="width:38px;"></th>
               </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody>
+              ${visibleRows.map((vr) => {
+                if (vr.type === 'summary') {
+                  const g = vr.group;
+                  const isCol = collapsedGroups.has(g.key);
+                  return `
+                    <tr class="msp-summary-row" style="height:${rowHeight}px;">
+                      <td></td>
+                      <td style="text-align:center; font-weight:800;">${esc(g.section)}</td>
+                      <td colspan="3" style="font-weight:800; cursor:pointer;" class="msp-toggle-grp" data-grp-key="${esc(g.key)}">
+                        <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
+                        ${esc(g.title)}
+                      </td>
+                      <td style="text-align:center; font-weight:700;">${vr.days}d</td>
+                      <td style="font-size:0.74rem;">${fmtDate(g.minStart)}</td>
+                      <td style="font-size:0.74rem;">${fmtDate(g.maxEnd)}</td>
+                      <td colspan="2"></td>
+                    </tr>
+                  `;
+                }
+                const t = vr.task;
+                return `
+                  <tr class="msp-task-row" draggable="true" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
+                    <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
+                    <td style="text-align:center; font-weight:700;">${t.stt}</td>
+                    <td style="text-align:center;">
+                      <select class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="section" style="width:38px; padding:2px;">
+                        <option value="A" ${(t.section || 'B') === 'A' ? 'selected' : ''}>A</option>
+                        <option value="B" ${(t.section || 'B') === 'B' ? 'selected' : ''}>B</option>
+                      </select>
+                    </td>
+                    <td><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="locationCode" value="${esc(t.locationCode || '')}" style="width:42px; text-align:center; font-weight:700;"></td>
+                    <td>
+                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
+                    </td>
+                    <td><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:46px; text-align:center;"></td>
+                    <td><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:104px;"></td>
+                    <td style="font-size:0.74rem; white-space:nowrap;">${fmtDate(t.endDate)}</td>
+                    <td><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:66px;"></td>
+                    <td style="text-align:center;">
+                      <button type="button" class="button button-outline button-sm vba-sch-del" data-idx="${t.rawIdx}" style="padding:2px 5px; color:var(--danger);"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="msp-gantt-pane">
+          <div style="width:${ganttW}px; position:relative;">
+            <div class="msp-gantt-header" style="width:${ganttW}px;">
+              ${dayCells.map((dc, i) => `
+                <div class="msp-day-hdr ${dc.isWeekStart ? 'week-start' : ''}" style="left:${i * pxPerDay}px; width:${pxPerDay}px;">
+                  ${dc.isWeekStart ? dc.label : ''}
+                </div>
+              `).join('')}
+            </div>
+
+            <div style="position:relative; width:${ganttW}px; height:${totalBodyHeight}px;">
+              ${dayCells.map((dc, i) => `<div class="msp-grid-col ${dc.isWeekStart ? 'week-start' : ''}" style="left:${i * pxPerDay}px; width:${pxPerDay}px;"></div>`).join('')}
+
+              <svg width="${ganttW}" height="${totalBodyHeight}" style="position:absolute; top:0; left:0; pointer-events:none; z-index:2;">
+                ${svgPaths.join('')}
+              </svg>
+
+              ${visibleRows.map((vr, rowIdx) => {
+                const topPx = rowIdx * rowHeight;
+                if (vr.type === 'summary') {
+                  const g = vr.group;
+                  const sx = Math.max(0, diffDays(minDate, g.minStart) * pxPerDay);
+                  const sw = Math.max(pxPerDay, vr.days * pxPerDay);
+                  return `
+                    <div class="msp-gantt-row msp-summary-bg" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
+                      <div class="msp-summary-bar" style="left:${sx}px; width:${sw}px;"></div>
+                    </div>
+                  `;
+                }
+                const t = vr.task;
+                const sx = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
+                if (t.days === 0) {
+                  return `
+                    <div class="msp-gantt-row" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
+                      <div class="msp-milestone-diamond" style="left:${sx}px;" title="${esc(t.name)} (${fmtDate(t.startDate)})"></div>
+                    </div>
+                  `;
+                }
+                const bw = Math.max(pxPerDay, t.days * pxPerDay);
+                return `
+                  <div class="msp-gantt-row" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
+                    <div class="msp-task-bar ${t.isCritical ? 'critical' : 'normal'}" style="left:${sx}px; width:${bw}px;" title="${esc(t.name)}: ${fmtDate(t.startDate)} → ${fmtDate(t.endDate)} (${t.days}d)"></div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:8px; font-size:0.75rem; color:var(--text-muted); display:flex; gap:14px; flex-wrap:wrap;">
+        <span><span style="display:inline-block;width:12px;height:8px;background:#1e293b;margin-right:4px;"></span>Nhóm (Summary)</span>
+        <span><span style="display:inline-block;width:12px;height:8px;background:#3b82f6;margin-right:4px;"></span>Công việc thường</span>
+        <span><span style="display:inline-block;width:12px;height:8px;background:#ef4444;margin-right:4px;"></span>Đường găng (Critical Path)</span>
+        <span>◆ Mốc (0 ngày)</span>
+      </div>
+    `}
   `;
 }
 
@@ -204,7 +445,7 @@ export function bindVbaSchedule(mgr, root) {
     syncDmhsFromSchedule(mgr);
     mgr.saveLocal();
     mgr.render();
-    mgr.showToast('Đã nạp bảng tiến độ mẫu và tự động tạo Danh mục Hồ sơ (DMHS)!', 'success');
+    mgr.showToast('Đã nạp tiến độ mẫu & tự động đồng bộ DMHS!', 'success');
   });
 
   root.querySelector('#vba-sch-add')?.addEventListener('click', () => {
@@ -230,15 +471,25 @@ export function bindVbaSchedule(mgr, root) {
     mgr.render();
   });
 
+  root.querySelectorAll('.msp-toggle-grp').forEach((el) => {
+    el.addEventListener('click', () => {
+      if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
+      const key = el.getAttribute('data-grp-key');
+      if (mgr.collapsedScheduleGroups.has(key)) mgr.collapsedScheduleGroups.delete(key);
+      else mgr.collapsedScheduleGroups.add(key);
+      mgr.render();
+    });
+  });
+
   root.querySelectorAll('.hscl-sch-inp').forEach((inp) => {
     inp.addEventListener('change', () => {
       const idx = Number(inp.getAttribute('data-idx'));
       const field = inp.getAttribute('data-field');
       const task = mgr.data.scheduleTasks?.[idx];
       if (!task || !field) return;
-      task[field] = field === 'days' ? Math.max(1, Number(inp.value || 1)) : inp.value.trim();
+      task[field] = field === 'days' ? Math.max(0, Number(inp.value ?? 1)) : inp.value.trim();
       if (task.startDate) {
-        task.endDate = addDays(task.startDate, Math.max(0, Number(task.days || 1) - 1));
+        task.endDate = task.days === 0 ? task.startDate : addDays(task.startDate, Math.max(0, Number(task.days || 1) - 1));
       }
       syncDmhsFromSchedule(mgr);
       mgr.saveLocal();
@@ -246,10 +497,55 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
+  // Kéo thả sắp xếp lại thứ tự các công việc
+  let dragFromIdx = null;
+  root.querySelectorAll('.msp-task-row').forEach((row) => {
+    row.addEventListener('dragstart', (e) => {
+      dragFromIdx = Number(row.getAttribute('data-raw-idx'));
+      row.classList.add('is-dragging-row');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    row.addEventListener('dragend', () => {
+      row.classList.remove('is-dragging-row');
+      root.querySelectorAll('.msp-task-row').forEach((r) => r.classList.remove('drag-over-row'));
+    });
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      row.classList.add('drag-over-row');
+    });
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('drag-over-row');
+    });
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('drag-over-row');
+      const toIdx = Number(row.getAttribute('data-raw-idx'));
+      if (dragFromIdx === null || Number.isNaN(toIdx) || dragFromIdx === toIdx) return;
+      const tasks = mgr.data.scheduleTasks;
+      const oldOrderIds = tasks.map((t) => t.id);
+      const [moved] = tasks.splice(dragFromIdx, 1);
+      const targetTask = tasks[toIdx > dragFromIdx ? toIdx - 1 : toIdx];
+      if (targetTask) {
+        moved.section = targetTask.section;
+        moved.groupTitle = targetTask.groupTitle;
+      }
+      tasks.splice(toIdx, 0, moved);
+      remapPredecessorsAfterMove(tasks, oldOrderIds);
+      syncDmhsFromSchedule(mgr);
+      mgr.saveLocal();
+      mgr.render();
+      mgr.showToast('Đã sắp xếp lại thứ tự công việc & cập nhật phụ thuộc!', 'success');
+    });
+  });
+
   root.querySelectorAll('.vba-sch-del').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.getAttribute('data-idx'));
-      mgr.data.scheduleTasks.splice(idx, 1);
+      const tasks = mgr.data.scheduleTasks;
+      const oldOrderIds = tasks.map((t) => t.id);
+      tasks.splice(idx, 1);
+      remapPredecessorsAfterMove(tasks, oldOrderIds);
       syncDmhsFromSchedule(mgr);
       mgr.saveLocal();
       mgr.render();
@@ -263,6 +559,8 @@ export function bindVbaSchedule(mgr, root) {
     mgr.render();
     mgr.showToast(`Đã đồng bộ ${rows.length} đầu mục sang Danh mục Hồ sơ (DMHS)!`, 'success');
   });
+
+  root.querySelector('#vba-sch-export-xlsx')?.addEventListener('click', () => exportProjectExcel(mgr));
 
   root.querySelector('#vba-sch-import')?.addEventListener('click', () => {
     root.querySelector('#vba-sch-import-inp')?.click();
@@ -328,6 +626,88 @@ export function bindVbaSchedule(mgr, root) {
   });
 }
 
+async function exportProjectExcel(mgr) {
+  const ExcelJS = window.ExcelJS;
+  if (!ExcelJS) {
+    mgr.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'warning');
+    return;
+  }
+  const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  if (!tasks.length) {
+    mgr.showToast('Bảng tiến độ đang trống.', 'warning');
+    return;
+  }
+  const { computed } = computeProjectSchedule(tasks);
+  const cfg = mgr.getActiveProjectConfig();
+
+  let minDate = computed[0].startDate;
+  let maxDate = computed[0].endDate;
+  computed.forEach((t) => {
+    if (t.startDate < minDate) minDate = t.startDate;
+    if (t.endDate > maxDate) maxDate = t.endDate;
+  });
+  const totalDays = Math.min(90, Math.max(10, diffDays(minDate, maxDate) + 2));
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('TienDo_MSProject');
+
+  ws.mergeCells(1, 1, 1, 8 + totalDays);
+  const titleCell = ws.getCell(1, 1);
+  titleCell.value = `TIẾN ĐỘ THI CÔNG & HỒ SƠ CHẤT LƯỢNG — ${cfg.projectName || 'DỰ ÁN'}`;
+  titleCell.font = { bold: true, size: 13 };
+  titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  const headers = ['TT', 'Phần', 'Nhóm', 'VT', 'Task Name (Công việc)', 'Duration', 'Start', 'Finish', 'Predecessors'];
+  for (let d = 0; d < totalDays; d++) {
+    const dt = addDays(minDate, d).split('-');
+    headers.push(`${dt[2]}/${dt[1]}`);
+  }
+  const hdrRow = ws.addRow(headers);
+  hdrRow.eachCell((cell, colNum) => {
+    cell.font = { bold: true, size: 9, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E40AF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+    if (colNum >= 10) ws.getColumn(colNum).width = 4.2;
+  });
+  ws.getColumn(1).width = 5;
+  ws.getColumn(2).width = 6;
+  ws.getColumn(3).width = 20;
+  ws.getColumn(4).width = 6;
+  ws.getColumn(5).width = 36;
+  ws.getColumn(6).width = 9;
+  ws.getColumn(7).width = 11;
+  ws.getColumn(8).width = 11;
+  ws.getColumn(9).width = 12;
+
+  computed.forEach((t) => {
+    const rowVals = [t.stt, t.section, t.groupTitle, t.locationCode, t.name, `${t.days}d`, fmtDate(t.startDate), fmtDate(t.endDate), t.dep || ''];
+    for (let d = 0; d < totalDays; d++) rowVals.push('');
+    const row = ws.addRow(rowVals);
+    const startOff = diffDays(minDate, t.startDate);
+    const endOff = diffDays(minDate, t.endDate);
+    const barArgb = t.isCritical ? 'FFEF4444' : 'FF3B82F6';
+    row.eachCell((cell, colNum) => {
+      cell.font = { size: 9 };
+      cell.border = { top: { style: 'thin', color: { argb: 'FFE2E8F0' } }, left: { style: 'thin', color: { argb: 'FFE2E8F0' } }, bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } }, right: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
+      if (colNum >= 10) {
+        const dIdx = colNum - 10;
+        if (dIdx >= startOff && dIdx <= endOff) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: barArgb } };
+        }
+      }
+    });
+  });
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `TienDo_Project_${(cfg.projectCode || 'HSCL').replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
 // ==================== TAB 4: DANH MỤC HỒ SƠ (DMHS) ====================
 export function renderVbaDmhs(mgr) {
   const cfg = mgr.getActiveProjectConfig();
@@ -339,7 +719,6 @@ export function renderVbaDmhs(mgr) {
     return true;
   });
 
-  // Gom nhóm theo Phần A / B -> Nhóm I / II ...
   const secMap = new Map([['A', new Map()], ['B', new Map()]]);
   filtered.forEach((r) => {
     const sec = r.section === 'A' ? 'A' : 'B';
@@ -406,7 +785,7 @@ export function renderVbaDmhs(mgr) {
         </thead>
         <tbody>
           ${filtered.length === 0 ? `
-            <tr><td colspan="12" style="text-align:center; padding:28px; color:var(--text-muted);">Chưa có dữ liệu DMHS. Hãy sang tab <strong>3. Tiến độ (Project)</strong> bấm <strong>Nạp tiến độ mẫu</strong> hoặc nhập tiến độ.</td></tr>
+            <tr><td colspan="12" style="text-align:center; padding:28px; color:var(--text-muted);">Chưa có dữ liệu DMHS. Hãy sang tab <strong>3. Tiến độ (Project)</strong> bấm <strong>Nạp mẫu</strong> hoặc nhập tiến độ.</td></tr>
           ` : ['A', 'B'].map((secKey) => {
             const gMap = secMap.get(secKey);
             if (!gMap || gMap.size === 0) return '';

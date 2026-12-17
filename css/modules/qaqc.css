@@ -838,3 +838,196 @@
   background: var(--bg-card);
   color: var(--text-main);
 }
+
+/* ===== MS Project Split View & Gantt Chart ===== */
+.msp-split-wrap {
+  display: flex;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--hscl-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.msp-grid-pane {
+  flex: 1.25;
+  min-width: 560px;
+  overflow-x: auto;
+  border-right: 2px solid var(--border-color);
+}
+
+.msp-gantt-pane {
+  flex: 1;
+  min-width: 340px;
+  overflow-x: auto;
+  background: var(--hscl-surface);
+}
+
+.msp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+}
+
+.msp-table th,
+.msp-table td {
+  border-bottom: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  padding: 2px 5px;
+  vertical-align: middle;
+}
+
+.msp-table thead th {
+  height: 34px;
+  background: var(--bg-card-subtle);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.msp-summary-row td {
+  background: var(--bg-card-subtle);
+}
+
+.msp-drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  text-align: center;
+  width: 24px;
+}
+
+.msp-drag-handle:active {
+  cursor: grabbing;
+}
+
+.msp-task-row.is-dragging-row {
+  opacity: 0.45;
+  background: var(--primary-subtle);
+}
+
+.msp-task-row.drag-over-row td {
+  border-top: 2.5px solid var(--primary);
+}
+
+.msp-gantt-header {
+  position: relative;
+  height: 34px;
+  background: var(--bg-card-subtle);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.msp-day-hdr {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  padding-left: 3px;
+}
+
+.msp-day-hdr.week-start,
+.msp-grid-col.week-start {
+  border-left: 1px solid var(--border-color);
+}
+
+.msp-grid-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed rgba(148, 163, 184, 0.2);
+}
+
+.msp-gantt-row {
+  position: absolute;
+  left: 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.msp-gantt-row.msp-summary-bg {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.msp-summary-bar {
+  position: absolute;
+  top: 13px;
+  height: 6px;
+  background: #1e293b;
+}
+
+:root[data-theme="dark"] .msp-summary-bar {
+  background: #cbd5e1;
+}
+
+.msp-summary-bar::before,
+.msp-summary-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.msp-summary-bar::before {
+  left: 0;
+  border-width: 10px 6px 0 0;
+  border-color: #1e293b transparent transparent transparent;
+}
+
+.msp-summary-bar::after {
+  right: 0;
+  border-width: 10px 0 0 6px;
+  border-color: #1e293b transparent transparent transparent;
+}
+
+:root[data-theme="dark"] .msp-summary-bar::before {
+  border-color: #cbd5e1 transparent transparent transparent;
+}
+
+:root[data-theme="dark"] .msp-summary-bar::after {
+  border-color: #cbd5e1 transparent transparent transparent;
+}
+
+.msp-task-bar {
+  position: absolute;
+  top: 11px;
+  height: 14px;
+  border-radius: 3px;
+  z-index: 3;
+}
+
+.msp-task-bar.normal {
+  background: #3b82f6;
+}
+
+.msp-task-bar.critical {
+  background: #ef4444;
+}
+
+.msp-milestone-diamond {
+  position: absolute;
+  top: 12px;
+  width: 11px;
+  height: 11px;
+  background: #1e293b;
+  transform: rotate(45deg);
+  z-index: 3;
+}
+
+:root[data-theme="dark"] .msp-milestone-diamond {
+  background: #f8fafc;
+}
+
+@media (max-width: 960px) {
+  .msp-split-wrap {
+    flex-direction: column;
+  }
+  .msp-grid-pane {
+    border-right: none;
+    border-bottom: 2px solid var(--border-color);
+  }
+}
