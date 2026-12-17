@@ -125,9 +125,6 @@ export function renderHsclShell(mgr, bodyHtml) {
           <i class="fa-solid fa-bars"></i>
         </button>
         <span class="subnav-divider" aria-hidden="true"></span>
-        <button type="button" id="hscl-nav-prev" class="hscl-nav-arrow-btn" title="Cuộn tab sang trái" aria-label="Cuộn trái">
-          <i class="fa-solid fa-chevron-left"></i>
-        </button>
         <nav class="hscl-nav-scroll" aria-label="Danh mục Sổ HSCL">
           ${flatItems.map((item) => {
             const badgeVal = item.badgeKey ? badgeValues[item.badgeKey] : null;
@@ -141,9 +138,6 @@ export function renderHsclShell(mgr, bodyHtml) {
             `;
           }).join('')}
         </nav>
-        <button type="button" id="hscl-nav-next" class="hscl-nav-arrow-btn" title="Cuộn tab sang phải" aria-label="Cuộn phải">
-          <i class="fa-solid fa-chevron-right"></i>
-        </button>
         <div class="subnav-right-actions">
           <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
             <i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'} js-theme-toggle-icon"></i>

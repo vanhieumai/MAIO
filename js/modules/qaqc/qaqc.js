@@ -30,7 +30,7 @@ import {
   openSummaryReportModal,
   openGlobalSearchModal,
   openRoleModulesPicker,
-} from './hscl-views.js?v=1.4';
+} from './hscl-views.js?v=1.5';
 import {
   renderVbaSchedule,
   bindVbaSchedule,
@@ -1876,13 +1876,6 @@ export class QaqcManager {
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
     }
-
-    root.querySelector('#hscl-nav-prev')?.addEventListener('click', () => {
-      navEl?.scrollBy({ left: -240, behavior: 'smooth' });
-    });
-    root.querySelector('#hscl-nav-next')?.addEventListener('click', () => {
-      navEl?.scrollBy({ left: 240, behavior: 'smooth' });
-    });
 
     const setNavEl = root.querySelector('.hscl-settings-nav');
     setNavEl?.addEventListener('scroll', () => {
