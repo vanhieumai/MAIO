@@ -121,44 +121,39 @@ export function renderHsclShell(mgr, bodyHtml) {
 
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
+  const flatItems = HSCL_SIDEBAR_GROUPS.flatMap((grp) => grp.items);
+
   return `
-    <div class="hscl-shell ${mgr.sidebarCollapsed ? 'sidebar-collapsed' : ''}" id="hscl-shell">
-      <aside class="hscl-sidebar">
-        <div class="hscl-brand">
-          <button type="button" class="btn-side-menu-toggle" title="Menu phân hệ MAIO" style="background:none; border:none; color:#94a3b8; cursor:pointer; padding:2px 4px;">
-            <i class="fa-solid fa-arrow-left"></i>
-          </button>
-          <span class="hscl-brand-badge">HS</span>
-          <span class="hscl-brand-title">Sổ HSCL</span>
-          <span class="hscl-brand-ver">v1.0</span>
-        </div>
-
-        <button type="button" class="hscl-sidebar-toggle" id="hscl-btn-collapse-sidebar">
-          <i class="fa-solid fa-bars"></i>
-          <span class="hscl-nav-label">Thu gọn menu</span>
-        </button>
-
-        <button type="button" class="hscl-mobile-menu-btn btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
+    <div class="hscl-shell" id="hscl-shell">
+      <div id="qaqc-subnav-bar" class="cpms-subnav-tabs hscl-tabbar">
+        <button type="button" class="btn-side-menu-toggle" aria-label="Ẩn/hiện menu phân hệ" title="Ẩn / Hiện menu phân hệ & tài khoản">
           <i class="fa-solid fa-bars"></i>
         </button>
-
-        <nav class="hscl-nav-scroll">
-          ${HSCL_SIDEBAR_GROUPS.map((grp) => `
-            ${grp.title ? `<div class="hscl-nav-group-title">${grp.title}</div>` : ''}
-            ${grp.items.map((item) => {
-              const badgeVal = item.badgeKey ? badgeValues[item.badgeKey] : null;
-              const showBadge = badgeVal !== null && badgeVal !== undefined && !(item.badgeDanger && badgeVal === 0);
-              return `
-                <button type="button" class="hscl-nav-item ${mgr.activeTab === item.id ? 'active' : ''}" data-hscl-tab="${item.id}" title="${esc(item.label)}">
-                  <i class="fa-solid ${item.icon}"></i>
-                  <span class="hscl-nav-label">${esc(item.label)}</span>
-                  ${showBadge ? `<span class="hscl-nav-badge ${item.badgeDanger ? 'danger' : ''}">${badgeVal}</span>` : ''}
-                </button>
-              `;
-            }).join('')}
-          `).join('')}
+        <span class="subnav-divider" aria-hidden="true"></span>
+        <nav class="hscl-nav-scroll" aria-label="Danh mục Sổ HSCL">
+          ${flatItems.map((item) => {
+            const badgeVal = item.badgeKey ? badgeValues[item.badgeKey] : null;
+            const showBadge = badgeVal !== null && badgeVal !== undefined && !(item.badgeDanger && badgeVal === 0);
+            return `
+              <button type="button" class="cpms-subtab-btn ${mgr.activeTab === item.id ? 'active' : ''}" data-hscl-tab="${item.id}" title="${esc(item.label)}">
+                <i class="fa-solid ${item.icon}"></i>
+                <span>${esc(item.label)}</span>
+                ${showBadge ? `<span class="hscl-tab-badge ${item.badgeDanger ? 'danger' : ''}">${badgeVal}</span>` : ''}
+              </button>
+            `;
+          }).join('')}
         </nav>
-      </aside>
+        <div class="subnav-right-actions">
+          <button type="button" id="hscl-btn-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Chất lượng lên Google Drive">
+            <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
+            <span>Đồng bộ</span>
+          </button>
+          <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
+            <i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'} js-theme-toggle-icon"></i>
+            <span class="js-theme-toggle-label">${isDark ? 'Sáng' : 'Tối'}</span>
+          </button>
+        </div>
+      </div>
 
       <div class="hscl-main">
         <header class="hscl-topbar">
@@ -178,14 +173,6 @@ export function renderHsclShell(mgr, bodyHtml) {
           </button>
 
           <div class="hscl-top-stats">
-            <button type="button" id="hscl-btn-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Chất lượng lên Google Drive">
-              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
-              <span>Đồng bộ</span>
-            </button>
-            <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
-              <i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'} js-theme-toggle-icon"></i>
-              <span class="js-theme-toggle-label">${isDark ? 'Sáng' : 'Tối'}</span>
-            </button>
             <div class="hscl-duration-pill">
               <div class="hscl-duration-col">
                 <span>Ngày thi công</span>
