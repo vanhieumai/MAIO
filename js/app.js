@@ -9,8 +9,8 @@ import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=28.4';
 import { financeManager } from './modules/finance/finance.js?v=6.6';
 import { officeManager } from './modules/office/office.js?v=6.1';
-import { qaqcManager } from './modules/qaqc/qaqc.js?v=2.5';
-import { libraryManager } from './modules/qaqc/library.js?v=1.4';
+import { qaqcManager } from './modules/qaqc/qaqc.js?v=2.6';
+import { libraryManager } from './modules/qaqc/library.js?v=1.5';
 
 class App {
   constructor() {
@@ -2758,6 +2758,41 @@ class App {
         : 'Đang dùng cấu hình mặc định hệ thống';
     }
     this.updateLocalFolderSettingsLabel();
+
+    if (!this._globalSyncBtnsBound) {
+      this._globalSyncBtnsBound = true;
+      document.getElementById('btn-global-sync-push')?.addEventListener('click', async () => {
+        if (gdrive.currentUser?.isOffline || !gdrive.isSignedIn()) {
+          window.showToast?.('Vui lòng đăng nhập Google Drive trước khi đồng bộ.', 'warning');
+          return;
+        }
+        try {
+          if (typeof this.handleSyncToDrive === 'function') await this.handleSyncToDrive();
+          if (officeManager?.isInitialized) await officeManager.syncToDrive({ silent: true });
+          if (financeManager?.isInitialized) await financeManager.syncToDrive({ silent: true });
+          if (qaqcManager?.isInitialized) await qaqcManager.syncToDrive({ silent: true });
+          window.showToast?.('Đã đồng bộ dữ liệu toàn hệ thống lên Google Drive!', 'success');
+        } catch (err) {
+          window.showToast?.(`Lỗi đồng bộ: ${err.message}`, 'error');
+        }
+      });
+
+      document.getElementById('btn-global-sync-pull')?.addEventListener('click', async () => {
+        if (gdrive.currentUser?.isOffline || !gdrive.isSignedIn()) {
+          window.showToast?.('Vui lòng đăng nhập Google Drive trước khi tải dữ liệu.', 'warning');
+          return;
+        }
+        try {
+          if (typeof this.handleSyncFromDrive === 'function') await this.handleSyncFromDrive();
+          if (officeManager?.isInitialized) await officeManager.loadFromDrive({ silent: true });
+          if (financeManager?.isInitialized) await financeManager.loadFromDrive({ silent: true });
+          if (qaqcManager?.isInitialized) await qaqcManager.loadFromDrive({ silent: true });
+          window.showToast?.('Đã tải dữ liệu mới nhất từ Google Drive!', 'success');
+        } catch (err) {
+          window.showToast?.(`Lỗi tải dữ liệu: ${err.message}`, 'error');
+        }
+      });
+    }
   }
 
   async updateLocalFolderSettingsLabel() {

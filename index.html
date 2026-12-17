@@ -508,10 +508,6 @@
             <i class="fa-solid fa-sliders"></i> Thiết lập
           </button>
           <div class="subnav-right-actions">
-            <button type="button" id="btn-office-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Văn phòng lên Google Drive">
-              <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
-              <span>Đồng bộ</span>
-            </button>
             <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
               <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
               <span class="js-theme-toggle-label">Tối</span>
@@ -536,10 +532,6 @@
             <i class="fa-solid fa-user-lock"></i> Chi tiêu cá nhân
           </button>
           <div class="subnav-right-actions">
-            <span id="finance-drive-sync-badge" class="finance-drive-badge" title="Mọi thay đổi đều được tự động lưu và đồng bộ lên Google Drive">
-              <i class="fa-brands fa-google-drive"></i>
-              <span id="finance-drive-sync-label">Quỹ chung • Tự động</span>
-            </span>
             <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
               <i class="fa-solid fa-moon js-theme-toggle-icon"></i>
               <span class="js-theme-toggle-label">Tối</span>
@@ -675,6 +667,12 @@
             </div>
 
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" id="btn-global-sync-push" class="button button-primary button-sm">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Đồng bộ lên Drive
+              </button>
+              <button type="button" id="btn-global-sync-pull" class="button button-outline button-sm">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Tải từ Drive
+              </button>
               <a href="https://drive.google.com" target="_blank" rel="noopener" class="button button-outline button-sm" style="text-decoration: none;">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở Google Drive
               </a>
@@ -730,6 +728,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=46.7"></script>
+  <script type="module" src="js/app.js?v=46.8"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@ import {
   openSummaryReportModal,
   openGlobalSearchModal,
   openRoleModulesPicker,
-} from './hscl-views.js?v=1.2';
+} from './hscl-views.js?v=1.3';
 import {
   renderMyTasks,
   bindMyTasks,

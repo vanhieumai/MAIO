@@ -150,10 +150,6 @@ export function renderHsclShell(mgr, bodyHtml) {
           <i class="fa-solid fa-chevron-right"></i>
         </button>
         <div class="subnav-right-actions">
-          <button type="button" id="hscl-btn-sync-drive" class="btn-theme-toggle" title="Đồng bộ dữ liệu Chất lượng lên Google Drive">
-            <i class="fa-brands fa-google-drive" style="color: #2563eb;"></i>
-            <span>Đồng bộ</span>
-          </button>
           <button type="button" class="btn-theme-toggle js-theme-toggle" title="Chuyển giao diện Sáng / Tối">
             <i class="fa-solid ${isDark ? 'fa-sun' : 'fa-moon'} js-theme-toggle-icon"></i>
             <span class="js-theme-toggle-label">${isDark ? 'Sáng' : 'Tối'}</span>
