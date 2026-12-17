@@ -4,7 +4,7 @@
  * đồng bộ dữ liệu trực tiếp với qaqcManager để không mất dữ liệu đã tạo.
  */
 
-import { qaqcManager } from './qaqc.js?v=2.6';
+import { qaqcManager } from './qaqc.js?v=3.0';
 
 class LibraryManager {
   constructor() {

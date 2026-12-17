@@ -811,3 +811,30 @@
   transform: rotate(45deg);
   z-index: 3;
 }
+
+/* ===== VBA HSCL: Bảng DMHS ===== */
+.hscl-dmhs-table th,
+.hscl-dmhs-table td {
+  border-right: 1px solid var(--border-color);
+  padding: 5px 6px;
+}
+
+.hscl-dmhs-sec-row td {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--text-main);
+}
+
+.hscl-dmhs-grp-row td {
+  background: var(--bg-card-subtle);
+  color: var(--text-main);
+}
+
+.vba-dmhs-date {
+  width: 102px;
+  padding: 3px 4px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+}

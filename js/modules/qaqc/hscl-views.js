@@ -92,15 +92,10 @@ export function renderHsclShell(mgr, bodyHtml) {
   const stats = getHsclProjectStats(mgr);
   const data = mgr.data || {};
   const badgeValues = {
-    submissions: stats.subTotal,
-    materials: stats.matTotal,
-    acceptance: stats.accTotal,
-    tests: stats.testPending,
-    ncr: stats.ncrOpen,
+    schedule: (data.scheduleTasks || []).length,
+    dmhs: (data.dmhsRows || []).length,
     dailyLog: (data.dailyLogs || []).length,
     standards: (data.standards || []).length,
-    templates: (data.templates || []).length,
-    settingsAlert: Math.max(0, 6 - (cfg.projectName ? 1 : 0) - ((data.areas || []).length ? 1 : 0)),
   };
 
   const savedProjects = Object.entries(data.projectsById || {});

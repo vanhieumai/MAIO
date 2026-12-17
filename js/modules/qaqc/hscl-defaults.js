@@ -4,52 +4,47 @@
 
 export const HSCL_SIDEBAR_GROUPS = [
   {
-    id: 'core',
-    title: '',
-    items: [
-      { id: 'overview', label: 'Tổng quan', icon: 'fa-house' },
-      { id: 'my-tasks', label: 'Việc của tôi', icon: 'fa-square-check' },
-    ],
-  },
-  {
-    id: 'quality',
+    id: 'vba_hscl',
     title: 'HỒ SƠ CHẤT LƯỢNG',
     items: [
-      { id: 'submissions', label: 'Hồ sơ trình ký', icon: 'fa-file-signature', badgeKey: 'submissions' },
-      { id: 'materials', label: 'Vật liệu', icon: 'fa-cubes', badgeKey: 'materials' },
-      { id: 'acceptance', label: 'Nghiệm thu', icon: 'fa-circle-check', badgeKey: 'acceptance' },
-      { id: 'minutes-index', label: 'Danh mục biên bản', icon: 'fa-bars-staggered' },
-      { id: 'tests', label: 'Thí nghiệm', icon: 'fa-flask', badgeKey: 'tests' },
-      { id: 'ncr', label: 'NCR / RFI', icon: 'fa-triangle-exclamation', badgeKey: 'ncr' },
+      { id: 'info', label: '1. Thông tin', icon: 'fa-circle-info' },
+      { id: 'standards', label: '2. Tiêu chuẩn (TC)', icon: 'fa-book-open', badgeKey: 'standards' },
+      { id: 'schedule', label: '3. Tiến độ (Project)', icon: 'fa-calendar-days', badgeKey: 'schedule' },
+      { id: 'dmhs', label: '4. Danh mục HS (DMHS)', icon: 'fa-table-list', badgeKey: 'dmhs' },
+      { id: 'minutes', label: '5. Biên bản', icon: 'fa-file-signature' },
+      { id: 'daily-log', label: '6. Nhật ký', icon: 'fa-book', badgeKey: 'dailyLog' },
     ],
   },
-  {
-    id: 'construction',
-    title: 'QUẢN LÝ THI CÔNG',
-    items: [
-      { id: 'schedule', label: 'Tiến độ', icon: 'fa-calendar-days' },
-      { id: 'drawings', label: 'Bản vẽ', icon: 'fa-pen-ruler' },
-      { id: 'drawings-index', label: 'Danh mục bản vẽ', icon: 'fa-table-list' },
-      { id: 'site-team', label: 'Ban chỉ huy', icon: 'fa-users' },
-      { id: 'daily-log', label: 'Nhật ký', icon: 'fa-book', badgeKey: 'dailyLog' },
-    ],
-  },
-  {
-    id: 'library',
-    title: 'THƯ VIỆN',
-    items: [
-      { id: 'standards', label: 'Căn cứ & tiêu chuẩn', icon: 'fa-book-open', badgeKey: 'standards' },
-      { id: 'templates', label: 'Biểu mẫu', icon: 'fa-file-lines', badgeKey: 'templates' },
-    ],
-  },
-  {
-    id: 'system',
-    title: 'HỆ THỐNG',
-    items: [
-      { id: 'audit-log', label: 'Lịch sử thay đổi', icon: 'fa-clock-rotate-left' },
-      { id: 'settings', label: 'Cài đặt', icon: 'fa-sliders', badgeKey: 'settingsAlert', badgeDanger: true },
-    ],
-  },
+];
+
+export const MINUTE_FORM_TYPES = [
+  { id: 'cover_hscl', label: 'Bìa Hồ Sơ Chất Lượng', group: 'material_or_work' },
+  { id: 'bb_lay_mau_vl', label: 'Biên Bản Lấy Mẫu VLĐV', group: 'material' },
+  { id: 'phieu_yc_vl', label: 'Phiếu Yêu Cầu Nghiệm Thu VLĐV', group: 'material' },
+  { id: 'bb_nt_vl', label: 'Biên Bản Nghiệm Thu VLĐV', group: 'material' },
+  { id: 'bb_lay_mau_ht', label: 'Biên Bản Lấy Mẫu Hiện Trường', group: 'work' },
+  { id: 'phieu_yc_cv', label: 'Phiếu Yêu Cầu Nghiệm Thu CV', group: 'work' },
+  { id: 'bb_nt_cv', label: 'Biên Bản Nghiệm Thu Công Việc', group: 'work' },
+  { id: 'bb_nt_gd', label: 'Biên Bản Nghiệm Thu Hoàn Thành Giai Đoạn', group: 'work' },
+];
+
+export const DIARY_FORM_TYPES = [
+  { id: 'diary_cover', label: 'Bìa Nhật Ký' },
+  { id: 'diary_info', label: 'Trang Thông Tin Nhật Ký' },
+  { id: 'diary_daily', label: 'Trang Nhật Ký Hàng Ngày' },
+];
+
+export const SAMPLE_VBA_SCHEDULE_ROWS = [
+  { section: 'A', groupCode: 'I', groupTitle: 'LẤY MẪU VL ĐẦU VÀO', locationCode: 'VL', docNo: '01', name: 'Cát vàng - Sông Lô', testContent: 'Các chỉ tiêu cơ lý', startDate: '2026-06-03', days: 1, endDate: '2026-06-03', dep: '' },
+  { section: 'A', groupCode: 'I', groupTitle: 'LẤY MẪU VL ĐẦU VÀO', locationCode: 'VL', docNo: '02', name: 'Cát mịn ML=1,5-2,0 - Sông Hồng', testContent: 'Các chỉ tiêu cơ lý', startDate: '2026-06-03', days: 1, endDate: '2026-06-03', dep: '' },
+  { section: 'A', groupCode: 'I', groupTitle: 'LẤY MẪU VL ĐẦU VÀO', locationCode: 'VL', docNo: '03', name: 'Đất đắp nền', testContent: 'Các chỉ tiêu cơ lý', startDate: '2026-06-03', days: 1, endDate: '2026-06-03', dep: '' },
+  { section: 'A', groupCode: 'II', groupTitle: 'THIẾT KẾ CẤP PHỐI', locationCode: 'CP', docNo: '01', name: 'Bê tông thương phẩm M150, đá 1x2, PCB30', testContent: 'Bê tông M150', startDate: '2026-06-09', days: 1, endDate: '2026-06-09', dep: '' },
+  { section: 'A', groupCode: 'II', groupTitle: 'THIẾT KẾ CẤP PHỐI', locationCode: 'CP', docNo: '02', name: 'Bê tông thương phẩm M200, đá 1x2, PCB30', testContent: 'Bê tông M200', startDate: '2026-06-09', days: 1, endDate: '2026-06-09', dep: '' },
+  { section: 'A', groupCode: 'II', groupTitle: 'THIẾT KẾ CẤP PHỐI', locationCode: 'CP', docNo: '03', name: 'Vữa xi măng M75 - vữa xây, vữa láng', testContent: 'Vữa XM M75', startDate: '2026-06-09', days: 1, endDate: '2026-06-09', dep: '' },
+  { section: 'B', groupCode: 'I', groupTitle: 'PHẦN MÓNG', locationCode: 'MG', docNo: '01', name: 'Định vị tim trục móng nhà', testContent: '', startDate: '2026-06-02', days: 1, endDate: '2026-06-02', dep: '' },
+  { section: 'B', groupCode: 'I', groupTitle: 'PHẦN MÓNG', locationCode: 'MG', docNo: '02', name: 'Đào móng công trình', testContent: '', startDate: '2026-06-03', days: 2, endDate: '2026-06-04', dep: '7FS' },
+  { section: 'B', groupCode: 'I', groupTitle: 'PHẦN MÓNG', locationCode: 'MG', docNo: '03', name: 'Đóng cọc tre', testContent: '', startDate: '2026-06-04', days: 1, endDate: '2026-06-04', dep: '8FF' },
+  { section: 'B', groupCode: 'I', groupTitle: 'PHẦN MÓNG', locationCode: 'MG', docNo: '04', name: 'Lót Móng bê tông gạch vỡ', testContent: '', startDate: '2026-06-09', days: 1, endDate: '2026-06-09', dep: '9FS' },
 ];
 
 export const PERMISSION_MODULES = [

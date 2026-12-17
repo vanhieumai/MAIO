@@ -22,7 +22,7 @@ import {
   DEFAULT_ROLE_MATRIX,
   DEFAULT_SHARED_WORKS,
   HSCL_SIDEBAR_GROUPS,
-} from './hscl-defaults.js?v=1.0';
+} from './hscl-defaults.js?v=1.1';
 import {
   renderHsclShell,
   renderHsclOverview,
@@ -30,7 +30,19 @@ import {
   openSummaryReportModal,
   openGlobalSearchModal,
   openRoleModulesPicker,
-} from './hscl-views.js?v=1.3';
+} from './hscl-views.js?v=1.4';
+import {
+  renderVbaSchedule,
+  bindVbaSchedule,
+  renderVbaDmhs,
+  bindVbaDmhs,
+} from './hscl-dmhs.js?v=1.0';
+import {
+  renderVbaMinutes,
+  bindVbaMinutes,
+  renderVbaDiary,
+  bindVbaDiary,
+} from './hscl-forms.js?v=1.0';
 import {
   renderMyTasks,
   bindMyTasks,
@@ -136,8 +148,8 @@ function createEmptyProjectConfig() {
 export class QaqcManager {
   constructor() {
     this.isInitialized = false;
-    this.activeTab = 'overview'; // overview | my-tasks | submissions | materials | acceptance | ... | settings
-    this.settingsSubTab = 'project'; // project | print | areas | shared | permissions | backup
+    this.activeTab = 'info'; // info | standards | schedule | dmhs | minutes | daily-log
+    this.settingsSubTab = 'project';
     this.sidebarCollapsed = false;
     this.sharedWorkSearch = '';
     this.data = this.createDefaultData();
@@ -175,6 +187,7 @@ export class QaqcManager {
       tests: [],
       ncrs: [],
       scheduleTasks: [],
+      dmhsRows: [],
       drawings: [],
       staff: [],
       dailyLogs: [],
@@ -261,6 +274,7 @@ export class QaqcManager {
       tests: Array.isArray(raw.tests) ? raw.tests : [],
       ncrs: Array.isArray(raw.ncrs) ? raw.ncrs : [],
       scheduleTasks: Array.isArray(raw.scheduleTasks) ? raw.scheduleTasks : [],
+      dmhsRows: Array.isArray(raw.dmhsRows) ? raw.dmhsRows : [],
       drawings: Array.isArray(raw.drawings) ? raw.drawings : [],
       staff: Array.isArray(raw.staff) ? raw.staff : [],
       dailyLogs: Array.isArray(raw.dailyLogs) ? raw.dailyLogs : [],
@@ -1728,42 +1742,31 @@ export class QaqcManager {
     const currentItem = flatTabs.find((x) => x.id === this.activeTab);
 
     let contentHtml = '';
-    if (this.activeTab === 'overview') {
-      contentHtml = renderHsclOverview(this);
-    } else if (this.activeTab === 'my-tasks') {
-      contentHtml = renderMyTasks(this);
-    } else if (this.activeTab === 'submissions') {
-      contentHtml = renderSubmissions(this);
-    } else if (this.activeTab === 'materials') {
-      contentHtml = renderMaterials(this);
-    } else if (this.activeTab === 'acceptance') {
-      contentHtml = renderAcceptance(this);
-    } else if (this.activeTab === 'minutes-index') {
-      contentHtml = renderMinutesIndex(this);
-    } else if (this.activeTab === 'tests') {
-      contentHtml = renderTests(this);
-    } else if (this.activeTab === 'ncr') {
-      contentHtml = renderNcr(this);
-    } else if (this.activeTab === 'schedule') {
-      contentHtml = renderSchedule(this);
-    } else if (this.activeTab === 'drawings') {
-      contentHtml = renderDrawings(this, false);
-    } else if (this.activeTab === 'drawings-index') {
-      contentHtml = renderDrawings(this, true);
-    } else if (this.activeTab === 'site-team') {
-      contentHtml = renderSiteTeam(this);
-    } else if (this.activeTab === 'daily-log') {
-      contentHtml = renderDailyLog(this);
+    if (this.activeTab === 'info') {
+      contentHtml = `
+        <div class="hscl-breadcrumb">Hồ sơ chất lượng &rsaquo; 1. Thông tin</div>
+        <div class="hscl-page-header">
+          <div>
+            <h1 class="hscl-page-title">Thông tin đầu vào Dự án</h1>
+            <p class="hscl-page-subtitle">Lấy thông tin từ Quản lý Dự án hoặc nhập trực tiếp để tự động điền vào Danh mục HS, Biên bản &amp; Nhật ký.</p>
+          </div>
+        </div>
+        ${this.renderProjectAndPartiesSettings()}
+      `;
     } else if (this.activeTab === 'standards') {
       contentHtml = renderStandards(this);
-    } else if (this.activeTab === 'templates') {
-      contentHtml = renderTemplates(this);
-    } else if (this.activeTab === 'audit-log') {
-      contentHtml = renderAuditLog(this);
+    } else if (this.activeTab === 'schedule') {
+      contentHtml = renderVbaSchedule(this);
+    } else if (this.activeTab === 'dmhs') {
+      contentHtml = renderVbaDmhs(this);
+    } else if (this.activeTab === 'minutes') {
+      contentHtml = renderVbaMinutes(this);
+    } else if (this.activeTab === 'daily-log') {
+      contentHtml = renderVbaDiary(this);
     } else if (this.activeTab === 'settings') {
       contentHtml = renderHsclSettings(this);
     } else {
-      contentHtml = renderHsclOverview(this);
+      contentHtml = this.renderProjectAndPartiesSettings();
     }
 
     root.innerHTML = renderHsclShell(this, contentHtml);
@@ -1891,11 +1894,13 @@ export class QaqcManager {
       btn.addEventListener('click', () => {
         if (suppressTabClick) return;
         if (navEl) this.navScrollLeft = navEl.scrollLeft;
-        if (this.activeTab === 'settings') {
+        if (this.activeTab === 'info') {
+          this.collectDraftFromDom();
+        } else if (this.activeTab === 'settings') {
           if (this.settingsSubTab === 'project') this.collectDraftFromDom();
           if (this.settingsSubTab === 'print') this.collectPrintSettingsFromDom();
         }
-        this.activeTab = btn.getAttribute('data-hscl-tab') || 'overview';
+        this.activeTab = btn.getAttribute('data-hscl-tab') || 'info';
         this.render();
       });
     });
@@ -1930,11 +1935,10 @@ export class QaqcManager {
       }
     });
 
-    // Nút + Dự án mới trên topbar -> mở Cài đặt Dự án & các bên với form trống
+    // Nút + Dự án mới trên topbar -> mở tab Thông tin đầu vào với form trống
     root.querySelector('#hscl-btn-new-project')?.addEventListener('click', () => {
       this.draftConfig = createEmptyProjectConfig();
-      this.activeTab = 'settings';
-      this.settingsSubTab = 'project';
+      this.activeTab = 'info';
       this.render();
       this.showToast('Nhập thông tin dự án mới hoặc chọn từ Quản lý Dự án bên dưới.', 'info');
     });
@@ -1953,22 +1957,13 @@ export class QaqcManager {
       });
     });
 
-    if (this.activeTab === 'my-tasks') bindMyTasks(this, root);
-    else if (this.activeTab === 'submissions') bindSubmissions(this, root);
-    else if (this.activeTab === 'materials') bindMaterials(this, root);
-    else if (this.activeTab === 'acceptance') bindAcceptance(this, root);
-    else if (this.activeTab === 'minutes-index') bindMinutesIndex(this, root);
-    else if (this.activeTab === 'tests') bindTests(this, root);
-    else if (this.activeTab === 'ncr') bindNcr(this, root);
-    else if (this.activeTab === 'schedule') bindSchedule(this, root);
-    else if (this.activeTab === 'drawings' || this.activeTab === 'drawings-index') bindDrawings(this, root);
-    else if (this.activeTab === 'site-team') bindSiteTeam(this, root);
-    else if (this.activeTab === 'daily-log') bindDailyLog(this, root);
-    else if (this.activeTab === 'standards') bindStandards(this, root);
-    else if (this.activeTab === 'templates') bindTemplates(this, root);
-    else if (this.activeTab === 'audit-log') bindAuditLog(this, root);
+    if (this.activeTab === 'standards') bindStandards(this, root);
+    else if (this.activeTab === 'schedule') bindVbaSchedule(this, root);
+    else if (this.activeTab === 'dmhs') bindVbaDmhs(this, root);
+    else if (this.activeTab === 'minutes') bindVbaMinutes(this, root);
+    else if (this.activeTab === 'daily-log') bindVbaDiary(this, root);
 
-    if (this.activeTab !== 'settings') return;
+    if (this.activeTab !== 'settings' && this.activeTab !== 'info') return;
 
     // Chuyển sub-tab trong Cài đặt
     root.querySelectorAll('[data-hscl-settings-tab]').forEach((btn) => {
@@ -2353,7 +2348,7 @@ export class QaqcManager {
     });
 
     root.querySelector('#qaqc-btn-save-settings')?.addEventListener('click', async () => {
-      if (this.settingsSubTab === 'print') {
+      if (this.activeTab === 'settings' && this.settingsSubTab === 'print') {
         this.collectPrintSettingsFromDom();
         this.addAuditLog('Cập nhật thông tin in biểu mẫu', this.data.printSettings?.companyHeader || '');
         this.saveLocal();
@@ -2361,7 +2356,7 @@ export class QaqcManager {
         this.showToast('Đã lưu thông tin in biểu mẫu!', 'success');
         return;
       }
-      if (this.settingsSubTab !== 'project') {
+      if (this.activeTab === 'settings' && this.settingsSubTab !== 'project') {
         this.addAuditLog('Lưu cài đặt Sổ HSCL', this.settingsSubTab);
         this.saveLocal();
         this.render();
