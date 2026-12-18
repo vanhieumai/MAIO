@@ -4991,7 +4991,7 @@ class FinanceManager {
                     <td style="text-align: center; white-space: nowrap;">${stBadge}</td>
                     <td style="font-size: 0.74rem; color: var(--text-muted); white-space: nowrap;">${this.escapeHtml(r.paidDates || '—')}${r.receiptNos ? ` (${this.escapeHtml(r.receiptNos)})` : ''}</td>
                     <td style="text-align: center;">
-                      <button type="button" class="button button-outline button-sm btn-goto-unit-cmp" data-cmp-id="${this.escapeHtml(r.campaignId)}" style="padding: 2px 8px; font-size: 0.72rem;" title="Mở đợt thu này">Mở đợt</button>
+                      <button type="button" class="button button-outline button-sm btn-goto-unit-cmp" data-cmp-id="${this.escapeHtml(r.campaignId)}" style="padding: 4px 8px; font-size: 0.78rem; display: inline-flex; align-items: center; justify-content: center;" title="Mở đợt thu này" aria-label="Mở đợt thu này"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
                     </td>
                   </tr>
                 `;
