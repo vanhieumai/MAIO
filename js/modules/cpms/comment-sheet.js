@@ -113,7 +113,9 @@ function compressImageFile(file, maxW = 320, maxH = 130) {
 
 function extractShortCode(contract, side = 'b') {
   if (!contract) return side === 'a' ? 'EC' : 'NT';
-  const explicit = side === 'a' ? contract.short_name_a : contract.short_name_b;
+  const explicit = side === 'a'
+    ? (contract.code_a || contract.short_name_a)
+    : (contract.code_b || contract.short_name_b);
   if (explicit && String(explicit).trim()) return String(explicit).trim().toUpperCase();
 
   const cNo = String(contract.contract_no || contract.contractNo || contract.id || '').trim();
