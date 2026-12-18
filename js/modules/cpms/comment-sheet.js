@@ -51,21 +51,56 @@ function saveAssets(assets) {
   } catch (_) {}
 }
 
-function compressImageFile(file, maxW = 280, maxH = 120) {
+function compressImageFile(file, maxW = 320, maxH = 130) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const ratio = Math.min(maxW / (img.width || maxW), maxH / (img.height || maxH), 1);
-        const w = Math.max(1, Math.round((img.width || maxW) * ratio));
-        const h = Math.max(1, Math.round((img.height || maxH) * ratio));
+        const rawW = img.width || maxW;
+        const rawH = img.height || maxH;
+        const tmpCanvas = document.createElement('canvas');
+        tmpCanvas.width = rawW;
+        tmpCanvas.height = rawH;
+        const tmpCtx = tmpCanvas.getContext('2d');
+        tmpCtx.drawImage(img, 0, 0, rawW, rawH);
+
+        // Tự động cắt viền trắng / trong suốt thừa để logo hiển thị vừa khít và sắc nét
+        let minX = rawW;
+        let minY = rawH;
+        let maxX = -1;
+        let maxY = -1;
+        try {
+          const { data } = tmpCtx.getImageData(0, 0, rawW, rawH);
+          for (let y = 0; y < rawH; y++) {
+            for (let x = 0; x < rawW; x++) {
+              const i = (y * rawW + x) * 4;
+              const a = data[i + 3];
+              const isWhite = data[i] > 245 && data[i + 1] > 245 && data[i + 2] > 245;
+              if (a > 15 && !isWhite) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+        } catch (_) {}
+
+        const sx = maxX >= minX ? minX : 0;
+        const sy = maxY >= minY ? minY : 0;
+        const sw = maxX >= minX ? (maxX - minX + 1) : rawW;
+        const sh = maxY >= minY ? (maxY - minY + 1) : rawH;
+
+        const ratio = Math.min(maxW / sw, maxH / sh, 1);
+        const w = Math.max(1, Math.round(sw * ratio));
+        const h = Math.max(1, Math.round(sh * ratio));
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
+        ctx.drawImage(tmpCanvas, sx, sy, sw, sh, 0, 0, w, h);
         resolve(canvas.toDataURL('image/png'));
       };
       img.onerror = () => reject(new Error('Không đọc được tệp ảnh'));
@@ -127,15 +162,15 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
   const comments = Array.isArray(cs.comments) ? cs.comments : [];
 
   const leftLogoHtml = assets.leftLogo
-    ? `<img src="${assets.leftLogo}" style="max-height:46px; max-width:130px; object-fit:contain;">`
+    ? `<img src="${assets.leftLogo}" style="max-height:54px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="font-weight:800; font-size:15px; color:#0284c7; letter-spacing:0.5px;">VINAENCO</div>`;
 
   const rightLogoHtml = assets.rightLogo
-    ? `<img src="${assets.rightLogo}" style="max-height:46px; max-width:130px; object-fit:contain;">`
+    ? `<img src="${assets.rightLogo}" style="max-height:54px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="display:inline-flex; font-weight:800; font-size:14px; border:1px solid #94a3b8;"><span style="background:#7f8c8d; color:#fff; padding:6px 8px;">VNCN</span><span style="background:#e67e22; color:#fff; padding:6px 8px;">E&amp;C</span></div>`;
 
   const sigHtml = assets.picSignature
-    ? `<img src="${assets.picSignature}" style="max-height:48px; max-width:140px; object-fit:contain;">`
+    ? `<img src="${assets.picSignature}" style="max-height:48px; max-width:140px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : '';
 
   return `
@@ -369,19 +404,28 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
                   <input type="number" id="cs-inp-seq" class="form-control" min="1" value="${Number(cs.seqNo || seqNo)}" title="Số thứ tự của Bên B">
                 </div>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px; border-top:1px dashed var(--border-color);">
-                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                  <i class="fa-solid fa-image"></i> Logo Trái ${assets.leftLogo ? '✓' : ''}
-                  <input type="file" id="cs-file-left-logo" accept="image/*" style="display:none;">
-                </label>
-                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                  <i class="fa-solid fa-image"></i> Logo Phải ${assets.rightLogo ? '✓' : ''}
-                  <input type="file" id="cs-file-right-logo" accept="image/*" style="display:none;">
-                </label>
-                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                  <i class="fa-solid fa-signature"></i> Chữ ký Phụ trách ${assets.picSignature ? '✓' : ''}
-                  <input type="file" id="cs-file-sig" accept="image/*" style="display:none;">
-                </label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed var(--border-color); align-items:center;">
+                <div style="display:inline-flex; align-items:center; gap:3px;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                    <i class="fa-solid fa-upload"></i> Upload Logo Trái ${assets.leftLogo ? '✓' : ''}
+                    <input type="file" id="cs-file-left-logo" accept="image/*" style="display:none;">
+                  </label>
+                  ${assets.leftLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="leftLogo" title="Xóa Logo Trái" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                </div>
+                <div style="display:inline-flex; align-items:center; gap:3px;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                    <i class="fa-solid fa-upload"></i> Upload Logo Phải ${assets.rightLogo ? '✓' : ''}
+                    <input type="file" id="cs-file-right-logo" accept="image/*" style="display:none;">
+                  </label>
+                  ${assets.rightLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="rightLogo" title="Xóa Logo Phải" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                </div>
+                <div style="display:inline-flex; align-items:center; gap:3px;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                    <i class="fa-solid fa-signature"></i> Upload Chữ ký ${assets.picSignature ? '✓' : ''}
+                    <input type="file" id="cs-file-sig" accept="image/*" style="display:none;">
+                  </label>
+                  ${assets.picSignature ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="picSignature" title="Xóa Chữ ký" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                </div>
               </div>
             </div>
 
@@ -392,11 +436,13 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
               </div>
               <div style="display:flex; flex-direction:column; gap:8px;">
                 ${cs.submissions.map((s, idx) => `
-                  <div style="display:grid; grid-template-columns: 1.7fr 0.85fr 124px auto; gap:6px; align-items:center;">
-                    <input type="text" class="form-control cs-sub-inp" data-idx="${idx}" data-f="title" value="${esc(s.title)}" placeholder="Tiêu đề / mã hồ sơ...">
-                    <input type="text" class="form-control cs-sub-inp" data-idx="${idx}" data-f="sender" value="${esc(s.sender)}" placeholder="Bên gửi">
-                    <input type="date" class="form-control cs-sub-inp" data-idx="${idx}" data-f="date" value="${esc(s.date)}">
-                    <button type="button" class="button button-outline button-sm cs-del-sub" data-idx="${idx}" style="color:var(--danger); padding:4px 7px;">&times;</button>
+                  <div style="padding:8px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card-subtle); display:flex; flex-direction:column; gap:6px;">
+                    <textarea class="form-control cs-sub-inp" data-idx="${idx}" data-f="title" rows="2" style="width:100%; resize:vertical; line-height:1.38;" placeholder="Tiêu đề / mã hồ sơ / mô tả ngắn gọn...">${esc(s.title)}</textarea>
+                    <div style="display:grid; grid-template-columns: 1fr 136px auto; gap:6px; align-items:center;">
+                      <input type="text" class="form-control cs-sub-inp" data-idx="${idx}" data-f="sender" value="${esc(s.sender)}" placeholder="Bên gửi">
+                      <input type="date" class="form-control cs-sub-inp" data-idx="${idx}" data-f="date" value="${esc(s.date)}">
+                      <button type="button" class="button button-outline button-sm cs-del-sub" data-idx="${idx}" style="color:var(--danger); padding:4px 8px;" title="Xóa dòng">&times;</button>
+                    </div>
                   </div>
                 `).join('')}
               </div>
@@ -530,6 +576,12 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     bindImgUpload('#cs-file-left-logo', 'leftLogo');
     bindImgUpload('#cs-file-right-logo', 'rightLogo');
     bindImgUpload('#cs-file-sig', 'picSignature');
+    modal.querySelectorAll('.cs-clear-asset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.getAttribute('data-asset-key');
+        if (k) { delete assets[k]; saveAssets(assets); renderModal(); }
+      });
+    });
 
     modal.querySelector('#cs-btn-close')?.addEventListener('click', () => modal.remove());
     modal.querySelector('#cs-btn-save')?.addEventListener('click', async () => {

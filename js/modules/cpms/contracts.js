@@ -13,7 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
-import { openCommentSheetModal } from './comment-sheet.js?v=1.2';
+import { openCommentSheetModal } from './comment-sheet.js?v=1.3';
 
 export class ContractsManager {
   constructor() {
