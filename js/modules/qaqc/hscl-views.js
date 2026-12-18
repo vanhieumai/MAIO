@@ -147,38 +147,15 @@ export function renderHsclShell(mgr, bodyHtml) {
       </div>
 
       <div class="hscl-main">
-        <header class="hscl-topbar">
-          <select id="hscl-topbar-project-select" class="hscl-project-select" title="Chọn dự án Sổ HSCL">
-            <option value="">-- Chọn / Cấu hình dự án --</option>
-            ${projectOptions.map((o) => `<option value="${esc(o.key)}" ${o.key === activeKey ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-          </select>
-
-          <button type="button" id="hscl-btn-new-project" class="hscl-btn-accent">
-            <i class="fa-solid fa-plus"></i> Dự án mới
-          </button>
-
-          <button type="button" id="hscl-btn-global-search" class="hscl-search-trigger" title="Tìm kiếm nhanh (Ctrl+K)">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <span>Tìm kiếm...</span>
-            <span class="hscl-kbd">Ctrl K</span>
-          </button>
-
-          <div class="hscl-top-stats">
-            <div class="hscl-duration-pill">
-              <div class="hscl-duration-col">
-                <span>Ngày thi công</span>
-                <strong>${stats.totalDays ? `${stats.elapsedDays} / ${stats.totalDays}` : '—'}</strong>
-              </div>
-              <div class="hscl-duration-col">
-                <span>Kết thúc</span>
-                <strong>${stats.endDateText}</strong>
-              </div>
-              <div class="hscl-duration-col">
-                <span>Còn</span>
-                <strong>${stats.totalDays ? `${stats.remainDays} ngày` : '—'}</strong>
-              </div>
-            </div>
+        <header class="hscl-topbar" style="padding: 8px 18px; justify-content: space-between;">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <i class="fa-solid fa-building" style="color:var(--primary); flex-shrink:0;"></i>
+            <strong style="font-size:0.9rem; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              ${cfg.projectName ? esc(cfg.projectName) : 'Chưa thiết lập dự án — chọn tại tab 1. Thông tin'}
+            </strong>
+            ${cfg.projectCode ? `<span class="hscl-pill info">${esc(cfg.projectCode)}</span>` : ''}
           </div>
+          ${cfg.location ? `<span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>${esc(cfg.location)}</span>` : ''}
         </header>
 
         <div class="hscl-content">
