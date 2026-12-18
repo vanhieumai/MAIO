@@ -192,7 +192,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
     : '';
 
   return `
-    <div style="font-family: Arial, Helvetica, sans-serif; color:#111827; font-size:11.5px; line-height:1.4; position:relative;">
+    <div style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color:#111827; font-size:11.5px; line-height:1.4; position:relative;">
       <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
         <tr>
           <td rowspan="2" style="width:22%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px;">${leftLogoHtml}</td>
@@ -203,7 +203,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
           <td rowspan="2" style="width:22%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px;">${rightLogoHtml}</td>
         </tr>
         <tr>
-          <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px; font-weight:800; font-size:14px; letter-spacing:0.4px;">
+          <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px; font-weight:700; font-size:14px; letter-spacing:0.4px;">
             BẢN NHẬN XÉT
           </td>
         </tr>
@@ -236,7 +236,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
         </tr>
       </table>
 
-      <div style="font-weight:800; font-size:11.5px; text-transform:uppercase; margin:10px 0 6px;">
+      <div style="font-weight:700; font-size:11.5px; text-transform:uppercase; margin:10px 0 6px;">
         DANH SÁCH CÁC ĐỆ TRÌNH TỪ NHÀ THẦU ĐỂ ĐƯỢC XEM XÉT VÀ CÓ Ý KIẾN:
       </div>
       <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
@@ -260,7 +260,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
         </tbody>
       </table>
 
-      <div style="font-weight:800; font-size:11.5px; text-transform:uppercase; margin:10px 0 6px;">
+      <div style="font-weight:700; font-size:11.5px; text-transform:uppercase; margin:10px 0 6px;">
         PHẦN XEM XÉT VÀ NHẬN XÉT CỦA ${esc(cs.reviewerUnit || 'VNCN E&C')}:
       </div>
       <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
@@ -282,8 +282,8 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
             </tr>
           `).join('')}
           <tr>
-            <td colspan="2" style="border:1px solid #334155; padding:7px 8px; font-weight:800;">
-              KẾT LUẬN VÀ CÁC KHUYẾN NGHỊ${cs.conclusion ? `: <span style="font-weight:500;">${esc(cs.conclusion)}</span>` : ''}
+            <td colspan="2" style="border:1px solid #334155; padding:7px 8px; font-weight:700;">
+              KẾT LUẬN VÀ CÁC KHUYẾN NGHỊ${cs.conclusion ? `: <span style="font-weight:400;">${esc(cs.conclusion)}</span>` : ''}
             </td>
             <td style="border:1px solid #334155; padding:7px 8px;"></td>
             <td style="border:1px solid #334155; padding:7px 8px; text-align:center; font-weight:700;">${esc(cs.conclusionStatus || '')}</td>
@@ -646,8 +646,8 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     modal.querySelector('#cs-btn-word')?.addEventListener('click', () => {
       syncInputs();
       const body = buildCommentSheetPrintableHtml(cs, assets);
-      const html = `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'></head><body>${body}</body></html>`;
-      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const html = `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `${(cs.refNo || 'Ban_nhan_xet').replace(/[^a-zA-Z0-9_.-]/g, '_')}.doc`;
@@ -699,7 +699,7 @@ export function openCommentSheetManagerModal({
 
   const buildWordHtmlForCs = (cs, assets) => {
     const body = buildCommentSheetPrintableHtml(cs, assets);
-    return `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'></head><body>${body}</body></html>`;
+    return `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
   };
 
   const renderManager = () => {
