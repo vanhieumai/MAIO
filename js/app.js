@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=29.2';
+import { contractsManager } from './modules/cpms/contracts.js?v=29.3';
 import { financeManager } from './modules/finance/finance.js?v=6.6';
 import { officeManager } from './modules/office/office.js?v=6.1';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=3.2';
@@ -17,6 +17,9 @@ class App {
     this.currentView = 'cpms';
     this.currentCpmsTab = 'overview';
     this.localDirectoryHandle = null;
+    if (typeof window.showToast !== 'function') {
+      window.showToast = (msg, type = 'info') => contractsManager.showToast(msg, type);
+    }
   }
 
   async init() {

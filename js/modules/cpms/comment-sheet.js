@@ -6,6 +6,22 @@
 
 const STORAGE_ASSETS_KEY = 'maio_comment_sheet_assets_v1';
 
+function showNotify(msg, type = 'info') {
+  if (typeof window.showToast === 'function') {
+    window.showToast(msg, type);
+    return;
+  }
+  const old = document.getElementById('maio-cs-toast');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'maio-cs-toast';
+  const bg = type === 'success' ? '#059669' : type === 'error' ? '#dc2626' : type === 'warning' ? '#d97706' : '#2563eb';
+  el.style.cssText = `position:fixed;top:20px;right:20px;z-index:99999;background:${bg};color:#fff;padding:10px 16px;border-radius:8px;font-size:0.84rem;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,0.25);`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -587,8 +603,31 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
 
     modal.querySelector('#cs-btn-close')?.addEventListener('click', () => modal.remove());
     modal.querySelector('#cs-btn-save')?.addEventListener('click', async () => {
-      syncInputs();
-      if (typeof onSaveDoc === 'function') await onSaveDoc(cs, assets);
+      const saveBtn = modal.querySelector('#cs-btn-save');
+      const oldHtml = saveBtn ? saveBtn.innerHTML : '';
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu & đồng bộ...';
+      }
+      try {
+        syncInputs();
+        if (typeof onSaveDoc === 'function') await onSaveDoc(cs, assets);
+        if (saveBtn) {
+          saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Đã lưu!';
+          setTimeout(() => {
+            if (document.body.contains(saveBtn)) {
+              saveBtn.disabled = false;
+              saveBtn.innerHTML = oldHtml;
+            }
+          }, 1800);
+        }
+      } catch (err) {
+        showNotify(`Lỗi khi lưu phiếu: ${err?.message || err}`, 'error');
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.innerHTML = oldHtml;
+        }
+      }
     });
     modal.querySelector('#cs-btn-print')?.addEventListener('click', () => {
       syncInputs();
@@ -824,7 +863,12 @@ export function openCommentSheetManagerModal({
             }
           }
           if (typeof onSaveDoc === 'function') await onSaveDoc(docObj, isNewDoc);
-          window.showToast?.(csData.driveFileId ? 'Đã lưu Phiếu kiểm tra HS & đồng bộ lên Drive (HSCL)!' : 'Đã lưu Phiếu kiểm tra HS!', 'success');
+          showNotify(
+            csData.driveFileId
+              ? 'Đã lưu Phiếu kiểm tra HS & đồng bộ lên Google Drive (HSCL)!'
+              : 'Đã lưu Phiếu kiểm tra HS (chưa đăng nhập Drive để tải file lên).',
+            'success'
+          );
           renderManager();
         },
       });

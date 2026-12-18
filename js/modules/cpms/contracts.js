@@ -13,7 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
-import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.2';
+import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.3';
 
 export class ContractsManager {
   constructor() {
@@ -13514,12 +13514,13 @@ export class ContractsManager {
           } else {
             await db.put('documents', docObj);
           }
-          this.saveProjectToLocal?.();
+          await this.syncToLocalFile(false);
         },
         onDeleteCommentSheet: async (docObj) => {
           delete docObj.commentSheet;
           await db.put('documents', docObj);
-          this.saveProjectToLocal?.();
+          await this.syncToLocalFile(false);
+          this.showToast('Đã xóa Phiếu kiểm tra HS và đồng bộ dữ liệu.', 'info');
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
