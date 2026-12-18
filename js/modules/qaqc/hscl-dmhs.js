@@ -26,16 +26,18 @@ function fmtDate(iso) {
 
 function addDays(iso, days) {
   if (!iso) return '';
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
-  d.setDate(d.getDate() + Number(days || 0));
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(days || 0)));
   return d.toISOString().slice(0, 10);
 }
 
 function diffDays(aIso, bIso) {
-  const a = new Date(`${aIso}T00:00:00`);
-  const b = new Date(`${bIso}T00:00:00`);
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
+  const ma = String(aIso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const mb = String(bIso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!ma || !mb) return 0;
+  const a = Date.UTC(Number(ma[1]), Number(ma[2]) - 1, Number(ma[3]));
+  const b = Date.UTC(Number(mb[1]), Number(mb[2]) - 1, Number(mb[3]));
   return Math.round((b - a) / 86400000);
 }
 
@@ -71,6 +73,7 @@ export function computeProjectSchedule(tasks) {
       if (!task.deps.length) return;
       let maxReqStart = '';
       task.deps.forEach((d) => {
+        if (d.stt === task.stt) return;
         const pred = computed[d.stt - 1];
         if (!pred) return;
         let candidateStart = '';
@@ -304,6 +307,7 @@ export function renderVbaSchedule(mgr) {
         <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls" style="display:none;">
         <button type="button" id="vba-sch-import" class="button button-outline button-sm"><i class="fa-solid fa-file-import"></i> Nhập Excel</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
+        <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
         <button type="button" id="vba-sch-add" class="button button-outline button-sm"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
         <button type="button" id="vba-sch-sync-dmhs" class="hscl-btn-accent"><i class="fa-solid fa-bolt"></i> Đồng bộ DMHS (${dmhsCount})</button>
       </div>
@@ -340,9 +344,19 @@ export function renderVbaSchedule(mgr) {
                     <tr class="msp-summary-row" style="height:${rowHeight}px;">
                       <td></td>
                       <td style="text-align:center; font-weight:800;">${esc(g.section)}</td>
-                      <td colspan="3" style="font-weight:800; cursor:pointer;" class="msp-toggle-grp" data-grp-key="${esc(g.key)}">
-                        <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
-                        ${esc(g.title)}
+                      <td colspan="3" style="font-weight:800;">
+                        <div style="display:flex; align-items:center; gap:6px;">
+                          <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Bấm để thu gọn/mở rộng">
+                            <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
+                            ${esc(g.title)}
+                          </span>
+                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần (A/B)" style="padding:1px 5px; font-size:0.68rem;">
+                            <i class="fa-solid fa-pen"></i>
+                          </button>
+                          <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 5px; font-size:0.68rem;">
+                            <i class="fa-solid fa-plus"></i>
+                          </button>
+                        </div>
                       </td>
                       <td style="text-align:center; font-weight:700;">${vr.days}d</td>
                       <td style="font-size:0.74rem;">${fmtDate(g.minStart)}</td>
@@ -469,6 +483,89 @@ export function bindVbaSchedule(mgr, root) {
     syncDmhsFromSchedule(mgr);
     mgr.saveLocal();
     mgr.render();
+  });
+
+  root.querySelector('#vba-sch-add-group')?.addEventListener('click', () => {
+    const secRaw = prompt('Thuộc Phần nào? (Nhập A cho Vật liệu đầu vào, B cho Nghiệm thu công việc):', 'B');
+    if (secRaw === null) return;
+    const section = secRaw.trim().toUpperCase() === 'A' ? 'A' : 'B';
+    const title = prompt('Nhập tên Nhóm / Hạng mục mới (VD: PHẦN THÂN, THIẾT KẾ CẤP PHỐI...):', section === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'PHẦN THÂN');
+    if (!title || !title.trim()) return;
+    const loc = prompt('Mã vị trí viết tắt (VD: VL, CP, MG, TH, HT):', section === 'A' ? 'VL' : 'TH') || (section === 'A' ? 'VL' : 'TH');
+    if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
+    const today = new Date().toISOString().slice(0, 10);
+    mgr.data.scheduleTasks.push({
+      id: `SCH-${Date.now()}`,
+      section,
+      groupCode: 'I',
+      groupTitle: title.trim(),
+      locationCode: loc.trim().toUpperCase(),
+      docNo: '',
+      name: 'Công việc đầu tiên',
+      testContent: '',
+      dep: '',
+      startDate: today,
+      days: 1,
+      endDate: today,
+    });
+    syncDmhsFromSchedule(mgr);
+    mgr.saveLocal();
+    mgr.render();
+  });
+
+  root.querySelectorAll('.msp-edit-grp').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const key = btn.getAttribute('data-grp-key') || '';
+      const [oldSec, oldTitle] = key.split('|||');
+      const nextTitle = prompt('Sửa tên Nhóm / Hạng mục:', oldTitle || '');
+      if (nextTitle === null || !nextTitle.trim()) return;
+      const nextSecRaw = prompt('Phần (A hoặc B):', oldSec || 'B');
+      const nextSec = nextSecRaw && nextSecRaw.trim().toUpperCase() === 'A' ? 'A' : (nextSecRaw ? 'B' : oldSec);
+      (mgr.data.scheduleTasks || []).forEach((t) => {
+        if ((t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle) {
+          t.groupTitle = nextTitle.trim();
+          t.section = nextSec;
+        }
+      });
+      syncDmhsFromSchedule(mgr);
+      mgr.saveLocal();
+      mgr.render();
+    });
+  });
+
+  root.querySelectorAll('.msp-add-to-grp').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const key = btn.getAttribute('data-grp-key') || '';
+      const [sec, title] = key.split('|||');
+      const tasks = mgr.data.scheduleTasks || (mgr.data.scheduleTasks = []);
+      let lastIdx = -1;
+      tasks.forEach((t, idx) => {
+        if ((t.section || 'B') === sec && (t.groupTitle || 'CHUNG') === title) lastIdx = idx;
+      });
+      const refTask = lastIdx >= 0 ? tasks[lastIdx] : null;
+      const start = refTask?.endDate || new Date().toISOString().slice(0, 10);
+      const newTask = {
+        id: `SCH-${Date.now()}`,
+        section: sec || 'B',
+        groupCode: refTask?.groupCode || 'I',
+        groupTitle: title || 'PHẦN MÓNG',
+        locationCode: refTask?.locationCode || (sec === 'A' ? 'VL' : 'MG'),
+        docNo: '',
+        name: 'Công việc mới',
+        testContent: '',
+        dep: '',
+        startDate: start,
+        days: 1,
+        endDate: start,
+      };
+      if (lastIdx >= 0) tasks.splice(lastIdx + 1, 0, newTask);
+      else tasks.push(newTask);
+      syncDmhsFromSchedule(mgr);
+      mgr.saveLocal();
+      mgr.render();
+    });
   });
 
   root.querySelectorAll('.msp-toggle-grp').forEach((el) => {
