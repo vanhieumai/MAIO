@@ -13,7 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
-import { openCommentSheetModal } from './comment-sheet.js?v=1.4';
+import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.0';
 
 export class ContractsManager {
   constructor() {
@@ -2889,6 +2889,15 @@ export class ContractsManager {
       return 'ThanhToan';
     }
 
+    const hsclCats = [
+      'SPT', 'ITP', 'MOM', 'LTR', 'CMT', 'SR', 'MOH',
+      'RFA', 'SI', 'RFC', 'NCR', 'RFI', 'CAR', 'TRN',
+      'AD', 'ABD', 'SD', 'VL', 'VLDV', 'NT', 'NTCV',
+    ];
+    if (doc.hscl_folder || hsclCats.includes(cat)) {
+      return 'HSCL';
+    }
+
     if (
       ['CON', 'APP', 'PL', 'HD', 'HĐ'].includes(cat) ||
       title.includes('hợp đồng') ||
@@ -3002,7 +3011,83 @@ export class ContractsManager {
         : [...baseSegments, 'ThanhToan', ipcFolder];
     }
 
+    if (subKey === 'HSCL') {
+      const cat = String(doc.category || '').trim().toUpperCase();
+      if (doc.hscl_folder) {
+        return [...baseSegments, 'HSCL', ...String(doc.hscl_folder).split('/').filter(Boolean)];
+      }
+      if (['VL', 'VLDV'].includes(cat)) return [...baseSegments, 'HSCL', 'VatLieuDauVao'];
+      if (['NT', 'NTCV'].includes(cat)) return [...baseSegments, 'HSCL', 'NghiemThuCongViec'];
+      if (['SPT', 'ITP'].includes(cat)) return [...baseSegments, 'HSCL', 'Submission_Planning', cat];
+      if (['MOM', 'LTR', 'CMT', 'SR', 'MOH'].includes(cat)) return [...baseSegments, 'HSCL', 'Correspondence', cat];
+      if (['RFA', 'SI', 'RFC', 'NCR', 'RFI', 'CAR', 'TRN'].includes(cat)) return [...baseSegments, 'HSCL', 'Technical', cat];
+      if (['AD', 'ABD', 'SD'].includes(cat)) return [...baseSegments, 'HSCL', 'Drawings', cat];
+      return [...baseSegments, 'HSCL'];
+    }
+
     return [...baseSegments, 'HoSo'];
+  }
+
+  getHsclSubfolderCatalog() {
+    return [
+      ['VatLieuDauVao'],
+      ['NghiemThuCongViec'],
+      ['Submission_Planning', 'SPT'],
+      ['Submission_Planning', 'ITP'],
+      ['Correspondence', 'MOM'],
+      ['Correspondence', 'LTR'],
+      ['Correspondence', 'CMT'],
+      ['Correspondence', 'SR'],
+      ['Correspondence', 'MOH'],
+      ['Technical', 'RFA'],
+      ['Technical', 'SI'],
+      ['Technical', 'RFC'],
+      ['Technical', 'NCR'],
+      ['Technical', 'RFI'],
+      ['Technical', 'CAR'],
+      ['Technical', 'TRN'],
+      ['Drawings', 'AD'],
+      ['Drawings', 'ABD'],
+      ['Drawings', 'SD'],
+    ];
+  }
+
+  async ensureContractHsclDriveFolders(contract) {
+    const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
+    if (!gdriveSvc || !gdriveSvc.isSignedIn()) {
+      throw new Error('Vui lòng đăng nhập Google Drive trước khi tạo thư mục HSCL.');
+    }
+    const curPrjId = this.currentProjectId || 'CHC1';
+    const safePrjId = String(curPrjId).replace(/[\/\\?%*:|"<>]/g, '_');
+    const baseDocSegs = this.getDrivePathSegmentsForDoc({ contract_id: contract?.id, category: 'DOC' });
+    const contractRootSegs = baseDocSegs.slice(0, -1); // bỏ 'HoSo'
+    const prjSegs = ['01_QuanLy_DuAn', `DuAn_${safePrjId}`, ...contractRootSegs, 'HSCL'];
+    const catalog = this.getHsclSubfolderCatalog();
+    for (const subSegs of catalog) {
+      await gdriveSvc.ensureFolderPath([...prjSegs, ...subSegs]);
+    }
+    return `MAIO_Data / ${prjSegs.join(' / ')}`;
+  }
+
+  async uploadCommentSheetToDrive({ contract, fileName, wordHtml }) {
+    const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
+    if (!gdriveSvc || !gdriveSvc.isSignedIn()) return { uploaded: false, reason: 'not_signed_in' };
+    const curPrjId = this.currentProjectId || 'CHC1';
+    const safePrjId = String(curPrjId).replace(/[\/\\?%*:|"<>]/g, '_');
+    const segs = this.getDrivePathSegmentsForDoc({
+      contract_id: contract?.id || 'UNASSIGNED',
+      category: 'CMT',
+      hscl_folder: 'Correspondence/CMT',
+    });
+    const folderId = await gdriveSvc.ensureFolderPath(['01_QuanLy_DuAn', `DuAn_${safePrjId}`, ...segs]);
+    if (!folderId) return { uploaded: false, reason: 'no_folder' };
+    const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+    const uploadedFile = await gdriveSvc.uploadBinaryFile(fileName, blob, 'application/msword', folderId);
+    return {
+      uploaded: true,
+      fileId: uploadedFile?.id || '',
+      drivePath: `MAIO_Data / 01_QuanLy_DuAn / DuAn_${safePrjId} / ${segs.join(' / ')} / ${fileName}`,
+    };
   }
 
   getDriveDocPathForContract(contract) {
@@ -13414,20 +13499,30 @@ export class ContractsManager {
     });
 
     document.getElementById('btn-reminder-comment-sheet')?.addEventListener('click', () => {
-      if (!selectedDoc) return;
       const project = (this.projects || []).find((p) => p.id === this.currentProjectId) || null;
-      openCommentSheetModal({
-        doc: selectedDoc,
-        contract: targetContract,
+      openCommentSheetManagerModal({
+        selectedDoc,
+        selectedContract: targetContract,
         project,
-        receivedDate: this.getDocReceivedDate(selectedDoc, targetContract),
         allDocs: this.documents || [],
         contracts: this.contracts || [],
-        onSaveDoc: async (csData) => {
-          selectedDoc.commentSheet = csData;
-          await db.put('documents', selectedDoc);
+        getReceivedDate: (d, c) => this.getDocReceivedDate(d, c),
+        onSaveDoc: async (docObj, isNewDoc) => {
+          if (isNewDoc) {
+            await db.put('documents', docObj);
+            if (!this.documents.some((x) => x.id === docObj.id)) this.documents.unshift(docObj);
+          } else {
+            await db.put('documents', docObj);
+          }
           this.saveProjectToLocal?.();
         },
+        onDeleteCommentSheet: async (docObj) => {
+          delete docObj.commentSheet;
+          await db.put('documents', docObj);
+          this.saveProjectToLocal?.();
+        },
+        onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
+        onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
       });
     });
 

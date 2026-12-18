@@ -350,7 +350,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   const modal = document.createElement('div');
   modal.id = 'cpms-comment-sheet-modal';
   modal.className = 'modal-overlay';
-  modal.style.zIndex = '9996';
+  modal.style.zIndex = '9997';
 
   const labelStyle = 'display:block; font-size:0.76rem; font-weight:700; color:var(--text-secondary); margin-bottom:4px;';
   const cardStyle = 'background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;';
@@ -586,8 +586,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     modal.querySelector('#cs-btn-close')?.addEventListener('click', () => modal.remove());
     modal.querySelector('#cs-btn-save')?.addEventListener('click', async () => {
       syncInputs();
-      if (typeof onSaveDoc === 'function') await onSaveDoc(cs);
-      window.showToast?.('Đã lưu Phiếu kiểm tra hồ sơ!', 'success');
+      if (typeof onSaveDoc === 'function') await onSaveDoc(cs, assets);
     });
     modal.querySelector('#cs-btn-print')?.addEventListener('click', () => {
       syncInputs();
@@ -618,4 +617,284 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
 
   document.body.appendChild(modal);
   renderModal();
+}
+
+/**
+ * Modal Quản lý Danh sách Phiếu kiểm tra hồ sơ (tất cả nhà thầu, tìm kiếm, lọc, tạo mới & lưu Drive)
+ */
+export function openCommentSheetManagerModal({
+  selectedDoc,
+  selectedContract,
+  project,
+  allDocs = [],
+  contracts = [],
+  getReceivedDate,
+  onSaveDoc,
+  onDeleteCommentSheet,
+  onEnsureHsclFolders,
+  onUploadToDrive,
+}) {
+  document.getElementById('cpms-cs-manager-modal')?.remove();
+  const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
+  const filter = { q: '', contractor: '' };
+
+  const modal = document.createElement('div');
+  modal.id = 'cpms-cs-manager-modal';
+  modal.className = 'modal-overlay';
+  modal.style.zIndex = '9995';
+
+  const getAllSheetEntries = () => {
+    return (allDocs || [])
+      .filter((d) => d && d.commentSheet && typeof d.commentSheet === 'object')
+      .map((d) => {
+        const c = ctrMap.get(d.contract_id) || null;
+        const cs = d.commentSheet;
+        const partyB = cs.partyBCode || extractShortCode(c, 'b');
+        const partyBName = c?.company_b || cs.sendTo || partyB;
+        return { doc: d, contract: c, cs, partyB, partyBName };
+      })
+      .sort((a, b) => String(b.cs.issueDate || '').localeCompare(String(a.cs.issueDate || '')));
+  };
+
+  const buildWordHtmlForCs = (cs, assets) => {
+    const body = buildCommentSheetPrintableHtml(cs, assets);
+    return `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'></head><body>${body}</body></html>`;
+  };
+
+  const renderManager = () => {
+    const entries = getAllSheetEntries();
+    const partyOptions = Array.from(new Set(entries.map((e) => e.partyB).filter(Boolean))).sort();
+    const filtered = entries.filter((e) => {
+      if (filter.contractor && e.partyB !== filter.contractor) return false;
+      if (filter.q) {
+        const hay = `${e.cs.refNo || ''} ${e.partyB} ${e.partyBName} ${e.doc.title || ''} ${e.cs.submissions?.[0]?.title || ''}`.toLowerCase();
+        if (!hay.includes(filter.q.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    const usableContracts = (contracts || []).filter((c) => !c.is_cpb && c.contract_type !== 'CPB');
+
+    modal.innerHTML = `
+      <div class="modal-container" style="width:95vw; max-width:1160px; max-height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
+        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-card);">
+          <div>
+            <h3 style="margin:0; font-size:1.05rem;"><i class="fa-solid fa-folder-tree" style="color:var(--primary);"></i> Quản lý Phiếu kiểm tra hồ sơ (Comment Sheets)</h3>
+            <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Tổng hợp tất cả các phiếu theo từng nhà thầu &amp; lưu trữ trong thư mục <code>HSCL</code> trên Google Drive</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="csm-btn-ensure-folders" class="button button-outline button-sm" title="Tạo cây thư mục HSCL chuẩn (Vật liệu, Nghiệm thu, SPT/ITP/CMT/RFA/Drawings...) trên Drive cho HĐ đang chọn">
+              <i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Tạo thư mục HSCL
+            </button>
+            <button type="button" id="csm-btn-new" class="button button-primary button-sm">
+              <i class="fa-solid fa-plus"></i> Tạo Phiếu Ktra HS mới
+            </button>
+            <button type="button" id="csm-btn-close" class="button button-outline button-sm">Đóng</button>
+          </div>
+        </div>
+
+        <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--bg-card-subtle);">
+          <input type="text" id="csm-filter-q" class="form-control" value="${esc(filter.q)}" placeholder="Tìm theo Số tham chiếu, nội dung hồ sơ, nhà thầu..." style="flex:1; min-width:240px;">
+          <select id="csm-filter-ctr" class="form-control" style="width:200px;">
+            <option value="">Tất cả nhà thầu (${entries.length})</option>
+            ${partyOptions.map((p) => `<option value="${esc(p)}" ${filter.contractor === p ? 'selected' : ''}>Nhà thầu: ${esc(p)}</option>`).join('')}
+          </select>
+          <select id="csm-new-contract" class="form-control" style="width:260px;" title="Chọn Hợp đồng để tạo phiếu mới hoặc tạo thư mục HSCL">
+            ${usableContracts.map((c) => {
+              const label = `${c.contract_no || c.id} — ${c.company_b || c.company_a || ''}`;
+              return `<option value="${esc(c.id)}" ${selectedContract?.id === c.id ? 'selected' : ''}>${esc(label)}</option>`;
+            }).join('')}
+          </select>
+        </div>
+
+        <div style="flex:1; overflow:auto; padding:0;">
+          <table class="data-table" style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th style="width:200px;">Số tham chiếu</th>
+                <th style="width:160px;">Nhà thầu (Bên B)</th>
+                <th>Hồ sơ đệ trình</th>
+                <th style="width:96px; text-align:center;">Ban hành</th>
+                <th style="width:96px; text-align:center;">Hạn PH</th>
+                <th style="width:110px; text-align:center;">Drive HSCL</th>
+                <th style="width:165px; text-align:right;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length === 0 ? `
+                <tr><td colspan="8" style="text-align:center; padding:36px; color:var(--text-muted);">
+                  Chưa có Phiếu kiểm tra hồ sơ nào. Bấm <strong>+ Tạo Phiếu Ktra HS mới</strong> để lập phiếu đầu tiên.
+                </td></tr>
+              ` : filtered.map((e, i) => `
+                <tr>
+                  <td style="text-align:center; font-weight:700;">${i + 1}</td>
+                  <td class="font-mono" style="font-weight:700; color:var(--primary);">${esc(e.cs.refNo || '—')}</td>
+                  <td>
+                    <strong>${esc(e.partyB)}</strong>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.contract?.contract_no || '')}</div>
+                  </td>
+                  <td>
+                    <div style="font-weight:600;">${esc(e.cs.submissions?.[0]?.title || e.doc.title || e.doc.name || '—')}</div>
+                    ${e.cs.conclusionStatus ? `<div style="font-size:0.72rem; color:#059669;">KQ: ${esc(e.cs.conclusionStatus)}</div>` : ''}
+                  </td>
+                  <td style="text-align:center;">${esc(fmtDateVN(e.cs.issueDate))}</td>
+                  <td style="text-align:center;">${esc(fmtDateVN(e.cs.replyDueDate))}</td>
+                  <td style="text-align:center;">
+                    ${e.cs.driveFileId
+                      ? `<span style="color:#059669; font-weight:700; font-size:0.74rem;"><i class="fa-solid fa-check"></i> Đã lưu</span>`
+                      : `<span style="color:var(--text-muted); font-size:0.74rem;">Chưa sync</span>`}
+                  </td>
+                  <td style="text-align:right; white-space:nowrap;">
+                    <button type="button" class="button button-outline button-sm csm-edit" data-doc-id="${esc(e.doc.id)}" title="Mở / Sửa phiếu"><i class="fa-solid fa-pen-to-square"></i></button>
+                    <button type="button" class="button button-outline button-sm csm-print" data-doc-id="${esc(e.doc.id)}" style="color:#dc2626;" title="Xuất PDF / In"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button type="button" class="button button-outline button-sm csm-word" data-doc-id="${esc(e.doc.id)}" style="color:#0284c7;" title="Tải Word"><i class="fa-solid fa-file-word"></i></button>
+                    <button type="button" class="button button-outline button-sm csm-del" data-doc-id="${esc(e.doc.id)}" style="color:var(--danger);" title="Xóa phiếu"><i class="fa-solid fa-trash"></i></button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    modal.querySelector('#csm-btn-close')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#csm-filter-q')?.addEventListener('input', (ev) => {
+      filter.q = ev.target.value;
+      renderManager();
+      const el = document.getElementById('csm-filter-q');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+    modal.querySelector('#csm-filter-ctr')?.addEventListener('change', (ev) => {
+      filter.contractor = ev.target.value;
+      renderManager();
+    });
+
+    const getChosenContract = () => {
+      const cid = modal.querySelector('#csm-new-contract')?.value;
+      return ctrMap.get(cid) || selectedContract || usableContracts[0] || null;
+    };
+
+    modal.querySelector('#csm-btn-ensure-folders')?.addEventListener('click', async () => {
+      const c = getChosenContract();
+      if (!c || typeof onEnsureHsclFolders !== 'function') return;
+      try {
+        window.showToast?.('Đang tạo cây thư mục HSCL trên Google Drive...', 'info');
+        const path = await onEnsureHsclFolders(c);
+        window.showToast?.(`Đã tạo xong cây thư mục HSCL tại: ${path}`, 'success');
+      } catch (err) {
+        window.showToast?.(err.message || 'Lỗi tạo thư mục Drive', 'error');
+      }
+    });
+
+    const openEditorFor = (docObj, contractObj, isNewDoc) => {
+      const recDate = typeof getReceivedDate === 'function' ? getReceivedDate(docObj, contractObj) : '';
+      openCommentSheetModal({
+        doc: docObj,
+        contract: contractObj,
+        project,
+        receivedDate: recDate,
+        allDocs,
+        contracts,
+        onSaveDoc: async (csData, assets) => {
+          docObj.commentSheet = csData;
+          if (isNewDoc) {
+            docObj.doc_no = csData.refNo || docObj.doc_no;
+            docObj.title = csData.submissions?.[0]?.title || `Phiếu kiểm tra HS - ${csData.refNo}`;
+            docObj.category = 'CMT';
+            docObj.hscl_folder = 'Correspondence/CMT';
+          }
+          if (typeof onUploadToDrive === 'function' && contractObj) {
+            try {
+              const fileName = `${(csData.refNo || 'Ban_nhan_xet').replace(/[^a-zA-Z0-9_.-]/g, '_')}.doc`;
+              const res = await onUploadToDrive({
+                contract: contractObj,
+                fileName,
+                wordHtml: buildWordHtmlForCs(csData, assets),
+              });
+              if (res?.uploaded) {
+                csData.driveFileId = res.fileId || 'synced';
+                csData.drivePath = res.drivePath || '';
+              }
+            } catch (err) {
+              console.warn('Lỗi upload Comment Sheet lên Drive:', err);
+            }
+          }
+          if (typeof onSaveDoc === 'function') await onSaveDoc(docObj, isNewDoc);
+          window.showToast?.(csData.driveFileId ? 'Đã lưu Phiếu kiểm tra HS & đồng bộ lên Drive (HSCL)!' : 'Đã lưu Phiếu kiểm tra HS!', 'success');
+          renderManager();
+        },
+      });
+    };
+
+    modal.querySelector('#csm-btn-new')?.addEventListener('click', () => {
+      const c = getChosenContract();
+      const useSelectedDoc = Boolean(selectedDoc && !selectedDoc.commentSheet && selectedDoc.contract_id === c?.id);
+      const targetDoc = useSelectedDoc ? selectedDoc : {
+        id: `DOC-CMT-${Date.now()}`,
+        contract_id: c?.id || 'UNASSIGNED',
+        category: 'CMT',
+        hscl_folder: 'Correspondence/CMT',
+        doc_no: '',
+        title: selectedDoc && selectedDoc.contract_id === c?.id ? (selectedDoc.title || selectedDoc.name || '') : '',
+        status: 'Checking',
+        submission_date: new Date().toISOString().slice(0, 10),
+        version: '1',
+      };
+      openEditorFor(targetDoc, c, !useSelectedDoc);
+    });
+
+    modal.querySelectorAll('.csm-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const docObj = allDocs.find((d) => d.id === btn.getAttribute('data-doc-id'));
+        if (!docObj) return;
+        openEditorFor(docObj, ctrMap.get(docObj.contract_id) || null, false);
+      });
+    });
+
+    modal.querySelectorAll('.csm-print').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const docObj = allDocs.find((d) => d.id === btn.getAttribute('data-doc-id'));
+        if (!docObj?.commentSheet) return;
+        const body = buildCommentSheetPrintableHtml(docObj.commentSheet, loadSavedAssets());
+        const w = window.open('', '_blank', 'width=900,height=760');
+        if (!w) return;
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
+          @page { size: A4; margin: 0; }
+          body { margin: 0; padding: 13mm 14mm 18mm 14mm; box-sizing: border-box; }
+          .cs-sheet-footer { position: fixed; bottom: 10mm; left: 14mm; right: 14mm; margin-top: 0 !important; }
+        </style></head><body>${body}</body></html>`);
+        w.document.close();
+        w.focus();
+        setTimeout(() => w.print(), 250);
+      });
+    });
+
+    modal.querySelectorAll('.csm-word').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const docObj = allDocs.find((d) => d.id === btn.getAttribute('data-doc-id'));
+        if (!docObj?.commentSheet) return;
+        const csData = docObj.commentSheet;
+        const blob = new Blob(['\ufeff', buildWordHtmlForCs(csData, loadSavedAssets())], { type: 'application/msword' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${(csData.refNo || 'Ban_nhan_xet').replace(/[^a-zA-Z0-9_.-]/g, '_')}.doc`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      });
+    });
+
+    modal.querySelectorAll('.csm-del').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const docObj = allDocs.find((d) => d.id === btn.getAttribute('data-doc-id'));
+        if (!docObj || !confirm(`Xóa Phiếu kiểm tra hồ sơ "${docObj.commentSheet?.refNo || docObj.id}"?`)) return;
+        if (typeof onDeleteCommentSheet === 'function') await onDeleteCommentSheet(docObj);
+        renderManager();
+      });
+    });
+  };
+
+  document.body.appendChild(modal);
+  renderManager();
 }
