@@ -13,6 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
+import { openCommentSheetModal } from './comment-sheet.js?v=1.0';
 
 export class ContractsManager {
   constructor() {
@@ -12833,6 +12834,9 @@ export class ContractsManager {
                 <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
                   <i class="fa-solid fa-pen-to-square"></i> Sửa HS
                 </button>
+                <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
+                  <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
+                </button>
                 ${
                   isOrphanDoc
                     ? `
@@ -13006,6 +13010,9 @@ export class ContractsManager {
             </button>
             <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
               <i class="fa-solid fa-pen-to-square"></i> Sửa HS
+            </button>
+            <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
+              <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
             </button>
             ${
               isOrphanDoc
@@ -13404,6 +13411,21 @@ export class ContractsManager {
         return;
       }
       this.openDocumentFormModal(defaultContract, selectedDoc, { allowContractSelect: !targetContract });
+    });
+
+    document.getElementById('btn-reminder-comment-sheet')?.addEventListener('click', () => {
+      if (!selectedDoc) return;
+      const project = (this.projects || []).find((p) => p.id === this.currentProjectId) || null;
+      openCommentSheetModal({
+        doc: selectedDoc,
+        contract: targetContract,
+        project,
+        onSaveDoc: async (csData) => {
+          selectedDoc.commentSheet = csData;
+          await db.put('documents', selectedDoc);
+          this.saveProjectToLocal?.();
+        },
+      });
     });
 
     document.getElementById('btn-reminder-assign-contract')?.addEventListener('click', () => {
