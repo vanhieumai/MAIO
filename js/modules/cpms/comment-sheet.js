@@ -306,7 +306,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     projectTitle: String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
     projectAddress: project?.location || 'Phu Thuong, Xuan La, Tay Ho, Hanoi',
     picName: assets.defaultPicName || 'Mai Văn Hiếu',
-    sendTo: partyBFull ? `Chỉ huy trưởng Nhà thầu ${partyBCode}\n(${partyBFull})` : '',
+    sendTo: partyBFull || '',
     issueDate: todayIso,
     replyDueDate: addDaysIso(todayIso, 7),
     projectCode,
