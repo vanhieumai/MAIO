@@ -242,8 +242,9 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
         Lưu ý: Bất cứ phần xem xét hay nhận xét nào từ phía đại diện của ${esc(cs.reviewerUnit || 'VNCN E&C')} cũng không giúp làm giảm thiểu hay giảm bớt trách nhiệm của Nhà thầu cũng như là không làm giảm bớt nghĩa vụ phải đảm bảo là những đệ trình này tuân thủ theo đúng hợp đồng với các yêu cầu của luật pháp và chính quyền địa phương.
       </div>
 
-      <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-top:26px; padding-top:8px; color:#334155;">
+      <div class="cs-sheet-footer" style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px; margin-top:26px; padding-top:8px; color:#334155;">
         <span>${esc(cs.footerLeft || 'CHC1 – Comment Sheet')}</span>
+        <span>Bản nhận xét - ${esc(cs.refNo || '')}</span>
         <span>1/1</span>
       </div>
     </div>
@@ -541,7 +542,11 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
       const body = buildCommentSheetPrintableHtml(cs, assets);
       const w = window.open('', '_blank', 'width=900,height=760');
       if (!w) return;
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bản nhận xét - ${esc(cs.refNo)}</title><style>@page{size:A4;margin:13mm 14mm;}body{margin:0;}</style></head><body>${body}</body></html>`);
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
+        @page { size: A4; margin: 0; }
+        body { margin: 0; padding: 13mm 14mm 18mm 14mm; box-sizing: border-box; }
+        .cs-sheet-footer { position: fixed; bottom: 10mm; left: 14mm; right: 14mm; margin-top: 0 !important; }
+      </style></head><body>${body}</body></html>`);
       w.document.close();
       w.focus();
       setTimeout(() => w.print(), 250);
