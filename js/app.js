@@ -42,6 +42,16 @@ class App {
   /**
    * Khởi tạo & chuyển đổi giao diện Sáng / Tối (Light / Dark Mode)
    */
+  toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    this.applyTheme(next);
+    try {
+      localStorage.setItem('maio_theme', next);
+    } catch (_) {}
+    this.scheduleSystemSettingsSync();
+  }
+
   initTheme() {
     let saved = 'light';
     try {
@@ -49,19 +59,10 @@ class App {
     } catch (_) {}
     this.applyTheme(saved);
 
-    const toggleTheme = () => {
-      const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-      const next = current === 'dark' ? 'light' : 'dark';
-      this.applyTheme(next);
-      try {
-        localStorage.setItem('maio_theme', next);
-      } catch (_) {}
-      this.scheduleSystemSettingsSync();
-    };
-
-    document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
+    const handleToggle = () => this.toggleTheme();
+    document.getElementById('btn-theme-toggle')?.addEventListener('click', handleToggle);
     document.querySelectorAll('.js-theme-toggle').forEach((btn) => {
-      btn.addEventListener('click', toggleTheme);
+      btn.addEventListener('click', handleToggle);
     });
   }
 
