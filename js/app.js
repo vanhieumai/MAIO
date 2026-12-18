@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=28.5';
+import { contractsManager } from './modules/cpms/contracts.js?v=28.6';
 import { financeManager } from './modules/finance/finance.js?v=6.6';
 import { officeManager } from './modules/office/office.js?v=6.1';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=3.2';

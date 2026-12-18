@@ -13,7 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
-import { openCommentSheetModal } from './comment-sheet.js?v=1.0';
+import { openCommentSheetModal } from './comment-sheet.js?v=1.1';
 
 export class ContractsManager {
   constructor() {
@@ -13420,6 +13420,9 @@ export class ContractsManager {
         doc: selectedDoc,
         contract: targetContract,
         project,
+        receivedDate: this.getDocReceivedDate(selectedDoc, targetContract),
+        allDocs: this.documents || [],
+        contracts: this.contracts || [],
         onSaveDoc: async (csData) => {
           selectedDoc.commentSheet = csData;
           await db.put('documents', selectedDoc);

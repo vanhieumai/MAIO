@@ -1,7 +1,7 @@
 /**
  * MAIO CPMS — Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)
- * Mở trực tiếp từ Reminder, tự động nạp dữ liệu từ hồ sơ đang chọn,
- * cho phép nhập liệu, lưu trữ vào hồ sơ và xuất PDF / Word chuẩn mẫu.
+ * Tự động nạp dữ liệu từ hồ sơ, hợp đồng và sinh Số tham chiếu chuẩn:
+ *   YYMMDD.MaDuAn.MaBenA.CMT.MaBenB.STT (STT tăng dần theo từng Bên B)
  */
 
 const STORAGE_ASSETS_KEY = 'maio_comment_sheet_assets_v1';
@@ -76,6 +76,52 @@ function compressImageFile(file, maxW = 280, maxH = 120) {
   });
 }
 
+function extractShortCode(contract, side = 'b') {
+  if (!contract) return side === 'a' ? 'EC' : 'NT';
+  const explicit = side === 'a' ? contract.short_name_a : contract.short_name_b;
+  if (explicit && String(explicit).trim()) return String(explicit).trim().toUpperCase();
+
+  const cNo = String(contract.contract_no || contract.contractNo || contract.id || '').trim();
+  const dashMatch = cNo.match(/([A-Z0-9]{2,6})-([A-Z0-9]{2,8})$/i);
+  if (dashMatch) {
+    return (side === 'a' ? dashMatch[1] : dashMatch[2]).toUpperCase();
+  }
+
+  const companyName = String(side === 'a' ? (contract.company_a || '') : (contract.company_b || '')).trim();
+  if (/vncn\s*e&c/i.test(companyName)) return 'EC';
+  if (/vinaenco|vec/i.test(companyName)) return 'VEC';
+  const upperToken = companyName.split(/\s+/).find((w) => /^[A-Z0-9&]{2,6}$/.test(w) && !/^(CP|TNHH|TM|DV|XD|KT)$/i.test(w));
+  if (upperToken) return upperToken.toUpperCase();
+
+  const words = companyName.replace(/công ty|cổ phần|tnhh|xây dựng|kỹ thuật|thương mại|dịch vụ|việt nam/gi, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return words.map((w) => w[0]).join('').toUpperCase().slice(0, 5);
+  return side === 'a' ? 'EC' : (words[0]?.slice(0, 4).toUpperCase() || 'NT');
+}
+
+function computeNextSeqForPartyB(partyBCode, currentDocId, allDocs = [], contracts = []) {
+  const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
+  let maxSeq = 0;
+  (allDocs || []).forEach((d) => {
+    if (!d || d.id === currentDocId || !d.commentSheet) return;
+    const cs = d.commentSheet;
+    const c = ctrMap.get(d.contract_id);
+    const dPartyB = cs.partyBCode || extractShortCode(c, 'b');
+    if (String(dPartyB).toUpperCase() === String(partyBCode).toUpperCase()) {
+      const m = String(cs.refNo || '').match(/\.(\d{3})$/);
+      const num = Number(cs.seqNo || (m ? m[1] : 0)) || 0;
+      if (num > maxSeq) maxSeq = num;
+    }
+  });
+  return maxSeq + 1;
+}
+
+function formatRefNo({ issueDate, projectCode, partyACode, partyBCode, seqNo }) {
+  const d = toIsoDate(issueDate) || new Date().toISOString().slice(0, 10);
+  const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
+  const seqStr = String(Math.max(1, Number(seqNo || 1))).padStart(3, '0');
+  return `${yymmdd}.${(projectCode || 'CHC1').toUpperCase()}.${(partyACode || 'EC').toUpperCase()}.CMT.${(partyBCode || 'NT').toUpperCase()}.${seqStr}`;
+}
+
 export function buildCommentSheetPrintableHtml(cs, assets) {
   const subs = Array.isArray(cs.submissions) ? cs.submissions : [];
   const comments = Array.isArray(cs.comments) ? cs.comments : [];
@@ -131,7 +177,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
         </tr>
         <tr>
           <td style="border:1px solid #334155; padding:6px 8px; color:#0284c7; font-style:italic;">Số tham chiếu:</td>
-          <td style="border:1px solid #334155; padding:6px 8px;">${esc(cs.refNo || '')}</td>
+          <td style="border:1px solid #334155; padding:6px 8px; font-weight:600;">${esc(cs.refNo || '')}</td>
           <td style="border:1px solid #334155; padding:6px 8px;"></td>
           <td style="border:1px solid #334155; padding:6px 8px;"></td>
         </tr>
@@ -204,27 +250,40 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
   `;
 }
 
-export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
+export function openCommentSheetModal({ doc, contract, project, receivedDate = '', allDocs = [], contracts = [], onSaveDoc }) {
   document.getElementById('cpms-comment-sheet-modal')?.remove();
   const assets = loadSavedAssets();
   const todayIso = new Date().toISOString().slice(0, 10);
-  const recDateIso = toIsoDate(doc?.received_date || doc?.processed_date || '') || todayIso;
+  const recDateIso = toIsoDate(receivedDate || doc?.submission_date || doc?.received_date || doc?.processed_date || '') || todayIso;
+
+  const projectCode = String(project?.code || project?.id || 'CHC1').trim().toUpperCase();
+  const partyACode = extractShortCode(contract, 'a');
+  const partyBCode = extractShortCode(contract, 'b');
+  const partyBFull = String(contract?.company_b || contract?.company_a || '').trim();
+  const docDisplayTitle = String(doc?.title || doc?.name || doc?.doc_no || 'Hồ sơ đệ trình').trim();
+  const docDisplayCode = String(doc?.doc_no || doc?.id || '').trim();
 
   const saved = doc?.commentSheet && typeof doc.commentSheet === 'object' ? doc.commentSheet : null;
+  const seqNo = saved?.seqNo || computeNextSeqForPartyB(partyBCode, doc?.id, allDocs, contracts);
+
   const cs = saved ? JSON.parse(JSON.stringify(saved)) : {
     projectTitle: String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
     projectAddress: project?.location || 'Phu Thuong, Xuan La, Tay Ho, Hanoi',
     picName: assets.defaultPicName || 'Mai Văn Hiếu',
-    sendTo: contract?.party_b ? `Nhà thầu ${contract.party_b}` : '',
+    sendTo: partyBFull ? `Chỉ huy trưởng Nhà thầu ${partyBCode}\n(${partyBFull})` : '',
     issueDate: todayIso,
     replyDueDate: addDaysIso(todayIso, 7),
-    refNo: doc?.document_number || doc?.name || '',
+    projectCode,
+    partyACode,
+    partyBCode,
+    seqNo,
+    refNo: formatRefNo({ issueDate: todayIso, projectCode, partyACode, partyBCode, seqNo }),
     reviewerUnit: 'VNCN E&C',
-    footerLeft: `${project?.code || 'CHC1'} – Comment Sheet`,
+    footerLeft: `${projectCode} – Comment Sheet`,
     submissions: [
       {
-        title: doc?.name || doc?.document_number || 'Hồ sơ đệ trình',
-        sender: contract?.party_b || '',
+        title: docDisplayTitle,
+        sender: partyBCode,
         date: recDateIso,
       },
     ],
@@ -239,20 +298,38 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
     conclusionStatus: '',
   };
 
+  if (!cs.refNo) {
+    cs.refNo = formatRefNo({
+      issueDate: cs.issueDate || todayIso,
+      projectCode: cs.projectCode || projectCode,
+      partyACode: cs.partyACode || partyACode,
+      partyBCode: cs.partyBCode || partyBCode,
+      seqNo: cs.seqNo || seqNo,
+    });
+  }
+
   const modal = document.createElement('div');
   modal.id = 'cpms-comment-sheet-modal';
   modal.className = 'modal-overlay';
   modal.style.zIndex = '9996';
 
+  const labelStyle = 'display:block; font-size:0.76rem; font-weight:700; color:var(--text-secondary); margin-bottom:4px;';
+  const cardStyle = 'background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;';
+
   const renderModal = () => {
     modal.innerHTML = `
-      <div class="modal-container" style="width:96vw; max-width:1180px; height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
+      <div class="modal-container" style="width:96vw; max-width:1260px; height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
         <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--bg-card);">
-          <div>
-            <h3 style="margin:0; font-size:1.02rem;"><i class="fa-solid fa-file-circle-check" style="color:var(--primary);"></i> Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)</h3>
-            <div style="font-size:0.76rem; color:var(--text-muted);">Hồ sơ: <strong>${esc(doc?.document_number || doc?.name || '')}</strong></div>
+          <div style="min-width:0;">
+            <h3 style="margin:0; font-size:1.02rem; display:flex; align-items:center; gap:8px;">
+              <i class="fa-solid fa-file-circle-check" style="color:var(--primary);"></i>
+              <span>Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)</span>
+            </h3>
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              Hồ sơ: <strong>${esc(docDisplayCode)}</strong> — ${esc(docDisplayTitle)}
+            </div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; flex-shrink:0;">
             <button type="button" id="cs-btn-save" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu phiếu</button>
             <button type="button" id="cs-btn-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fecaca;"><i class="fa-solid fa-file-pdf"></i> Xuất PDF / In</button>
             <button type="button" id="cs-btn-word" class="button button-outline button-sm" style="color:#0284c7; border-color:#7dd3fc;"><i class="fa-solid fa-file-word"></i> Xuất Word</button>
@@ -260,43 +337,61 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1.05fr 1fr; flex:1; overflow:hidden;">
+        <div style="display:grid; grid-template-columns: 0.95fr 1.05fr; flex:1; overflow:hidden; background:var(--bg-app);">
           <!-- Cột trái: Nhập liệu -->
-          <div style="padding:14px 18px; overflow-y:auto; border-right:1px solid var(--border-color); display:flex; flex-direction:column; gap:12px;">
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Tên dự án (Header)</label><input type="text" id="cs-inp-prj" class="form-control" value="${esc(cs.projectTitle)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Địa điểm (Header)</label><input type="text" id="cs-inp-addr" class="form-control" value="${esc(cs.projectAddress)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Phụ trách</label><input type="text" id="cs-inp-pic" class="form-control" value="${esc(cs.picName)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Gửi tới</label><textarea id="cs-inp-sendto" class="form-control" rows="2">${esc(cs.sendTo)}</textarea></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Ngày ban hành</label><input type="date" id="cs-inp-issue" class="form-control" value="${esc(cs.issueDate)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Ngày yêu cầu phản hồi</label><input type="date" id="cs-inp-due" class="form-control" value="${esc(cs.replyDueDate)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Số tham chiếu</label><input type="text" id="cs-inp-ref" class="form-control" value="${esc(cs.refNo)}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Đơn vị đánh giá / Footer</label><input type="text" id="cs-inp-reviewer" class="form-control" value="${esc(cs.reviewerUnit)}"></div>
+          <div style="padding:14px 16px; overflow-y:auto; border-right:1px solid var(--border-color); display:flex; flex-direction:column; gap:12px;">
+            <div style="${cardStyle}">
+              <div style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase;">1. Thông tin chung &amp; Số tham chiếu</div>
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div><label style="${labelStyle}">Tên dự án (Header)</label><input type="text" id="cs-inp-prj" class="form-control" value="${esc(cs.projectTitle)}"></div>
+                <div><label style="${labelStyle}">Địa điểm (Header)</label><input type="text" id="cs-inp-addr" class="form-control" value="${esc(cs.projectAddress)}"></div>
+              </div>
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div><label style="${labelStyle}">Phụ trách</label><input type="text" id="cs-inp-pic" class="form-control" value="${esc(cs.picName)}"></div>
+                <div><label style="${labelStyle}">Đơn vị đánh giá</label><input type="text" id="cs-inp-reviewer" class="form-control" value="${esc(cs.reviewerUnit)}"></div>
+              </div>
+              <div>
+                <label style="${labelStyle}">Gửi tới (Đại diện nhà thầu)</label>
+                <textarea id="cs-inp-sendto" class="form-control" rows="2" placeholder="VD: Mr. Nguyễn Anh Tuấn - Chỉ huy trưởng Nhà thầu TTT">${esc(cs.sendTo)}</textarea>
+              </div>
+              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div><label style="${labelStyle}">Ngày ban hành</label><input type="date" id="cs-inp-issue" class="form-control" value="${esc(cs.issueDate)}"></div>
+                <div><label style="${labelStyle}">Ngày yêu cầu phản hồi</label><input type="date" id="cs-inp-due" class="form-control" value="${esc(cs.replyDueDate)}"></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                  <label style="${labelStyle} margin:0;">Số tham chiếu (theo STT Bên B: <strong>${esc(cs.partyBCode || partyBCode)}</strong>)</label>
+                  <button type="button" id="cs-btn-regen-ref" class="button button-outline button-sm" style="padding:1px 7px; font-size:0.71rem;"><i class="fa-solid fa-rotate"></i> Tạo lại</button>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 78px; gap:8px;">
+                  <input type="text" id="cs-inp-ref" class="form-control font-mono" style="font-weight:700;" value="${esc(cs.refNo)}">
+                  <input type="number" id="cs-inp-seq" class="form-control" min="1" value="${Number(cs.seqNo || seqNo)}" title="Số thứ tự của Bên B">
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px; border-top:1px dashed var(--border-color);">
+                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                  <i class="fa-solid fa-image"></i> Logo Trái ${assets.leftLogo ? '✓' : ''}
+                  <input type="file" id="cs-file-left-logo" accept="image/*" style="display:none;">
+                </label>
+                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                  <i class="fa-solid fa-image"></i> Logo Phải ${assets.rightLogo ? '✓' : ''}
+                  <input type="file" id="cs-file-right-logo" accept="image/*" style="display:none;">
+                </label>
+                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
+                  <i class="fa-solid fa-signature"></i> Chữ ký Phụ trách ${assets.picSignature ? '✓' : ''}
+                  <input type="file" id="cs-file-sig" accept="image/*" style="display:none;">
+                </label>
+              </div>
             </div>
 
-            <div style="display:flex; gap:8px; flex-wrap:wrap; padding:8px; background:var(--bg-card-subtle); border-radius:8px; align-items:center;">
-              <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                <i class="fa-solid fa-image"></i> Logo Trái ${assets.leftLogo ? '✓' : ''}
-                <input type="file" id="cs-file-left-logo" accept="image/*" style="display:none;">
-              </label>
-              <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                <i class="fa-solid fa-image"></i> Logo Phải ${assets.rightLogo ? '✓' : ''}
-                <input type="file" id="cs-file-right-logo" accept="image/*" style="display:none;">
-              </label>
-              <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                <i class="fa-solid fa-signature"></i> Chữ ký Phụ trách ${assets.picSignature ? '✓' : ''}
-                <input type="file" id="cs-file-sig" accept="image/*" style="display:none;">
-              </label>
-            </div>
-
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="font-size:0.82rem;">Danh sách đệ trình (${cs.submissions.length})</strong>
+            <div style="${cardStyle}">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase;">2. Danh sách đệ trình (${cs.submissions.length})</span>
                 <button type="button" id="cs-add-sub" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
               </div>
-              <div style="display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; flex-direction:column; gap:8px;">
                 ${cs.submissions.map((s, idx) => `
-                  <div style="display:grid; grid-template-columns: 1.8fr 0.9fr 115px auto; gap:6px; align-items:center;">
+                  <div style="display:grid; grid-template-columns: 1.7fr 0.85fr 124px auto; gap:6px; align-items:center;">
                     <input type="text" class="form-control cs-sub-inp" data-idx="${idx}" data-f="title" value="${esc(s.title)}" placeholder="Tiêu đề / mã hồ sơ...">
                     <input type="text" class="form-control cs-sub-inp" data-idx="${idx}" data-f="sender" value="${esc(s.sender)}" placeholder="Bên gửi">
                     <input type="date" class="form-control cs-sub-inp" data-idx="${idx}" data-f="date" value="${esc(s.date)}">
@@ -306,37 +401,36 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
               </div>
             </div>
 
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="font-size:0.82rem;">Các ý kiến nhận xét (${cs.comments.length})</strong>
+            <div style="${cardStyle}">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase;">3. Ý kiến nhận xét &amp; Kết luận (${cs.comments.length})</span>
                 <button type="button" id="cs-add-cmt" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm nhận xét</button>
               </div>
               <div style="display:flex; flex-direction:column; gap:8px;">
                 ${cs.comments.map((c, idx) => `
-                  <div style="padding:8px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card-subtle); display:flex; flex-direction:column; gap:6px;">
+                  <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card-subtle); display:flex; flex-direction:column; gap:6px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                       <strong style="font-size:0.76rem;">Mục #${idx + 1}</strong>
                       <button type="button" class="button button-outline button-sm cs-del-cmt" data-idx="${idx}" style="color:var(--danger); padding:2px 6px; font-size:0.72rem;">Xóa</button>
                     </div>
                     <textarea class="form-control cs-cmt-inp" data-idx="${idx}" data-f="comment" rows="3" placeholder="Nội dung ý kiến nhận xét...">${esc(c.comment)}</textarea>
-                    <div style="display:grid; grid-template-columns: 1.3fr 1fr; gap:6px;">
+                    <div style="display:grid; grid-template-columns: 1.3fr 1fr; gap:8px;">
                       <input type="text" class="form-control cs-cmt-inp" data-idx="${idx}" data-f="contractorReply" value="${esc(c.contractorReply)}" placeholder="Phản hồi của Nhà thầu">
                       <input type="text" class="form-control cs-cmt-inp" data-idx="${idx}" data-f="evaluation" value="${esc(c.evaluation)}" placeholder="Đánh giá (Đạt / Chưa đạt...)">
                     </div>
                   </div>
                 `).join('')}
               </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:8px;">
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Kết luận &amp; Khuyến nghị</label><input type="text" id="cs-inp-conclusion" class="form-control" value="${esc(cs.conclusion || '')}"></div>
-              <div class="form-group"><label class="form-label" style="font-size:0.78rem;">Đánh giá chung</label><input type="text" id="cs-inp-concl-st" class="form-control" value="${esc(cs.conclusionStatus || '')}" placeholder="VD: Yêu cầu chỉnh sửa"></div>
+              <div style="display:grid; grid-template-columns: 1.8fr 1fr; gap:10px; margin-top:4px;">
+                <div><label style="${labelStyle}">Kết luận &amp; Khuyến nghị</label><input type="text" id="cs-inp-conclusion" class="form-control" value="${esc(cs.conclusion || '')}"></div>
+                <div><label style="${labelStyle}">Đánh giá chung</label><input type="text" id="cs-inp-concl-st" class="form-control" value="${esc(cs.conclusionStatus || '')}" placeholder="VD: Yêu cầu sửa"></div>
+              </div>
             </div>
           </div>
 
           <!-- Cột phải: Xem trước trang A4 -->
-          <div style="padding:16px; overflow:auto; background:#e2e8f0; display:flex; justify-content:center;">
-            <div id="cs-preview-sheet" style="width:210mm; min-height:297mm; background:#fff; padding:14mm 15mm; box-shadow:0 8px 24px rgba(0,0,0,0.18);">
+          <div style="padding:16px; overflow:auto; background:#cbd5e1; display:flex; justify-content:center; align-items:flex-start;">
+            <div id="cs-preview-sheet" style="width:210mm; min-height:297mm; background:#fff; padding:14mm 15mm; box-shadow:0 10px 28px rgba(15,23,42,0.22); zoom:0.86;">
               ${buildCommentSheetPrintableHtml(cs, assets)}
             </div>
           </div>
@@ -357,6 +451,7 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
       cs.issueDate = modal.querySelector('#cs-inp-issue').value;
       cs.replyDueDate = modal.querySelector('#cs-inp-due').value;
       cs.refNo = modal.querySelector('#cs-inp-ref').value;
+      cs.seqNo = Number(modal.querySelector('#cs-inp-seq').value || 1);
       cs.reviewerUnit = modal.querySelector('#cs-inp-reviewer').value;
       cs.conclusion = modal.querySelector('#cs-inp-conclusion').value;
       cs.conclusionStatus = modal.querySelector('#cs-inp-concl-st').value;
@@ -365,7 +460,25 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
       refreshPreview();
     };
 
-    ['#cs-inp-prj', '#cs-inp-addr', '#cs-inp-pic', '#cs-inp-sendto', '#cs-inp-issue', '#cs-inp-due', '#cs-inp-ref', '#cs-inp-reviewer', '#cs-inp-conclusion', '#cs-inp-concl-st'].forEach((s) => {
+    const regenRefNo = () => {
+      cs.seqNo = Number(modal.querySelector('#cs-inp-seq').value || 1);
+      cs.issueDate = modal.querySelector('#cs-inp-issue').value;
+      cs.refNo = formatRefNo({
+        issueDate: cs.issueDate,
+        projectCode: cs.projectCode || projectCode,
+        partyACode: cs.partyACode || partyACode,
+        partyBCode: cs.partyBCode || partyBCode,
+        seqNo: cs.seqNo,
+      });
+      modal.querySelector('#cs-inp-ref').value = cs.refNo;
+      refreshPreview();
+    };
+
+    modal.querySelector('#cs-btn-regen-ref')?.addEventListener('click', regenRefNo);
+    modal.querySelector('#cs-inp-seq')?.addEventListener('change', regenRefNo);
+    modal.querySelector('#cs-inp-issue')?.addEventListener('change', regenRefNo);
+
+    ['#cs-inp-prj', '#cs-inp-addr', '#cs-inp-pic', '#cs-inp-sendto', '#cs-inp-due', '#cs-inp-ref', '#cs-inp-reviewer', '#cs-inp-conclusion', '#cs-inp-concl-st'].forEach((s) => {
       modal.querySelector(s)?.addEventListener('input', syncInputs);
       modal.querySelector(s)?.addEventListener('change', syncInputs);
     });
@@ -384,7 +497,7 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
     });
 
     modal.querySelector('#cs-add-sub')?.addEventListener('click', () => {
-      cs.submissions.push({ title: '', sender: contract?.party_b || '', date: recDateIso });
+      cs.submissions.push({ title: '', sender: partyBCode, date: recDateIso });
       renderModal();
     });
     modal.querySelectorAll('.cs-del-sub').forEach((btn) => {
@@ -440,7 +553,7 @@ export function openCommentSheetModal({ doc, contract, project, onSaveDoc }) {
       const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `Ban_nhan_xet_${(cs.refNo || 'HS').replace(/[^a-zA-Z0-9_-]/g, '_')}.doc`;
+      a.download = `${(cs.refNo || 'Ban_nhan_xet').replace(/[^a-zA-Z0-9_.-]/g, '_')}.doc`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     });
