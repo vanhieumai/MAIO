@@ -343,6 +343,9 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
       seqNo: cs.seqNo || seqNo,
     });
   }
+  // Luôn đồng bộ Tên dự án & Địa điểm theo thông tin chung của CPMS
+  if (project?.name) cs.projectTitle = String(project.name).toUpperCase();
+  if (project?.location) cs.projectAddress = String(project.location);
 
   const modal = document.createElement('div');
   modal.id = 'cpms-comment-sheet-modal';
@@ -377,10 +380,9 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
           <!-- Cột trái: Nhập liệu -->
           <div style="padding:14px 16px; overflow-y:auto; border-right:1px solid var(--border-color); display:flex; flex-direction:column; gap:12px;">
             <div style="${cardStyle}">
-              <div style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase;">1. Thông tin chung &amp; Số tham chiếu</div>
-              <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                <div><label style="${labelStyle}">Tên dự án (Header)</label><input type="text" id="cs-inp-prj" class="form-control" value="${esc(cs.projectTitle)}"></div>
-                <div><label style="${labelStyle}">Địa điểm (Header)</label><input type="text" id="cs-inp-addr" class="form-control" value="${esc(cs.projectAddress)}"></div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span style="font-size:0.78rem; font-weight:800; color:var(--primary); text-transform:uppercase;">1. Thông tin chung &amp; Số tham chiếu</span>
+                <span style="font-size:0.71rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:230px;" title="${esc(cs.projectTitle)} — ${esc(cs.projectAddress)}">${esc(projectCode)} · ${esc(cs.projectAddress || '')}</span>
               </div>
               <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
                 <div><label style="${labelStyle}">Phụ trách</label><input type="text" id="cs-inp-pic" class="form-control" value="${esc(cs.picName)}"></div>
@@ -404,27 +406,27 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
                   <input type="number" id="cs-inp-seq" class="form-control" min="1" value="${Number(cs.seqNo || seqNo)}" title="Số thứ tự của Bên B">
                 </div>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed var(--border-color); align-items:center;">
-                <div style="display:inline-flex; align-items:center; gap:3px;">
-                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                    <i class="fa-solid fa-upload"></i> Upload Logo Trái ${assets.leftLogo ? '✓' : ''}
+              <div style="display:flex; gap:6px; flex-wrap:nowrap; padding-top:6px; border-top:1px dashed var(--border-color); align-items:center; overflow-x:auto;">
+                <div style="display:inline-flex; align-items:center; gap:2px; flex-shrink:0;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.72rem; padding:4px 8px; white-space:nowrap;">
+                    <i class="fa-solid fa-upload"></i> Logo Trái ${assets.leftLogo ? '✓' : ''}
                     <input type="file" id="cs-file-left-logo" accept="image/*" style="display:none;">
                   </label>
-                  ${assets.leftLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="leftLogo" title="Xóa Logo Trái" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                  ${assets.leftLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="leftLogo" title="Xóa Logo Trái" style="padding:4px 6px; color:var(--danger);">&times;</button>` : ''}
                 </div>
-                <div style="display:inline-flex; align-items:center; gap:3px;">
-                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                    <i class="fa-solid fa-upload"></i> Upload Logo Phải ${assets.rightLogo ? '✓' : ''}
+                <div style="display:inline-flex; align-items:center; gap:2px; flex-shrink:0;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.72rem; padding:4px 8px; white-space:nowrap;">
+                    <i class="fa-solid fa-upload"></i> Logo Phải ${assets.rightLogo ? '✓' : ''}
                     <input type="file" id="cs-file-right-logo" accept="image/*" style="display:none;">
                   </label>
-                  ${assets.rightLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="rightLogo" title="Xóa Logo Phải" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                  ${assets.rightLogo ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="rightLogo" title="Xóa Logo Phải" style="padding:4px 6px; color:var(--danger);">&times;</button>` : ''}
                 </div>
-                <div style="display:inline-flex; align-items:center; gap:3px;">
-                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem;">
-                    <i class="fa-solid fa-signature"></i> Upload Chữ ký ${assets.picSignature ? '✓' : ''}
+                <div style="display:inline-flex; align-items:center; gap:2px; flex-shrink:0;">
+                  <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.72rem; padding:4px 8px; white-space:nowrap;">
+                    <i class="fa-solid fa-signature"></i> Chữ ký ${assets.picSignature ? '✓' : ''}
                     <input type="file" id="cs-file-sig" accept="image/*" style="display:none;">
                   </label>
-                  ${assets.picSignature ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="picSignature" title="Xóa Chữ ký" style="padding:3px 6px; color:var(--danger);">&times;</button>` : ''}
+                  ${assets.picSignature ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="picSignature" title="Xóa Chữ ký" style="padding:4px 6px; color:var(--danger);">&times;</button>` : ''}
                 </div>
               </div>
             </div>
@@ -491,8 +493,6 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     };
 
     const syncInputs = () => {
-      cs.projectTitle = modal.querySelector('#cs-inp-prj').value;
-      cs.projectAddress = modal.querySelector('#cs-inp-addr').value;
       cs.picName = modal.querySelector('#cs-inp-pic').value;
       cs.sendTo = modal.querySelector('#cs-inp-sendto').value;
       cs.issueDate = modal.querySelector('#cs-inp-issue').value;
@@ -525,7 +525,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     modal.querySelector('#cs-inp-seq')?.addEventListener('change', regenRefNo);
     modal.querySelector('#cs-inp-issue')?.addEventListener('change', regenRefNo);
 
-    ['#cs-inp-prj', '#cs-inp-addr', '#cs-inp-pic', '#cs-inp-sendto', '#cs-inp-due', '#cs-inp-ref', '#cs-inp-reviewer', '#cs-inp-conclusion', '#cs-inp-concl-st'].forEach((s) => {
+    ['#cs-inp-pic', '#cs-inp-sendto', '#cs-inp-due', '#cs-inp-ref', '#cs-inp-reviewer', '#cs-inp-conclusion', '#cs-inp-concl-st'].forEach((s) => {
       modal.querySelector(s)?.addEventListener('input', syncInputs);
       modal.querySelector(s)?.addEventListener('change', syncInputs);
     });
