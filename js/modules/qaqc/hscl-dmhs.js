@@ -355,8 +355,8 @@ export function renderVbaSchedule(mgr) {
           <i class="fa-solid fa-rotate-left"></i> Quay lại${undoCount > 0 ? ` (${undoCount})` : ''}
         </button>
         <button type="button" id="vba-sch-seed" class="button button-outline button-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Nạp mẫu</button>
-        <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls" style="display:none;">
-        <button type="button" id="vba-sch-import" class="button button-outline button-sm"><i class="fa-solid fa-file-import"></i> Nhập Excel</button>
+        <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls,.csv,.xml,.mpp" style="display:none;">
+        <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
       </div>
@@ -1173,11 +1173,166 @@ export function bindVbaSchedule(mgr, root) {
     root.querySelector('#vba-sch-import-inp')?.click();
   });
 
+  const parseMsProjectXmlText = (xmlText) => {
+    const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error('File XML không hợp lệ.');
+    }
+    const taskEls = Array.from(doc.getElementsByTagName('Task'));
+    const getTag = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent?.trim() || '';
+    const parseIsoDurDays = (durStr, startIso, endIso, isMilestone) => {
+      if (isMilestone) return 0;
+      const mH = String(durStr || '').match(/PT(\d+)H/i);
+      if (mH) return Math.max(1, Math.round(Number(mH[1]) / 8));
+      const mD = String(durStr || '').match(/P(\d+)D/i);
+      if (mD) return Math.max(0, Number(mD[1]));
+      if (startIso && endIso) return Math.max(1, diffDays(startIso, endIso) + 1);
+      return 1;
+    };
+
+    const rawItems = [];
+    let curGroupTitle = 'PHẦN MÓNG';
+    let curSection = 'B';
+    const isMatKw = (str) => /vật liệu|vl đầu vào|lấy mẫu|thí nghiệm|cấp phối|vldv/i.test(String(str || ''));
+
+    taskEls.forEach((el) => {
+      const uid = getTag(el, 'UID');
+      const outlineLevel = Number(getTag(el, 'OutlineLevel') || 0);
+      const name = getTag(el, 'Name');
+      if (!name || uid === '0' || outlineLevel === 0) return;
+
+      const isSummary = getTag(el, 'Summary') === '1';
+      if (isSummary) {
+        curGroupTitle = name;
+        curSection = isMatKw(name) ? 'A' : 'B';
+        return;
+      }
+
+      const startIso = (getTag(el, 'Start') || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+      const endIso = (getTag(el, 'Finish') || '').slice(0, 10) || startIso;
+      const isMilestone = getTag(el, 'Milestone') === '1';
+      const days = parseIsoDurDays(getTag(el, 'Duration'), startIso, endIso, isMilestone);
+      const sec = isMatKw(curGroupTitle) || isMatKw(name) ? 'A' : curSection;
+
+      const predLinks = Array.from(el.getElementsByTagName('PredecessorLink')).map((pEl) => {
+        const predUid = getTag(pEl, 'PredecessorUID');
+        const typeNum = Number(getTag(pEl, 'Type') || 1);
+        const typeMap = { 0: 'FF', 1: 'FS', 2: 'SF', 3: 'SS' };
+        const lagTenthsMin = Number(getTag(pEl, 'LinkLag') || 0);
+        const lagDays = Math.round(lagTenthsMin / 4800);
+        return { predUid, type: typeMap[typeNum] || 'FS', lagDays };
+      }).filter((p) => p.predUid);
+
+      rawItems.push({
+        uid,
+        id: `SCH-${Date.now()}-${rawItems.length}`,
+        section: sec,
+        groupCode: 'I',
+        groupTitle: curGroupTitle,
+        locationCode: sec === 'A' ? 'VL' : 'MG',
+        docNo: '',
+        name,
+        testContent: getTag(el, 'Notes') || '',
+        startDate: startIso,
+        days,
+        endDate: days === 0 ? startIso : endIso,
+        predLinks,
+        dep: '',
+      });
+    });
+
+    const sttByUid = new Map(rawItems.map((it, idx) => [it.uid, idx + 1]));
+    rawItems.forEach((it) => {
+      it.dep = (it.predLinks || []).map((p) => {
+        const stt = sttByUid.get(p.predUid);
+        if (!stt) return null;
+        const lagStr = p.lagDays > 0 ? `+${p.lagDays}` : p.lagDays < 0 ? String(p.lagDays) : '';
+        return `${stt}${p.type}${lagStr}`;
+      }).filter(Boolean).join(', ');
+      delete it.predLinks;
+      delete it.uid;
+    });
+    return rawItems;
+  };
+
+  const showMppBinaryGuideModal = (fileName) => {
+    document.getElementById('hscl-mpp-guide-modal')?.remove();
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-mpp-guide-modal';
+    dlg.className = 'modal-overlay';
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 520px; width: 92vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-file-circle-exclamation" style="color: #d97706;"></i>
+            <span>Hướng dẫn nạp file MS Project (.mpp)</span>
+          </h3>
+          <button type="button" class="btn-close-mpp-guide" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 16px 18px; font-size: 0.84rem; color: var(--text-main); line-height: 1.55; display: flex; flex-direction: column; gap: 10px;">
+          <div>File <strong>${esc(fileName)}</strong> là định dạng nhị phân độc quyền <code>.mpp</code> của Microsoft Project (trình duyệt web tĩnh không thể giải mã trực tiếp mà không có máy chủ Microsoft Project).</div>
+          <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px;">
+            <div style="font-weight: 700; color: var(--primary); margin-bottom: 4px;">Cách 1 (Khuyên dùng — giữ đầy đủ Nhóm, Ngày &amp; Phụ thuộc):</div>
+            <div>Mở file trong Microsoft Project → chọn <strong>File → Save As →</strong> đổi Save as type thành <strong><code>XML Format (*.xml)</code></strong> → sau đó bấm lại <strong>Nhập Excel / Project</strong> để chọn file <code>.xml</code>.</div>
+          </div>
+          <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px;">
+            <div style="font-weight: 700; color: #059669; margin-bottom: 4px;">Cách 2 (Xuất sang Excel):</div>
+            <div>Mở file trong Microsoft Project → chọn <strong>File → Save As → <code>Excel Workbook (*.xlsx)</code></strong> (hoặc xuất bảng có cột Name, Duration, Start, Finish, Predecessors) rồi nạp lại vào đây.</div>
+          </div>
+        </div>
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="button button-primary btn-sm btn-close-mpp-guide">Đã hiểu</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-mpp-guide').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+  };
+
   root.querySelector('#vba-sch-import-inp')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
-    if (!file || !window.XLSX) return;
+    e.target.value = '';
+    if (!file) return;
     try {
       const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const isOle2Mpp = bytes.length >= 4 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0;
+      const lowerName = file.name.toLowerCase();
+
+      if (lowerName.endsWith('.mpp') && isOle2Mpp) {
+        showMppBinaryGuideModal(file.name);
+        return;
+      }
+
+      if (lowerName.endsWith('.xml') || (!isOle2Mpp && lowerName.endsWith('.mpp'))) {
+        const text = new TextDecoder('utf-8').decode(buf);
+        if (text.includes('<Project') && text.includes('<Task')) {
+          const importedXml = parseMsProjectXmlText(text);
+          if (!importedXml.length) {
+            mgr.showToast('Không tìm thấy công việc hợp lệ trong file MS Project XML.', 'warning');
+            return;
+          }
+          pushScheduleUndo();
+          mgr.data.scheduleTasks = importedXml;
+          computeProjectSchedule(mgr.data.scheduleTasks);
+          syncDmhsFromSchedule(mgr);
+          mgr.saveLocal();
+          mgr.render();
+          mgr.showToast(`Đã nhập ${importedXml.length} công việc từ MS Project XML & đồng bộ DMHS!`, 'success');
+          return;
+        }
+        if (lowerName.endsWith('.mpp')) {
+          showMppBinaryGuideModal(file.name);
+          return;
+        }
+      }
+
+      if (!window.XLSX) {
+        mgr.showToast('Thư viện đọc Excel chưa sẵn sàng.', 'warning');
+        return;
+      }
       const wb = window.XLSX.read(buf, { type: 'array' });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const raw = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
@@ -1194,10 +1349,10 @@ export function bindVbaSchedule(mgr, root) {
       };
 
       const imported = [];
-      // Kiểm tra xem có phải file MS Project Excel xuất từ MAIO (header có Task Name / Duration / Start / Finish / Predecessors)
+      // Kiểm tra xem có phải file MS Project Excel / Excel xuất từ MAIO (header có Task Name / Name + Duration / Start)
       const hdrIdx = raw.findIndex((r) => {
-        const joined = r.slice(0, 10).map((c) => String(c || '').toLowerCase()).join('|');
-        return joined.includes('task name') && (joined.includes('duration') || joined.includes('start'));
+        const joined = r.slice(0, 12).map((c) => String(c || '').toLowerCase()).join('|');
+        return (joined.includes('task name') || joined.includes('name')) && (joined.includes('duration') || joined.includes('start'));
       });
 
       if (hdrIdx >= 0) {
