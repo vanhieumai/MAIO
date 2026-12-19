@@ -474,6 +474,11 @@ export function renderVbaSchedule(mgr) {
         <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
+        ${tasks.length > 0 ? `
+          <button type="button" id="vba-sch-toggle-all-groups" class="button button-outline button-sm" title="${collapsedGroups.size > 0 ? 'Mở rộng tất cả các nhóm' : 'Thu gọn tất cả các nhóm'}">
+            <i class="fa-solid ${collapsedGroups.size > 0 ? 'fa-angles-down' : 'fa-angles-up'}"></i> ${collapsedGroups.size > 0 ? 'Mở tất cả' : 'Thu gọn tất cả'}
+          </button>
+        ` : ''}
         <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
           ${[
             { id: 'day', label: 'Ngày' },
@@ -1076,6 +1081,24 @@ export function bindVbaSchedule(mgr, root) {
       mgr.saveLocal();
       mgr.render();
     });
+  });
+
+  root.querySelector('#vba-sch-toggle-all-groups')?.addEventListener('click', () => {
+    if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
+    if (mgr.collapsedScheduleGroups.size > 0) {
+      mgr.collapsedScheduleGroups.clear();
+    } else {
+      (mgr.data.scheduleTasks || []).forEach((t) => {
+        const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+        const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+        let acc = '';
+        parts.forEach((p) => {
+          acc = acc ? `${acc} › ${p}` : p;
+          mgr.collapsedScheduleGroups.add(`${sec}|||${acc}`);
+        });
+      });
+    }
+    mgr.render();
   });
 
   root.querySelectorAll('.msp-toggle-grp').forEach((el) => {
