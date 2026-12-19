@@ -346,6 +346,9 @@ export function renderVbaSchedule(mgr) {
         <p class="hscl-page-subtitle">Kéo thả tay nắm <code>⋮⋮</code> để sắp xếp công việc; nhập <code>Phụ thuộc</code> (VD: <code>7FS</code>, <code>8FF</code>, <code>5SS+2</code>) để tự động tính lịch &amp; đường găng đỏ.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="vba-sch-del-selected" class="button button-outline button-sm" style="display:none; color:#dc2626; border-color:#fca5a5; background:#fef2f2;" title="Xóa các công việc đã tick chọn">
+          <i class="fa-solid fa-trash"></i> Xóa đã chọn (<span id="vba-sch-sel-count">0</span>)
+        </button>
         <button type="button" id="vba-sch-undo" class="button button-outline button-sm" ${undoCount === 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : 'style="color:#b45309; border-color:#fcd34d; background:#fffbeb;"'} title="Hoàn tác thao tác vừa thực hiện (Ctrl+Z)">
           <i class="fa-solid fa-rotate-left"></i> Quay lại${undoCount > 0 ? ` (${undoCount})` : ''}
         </button>
@@ -368,6 +371,9 @@ export function renderVbaSchedule(mgr) {
             <thead>
               <tr>
                 <th style="width:26px;"></th>
+                <th style="width:28px; text-align:center;" title="Chọn tất cả (giữ Shift để chọn nhiều dòng liên tiếp)">
+                  <input type="checkbox" id="msp-check-all" style="cursor:pointer;">
+                </th>
                 <th style="width:38px; text-align:center;">TT</th>
                 <th style="min-width:220px;">Task Name (Công việc)</th>
                 <th style="width:54px; text-align:center;">Ngày</th>
@@ -384,6 +390,7 @@ export function renderVbaSchedule(mgr) {
                   return `
                     <tr class="msp-section-row" style="height:${rowHeight}px; background:${isMatSec ? '#eff6ff' : '#ecfdf5'};">
                       <td></td>
+                      <td></td>
                       <td style="text-align:center; font-weight:900; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.section)}</td>
                       <td colspan="6" style="font-weight:900; font-size:0.78rem; letter-spacing:0.02em; color:${isMatSec ? '#1e40af' : '#065f46'};">${esc(vr.title)}</td>
                     </tr>
@@ -395,6 +402,7 @@ export function renderVbaSchedule(mgr) {
                   const isMatSec = (g.section || 'B') === 'A';
                   return `
                     <tr class="msp-summary-row" style="height:${rowHeight}px;">
+                      <td></td>
                       <td></td>
                       <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
                       <td style="font-weight:800;">
@@ -423,6 +431,7 @@ export function renderVbaSchedule(mgr) {
                 return `
                   <tr class="msp-task-row" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
                     <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
+                    <td style="text-align:center;"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
@@ -536,6 +545,59 @@ export function bindVbaSchedule(mgr, root) {
     mgr.saveLocal();
     mgr.render();
     mgr.showToast('Đã quay lại thao tác trước đó!', 'info');
+  });
+
+  // Chọn nhiều dòng công việc (hỗ trợ Shift+Click) để xóa hàng loạt
+  const rowChks = Array.from(root.querySelectorAll('.msp-row-chk'));
+  const checkAllEl = root.querySelector('#msp-check-all');
+  const delSelBtn = root.querySelector('#vba-sch-del-selected');
+  const selCountEl = root.querySelector('#vba-sch-sel-count');
+  let lastCheckedIdx = -1;
+
+  const updateMultiSelectUI = () => {
+    const checked = rowChks.filter((c) => c.checked);
+    if (selCountEl) selCountEl.textContent = String(checked.length);
+    if (delSelBtn) delSelBtn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+    if (checkAllEl) {
+      checkAllEl.checked = rowChks.length > 0 && checked.length === rowChks.length;
+      checkAllEl.indeterminate = checked.length > 0 && checked.length < rowChks.length;
+    }
+  };
+
+  rowChks.forEach((chk, pos) => {
+    chk.addEventListener('click', (e) => {
+      if (e.shiftKey && lastCheckedIdx >= 0 && lastCheckedIdx !== pos) {
+        const minP = Math.min(lastCheckedIdx, pos);
+        const maxP = Math.max(lastCheckedIdx, pos);
+        for (let k = minP; k <= maxP; k++) {
+          rowChks[k].checked = chk.checked;
+        }
+      }
+      lastCheckedIdx = pos;
+      updateMultiSelectUI();
+    });
+  });
+
+  checkAllEl?.addEventListener('change', () => {
+    rowChks.forEach((c) => { c.checked = checkAllEl.checked; });
+    updateMultiSelectUI();
+  });
+
+  delSelBtn?.addEventListener('click', () => {
+    const selectedRawIndices = new Set(
+      rowChks.filter((c) => c.checked).map((c) => Number(c.getAttribute('data-raw-idx')))
+    );
+    if (!selectedRawIndices.size) return;
+    if (!confirm(`Xóa ${selectedRawIndices.size} công việc đã chọn khỏi tiến độ?`)) return;
+    pushScheduleUndo();
+    const tasks = mgr.data.scheduleTasks || [];
+    const oldOrderIds = tasks.map((t) => t.id);
+    mgr.data.scheduleTasks = tasks.filter((_, i) => !selectedRawIndices.has(i));
+    remapPredecessorsAfterMove(mgr.data.scheduleTasks, oldOrderIds);
+    syncDmhsFromSchedule(mgr);
+    mgr.saveLocal();
+    mgr.render();
+    mgr.showToast(`Đã xóa ${selectedRawIndices.size} công việc (bấm "Quay lại" nếu muốn hoàn tác).`, 'info');
   });
 
   root.querySelector('#vba-sch-seed')?.addEventListener('click', () => {
