@@ -18,6 +18,21 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+function toRoman(num) {
+  const n = Math.max(1, Math.floor(Number(num) || 1));
+  const map = [
+    [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
+  ];
+  let rem = n;
+  let out = '';
+  for (const [val, sym] of map) {
+    while (rem >= val) { out += sym; rem -= val; }
+  }
+  return out;
+}
+
 function fmtDate(iso) {
   if (!iso) return '';
   const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -170,16 +185,26 @@ export function syncDmhsFromSchedule(mgr) {
   const existingDmhs = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
   const prevByTaskId = new Map(existingDmhs.map((r) => [r.taskId, r]));
   const docCounters = new Map();
+  const sectionGroupOrder = { A: new Map(), B: new Map() };
 
   const nextDmhs = tasks.map((t, idx) => {
-    const loc = String(t.locationCode || (t.section === 'A' ? 'VL' : 'CV')).trim().toUpperCase();
+    const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+    const grpTitle = t.groupTitle || (sec === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
+    const secGrpMap = sectionGroupOrder[sec];
+    if (!secGrpMap.has(grpTitle)) {
+      secGrpMap.set(grpTitle, toRoman(secGrpMap.size + 1));
+    }
+    const autoGroupCode = secGrpMap.get(grpTitle);
+    t.groupCode = autoGroupCode;
+
+    const loc = String(t.locationCode || (sec === 'A' ? 'VL' : 'CV')).trim().toUpperCase();
     const count = (docCounters.get(loc) || 0) + 1;
     docCounters.set(loc, count);
     const autoNo = t.docNo ? String(t.docNo) : String(count).padStart(2, '0');
     const start = t.startDate || '';
     const days = Math.max(0, Number(t.days ?? 1));
     const end = t.endDate || (start ? addDays(start, Math.max(0, days - 1)) : '');
-    const isMat = (t.section || 'B') === 'A';
+    const isMat = sec === 'A';
     const hasTest = Boolean(String(t.testContent || '').trim());
 
     const prev = prevByTaskId.get(t.id);
@@ -196,9 +221,9 @@ export function syncDmhsFromSchedule(mgr) {
     return {
       id: prev?.id || `DMHS-${t.id || idx}`,
       taskId: t.id,
-      section: t.section || 'B',
-      groupCode: t.groupCode || 'I',
-      groupTitle: t.groupTitle || (isMat ? 'LẤY MẪU VL ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC'),
+      section: sec,
+      groupCode: autoGroupCode,
+      groupTitle: grpTitle,
       startDate: start,
       endDate: end,
       locationCode: loc,
@@ -254,22 +279,32 @@ export function renderVbaSchedule(mgr) {
     if (t.endDate && (!g.maxEnd || t.endDate > g.maxEnd)) g.maxEnd = t.endDate;
   });
 
-  // Đếm tọa độ từng dòng hiển thị để vẽ SVG đường nối phụ thuộc
+  // Đếm tọa độ từng dòng hiển thị để vẽ SVG đường nối phụ thuộc (phân tách rõ mục A và mục B, đánh số La Mã I, II, III...)
   const rowHeight = 36;
   const visibleRows = [];
   const rowPosByStt = new Map();
-  groups.forEach((g) => {
-    const gDays = g.minStart && g.maxEnd ? Math.max(1, diffDays(g.minStart, g.maxEnd) + 1) : 1;
-    visibleRows.push({ type: 'summary', group: g, days: gDays });
-    if (!collapsedGroups.has(g.key)) {
-      g.items.forEach((t) => {
-        const yCenter = visibleRows.length * rowHeight + rowHeight / 2;
-        const xStart = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
-        const barW = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
-        rowPosByStt.set(t.stt, { xStart, xEnd: xStart + barW, yCenter });
-        visibleRows.push({ type: 'task', task: t });
-      });
-    }
+  ['A', 'B'].forEach((secCode) => {
+    const secGroups = groups.filter((g) => (g.section === 'A' ? 'A' : 'B') === secCode);
+    if (!secGroups.length) return;
+    visibleRows.push({
+      type: 'section',
+      section: secCode,
+      title: secCode === 'A' ? 'HỒ SƠ VẬT LIỆU ĐẦU VÀO' : 'HỒ SƠ NGHIỆM THU CÔNG VIỆC',
+    });
+    secGroups.forEach((g, gIdx) => {
+      const roman = toRoman(gIdx + 1);
+      const gDays = g.minStart && g.maxEnd ? Math.max(1, diffDays(g.minStart, g.maxEnd) + 1) : 1;
+      visibleRows.push({ type: 'summary', group: g, roman, days: gDays });
+      if (!collapsedGroups.has(g.key)) {
+        g.items.forEach((t) => {
+          const yCenter = visibleRows.length * rowHeight + rowHeight / 2;
+          const xStart = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
+          const barW = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
+          rowPosByStt.set(t.stt, { xStart, xEnd: xStart + barW, yCenter });
+          visibleRows.push({ type: 'task', task: t });
+        });
+      }
+    });
   });
 
   // Sinh các đường SVG nối phụ thuộc
@@ -333,9 +368,8 @@ export function renderVbaSchedule(mgr) {
             <thead>
               <tr>
                 <th style="width:26px;"></th>
-                <th style="width:36px; text-align:center;">TT</th>
-                <th style="width:42px; text-align:center;">Phần</th>
-                <th style="min-width:210px;">Task Name (Công việc)</th>
+                <th style="width:38px; text-align:center;">TT</th>
+                <th style="min-width:220px;">Task Name (Công việc)</th>
                 <th style="width:54px; text-align:center;">Ngày</th>
                 <th style="width:108px;">Start</th>
                 <th style="width:82px;">Finish</th>
@@ -345,6 +379,16 @@ export function renderVbaSchedule(mgr) {
             </thead>
             <tbody>
               ${visibleRows.map((vr) => {
+                if (vr.type === 'section') {
+                  const isMatSec = vr.section === 'A';
+                  return `
+                    <tr class="msp-section-row" style="height:${rowHeight}px; background:${isMatSec ? '#eff6ff' : '#ecfdf5'};">
+                      <td></td>
+                      <td style="text-align:center; font-weight:900; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.section)}</td>
+                      <td colspan="6" style="font-weight:900; font-size:0.78rem; letter-spacing:0.02em; color:${isMatSec ? '#1e40af' : '#065f46'};">${esc(vr.title)}</td>
+                    </tr>
+                  `;
+                }
                 if (vr.type === 'summary') {
                   const g = vr.group;
                   const isCol = collapsedGroups.has(g.key);
@@ -352,12 +396,11 @@ export function renderVbaSchedule(mgr) {
                   return `
                     <tr class="msp-summary-row" style="height:${rowHeight}px;">
                       <td></td>
-                      <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(g.section)}</td>
-                      <td colspan="2" style="font-weight:800;">
+                      <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
+                      <td style="font-weight:800;">
                         <div style="display:flex; align-items:center; gap:6px;">
                           <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Bấm để thu gọn/mở rộng">
                             <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
-                            <span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:0.65rem; font-weight:700; margin-right:5px; vertical-align:middle; ${isMatSec ? 'background:#dbeafe; color:#1d4ed8;' : 'background:#d1fae5; color:#047857;'}">${isMatSec ? 'VL đầu vào' : 'NT công việc'}</span>
                             ${esc(g.title)}
                             ${g.items?.[0]?.locationCode ? `<span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); margin-left:4px;">[${esc(g.items[0].locationCode)}]</span>` : ''}
                           </span>
@@ -381,12 +424,6 @@ export function renderVbaSchedule(mgr) {
                   <tr class="msp-task-row" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
                     <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
-                    <td style="text-align:center;">
-                      <select class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="section" style="width:38px; padding:2px;">
-                        <option value="A" ${(t.section || 'B') === 'A' ? 'selected' : ''}>A</option>
-                        <option value="B" ${(t.section || 'B') === 'B' ? 'selected' : ''}>B</option>
-                      </select>
-                    </td>
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
                     </td>
@@ -441,6 +478,9 @@ export function renderVbaSchedule(mgr) {
 
               ${visibleRows.map((vr, rowIdx) => {
                 const topPx = rowIdx * rowHeight;
+                if (vr.type === 'section') {
+                  return `<div class="msp-gantt-row msp-section-bg" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px; background:${vr.section === 'A' ? 'rgba(59,130,246,0.06)' : 'rgba(16,185,129,0.06)'};"></div>`;
+                }
                 if (vr.type === 'summary') {
                   const g = vr.group;
                   const sx = Math.max(0, diffDays(minDate, g.minStart) * pxPerDay);
@@ -1185,9 +1225,15 @@ export function renderVbaDmhs(mgr) {
   });
 
   const secMap = new Map([['A', new Map()], ['B', new Map()]]);
+  const secRomanMap = { A: new Map(), B: new Map() };
   filtered.forEach((r) => {
     const sec = r.section === 'A' ? 'A' : 'B';
-    const gKey = `${r.groupCode || 'I'}|||${r.groupTitle || ''}`;
+    const grpTitle = r.groupTitle || '';
+    if (!secRomanMap[sec].has(grpTitle)) {
+      secRomanMap[sec].set(grpTitle, toRoman(secRomanMap[sec].size + 1));
+    }
+    const roman = secRomanMap[sec].get(grpTitle);
+    const gKey = `${roman}|||${grpTitle}`;
     if (!secMap.get(sec).has(gKey)) secMap.get(sec).set(gKey, []);
     secMap.get(sec).get(gKey).push(r);
   });
