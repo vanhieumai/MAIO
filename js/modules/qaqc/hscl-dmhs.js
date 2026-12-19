@@ -474,11 +474,22 @@ export function renderVbaSchedule(mgr) {
         <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
-        ${tasks.length > 0 ? `
-          <button type="button" id="vba-sch-toggle-all-groups" class="button button-outline button-sm" title="${collapsedGroups.size > 0 ? 'Mở rộng tất cả các nhóm' : 'Thu gọn tất cả các nhóm'}">
-            <i class="fa-solid ${collapsedGroups.size > 0 ? 'fa-angles-down' : 'fa-angles-up'}"></i> ${collapsedGroups.size > 0 ? 'Mở tất cả' : 'Thu gọn tất cả'}
-          </button>
-        ` : ''}
+        ${tasks.length > 0 ? (() => {
+          let minCollapsedDepth = Infinity;
+          collapsedGroups.forEach((k) => {
+            const titlePart = String(k.split('|||')[1] || '');
+            const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
+            if (depth < minCollapsedDepth) minCollapsedDepth = depth;
+          });
+          const hasCollapsed = minCollapsedDepth < Infinity;
+          const btnLabel = hasCollapsed ? `Mở cấp ${minCollapsedDepth + 1}` : 'Thu gọn tất cả';
+          const btnTitle = hasCollapsed ? `Mở dần thêm cấp ${minCollapsedDepth + 1} (đang thu gọn)` : 'Thu gọn tất cả các nhóm';
+          return `
+            <button type="button" id="vba-sch-toggle-all-groups" class="button button-outline button-sm" title="${btnTitle}">
+              <i class="fa-solid ${hasCollapsed ? 'fa-angles-down' : 'fa-angles-up'}"></i> ${btnLabel}
+            </button>
+          `;
+        })() : ''}
         <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
           ${[
             { id: 'day', label: 'Ngày' },
@@ -1086,7 +1097,17 @@ export function bindVbaSchedule(mgr, root) {
   root.querySelector('#vba-sch-toggle-all-groups')?.addEventListener('click', () => {
     if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
     if (mgr.collapsedScheduleGroups.size > 0) {
-      mgr.collapsedScheduleGroups.clear();
+      let minDepth = Infinity;
+      mgr.collapsedScheduleGroups.forEach((k) => {
+        const titlePart = String(k.split('|||')[1] || '');
+        const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
+        if (depth < minDepth) minDepth = depth;
+      });
+      Array.from(mgr.collapsedScheduleGroups).forEach((k) => {
+        const titlePart = String(k.split('|||')[1] || '');
+        const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
+        if (depth === minDepth) mgr.collapsedScheduleGroups.delete(k);
+      });
     } else {
       (mgr.data.scheduleTasks || []).forEach((t) => {
         const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
