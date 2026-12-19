@@ -2149,6 +2149,10 @@ export function bindVbaSchedule(mgr, root) {
       if (el.style.left) el.style.left = toPct(el.style.left);
     });
 
+    const monthHdrs = clone.querySelectorAll('.msp-month-hdr');
+    if (monthHdrs.length) monthHdrs[monthHdrs.length - 1].style.borderRight = 'none';
+    const dayHdrs = clone.querySelectorAll('.msp-day-hdr');
+    if (dayHdrs.length && parseFloat(dayHdrs[0].style.left) <= 0.1) dayHdrs[0].style.borderLeft = 'none';
     const ganttRows = clone.querySelectorAll('.msp-gantt-row');
     ganttRows.forEach((gr, idx) => {
       const topY = idx * PRINT_ROW_H;
@@ -2209,12 +2213,12 @@ export function bindVbaSchedule(mgr, root) {
       .prt-hdr { text-align: center; margin-bottom: ${pCfg.fitOnePage ? '5px' : '10px'}; }
       .prt-hdr h1 { margin: 0; font-size: ${pCfg.fitOnePage ? '13.5px' : '16px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
       .prt-hdr p { margin: 2px 0 0; font-size: ${pCfg.fitOnePage ? '9px' : '10.5px'}; color: #475569; }
-      .msp-split-wrap { display: flex; width: 100%; border: 0.6pt solid #334155; overflow: hidden; }
-      .msp-grid-pane { flex: 0 0 auto; border-right: 0.6pt solid #334155; }
+      .msp-split-wrap { display: flex; width: 100%; border: 0.3pt solid #475569; overflow: hidden; }
+      .msp-grid-pane { flex: 0 0 auto; border-right: 0.3pt solid #475569; }
       .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; }
       .msp-gantt-pane > div { width: 100% !important; }
       .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; }
-      .msp-table th, .msp-table td { border: 0.6pt solid #334155; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
+      .msp-table th, .msp-table td { border: 0.3pt solid #475569; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
       .msp-table thead tr:first-child th { border-top: none; }
       .msp-table tbody tr:last-child td { border-bottom: none; }
       .msp-table tr > *:nth-child(3) { border-left: none; }
@@ -2224,14 +2228,13 @@ export function bindVbaSchedule(mgr, root) {
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
       .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px !important; }
-      .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; border-bottom: 0.6pt solid #334155; }
-      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 0.6pt solid #334155; border-bottom: 0.6pt solid #334155; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
-      .msp-month-hdr:last-child { border-right: none; }
-      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 0.6pt solid #334155; white-space: nowrap; overflow: hidden; }
+      .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; border-bottom: 0.3pt solid #475569; }
+      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 0.3pt solid #475569; border-bottom: 0.3pt solid #475569; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 0.3pt solid #475569; white-space: nowrap; overflow: hidden; }
       .msp-gantt-body { position: relative; width: 100% !important; }
-      .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 0.5pt dashed #cbd5e1; }
-      .msp-grid-col.week-start { border-left: 0.5pt solid #94a3b8; }
-      .msp-gantt-row { position: absolute; left: 0; width: 100% !important; height: ${PRINT_ROW_H}px !important; border-bottom: 0.5pt solid #cbd5e1; box-sizing: border-box; }
+      .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 0.25pt dashed #cbd5e1; }
+      .msp-grid-col.week-start { border-left: 0.25pt solid #94a3b8; }
+      .msp-gantt-row { position: absolute; left: 0; width: 100% !important; height: ${PRINT_ROW_H}px !important; border-bottom: 0.25pt solid #cbd5e1; box-sizing: border-box; }
       .msp-gantt-row:last-child { border-bottom: none; }
       .msp-summary-bar { position: absolute; top: ${sumTop}px; height: ${sumH}px; background: #1e293b; }
       .msp-task-bar { position: absolute; top: ${barTop}px; height: ${barH}px; border-radius: 2px; background: #3b82f6; }
@@ -2311,25 +2314,25 @@ export function bindVbaSchedule(mgr, root) {
                   if (d.type === 'FF') {
                     var turnX = allocLaneX(Math.max(sx, ex) + 6);
                     pathD = 'M ' + sx + ' ' + sy + ' L ' + turnX + ' ' + sy + ' L ' + turnX + ' ' + ey + ' L ' + ex + ' ' + ey;
-                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.9" vector-effect="non-scaling-stroke" />');
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.65" vector-effect="non-scaling-stroke" />');
                     paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex + 5) + ',' + (ey - 3) + ' ' + (ex + 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
                   } else if (ey > sy && ex >= sx - 2) {
                     var barTopY = ey - ${Math.round(barH / 2)};
                     var dropX = allocLaneX(Math.max(sx + 4, ex + 5));
                     pathD = 'M ' + sx + ' ' + sy + ' L ' + dropX + ' ' + sy + ' L ' + dropX + ' ' + barTopY;
-                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.9" vector-effect="non-scaling-stroke" />');
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.65" vector-effect="non-scaling-stroke" />');
                     paths.push('<polygon points="' + dropX + ',' + barTopY + ' ' + (dropX - 3) + ',' + (barTopY - 4) + ' ' + (dropX + 3) + ',' + (barTopY - 4) + '" fill="' + color + '" />');
                   } else if (ex >= sx + 10) {
                     var midX = allocLaneX(sx + 6);
                     pathD = 'M ' + sx + ' ' + sy + ' L ' + midX + ' ' + sy + ' L ' + midX + ' ' + ey + ' L ' + ex + ' ' + ey;
-                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.9" vector-effect="non-scaling-stroke" />');
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.65" vector-effect="non-scaling-stroke" />');
                     paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex - 5) + ',' + (ey - 3) + ' ' + (ex - 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
                   } else {
                     var midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
                     var outX = allocLaneX(sx + 5);
                     var inX = Math.max(1, ex - 7);
                     pathD = 'M ' + sx + ' ' + sy + ' L ' + outX + ' ' + sy + ' L ' + outX + ' ' + midY + ' L ' + inX + ' ' + midY + ' L ' + inX + ' ' + ey + ' L ' + ex + ' ' + ey;
-                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.9" vector-effect="non-scaling-stroke" />');
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="0.65" vector-effect="non-scaling-stroke" />');
                     paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex - 5) + ',' + (ey - 3) + ' ' + (ex - 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
                   }
                 });
