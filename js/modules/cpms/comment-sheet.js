@@ -699,6 +699,9 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   };
 
   document.body.appendChild(modal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.remove();
+  });
   renderModal();
 }
 
@@ -984,5 +987,8 @@ export function openCommentSheetManagerModal({
   };
 
   document.body.appendChild(modal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.remove();
+  });
   renderManager();
 }
