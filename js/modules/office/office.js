@@ -398,7 +398,13 @@ export class OfficeManager {
 
       const remoteJson = await gdrive.readJsonFile(file.id);
       if (remoteJson) {
-        // Drive luôn là nguồn mới nhất khi đăng nhập -> ưu tiên tải từ Drive về Local
+        const remoteUpdatedAt = Date.parse(remoteJson.updatedAt || '') || 0;
+        const localUpdatedAt = Date.parse(this.data?.updatedAt || '') || 0;
+        if (!opts.force && hasPending && localUpdatedAt >= remoteUpdatedAt) {
+          await this.syncToDrive({ silent: true });
+          return;
+        }
+        // Drive mới hơn hoặc không có pending local -> cập nhật từ Drive về Local
         this.data = this.normalizeData(remoteJson);
         this.ensureNov2026Seed();
         this.saveLocal(true);
@@ -1234,8 +1240,12 @@ export class OfficeManager {
   }
 
   openLeaveFormsModal(ym, tabContainer) {
-    const monthObj = this.getOrCreateMonthAttendance(ym);
-    if (!Array.isArray(monthObj.leaveForms)) monthObj.leaveForms = [];
+    const getMonthObj = () => {
+      const m = this.getOrCreateMonthAttendance(ym);
+      if (!Array.isArray(m.leaveForms)) m.leaveForms = [];
+      return m;
+    };
+    getMonthObj();
     const [yearStr, monthStr] = ym.split('-');
     const employees = this.getEmployeesForMonth(ym, { attendanceOnly: true, activeOnly: true });
 
@@ -1338,7 +1348,8 @@ export class OfficeManager {
 
     const applyLeaveMarks = (targetEmpId, fromDate, toDate, mode = 'set') => {
       if (!targetEmpId || !fromDate || !toDate) return;
-      const rec = monthObj.records[targetEmpId] || (monthObj.records[targetEmpId] = { workDays: {}, mealDays: {} });
+      const m = getMonthObj();
+      const rec = m.records[targetEmpId] || (m.records[targetEmpId] = { workDays: {}, mealDays: {} });
       const daysCount = getDaysInMonth(ym);
       for (let d = 1; d <= daysCount; d++) {
         const key = pad2(d);
@@ -1356,8 +1367,16 @@ export class OfficeManager {
       }
     };
 
+    const updateOuterLeaveCount = () => {
+      const outerBtn = document.getElementById('btn-att-leave-forms');
+      if (outerBtn) {
+        const cnt = getMonthObj().leaveForms.length;
+        outerBtn.innerHTML = `<i class="fa-solid fa-file-medical"></i> Đơn xin nghỉ phép (${cnt})`;
+      }
+    };
+
     const renderList = () => {
-      const items = monthObj.leaveForms || [];
+      const items = getMonthObj().leaveForms || [];
       if (items.length === 0) {
         listEl.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-color); border-radius: 8px;">Chưa có đơn xin nghỉ phép nào trong tháng ${monthStr}/${yearStr}.</div>`;
         return;
@@ -1411,12 +1430,17 @@ export class OfficeManager {
       });
 
       listEl.querySelectorAll('.btn-del-leave').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const lid = btn.getAttribute('data-lid');
           if (!confirm('Xóa đơn xin nghỉ phép này?')) return;
-          monthObj.leaveForms = monthObj.leaveForms.filter((i) => i.id !== lid);
+          const curMonth = getMonthObj();
+          curMonth.leaveForms = curMonth.leaveForms.filter((i) => i.id !== lid);
+          curMonth.updatedAt = new Date().toISOString();
           if (editingLeaveId === lid) resetLeaveForm();
           this.saveLocal();
+          clearTimeout(this._autoSyncTimer);
+          await this.syncToDrive({ silent: true });
+          updateOuterLeaveCount();
           renderList();
         });
       });
@@ -1432,7 +1456,8 @@ export class OfficeManager {
       const file = fileInp?.files?.[0];
       const autoP = autoPChk?.checked;
       const isEditing = Boolean(editingLeaveId);
-      const existingItem = isEditing ? monthObj.leaveForms.find((i) => i.id === editingLeaveId) : null;
+      const curMonthBefore = getMonthObj();
+      const existingBefore = isEditing ? curMonthBefore.leaveForms.find((i) => i.id === editingLeaveId) : null;
       if (!emp || (!isEditing && !file)) return;
       if (fromDate && toDate && fromDate > toDate) {
         alert('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
@@ -1445,11 +1470,11 @@ export class OfficeManager {
         : '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
 
       try {
-        let driveFileId = existingItem?.driveFileId || '';
-        let webViewLink = existingItem?.webViewLink || '';
-        let localDataUrl = existingItem?.localDataUrl || '';
-        let fileName = existingItem?.fileName || '';
-        let mimeType = existingItem?.mimeType || '';
+        let driveFileId = existingBefore?.driveFileId || '';
+        let webViewLink = existingBefore?.webViewLink || '';
+        let localDataUrl = existingBefore?.localDataUrl || '';
+        let fileName = existingBefore?.fileName || '';
+        let mimeType = existingBefore?.mimeType || '';
 
         if (file) {
           driveFileId = '';
@@ -1478,6 +1503,8 @@ export class OfficeManager {
           }
         }
 
+        const curMonth = getMonthObj();
+        const existingItem = isEditing ? curMonth.leaveForms.find((i) => i.id === editingLeaveId) : null;
         if (isEditing && existingItem) {
           if (autoP) {
             applyLeaveMarks(existingItem.empId, existingItem.fromDate, existingItem.toDate, 'clear');
@@ -1497,7 +1524,7 @@ export class OfficeManager {
             updatedAt: new Date().toISOString(),
           });
         } else {
-          monthObj.leaveForms.push({
+          curMonth.leaveForms.push({
             id: `LEAVE-${Date.now()}`,
             empId: emp.id,
             empName: emp.name,
@@ -1517,9 +1544,12 @@ export class OfficeManager {
           }
         }
 
-        monthObj.updatedAt = new Date().toISOString();
+        curMonth.updatedAt = new Date().toISOString();
         this.saveLocal();
+        clearTimeout(this._autoSyncTimer);
+        await this.syncToDrive({ silent: true });
         resetLeaveForm();
+        updateOuterLeaveCount();
         renderList();
         this.showToast(
           isEditing ? `Đã cập nhật đơn xin nghỉ phép của ${emp.name}!` : `Đã lưu đơn xin nghỉ phép của ${emp.name}!`,
