@@ -2333,71 +2333,90 @@ export function bindVbaSchedule(mgr, root) {
               svg.innerHTML = paths.join('');
             }
           }
-          var splitWrap = document.querySelector('.msp-split-wrap');
           var gridPane = document.querySelector('.msp-grid-pane');
-          if (splitWrap && gridPane) {
-            var wr = splitWrap.getBoundingClientRect();
+          if (gridPane) {
             var gpr = gridPane.getBoundingClientRect();
-            var splitX = +(gpr.right - wr.left).toFixed(2);
+            var gw = gpr.width;
+            var gh = gpr.height;
             var thR = thead ? thead.getBoundingClientRect() : null;
-            var theadBottom = thR ? +(thR.bottom - wr.top).toFixed(2) : 34;
-            var firstMonth = document.querySelector('.msp-month-hdr');
-            var monthBottom = firstMonth ? +(firstMonth.getBoundingClientRect().bottom - wr.top).toFixed(2) : 17;
-            var bgLines = [];
-            var fgLines = [];
-            // Khung ngoài + đường chia bảng trái/biểu đồ + đường dưới header
-            fgLines.push('<rect x="0.22" y="0.22" width="' + (wr.width - 0.44).toFixed(2) + '" height="' + (wr.height - 0.44).toFixed(2) + '" fill="none" stroke="#475569" stroke-width="0.42" />');
-            fgLines.push('<line x1="' + splitX + '" y1="0" x2="' + splitX + '" y2="' + wr.height.toFixed(2) + '" stroke="#475569" stroke-width="0.42" />');
-            fgLines.push('<line x1="0" y1="' + theadBottom + '" x2="' + wr.width.toFixed(2) + '" y2="' + theadBottom + '" stroke="#475569" stroke-width="0.42" />');
-            fgLines.push('<line x1="' + splitX + '" y1="' + monthBottom + '" x2="' + wr.width.toFixed(2) + '" y2="' + monthBottom + '" stroke="#475569" stroke-width="0.38" />');
-            // Đường dọc các cột bảng trái
+            var theadBottom = thR ? +(thR.bottom - gpr.top).toFixed(2) : 34;
+            var lLines = [];
+            lLines.push('<line x1="0" y1="0.22" x2="' + gw.toFixed(2) + '" y2="0.22" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            lLines.push('<line x1="0.22" y1="0" x2="0.22" y2="' + gh.toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            lLines.push('<line x1="' + gw.toFixed(2) + '" y1="0" x2="' + gw.toFixed(2) + '" y2="' + gh.toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            lLines.push('<line x1="0" y1="' + (gh - 0.22).toFixed(2) + '" x2="' + gw.toFixed(2) + '" y2="' + (gh - 0.22).toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            lLines.push('<line x1="0" y1="' + theadBottom + '" x2="' + gw.toFixed(2) + '" y2="' + theadBottom + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
             var visThs = Array.prototype.slice.call(document.querySelectorAll('.msp-table thead th')).filter(function(el) {
               return el.style.display !== 'none' && el.getBoundingClientRect().width > 0;
             });
             for (var c = 1; c < visThs.length; c++) {
-              var cx = +(visThs[c].getBoundingClientRect().left - wr.left).toFixed(2);
-              fgLines.push('<line x1="' + cx + '" y1="0" x2="' + cx + '" y2="' + wr.height.toFixed(2) + '" stroke="#64748b" stroke-width="0.36" />');
+              var cx = +(visThs[c].getBoundingClientRect().left - gpr.left).toFixed(2);
+              lLines.push('<line x1="' + cx + '" y1="0" x2="' + cx + '" y2="' + gh.toFixed(2) + '" stroke="#64748b" stroke-width="0.36" vector-effect="non-scaling-stroke" />');
             }
-            // Đường dọc header tháng & ngày
-            var mHdrs = document.querySelectorAll('.msp-month-hdr');
-            for (var m = 0; m < mHdrs.length - 1; m++) {
-              var mx = +(mHdrs[m].getBoundingClientRect().right - wr.left).toFixed(2);
-              fgLines.push('<line x1="' + mx + '" y1="0" x2="' + mx + '" y2="' + monthBottom + '" stroke="#475569" stroke-width="0.38" />');
-            }
-            document.querySelectorAll('.msp-day-hdr').forEach(function(dh) {
-              var dx = +(dh.getBoundingClientRect().left - wr.left).toFixed(2);
-              if (dx > splitX + 1) {
-                fgLines.push('<line x1="' + dx + '" y1="' + monthBottom + '" x2="' + dx + '" y2="' + theadBottom + '" stroke="#475569" stroke-width="0.36" />');
-              }
-            });
-            // Đường dọc lưới biểu đồ (tuần & ngày mờ mảnh nằm dưới thanh bar)
-            document.querySelectorAll('.msp-grid-col').forEach(function(gc) {
-              var gx = +(gc.getBoundingClientRect().left - wr.left).toFixed(2);
-              if (gx <= splitX + 0.5) return;
-              if (gc.classList.contains('week-start')) {
-                bgLines.push('<line x1="' + gx + '" y1="' + theadBottom + '" x2="' + gx + '" y2="' + wr.height.toFixed(2) + '" stroke="#94a3b8" stroke-width="0.3" />');
-              } else {
-                bgLines.push('<line x1="' + gx + '" y1="' + theadBottom + '" x2="' + gx + '" y2="' + wr.height.toFixed(2) + '" stroke="#cbd5e1" stroke-width="0.22" stroke-dasharray="1.5,1.5" />');
-              }
-            });
-            // Đường ngang từng dòng (bảng trái trên fg, lưới biểu đồ dưới thanh bar)
             for (var r = 0; r < leftRows.length - 1; r++) {
-              var ry = +(leftRows[r].getBoundingClientRect().bottom - wr.top).toFixed(2);
-              fgLines.push('<line x1="0" y1="' + ry + '" x2="' + splitX + '" y2="' + ry + '" stroke="#64748b" stroke-width="0.32" />');
-              bgLines.push('<line x1="' + splitX + '" y1="' + ry + '" x2="' + wr.width.toFixed(2) + '" y2="' + ry + '" stroke="#cbd5e1" stroke-width="0.22" />');
+              var ry = +(leftRows[r].getBoundingClientRect().bottom - gpr.top).toFixed(2);
+              lLines.push('<line x1="0" y1="' + ry + '" x2="' + gw.toFixed(2) + '" y2="' + ry + '" stroke="#64748b" stroke-width="0.32" vector-effect="non-scaling-stroke" />');
             }
+            var leftSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            leftSvg.setAttribute('viewBox', '0 0 ' + gw.toFixed(2) + ' ' + gh.toFixed(2));
+            leftSvg.setAttribute('preserveAspectRatio', 'none');
+            leftSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
+            leftSvg.innerHTML = lLines.join('');
+            gridPane.appendChild(leftSvg);
+          }
+          if (gHdr) {
+            var hdrH = gHdr.getBoundingClientRect().height || 34;
+            var firstM = gHdr.querySelector('.msp-month-hdr');
+            var mBot = firstM ? +(firstM.getBoundingClientRect().bottom - gHdr.getBoundingClientRect().top).toFixed(2) : +(hdrH / 2).toFixed(2);
+            var hLines = [];
+            hLines.push('<line x1="0" y1="0.22" x2="${oldGanttW}" y2="0.22" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            hLines.push('<line x1="0" y1="' + (hdrH - 0.22).toFixed(2) + '" x2="${oldGanttW}" y2="' + (hdrH - 0.22).toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            hLines.push('<line x1="0" y1="' + mBot + '" x2="${oldGanttW}" y2="' + mBot + '" stroke="#475569" stroke-width="0.38" vector-effect="non-scaling-stroke" />');
+            hLines.push('<line x1="' + (${oldGanttW} - 0.22) + '" y1="0" x2="' + (${oldGanttW} - 0.22) + '" y2="' + hdrH.toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            var mHdrs = gHdr.querySelectorAll('.msp-month-hdr');
+            for (var m = 0; m < mHdrs.length - 1; m++) {
+              var mRight = ((parseFloat(mHdrs[m].style.left || 0) + parseFloat(mHdrs[m].style.width || 0)) / 100) * ${oldGanttW};
+              hLines.push('<line x1="' + mRight.toFixed(2) + '" y1="0" x2="' + mRight.toFixed(2) + '" y2="' + mBot + '" stroke="#475569" stroke-width="0.38" vector-effect="non-scaling-stroke" />');
+            }
+            gHdr.querySelectorAll('.msp-day-hdr').forEach(function(dh) {
+              var dLeftPct = parseFloat(dh.style.left || 0);
+              if (dLeftPct > 0.05) {
+                var dx = (dLeftPct / 100) * ${oldGanttW};
+                hLines.push('<line x1="' + dx.toFixed(2) + '" y1="' + mBot + '" x2="' + dx.toFixed(2) + '" y2="' + hdrH.toFixed(2) + '" stroke="#475569" stroke-width="0.36" vector-effect="non-scaling-stroke" />');
+              }
+            });
+            var hdrSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            hdrSvg.setAttribute('viewBox', '0 0 ${oldGanttW} ' + hdrH.toFixed(2));
+            hdrSvg.setAttribute('preserveAspectRatio', 'none');
+            hdrSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
+            hdrSvg.innerHTML = hLines.join('');
+            gHdr.appendChild(hdrSvg);
+          }
+          if (gBody && accTop > 0) {
+            var bLines = [];
+            gBody.querySelectorAll('.msp-grid-col').forEach(function(gc) {
+              var gLeftPct = parseFloat(gc.style.left || 0);
+              if (gLeftPct <= 0.05) return;
+              var gx = ((gLeftPct / 100) * ${oldGanttW}).toFixed(2);
+              if (gc.classList.contains('week-start')) {
+                bLines.push('<line x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + accTop.toFixed(2) + '" stroke="#94a3b8" stroke-width="0.3" vector-effect="non-scaling-stroke" />');
+              } else {
+                bLines.push('<line x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + accTop.toFixed(2) + '" stroke="#cbd5e1" stroke-width="0.22" stroke-dasharray="1.5,1.5" vector-effect="non-scaling-stroke" />');
+              }
+            });
+            var rowAcc = 0;
+            for (var r2 = 0; r2 < leftRows.length - 1; r2++) {
+              rowAcc += leftRows[r2].getBoundingClientRect().height || ${PRINT_ROW_H};
+              bLines.push('<line x1="0" y1="' + rowAcc.toFixed(2) + '" x2="${oldGanttW}" y2="' + rowAcc.toFixed(2) + '" stroke="#cbd5e1" stroke-width="0.22" vector-effect="non-scaling-stroke" />');
+            }
+            bLines.push('<line x1="' + (${oldGanttW} - 0.22) + '" y1="0" x2="' + (${oldGanttW} - 0.22) + '" y2="' + accTop.toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
+            bLines.push('<line x1="0" y1="' + (accTop - 0.22).toFixed(2) + '" x2="${oldGanttW}" y2="' + (accTop - 0.22).toFixed(2) + '" stroke="#475569" stroke-width="0.42" vector-effect="non-scaling-stroke" />');
             var bgSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            bgSvg.setAttribute('width', wr.width.toFixed(2));
-            bgSvg.setAttribute('height', wr.height.toFixed(2));
+            bgSvg.setAttribute('viewBox', '0 0 ${oldGanttW} ' + accTop.toFixed(2));
+            bgSvg.setAttribute('preserveAspectRatio', 'none');
             bgSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:1;';
-            bgSvg.innerHTML = bgLines.join('');
-            splitWrap.appendChild(bgSvg);
-            var fgSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            fgSvg.setAttribute('width', wr.width.toFixed(2));
-            fgSvg.setAttribute('height', wr.height.toFixed(2));
-            fgSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
-            fgSvg.innerHTML = fgLines.join('');
-            splitWrap.appendChild(fgSvg);
+            bgSvg.innerHTML = bLines.join('');
+            gBody.appendChild(bgSvg);
           }
           if (${pCfg.fitOnePage ? 'true' : 'false'}) {
             var totalDocH = document.body.scrollHeight;
