@@ -1111,49 +1111,73 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
-  const collectGroupDepths = () => {
-    const map = new Map();
+  const collectGroupMeta = () => {
+    const meta = new Map();
     (mgr.data.scheduleTasks || []).forEach((t) => {
       const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
       const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
       let acc = '';
       parts.forEach((p, d) => {
         acc = acc ? `${acc} › ${p}` : p;
-        map.set(`${sec}|||${acc}`, d);
+        const key = `${sec}|||${acc}`;
+        if (!meta.has(key)) meta.set(key, { depth: d, hasChildren: false });
+        if (d < parts.length - 1) meta.get(key).hasChildren = true;
       });
     });
-    return map;
+    return meta;
   };
 
   root.querySelector('#vba-sch-expand-step')?.addEventListener('click', () => {
     if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
-    let minDepth = Infinity;
-    mgr.collapsedScheduleGroups.forEach((k) => {
-      const titlePart = String(k.split('|||')[1] || '');
-      const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
-      if (depth < minDepth) minDepth = depth;
+    const meta = collectGroupMeta();
+    // Bước 1: Ưu tiên mở các nhóm nhánh (có chứa phần nhỏ con) từ cấp lớn (depth nhỏ) xuống bé
+    let minBranchDepth = Infinity;
+    meta.forEach((info, k) => {
+      if (info.hasChildren && mgr.collapsedScheduleGroups.has(k) && info.depth < minBranchDepth) {
+        minBranchDepth = info.depth;
+      }
     });
-    if (minDepth === Infinity) return;
-    Array.from(mgr.collapsedScheduleGroups).forEach((k) => {
-      const titlePart = String(k.split('|||')[1] || '');
-      const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
-      if (depth === minDepth) mgr.collapsedScheduleGroups.delete(k);
-    });
+    if (minBranchDepth < Infinity) {
+      meta.forEach((info, k) => {
+        if (info.hasChildren && info.depth === minBranchDepth) {
+          mgr.collapsedScheduleGroups.delete(k);
+        }
+      });
+      mgr.render();
+      return;
+    }
+    // Bước 2: Khi các nhóm nhánh đã mở hết, mở tiếp các nhóm lá chứa công việc chi tiết
+    mgr.collapsedScheduleGroups.clear();
     mgr.render();
   });
 
   root.querySelector('#vba-sch-collapse-step')?.addEventListener('click', () => {
     if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
-    const allMap = collectGroupDepths();
-    let maxOpenDepth = -1;
-    allMap.forEach((d, k) => {
-      if (!mgr.collapsedScheduleGroups.has(k) && d > maxOpenDepth) {
-        maxOpenDepth = d;
+    const meta = collectGroupMeta();
+    // Bước 1 (ngược lại): Thu gọn toàn bộ nhóm lá chứa công việc chi tiết trước
+    let collapsedAnyLeaf = false;
+    meta.forEach((info, k) => {
+      if (!info.hasChildren && !mgr.collapsedScheduleGroups.has(k)) {
+        mgr.collapsedScheduleGroups.add(k);
+        collapsedAnyLeaf = true;
       }
     });
-    if (maxOpenDepth < 0) return;
-    allMap.forEach((d, k) => {
-      if (d === maxOpenDepth) mgr.collapsedScheduleGroups.add(k);
+    if (collapsedAnyLeaf) {
+      mgr.render();
+      return;
+    }
+    // Bước 2: Khi nhóm lá đã đóng hết, thu gọn dần các nhóm nhánh từ sâu về nông
+    let maxOpenBranchDepth = -1;
+    meta.forEach((info, k) => {
+      if (info.hasChildren && !mgr.collapsedScheduleGroups.has(k) && info.depth > maxOpenBranchDepth) {
+        maxOpenBranchDepth = info.depth;
+      }
+    });
+    if (maxOpenBranchDepth < 0) return;
+    meta.forEach((info, k) => {
+      if (info.hasChildren && info.depth === maxOpenBranchDepth) {
+        mgr.collapsedScheduleGroups.add(k);
+      }
     });
     mgr.render();
   });
