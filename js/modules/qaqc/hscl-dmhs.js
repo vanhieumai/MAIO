@@ -2216,7 +2216,8 @@ export function bindVbaSchedule(mgr, root) {
       .msp-grid-pane { flex: 0 0 auto; position: relative; z-index: 2; }
       .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; z-index: 2; }
       .msp-gantt-pane > div { width: 100% !important; }
-      .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; }
+      .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; position: relative; z-index: 1; }
+      .msp-table thead, .msp-table thead th, .msp-table tbody tr, .msp-table tbody td { position: static !important; z-index: auto !important; }
       .msp-table th, .msp-table td { border: none; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
       .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 215px; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
@@ -2360,7 +2361,7 @@ export function bindVbaSchedule(mgr, root) {
             var leftSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             leftSvg.setAttribute('viewBox', '0 0 ' + gw.toFixed(2) + ' ' + gh.toFixed(2));
             leftSvg.setAttribute('preserveAspectRatio', 'none');
-            leftSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
+            leftSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:99;';
             leftSvg.innerHTML = lLines.join('');
             gridPane.appendChild(leftSvg);
           }
