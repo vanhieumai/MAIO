@@ -2082,7 +2082,7 @@ export function bindVbaSchedule(mgr, root) {
       const hdrCost = 58 + (pCfg.workItem ? 18 : 0) + (pCfg.subtitle ? 16 : 0) + 34;
       const noteLines = pCfg.note ? String(pCfg.note).split(/\r?\n/).length : 0;
       const noteCost = pCfg.note ? Math.min(80, 20 + noteLines * 14) : 0;
-      const sigCost = pCfg.signers.length ? 92 : 0;
+      const sigCost = pCfg.signers.length ? 128 : 0;
       const availBodyH = Math.max(200, targetPageH - hdrCost - noteCost - sigCost);
       PRINT_ROW_H = Math.max(12, Math.min(22, Math.floor(availBodyH / totalRowCount)));
     }
@@ -2182,7 +2182,7 @@ export function bindVbaSchedule(mgr, root) {
     ` : '';
 
     const sigGapTop = pCfg.fitOnePage ? 8 : 20;
-    const sigBoxH = pCfg.fitOnePage ? 26 : 52;
+    const sigBoxH = pCfg.fitOnePage ? 62 : 88;
     const signersHtml = pCfg.signers.length ? `
       <div class="prt-signers" style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:${sigGapTop}px; page-break-inside:avoid; text-align:center;">
         ${pCfg.signers.map((s) => `
