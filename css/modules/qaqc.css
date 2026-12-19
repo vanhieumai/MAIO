@@ -850,14 +850,14 @@
 }
 
 .msp-grid-pane {
-  flex: 1.25;
-  min-width: 560px;
+  flex: 0 1 550px;
+  min-width: 0;
   overflow-x: auto;
   border-right: 2px solid var(--border-color);
 }
 
 .msp-gantt-pane {
-  flex: 1;
+  flex: 1 1 0%;
   min-width: 340px;
   overflow-x: auto;
   background: var(--hscl-surface);
@@ -900,9 +900,22 @@
 
 .msp-table .hscl-sch-inp {
   height: 26px;
-  padding: 2px 5px;
+  padding: 2px 4px;
   box-sizing: border-box;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
+}
+
+.msp-table input[type="number"].hscl-sch-inp {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  padding: 2px 0;
+  text-align: center;
+}
+
+.msp-table input[type="number"].hscl-sch-inp::-webkit-outer-spin-button,
+.msp-table input[type="number"].hscl-sch-inp::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .msp-summary-row td {

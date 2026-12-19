@@ -437,17 +437,17 @@ export function renderVbaSchedule(mgr) {
           <table class="msp-table">
             <thead>
               <tr>
-                <th style="width:26px;"></th>
-                <th style="width:28px; text-align:center;" title="Chọn tất cả (giữ Shift để chọn nhiều dòng liên tiếp)">
+                <th style="width:22px;"></th>
+                <th style="width:26px; text-align:center;" title="Chọn tất cả (giữ Shift để chọn nhiều dòng liên tiếp)">
                   <input type="checkbox" id="msp-check-all" style="cursor:pointer;">
                 </th>
-                <th style="width:38px; text-align:center;">TT</th>
-                <th style="min-width:220px;">Task Name (Công việc)</th>
-                <th style="width:54px; text-align:center;">Ngày</th>
-                <th style="width:108px; text-align:center;">Start</th>
-                <th style="width:82px; text-align:center;">Finish</th>
-                <th style="width:74px; text-align:center;">Phụ thuộc</th>
-                <th style="width:94px; text-align:center;">HS VL / NT</th>
+                <th style="width:32px; text-align:center;">TT</th>
+                <th style="min-width:130px; width:150px;">Task Name</th>
+                <th style="width:42px; text-align:center;">Ngày</th>
+                <th style="width:98px; text-align:center;">Start</th>
+                <th style="width:74px; text-align:center;">Finish</th>
+                <th style="width:56px; text-align:center;">Phụ thuộc</th>
+                <th style="width:62px; text-align:center;">HS</th>
               </tr>
             </thead>
             <tbody>
@@ -501,12 +501,12 @@ export function renderVbaSchedule(mgr) {
                     <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
-                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
+                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; min-width:120px; font-weight:600;">
                     </td>
-                    <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:46px; text-align:center; margin:0 auto;"></td>
-                    <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:104px; text-align:center;"></td>
-                    <td style="font-size:0.74rem; white-space:nowrap; text-align:center;">${fmtDate(t.endDate)}</td>
-                    <td style="text-align:center;"><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:66px; text-align:center; margin:0 auto;"></td>
+                    <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:36px; text-align:center; margin:0 auto;"></td>
+                    <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:94px; text-align:center;"></td>
+                    <td style="font-size:0.72rem; white-space:nowrap; text-align:center;">${fmtDate(t.endDate)}</td>
+                    <td style="text-align:center;"><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:48px; text-align:center; margin:0 auto;"></td>
                     <td style="text-align:center; white-space:nowrap;">
                       ${(() => {
                         const hasMat = Boolean(t.hasMaterialSample || t.sampleDate || t.resultDate || t.sampleAccDate || t.sampleName || t.testContent || (t.section || 'B') === 'A');
