@@ -442,12 +442,12 @@ export function renderVbaSchedule(mgr) {
                   <input type="checkbox" id="msp-check-all" style="cursor:pointer;">
                 </th>
                 <th style="width:32px; text-align:center;">TT</th>
-                <th style="min-width:130px; width:150px;">Task Name</th>
-                <th style="width:42px; text-align:center;">Ngày</th>
+                <th style="min-width:118px; width:132px;">Task Name</th>
+                <th style="width:40px; text-align:center;">Ngày</th>
                 <th style="width:98px; text-align:center;">Start</th>
-                <th style="width:74px; text-align:center;">Finish</th>
-                <th style="width:56px; text-align:center;">Phụ thuộc</th>
-                <th style="width:62px; text-align:center;">HS</th>
+                <th style="width:72px; text-align:center;">Finish</th>
+                <th style="width:58px; text-align:center;">Phụ thuộc</th>
+                <th style="width:56px; text-align:center;">HS</th>
               </tr>
             </thead>
             <tbody>
@@ -501,7 +501,7 @@ export function renderVbaSchedule(mgr) {
                     <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
-                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; min-width:120px; font-weight:600;">
+                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:130px; font-weight:600;">
                     </td>
                     <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:36px; text-align:center; margin:0 auto;"></td>
                     <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:94px; text-align:center;"></td>

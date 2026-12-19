@@ -850,7 +850,9 @@
 }
 
 .msp-grid-pane {
-  flex: 0 1 550px;
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: 62%;
   min-width: 0;
   overflow-x: auto;
   border-right: 2px solid var(--border-color);
