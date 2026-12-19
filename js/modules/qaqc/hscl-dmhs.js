@@ -431,7 +431,7 @@ export function renderVbaSchedule(mgr) {
                 return `
                   <tr class="msp-task-row" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
                     <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
-                    <td style="text-align:center;"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
+                    <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
@@ -555,17 +555,65 @@ export function bindVbaSchedule(mgr, root) {
   let lastCheckedIdx = -1;
 
   const updateMultiSelectUI = () => {
-    const checked = rowChks.filter((c) => c.checked);
-    if (selCountEl) selCountEl.textContent = String(checked.length);
-    if (delSelBtn) delSelBtn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+    let checkedCount = 0;
+    rowChks.forEach((c) => {
+      if (c.checked) checkedCount += 1;
+      c.closest('tr')?.classList.toggle('is-selected-row', c.checked);
+    });
+    if (selCountEl) selCountEl.textContent = String(checkedCount);
+    if (delSelBtn) delSelBtn.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
     if (checkAllEl) {
-      checkAllEl.checked = rowChks.length > 0 && checked.length === rowChks.length;
-      checkAllEl.indeterminate = checked.length > 0 && checked.length < rowChks.length;
+      checkAllEl.checked = rowChks.length > 0 && checkedCount === rowChks.length;
+      checkAllEl.indeterminate = checkedCount > 0 && checkedCount < rowChks.length;
     }
   };
 
+  let isDragSelecting = false;
+  let dragStartPos = -1;
+  let dragTargetState = true;
+  let dragInitStates = [];
+  let dragMoved = false;
+  let suppressNextChkClick = false;
+
+  const chkCells = Array.from(root.querySelectorAll('.msp-chk-cell'));
+  chkCells.forEach((cell, pos) => {
+    cell.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.shiftKey) return;
+      isDragSelecting = true;
+      dragStartPos = pos;
+      dragTargetState = !rowChks[pos]?.checked;
+      dragInitStates = rowChks.map((c) => c.checked);
+      dragMoved = false;
+      suppressNextChkClick = false;
+    });
+    cell.addEventListener('mouseenter', () => {
+      if (!isDragSelecting || dragStartPos < 0) return;
+      dragMoved = true;
+      const minP = Math.min(dragStartPos, pos);
+      const maxP = Math.max(dragStartPos, pos);
+      rowChks.forEach((c, idx) => {
+        c.checked = idx >= minP && idx <= maxP ? dragTargetState : dragInitStates[idx];
+      });
+      updateMultiSelectUI();
+    });
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDragSelecting) return;
+    if (dragMoved) {
+      suppressNextChkClick = true;
+      lastCheckedIdx = dragStartPos;
+      setTimeout(() => { suppressNextChkClick = false; }, 0);
+    }
+    isDragSelecting = false;
+  });
+
   rowChks.forEach((chk, pos) => {
     chk.addEventListener('click', (e) => {
+      if (suppressNextChkClick) {
+        e.preventDefault();
+        return;
+      }
       if (e.shiftKey && lastCheckedIdx >= 0 && lastCheckedIdx !== pos) {
         const minP = Math.min(lastCheckedIdx, pos);
         const maxP = Math.max(lastCheckedIdx, pos);

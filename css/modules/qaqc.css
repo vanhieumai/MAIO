@@ -925,6 +925,15 @@
   background: var(--primary-subtle);
 }
 
+.msp-chk-cell {
+  user-select: none;
+  cursor: pointer;
+}
+
+.msp-task-row.is-selected-row td {
+  background: rgba(59, 130, 246, 0.08);
+}
+
 .msp-task-row.drag-over-row td {
   border-top: 2.5px solid var(--primary);
 }
