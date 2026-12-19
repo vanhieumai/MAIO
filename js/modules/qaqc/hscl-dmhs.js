@@ -1626,11 +1626,19 @@ export function bindVbaSchedule(mgr, root) {
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
       paperSize: cur.paperSize || 'auto',
       signers: Array.isArray(cur.signers) && cur.signers.length > 0
-        ? cur.signers.map((s) => ({ role: s.role || '', name: s.name || '' }))
+        ? cur.signers.map((s) => {
+          const hasOrg = typeof s.company === 'string';
+          const looksLikeOrg = !hasOrg && /^(công ty|cty|tnhh|cp|ban qlda|tập đoàn)/i.test(String(s.name || '').trim());
+          return {
+            company: hasOrg ? s.company : (looksLikeOrg ? (s.name || '') : ''),
+            role: s.role || '',
+            name: looksLikeOrg ? '' : (s.name || ''),
+          };
+        })
         : [
-          { role: 'NGƯỜI LẬP TIẾN ĐỘ', name: cfg.signers?.preparerName || '' },
-          { role: 'TƯ VẤN GIÁM SÁT', name: cfg.supervisionConsultant || '' },
-          { role: 'CHỈ HUY TRƯỞNG / TỔNG THẦU', name: cfg.generalContractor || '' },
+          { company: '', role: 'NGƯỜI LẬP TIẾN ĐỘ', name: cfg.signers?.preparerName || '' },
+          { company: cfg.supervisionConsultant || '', role: 'TƯ VẤN GIÁM SÁT', name: '' },
+          { company: cfg.generalContractor || '', role: 'CHỈ HUY TRƯỞNG / TỔNG THẦU', name: '' },
         ],
     };
   };
@@ -1643,15 +1651,16 @@ export function bindVbaSchedule(mgr, root) {
     dlg.className = 'modal-overlay';
 
     const renderSignersRows = () => pCfg.signers.map((s, idx) => `
-      <div style="display:grid; grid-template-columns: 1fr 1fr 32px; gap:8px; align-items:center;">
-        <input type="text" class="sch-prt-sig-role" data-idx="${idx}" value="${esc(s.role)}" placeholder="Chức danh / Thành phần ký" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.82rem;">
-        <input type="text" class="sch-prt-sig-name" data-idx="${idx}" value="${esc(s.name)}" placeholder="Họ tên / Đơn vị" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.82rem;">
+      <div style="display:grid; grid-template-columns: 1.2fr 1fr 0.9fr 32px; gap:6px; align-items:center;">
+        <input type="text" class="sch-prt-sig-company" data-idx="${idx}" value="${esc(s.company || '')}" placeholder="Tên công ty / Đơn vị (hiện ở trên)" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.8rem;">
+        <input type="text" class="sch-prt-sig-role" data-idx="${idx}" value="${esc(s.role)}" placeholder="Chức danh (VD: Chỉ huy trưởng)" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.8rem;">
+        <input type="text" class="sch-prt-sig-name" data-idx="${idx}" value="${esc(s.name)}" placeholder="Họ tên người đại diện" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.8rem;">
         <button type="button" class="button button-outline button-sm sch-prt-del-sig" data-idx="${idx}" style="padding:5px; color:var(--danger);" title="Xóa thành phần ký">&times;</button>
       </div>
     `).join('');
 
     dlg.innerHTML = `
-      <div class="modal-container" style="max-width: 620px; width: 94vw;">
+      <div class="modal-container" style="max-width: 720px; width: 95vw;">
         <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-sliders" style="color: var(--primary); margin-right: 6px;"></i>Cài đặt Tiêu đề &amp; Thành phần ký Tiến độ</h3>
           <button type="button" class="btn-close-sch-prt" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
@@ -1705,6 +1714,10 @@ export function bindVbaSchedule(mgr, root) {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
 
     const syncSignersFromDom = () => {
+      dlg.querySelectorAll('.sch-prt-sig-company').forEach((el) => {
+        const i = Number(el.getAttribute('data-idx'));
+        if (pCfg.signers[i]) pCfg.signers[i].company = el.value;
+      });
       dlg.querySelectorAll('.sch-prt-sig-role').forEach((el) => {
         const i = Number(el.getAttribute('data-idx'));
         if (pCfg.signers[i]) pCfg.signers[i].role = el.value;
@@ -1731,7 +1744,7 @@ export function bindVbaSchedule(mgr, root) {
 
     dlg.querySelector('#btn-sch-prt-add-sig')?.addEventListener('click', () => {
       syncSignersFromDom();
-      pCfg.signers.push({ role: 'ĐƠN VỊ LIÊN QUAN', name: '' });
+      pCfg.signers.push({ company: '', role: 'ĐƠN VỊ LIÊN QUAN', name: '' });
       rebindSignersList();
     });
 
@@ -1743,7 +1756,7 @@ export function bindVbaSchedule(mgr, root) {
         workItem: dlg.querySelector('#inp-sch-prt-item')?.value?.trim() || '',
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
         paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
-        signers: pCfg.signers.filter((s) => s.role.trim() || s.name.trim()),
+        signers: pCfg.signers.filter((s) => (s.company || '').trim() || s.role.trim() || s.name.trim()),
       };
       mgr.saveLocal();
       closeDlg();
@@ -1790,7 +1803,8 @@ export function bindVbaSchedule(mgr, root) {
       <div style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:22px; page-break-inside:avoid; text-align:center;">
         ${pCfg.signers.map((s) => `
           <div>
-            <div style="font-weight:800; font-size:11px; text-transform:uppercase;">${esc(s.role)}</div>
+            ${s.company ? `<div style="font-weight:800; font-size:11px; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
+            <div style="font-weight:700; font-size:11px; text-transform:uppercase;">${esc(s.role)}</div>
             <div style="font-style:italic; font-size:10px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
             <div style="height:56px;"></div>
             <div style="font-weight:700; font-size:11px;">${esc(s.name)}</div>
