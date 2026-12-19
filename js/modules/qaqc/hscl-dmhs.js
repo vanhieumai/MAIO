@@ -631,21 +631,62 @@ export function bindVbaSchedule(mgr, root) {
     updateMultiSelectUI();
   });
 
+  const openScheduleConfirmModal = ({ title = 'Xác nhận xóa', message = '', confirmLabel = 'Xóa', onConfirm }) => {
+    document.getElementById('hscl-sch-confirm-modal')?.remove();
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-sch-confirm-modal';
+    dlg.className = 'modal-overlay';
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 420px; width: 92vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px; color: #dc2626;">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span>${esc(title)}</span>
+          </h3>
+          <button type="button" class="btn-close-sch-cfm" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 16px 18px; font-size: 0.86rem; color: var(--text-main); line-height: 1.5;">
+          ${esc(message)}
+        </div>
+        <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="button button-outline button-sm btn-close-sch-cfm">Hủy</button>
+          <button type="button" id="btn-sch-cfm-ok" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;">
+            <i class="fa-solid fa-trash"></i> ${esc(confirmLabel)}
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-sch-cfm').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+    dlg.querySelector('#btn-sch-cfm-ok')?.addEventListener('click', () => {
+      closeDlg();
+      onConfirm?.();
+    });
+  };
+
   delSelBtn?.addEventListener('click', () => {
     const selectedRawIndices = new Set(
       rowChks.filter((c) => c.checked).map((c) => Number(c.getAttribute('data-raw-idx')))
     );
     if (!selectedRawIndices.size) return;
-    if (!confirm(`Xóa ${selectedRawIndices.size} công việc đã chọn khỏi tiến độ?`)) return;
-    pushScheduleUndo();
-    const tasks = mgr.data.scheduleTasks || [];
-    const oldOrderIds = tasks.map((t) => t.id);
-    mgr.data.scheduleTasks = tasks.filter((_, i) => !selectedRawIndices.has(i));
-    remapPredecessorsAfterMove(mgr.data.scheduleTasks, oldOrderIds);
-    syncDmhsFromSchedule(mgr);
-    mgr.saveLocal();
-    mgr.render();
-    mgr.showToast(`Đã xóa ${selectedRawIndices.size} công việc (bấm "Quay lại" nếu muốn hoàn tác).`, 'info');
+    openScheduleConfirmModal({
+      title: 'Xác nhận xóa công việc',
+      message: `Bạn có chắc chắn muốn xóa ${selectedRawIndices.size} công việc đã chọn khỏi bảng tiến độ? (Có thể bấm "Quay lại" nếu muốn hoàn tác.)`,
+      confirmLabel: `Xóa ${selectedRawIndices.size} công việc`,
+      onConfirm: () => {
+        pushScheduleUndo();
+        const tasks = mgr.data.scheduleTasks || [];
+        const oldOrderIds = tasks.map((t) => t.id);
+        mgr.data.scheduleTasks = tasks.filter((_, i) => !selectedRawIndices.has(i));
+        remapPredecessorsAfterMove(mgr.data.scheduleTasks, oldOrderIds);
+        syncDmhsFromSchedule(mgr);
+        mgr.saveLocal();
+        mgr.render();
+        mgr.showToast(`Đã xóa ${selectedRawIndices.size} công việc (bấm "Quay lại" nếu muốn hoàn tác).`, 'info');
+      },
+    });
   });
 
   root.querySelector('#vba-sch-seed')?.addEventListener('click', () => {
@@ -1070,17 +1111,23 @@ export function bindVbaSchedule(mgr, root) {
       dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
 
       dlg.querySelector('#btn-qc-del-task')?.addEventListener('click', () => {
-        if (!confirm(`Xóa công việc "${task.name || 'Công việc'}" khỏi tiến độ?`)) return;
-        pushScheduleUndo();
-        const tasks = mgr.data.scheduleTasks;
-        const oldOrderIds = tasks.map((t) => t.id);
-        tasks.splice(idx, 1);
-        remapPredecessorsAfterMove(tasks, oldOrderIds);
-        syncDmhsFromSchedule(mgr);
-        mgr.saveLocal();
-        closeDlg();
-        mgr.render();
-        mgr.showToast('Đã xóa công việc (bấm "Quay lại" nếu muốn hoàn tác).', 'info');
+        openScheduleConfirmModal({
+          title: 'Xác nhận xóa công việc',
+          message: `Bạn có chắc chắn muốn xóa công việc "${task.name || 'Công việc'}" khỏi tiến độ?`,
+          confirmLabel: 'Xóa công việc',
+          onConfirm: () => {
+            pushScheduleUndo();
+            const tasks = mgr.data.scheduleTasks;
+            const oldOrderIds = tasks.map((t) => t.id);
+            tasks.splice(idx, 1);
+            remapPredecessorsAfterMove(tasks, oldOrderIds);
+            syncDmhsFromSchedule(mgr);
+            mgr.saveLocal();
+            closeDlg();
+            mgr.render();
+            mgr.showToast('Đã xóa công việc (bấm "Quay lại" nếu muốn hoàn tác).', 'info');
+          },
+        });
       });
 
       const matChk = dlg.querySelector('#chk-qc-has-mat');
