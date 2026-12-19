@@ -283,13 +283,15 @@ export function renderVbaSchedule(mgr) {
   const rowHeight = 36;
   const visibleRows = [];
   const rowPosByStt = new Map();
+  const hasBothSections = groups.some((g) => g.section === 'A') && groups.some((g) => (g.section || 'B') !== 'A');
   ['A', 'B'].forEach((secCode) => {
     const secGroups = groups.filter((g) => (g.section === 'A' ? 'A' : 'B') === secCode);
     if (!secGroups.length) return;
     visibleRows.push({
       type: 'section',
       section: secCode,
-      title: secCode === 'A' ? 'HỒ SƠ VẬT LIỆU ĐẦU VÀO' : 'HỒ SƠ NGHIỆM THU CÔNG VIỆC',
+      showCode: hasBothSections,
+      title: secCode === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC',
     });
     secGroups.forEach((g, gIdx) => {
       const roman = toRoman(gIdx + 1);
@@ -391,7 +393,7 @@ export function renderVbaSchedule(mgr) {
                     <tr class="msp-section-row" style="height:${rowHeight}px; background:${isMatSec ? '#eff6ff' : '#ecfdf5'};">
                       <td></td>
                       <td></td>
-                      <td style="text-align:center; font-weight:900; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.section)}</td>
+                      <td style="text-align:center; font-weight:900; color:${isMatSec ? '#1d4ed8' : '#047857'};">${vr.showCode ? esc(vr.section) : ''}</td>
                       <td colspan="6" style="font-weight:900; font-size:0.78rem; letter-spacing:0.02em; color:${isMatSec ? '#1e40af' : '#065f46'};">${esc(vr.title)}</td>
                     </tr>
                   `;
@@ -1457,10 +1459,11 @@ export function renderVbaDmhs(mgr) {
           ` : ['A', 'B'].map((secKey) => {
             const gMap = secMap.get(secKey);
             if (!gMap || gMap.size === 0) return '';
-            const secTitle = secKey === 'A' ? 'HỒ SƠ VẬT LIỆU ĐẦU VÀO' : 'HỒ SƠ NGHIỆM THU CÔNG VIỆC';
+            const hasBothDmhsSec = (secMap.get('A')?.size || 0) > 0 && (secMap.get('B')?.size || 0) > 0;
+            const secTitle = secKey === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC';
             return `
               <tr class="hscl-dmhs-sec-row">
-                <td style="text-align:center; font-weight:800;">${secKey}</td>
+                <td style="text-align:center; font-weight:800;">${hasBothDmhsSec ? secKey : ''}</td>
                 <td colspan="11" style="font-weight:800;">${secTitle}</td>
               </tr>
               ${Array.from(gMap.entries()).map(([gKey, items]) => {
