@@ -618,10 +618,10 @@ export function renderVbaSchedule(mgr) {
                   <input type="checkbox" id="msp-check-all" style="cursor:pointer;">
                 </th>
                 <th style="width:32px; text-align:center;">TT</th>
-                <th style="width:165px;">Task Name</th>
+                <th style="width:165px;">Công việc</th>
                 <th style="width:40px; text-align:center;">Ngày</th>
-                <th style="width:104px; text-align:center;">Start</th>
-                <th style="width:76px; text-align:center;">Finish</th>
+                <th style="width:104px; text-align:center;">Bắt đầu</th>
+                <th style="width:76px; text-align:center;">Kết thúc</th>
                 <th style="width:62px; text-align:center;">Phụ thuộc</th>
                 <th style="width:58px; text-align:center;">HS</th>
               </tr>
