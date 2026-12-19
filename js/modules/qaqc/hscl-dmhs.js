@@ -2127,9 +2127,11 @@ export function bindVbaSchedule(mgr, root) {
       }
     });
 
-    // Đồng bộ tọa độ ngang sang % và vẽ lại toàn bộ đường nối SVG theo đúng PRINT_ROW_H mới
+    // Đồng bộ tọa độ ngang sang % cho toàn bộ phần Gantt (bao gồm cả div bọc ngoài)
+    const ganttWrapInner = clone.querySelector('.msp-gantt-pane > div');
     const ganttHdr = clone.querySelector('.msp-gantt-header');
     const oldGanttW = parseFloat(ganttHdr?.style.width)
+      || parseFloat(ganttWrapInner?.style.width)
       || parseFloat(clone.querySelector('.msp-gantt-body')?.style.width)
       || splitEl.querySelector('.msp-gantt-header')?.getBoundingClientRect().width
       || 800;
@@ -2137,6 +2139,7 @@ export function bindVbaSchedule(mgr, root) {
       const val = parseFloat(pxStr);
       return Number.isNaN(val) || oldGanttW <= 0 ? pxStr : `${((val / oldGanttW) * 100).toFixed(4)}%`;
     };
+    if (ganttWrapInner) ganttWrapInner.style.width = '100%';
     if (ganttHdr) ganttHdr.style.width = '100%';
     clone.querySelectorAll('.msp-month-hdr, .msp-day-hdr, .msp-grid-col, .msp-summary-bar, .msp-task-bar').forEach((el) => {
       if (el.style.left) el.style.left = toPct(el.style.left);
@@ -2147,23 +2150,11 @@ export function bindVbaSchedule(mgr, root) {
     });
 
     const ganttRows = clone.querySelectorAll('.msp-gantt-row');
-    const realPosByStt = new Map();
     ganttRows.forEach((gr, idx) => {
       const topY = idx * PRINT_ROW_H;
       gr.style.top = `${topY}px`;
       gr.style.height = `${PRINT_ROW_H}px`;
       gr.style.width = '100%';
-      const sttStr = gr.getAttribute('data-task-stt');
-      if (sttStr) {
-        realPosByStt.set(Number(sttStr), {
-          xStart: Number(gr.getAttribute('data-sx') || 0),
-          xEnd: Number(gr.getAttribute('data-ex') || 0),
-          yCenter: topY + PRINT_ROW_H / 2,
-          rowH: PRINT_ROW_H,
-          deps: JSON.parse(gr.getAttribute('data-deps') || '[]'),
-          isCritical: gr.getAttribute('data-critical') === '1',
-        });
-      }
     });
     const ganttBody = clone.querySelector('.msp-gantt-body');
     if (ganttBody) {
@@ -2176,80 +2167,35 @@ export function bindVbaSchedule(mgr, root) {
         svg.style.height = `${totalH}px`;
         svg.setAttribute('width', '100%');
         svg.setAttribute('height', String(totalH));
-        svg.setAttribute('viewBox', `0 0 ${oldGanttW} ${totalH}`);
-        svg.setAttribute('preserveAspectRatio', 'none');
-        const paths = [];
-        const laneUsage = new Map();
-        const allocLaneX = (baseX) => {
-          const bucket = Math.round(baseX / 5);
-          const count = laneUsage.get(bucket) || 0;
-          laneUsage.set(bucket, count + 1);
-          const sign = count % 2 === 0 ? 1 : -1;
-          const step = Math.ceil(count / 2) * 3;
-          return baseX + Math.min(9, step) * sign;
-        };
-        realPosByStt.forEach((toPos) => {
-          (toPos.deps || []).forEach((d) => {
-            const fromPos = realPosByStt.get(d.stt);
-            if (!fromPos) return;
-            const sx = d.type === 'SS' ? fromPos.xStart : fromPos.xEnd;
-            const sy = fromPos.yCenter;
-            const ex = d.type === 'FF' ? toPos.xEnd : toPos.xStart;
-            const ey = toPos.yCenter;
-            const color = toPos.isCritical ? '#ef4444' : '#3b82f6';
-            let pathD = '';
-            if (d.type === 'FF') {
-              const turnX = allocLaneX(Math.max(sx, ex) + 6);
-              pathD = `M ${sx} ${sy} L ${turnX} ${sy} L ${turnX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
-              paths.push(`<polygon points="${ex},${ey} ${ex + 5},${ey - 3} ${ex + 5},${ey + 3}" fill="${color}" />`);
-            } else if (ey > sy && ex >= sx - 2) {
-              const barTopY = ey - Math.round(barH / 2);
-              const dropX = allocLaneX(Math.max(sx + 4, ex + 5));
-              pathD = `M ${sx} ${sy} L ${dropX} ${sy} L ${dropX} ${barTopY}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
-              paths.push(`<polygon points="${dropX},${barTopY} ${dropX - 3},${barTopY - 4} ${dropX + 3},${barTopY - 4}" fill="${color}" />`);
-            } else if (ex >= sx + 10) {
-              const midX = allocLaneX(sx + 6);
-              pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
-              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
-            } else {
-              const midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
-              const outX = allocLaneX(sx + 5);
-              const inX = Math.max(1, ex - 7);
-              pathD = `M ${sx} ${sy} L ${outX} ${sy} L ${outX} ${midY} L ${inX} ${midY} L ${inX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
-              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
-            }
-          });
-        });
-        svg.innerHTML = paths.join('');
       }
     }
 
     const noteHtml = pCfg.note ? `
-      <div class="prt-note" style="margin-top:${pCfg.fitOnePage ? '6px' : '10px'}; text-align:left; font-size:${pCfg.fitOnePage ? '9px' : '10px'}; line-height:1.4; color:#1e293b; page-break-inside:avoid;">
+      <div class="prt-note" style="margin-top:${pCfg.fitOnePage ? '5px' : '10px'}; text-align:left; font-size:${pCfg.fitOnePage ? '8.5px' : '10px'}; line-height:1.35; color:#1e293b; page-break-inside:avoid;">
         <div style="font-weight:700; margin-bottom:2px;">Ghi chú:</div>
         <div style="white-space:pre-line;">${esc(pCfg.note)}</div>
       </div>
     ` : '';
 
-    const sigGapTop = pCfg.fitOnePage ? 10 : 20;
-    const sigBoxH = pCfg.fitOnePage ? 34 : 52;
+    const sigGapTop = pCfg.fitOnePage ? 8 : 20;
+    const sigBoxH = pCfg.fitOnePage ? 26 : 52;
     const signersHtml = pCfg.signers.length ? `
       <div class="prt-signers" style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:${sigGapTop}px; page-break-inside:avoid; text-align:center;">
         ${pCfg.signers.map((s) => `
           <div>
-            ${s.company ? `<div style="font-weight:700; font-size:10.5px; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
-            <div style="font-weight:700; font-size:10.5px; text-transform:uppercase;">${esc(s.role)}</div>
-            <div style="font-style:italic; font-size:9.5px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
+            ${s.company ? `<div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'}; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
+            <div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'}; text-transform:uppercase;">${esc(s.role)}</div>
+            <div style="font-style:italic; font-size:${pCfg.fitOnePage ? '8.5px' : '9.5px'}; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
             <div style="height:${sigBoxH}px;"></div>
-            <div style="font-weight:700; font-size:10.5px;">${esc(s.name)}</div>
+            <div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'};">${esc(s.name)}</div>
           </div>
         `).join('')}
       </div>
     ` : '';
+
+    const psLower = String(pCfg.paperSize || 'auto').toLowerCase();
+    const fitTargetH = psLower.includes('a3') && psLower.includes('portrait') ? 1500
+      : (psLower.includes('a4') && psLower.includes('landscape') ? 720 : 1040);
 
     const pageSizeRule = pCfg.paperSize && pCfg.paperSize !== 'auto'
       ? `@page { size: ${pCfg.paperSize}; margin: 0; }`
@@ -2259,16 +2205,17 @@ export function bindVbaSchedule(mgr, root) {
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
       ${pageSizeRule}
       * { font-family: "Segoe UI", Tahoma, "Times New Roman", sans-serif; box-sizing: border-box; }
-      body { margin: 0; padding: ${pCfg.fitOnePage ? '7mm' : '10mm'}; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .prt-hdr { text-align: center; margin-bottom: ${pCfg.fitOnePage ? '6px' : '10px'}; }
-      .prt-hdr h1 { margin: 0; font-size: ${pCfg.fitOnePage ? '14px' : '16px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
-      .prt-hdr p { margin: 2px 0 0; font-size: ${pCfg.fitOnePage ? '9.5px' : '10.5px'}; color: #475569; }
-      .msp-split-wrap { display: flex; width: 100%; border: 1px solid #cbd5e1; overflow: hidden; ${pCfg.fitOnePage ? 'page-break-inside: avoid;' : ''} }
+      body { margin: 0; padding: ${pCfg.fitOnePage ? '5mm' : '10mm'}; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .prt-hdr { text-align: center; margin-bottom: ${pCfg.fitOnePage ? '5px' : '10px'}; }
+      .prt-hdr h1 { margin: 0; font-size: ${pCfg.fitOnePage ? '13.5px' : '16px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+      .prt-hdr p { margin: 2px 0 0; font-size: ${pCfg.fitOnePage ? '9px' : '10.5px'}; color: #475569; }
+      .msp-split-wrap { display: flex; width: 100%; border: 1px solid #cbd5e1; overflow: hidden; }
       .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
       .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+      .msp-gantt-pane > div { width: 100% !important; }
       .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; }
       .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
-      .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 220px; }
+      .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 215px; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
       .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2279,7 +2226,7 @@ export function bindVbaSchedule(mgr, root) {
       .msp-gantt-body { position: relative; width: 100% !important; }
       .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #e2e8f0; }
       .msp-grid-col.week-start { border-left: 1px solid #cbd5e1; }
-      .msp-gantt-row { position: absolute; left: 0; height: ${PRINT_ROW_H}px !important; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
+      .msp-gantt-row { position: absolute; left: 0; width: 100% !important; height: ${PRINT_ROW_H}px !important; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
       .msp-summary-bar { position: absolute; top: ${sumTop}px; height: ${sumH}px; background: #1e293b; }
       .msp-task-bar { position: absolute; top: ${barTop}px; height: ${barH}px; border-radius: 2px; background: #3b82f6; }
       .msp-task-bar.critical { background: #ef4444; }
@@ -2293,6 +2240,105 @@ export function bindVbaSchedule(mgr, root) {
       ${clone.outerHTML}
       ${noteHtml}
       ${signersHtml}
+      <script>
+        (function syncPrintLayout() {
+          var thead = document.querySelector('.msp-table thead');
+          var gHdr = document.querySelector('.msp-gantt-header');
+          var gBody = document.querySelector('.msp-gantt-body');
+          var svg = document.querySelector('.msp-gantt-svg');
+          var leftRows = Array.prototype.slice.call(document.querySelectorAll('.msp-table tbody tr'));
+          var rightRows = Array.prototype.slice.call(document.querySelectorAll('.msp-gantt-row'));
+          if (thead && gHdr) {
+            var thH = thead.getBoundingClientRect().height;
+            if (thH > 0) gHdr.style.height = thH + 'px';
+          }
+          var accTop = 0;
+          var posByStt = {};
+          for (var i = 0; i < leftRows.length; i++) {
+            var h = leftRows[i].getBoundingClientRect().height || ${PRINT_ROW_H};
+            var gr = rightRows[i];
+            if (gr) {
+              gr.style.top = accTop + 'px';
+              gr.style.height = h + 'px';
+              var stt = gr.getAttribute('data-task-stt');
+              if (stt) {
+                posByStt[Number(stt)] = {
+                  xStart: Number(gr.getAttribute('data-sx') || 0),
+                  xEnd: Number(gr.getAttribute('data-ex') || 0),
+                  yCenter: accTop + h / 2,
+                  rowH: h,
+                  deps: JSON.parse(gr.getAttribute('data-deps') || '[]'),
+                  isCritical: gr.getAttribute('data-critical') === '1'
+                };
+              }
+            }
+            accTop += h;
+          }
+          if (gBody && accTop > 0) {
+            gBody.style.height = accTop + 'px';
+            if (svg) {
+              svg.style.height = accTop + 'px';
+              svg.setAttribute('height', String(Math.ceil(accTop)));
+              svg.setAttribute('viewBox', '0 0 ${oldGanttW} ' + accTop);
+              svg.setAttribute('preserveAspectRatio', 'none');
+              var paths = [];
+              var laneUsage = {};
+              var allocLaneX = function(baseX) {
+                var bucket = Math.round(baseX / 5);
+                var count = laneUsage[bucket] || 0;
+                laneUsage[bucket] = count + 1;
+                var sign = count % 2 === 0 ? 1 : -1;
+                var step = Math.ceil(count / 2) * 3;
+                return baseX + Math.min(9, step) * sign;
+              };
+              Object.keys(posByStt).forEach(function(k) {
+                var toPos = posByStt[k];
+                (toPos.deps || []).forEach(function(d) {
+                  var fromPos = posByStt[d.stt];
+                  if (!fromPos) return;
+                  var sx = d.type === 'SS' ? fromPos.xStart : fromPos.xEnd;
+                  var sy = fromPos.yCenter;
+                  var ex = d.type === 'FF' ? toPos.xEnd : toPos.xStart;
+                  var ey = toPos.yCenter;
+                  var color = toPos.isCritical ? '#ef4444' : '#3b82f6';
+                  var pathD = '';
+                  if (d.type === 'FF') {
+                    var turnX = allocLaneX(Math.max(sx, ex) + 6);
+                    pathD = 'M ' + sx + ' ' + sy + ' L ' + turnX + ' ' + sy + ' L ' + turnX + ' ' + ey + ' L ' + ex + ' ' + ey;
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="1.2" vector-effect="non-scaling-stroke" />');
+                    paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex + 5) + ',' + (ey - 3) + ' ' + (ex + 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
+                  } else if (ey > sy && ex >= sx - 2) {
+                    var barTopY = ey - ${Math.round(barH / 2)};
+                    var dropX = allocLaneX(Math.max(sx + 4, ex + 5));
+                    pathD = 'M ' + sx + ' ' + sy + ' L ' + dropX + ' ' + sy + ' L ' + dropX + ' ' + barTopY;
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="1.2" vector-effect="non-scaling-stroke" />');
+                    paths.push('<polygon points="' + dropX + ',' + barTopY + ' ' + (dropX - 3) + ',' + (barTopY - 4) + ' ' + (dropX + 3) + ',' + (barTopY - 4) + '" fill="' + color + '" />');
+                  } else if (ex >= sx + 10) {
+                    var midX = allocLaneX(sx + 6);
+                    pathD = 'M ' + sx + ' ' + sy + ' L ' + midX + ' ' + sy + ' L ' + midX + ' ' + ey + ' L ' + ex + ' ' + ey;
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="1.2" vector-effect="non-scaling-stroke" />');
+                    paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex - 5) + ',' + (ey - 3) + ' ' + (ex - 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
+                  } else {
+                    var midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
+                    var outX = allocLaneX(sx + 5);
+                    var inX = Math.max(1, ex - 7);
+                    pathD = 'M ' + sx + ' ' + sy + ' L ' + outX + ' ' + sy + ' L ' + outX + ' ' + midY + ' L ' + inX + ' ' + midY + ' L ' + inX + ' ' + ey + ' L ' + ex + ' ' + ey;
+                    paths.push('<path d="' + pathD + '" fill="none" stroke="' + color + '" stroke-width="1.2" vector-effect="non-scaling-stroke" />');
+                    paths.push('<polygon points="' + ex + ',' + ey + ' ' + (ex - 5) + ',' + (ey - 3) + ' ' + (ex - 5) + ',' + (ey + 3) + '" fill="' + color + '" />');
+                  }
+                });
+              });
+              svg.innerHTML = paths.join('');
+            }
+          }
+          if (${pCfg.fitOnePage ? 'true' : 'false'}) {
+            var totalDocH = document.body.scrollHeight;
+            if (totalDocH > ${fitTargetH}) {
+              document.body.style.zoom = (${fitTargetH} / totalDocH).toFixed(3);
+            }
+          }
+        })();
+      </script>
     </body></html>`);
     w.document.close();
     w.focus();
