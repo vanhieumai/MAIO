@@ -485,32 +485,112 @@ export function bindVbaSchedule(mgr, root) {
     mgr.render();
   });
 
-  root.querySelector('#vba-sch-add-group')?.addEventListener('click', () => {
-    const secRaw = prompt('Thuộc Phần nào? (Nhập A cho Vật liệu đầu vào, B cho Nghiệm thu công việc):', 'B');
-    if (secRaw === null) return;
-    const section = secRaw.trim().toUpperCase() === 'A' ? 'A' : 'B';
-    const title = prompt('Nhập tên Nhóm / Hạng mục mới (VD: PHẦN THÂN, THIẾT KẾ CẤP PHỐI...):', section === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'PHẦN THÂN');
-    if (!title || !title.trim()) return;
-    const loc = prompt('Mã vị trí viết tắt (VD: VL, CP, MG, TH, HT):', section === 'A' ? 'VL' : 'TH') || (section === 'A' ? 'VL' : 'TH');
-    if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
-    const today = new Date().toISOString().slice(0, 10);
-    mgr.data.scheduleTasks.push({
-      id: `SCH-${Date.now()}`,
-      section,
-      groupCode: 'I',
-      groupTitle: title.trim(),
-      locationCode: loc.trim().toUpperCase(),
-      docNo: '',
-      name: 'Công việc đầu tiên',
-      testContent: '',
-      dep: '',
-      startDate: today,
-      days: 1,
-      endDate: today,
+  const openScheduleGroupModal = ({ mode, initialSection = 'B', initialTitle = '', initialLoc = 'TH', onSubmit }) => {
+    document.getElementById('hscl-sch-group-modal')?.remove();
+    const isEdit = mode === 'edit';
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-sch-group-modal';
+    dlg.className = 'modal-overlay';
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 440px; width: 92vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid ${isEdit ? 'fa-pen-to-square' : 'fa-folder-plus'}" style="color: var(--primary);"></i>
+            <span>${isEdit ? 'Sửa Nhóm / Hạng mục' : 'Thêm Nhóm / Hạng mục mới'}</span>
+          </h3>
+          <button type="button" class="btn-close-sch-grp" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <form id="form-hscl-sch-grp">
+          <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Thuộc Phần *</label>
+              <select id="inp-sch-grp-sec" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.84rem;">
+                <option value="A" ${initialSection === 'A' ? 'selected' : ''}>A — Hồ sơ Vật liệu đầu vào</option>
+                <option value="B" ${initialSection !== 'A' ? 'selected' : ''}>B — Hồ sơ Nghiệm thu công việc</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Tên Nhóm / Hạng mục *</label>
+              <input type="text" id="inp-sch-grp-title" value="${esc(initialTitle)}" required placeholder="VD: PHẦN MÓNG, PHẦN THÂN..." style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; box-sizing: border-box;">
+            </div>
+            ${!isEdit ? `
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Mã vị trí viết tắt (VT)</label>
+                <input type="text" id="inp-sch-grp-loc" value="${esc(initialLoc)}" placeholder="VD: VL, CP, MG, TH, HT" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; text-transform: uppercase; box-sizing: border-box;">
+              </div>
+            ` : ''}
+          </div>
+          <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="button button-outline button-sm btn-close-sch-grp">Hủy</button>
+            <button type="submit" class="button button-primary button-sm">
+              <i class="fa-solid ${isEdit ? 'fa-floppy-disk' : 'fa-plus'}"></i> ${isEdit ? 'Lưu thay đổi' : 'Thêm nhóm'}
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-sch-grp').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+
+    const secEl = dlg.querySelector('#inp-sch-grp-sec');
+    const titleEl = dlg.querySelector('#inp-sch-grp-title');
+    const locEl = dlg.querySelector('#inp-sch-grp-loc');
+    if (!isEdit && secEl && titleEl && locEl) {
+      secEl.addEventListener('change', () => {
+        const s = secEl.value === 'A' ? 'A' : 'B';
+        if (!titleEl.dataset.touched) {
+          titleEl.value = s === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'PHẦN THÂN';
+        }
+        if (!locEl.dataset.touched) {
+          locEl.value = s === 'A' ? 'VL' : 'TH';
+        }
+      });
+      titleEl.addEventListener('input', () => { titleEl.dataset.touched = '1'; });
+      locEl.addEventListener('input', () => { locEl.dataset.touched = '1'; });
+    }
+    setTimeout(() => { titleEl?.focus(); titleEl?.select(); }, 20);
+
+    dlg.querySelector('#form-hscl-sch-grp')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nextTitle = titleEl?.value?.trim() || '';
+      if (!nextTitle) return;
+      const nextSec = secEl?.value === 'A' ? 'A' : 'B';
+      const nextLoc = (locEl?.value?.trim() || (nextSec === 'A' ? 'VL' : 'TH')).toUpperCase();
+      closeDlg();
+      onSubmit({ section: nextSec, title: nextTitle, locationCode: nextLoc });
     });
-    syncDmhsFromSchedule(mgr);
-    mgr.saveLocal();
-    mgr.render();
+  };
+
+  root.querySelector('#vba-sch-add-group')?.addEventListener('click', () => {
+    openScheduleGroupModal({
+      mode: 'add',
+      initialSection: 'B',
+      initialTitle: 'PHẦN THÂN',
+      initialLoc: 'TH',
+      onSubmit: ({ section, title, locationCode }) => {
+        if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
+        const today = new Date().toISOString().slice(0, 10);
+        mgr.data.scheduleTasks.push({
+          id: `SCH-${Date.now()}`,
+          section,
+          groupCode: 'I',
+          groupTitle: title,
+          locationCode,
+          docNo: '',
+          name: 'Công việc đầu tiên',
+          testContent: '',
+          dep: '',
+          startDate: today,
+          days: 1,
+          endDate: today,
+        });
+        syncDmhsFromSchedule(mgr);
+        mgr.saveLocal();
+        mgr.render();
+      },
+    });
   });
 
   root.querySelectorAll('.msp-edit-grp').forEach((btn) => {
@@ -518,19 +598,22 @@ export function bindVbaSchedule(mgr, root) {
       e.stopPropagation();
       const key = btn.getAttribute('data-grp-key') || '';
       const [oldSec, oldTitle] = key.split('|||');
-      const nextTitle = prompt('Sửa tên Nhóm / Hạng mục:', oldTitle || '');
-      if (nextTitle === null || !nextTitle.trim()) return;
-      const nextSecRaw = prompt('Phần (A hoặc B):', oldSec || 'B');
-      const nextSec = nextSecRaw && nextSecRaw.trim().toUpperCase() === 'A' ? 'A' : (nextSecRaw ? 'B' : oldSec);
-      (mgr.data.scheduleTasks || []).forEach((t) => {
-        if ((t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle) {
-          t.groupTitle = nextTitle.trim();
-          t.section = nextSec;
-        }
+      openScheduleGroupModal({
+        mode: 'edit',
+        initialSection: oldSec || 'B',
+        initialTitle: oldTitle || '',
+        onSubmit: ({ section: nextSec, title: nextTitle }) => {
+          (mgr.data.scheduleTasks || []).forEach((t) => {
+            if ((t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle) {
+              t.groupTitle = nextTitle;
+              t.section = nextSec;
+            }
+          });
+          syncDmhsFromSchedule(mgr);
+          mgr.saveLocal();
+          mgr.render();
+        },
       });
-      syncDmhsFromSchedule(mgr);
-      mgr.saveLocal();
-      mgr.render();
     });
   });
 
