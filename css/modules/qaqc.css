@@ -875,6 +875,7 @@
   border-right: 1px solid var(--border-color);
   padding: 2px 5px;
   vertical-align: middle;
+  box-sizing: border-box;
 }
 
 .msp-table thead th {
@@ -884,6 +885,18 @@
   font-weight: 700;
   text-transform: uppercase;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.msp-table tbody tr {
+  box-sizing: border-box;
+}
+
+.msp-table .hscl-sch-inp {
+  height: 26px;
+  padding: 2px 5px;
+  box-sizing: border-box;
+  font-size: 0.76rem;
 }
 
 .msp-summary-row td {
@@ -915,6 +928,7 @@
   height: 34px;
   background: var(--bg-card-subtle);
   border-bottom: 1px solid var(--border-color);
+  box-sizing: border-box;
 }
 
 .msp-day-hdr {
@@ -945,6 +959,7 @@
   position: absolute;
   left: 0;
   border-bottom: 1px solid var(--border-color);
+  box-sizing: border-box;
 }
 
 .msp-gantt-row.msp-summary-bg {

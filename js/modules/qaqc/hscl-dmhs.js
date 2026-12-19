@@ -367,7 +367,7 @@ export function renderVbaSchedule(mgr) {
                 }
                 const t = vr.task;
                 return `
-                  <tr class="msp-task-row" draggable="true" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
+                  <tr class="msp-task-row" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
                     <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td style="text-align:center;">
@@ -404,10 +404,10 @@ export function renderVbaSchedule(mgr) {
               `).join('')}
             </div>
 
-            <div style="position:relative; width:${ganttW}px; height:${totalBodyHeight}px;">
+            <div class="msp-gantt-body" style="position:relative; width:${ganttW}px; height:${totalBodyHeight}px;">
               ${dayCells.map((dc, i) => `<div class="msp-grid-col ${dc.isWeekStart ? 'week-start' : ''}" style="left:${i * pxPerDay}px; width:${pxPerDay}px;"></div>`).join('')}
 
-              <svg width="${ganttW}" height="${totalBodyHeight}" style="position:absolute; top:0; left:0; pointer-events:none; z-index:2;">
+              <svg class="msp-gantt-svg" width="${ganttW}" height="${totalBodyHeight}" style="position:absolute; top:0; left:0; pointer-events:none; z-index:2;">
                 ${svgPaths.join('')}
               </svg>
 
@@ -594,15 +594,71 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
-  // Kéo thả sắp xếp lại thứ tự các công việc
+  // Đồng bộ chính xác chiều cao header & từng dòng giữa bảng trái và biểu đồ Gantt phải
+  const syncMspGanttGeometry = () => {
+    const theadEl = root.querySelector('.msp-table thead');
+    const ganttHeaderEl = root.querySelector('.msp-gantt-header');
+    const ganttBodyEl = root.querySelector('.msp-gantt-body');
+    const svgEl = root.querySelector('.msp-gantt-svg');
+    const leftRows = Array.from(root.querySelectorAll('.msp-table tbody tr'));
+    const rightRows = Array.from(root.querySelectorAll('.msp-gantt-row'));
+    if (!theadEl || !ganttHeaderEl || !ganttBodyEl || leftRows.length !== rightRows.length) return;
+
+    const theadH = theadEl.getBoundingClientRect().height;
+    if (theadH > 0) ganttHeaderEl.style.height = `${theadH}px`;
+
+    let accTop = 0;
+    leftRows.forEach((tr, idx) => {
+      const h = tr.getBoundingClientRect().height;
+      const gRow = rightRows[idx];
+      if (gRow && h > 0) {
+        gRow.style.top = `${accTop}px`;
+        gRow.style.height = `${h}px`;
+      }
+      accTop += h;
+    });
+    if (accTop > 0) {
+      ganttBodyEl.style.height = `${accTop}px`;
+      if (svgEl) svgEl.setAttribute('height', String(Math.ceil(accTop)));
+    }
+  };
+  requestAnimationFrame(syncMspGanttGeometry);
+
+  // Kéo thả sắp xếp lại thứ tự các công việc (chỉ kích hoạt khi kéo vào tay nắm đầu dòng)
   let dragFromIdx = null;
+  let allowDragRow = null;
   root.querySelectorAll('.msp-task-row').forEach((row) => {
+    const handle = row.querySelector('.msp-drag-handle');
+    handle?.addEventListener('pointerdown', () => {
+      allowDragRow = row;
+      row.draggable = true;
+    });
+    handle?.addEventListener('mousedown', () => {
+      allowDragRow = row;
+      row.draggable = true;
+    });
+    row.addEventListener('pointerup', () => {
+      row.draggable = false;
+      allowDragRow = null;
+    });
+    row.addEventListener('mouseup', () => {
+      row.draggable = false;
+      allowDragRow = null;
+    });
     row.addEventListener('dragstart', (e) => {
+      if (allowDragRow !== row) {
+        e.preventDefault();
+        row.draggable = false;
+        return;
+      }
       dragFromIdx = Number(row.getAttribute('data-raw-idx'));
       row.classList.add('is-dragging-row');
       e.dataTransfer.effectAllowed = 'move';
     });
     row.addEventListener('dragend', () => {
+      row.draggable = false;
+      allowDragRow = null;
+      dragFromIdx = null;
       row.classList.remove('is-dragging-row');
       root.querySelectorAll('.msp-task-row').forEach((r) => r.classList.remove('drag-over-row'));
     });
@@ -671,48 +727,104 @@ export function bindVbaSchedule(mgr, root) {
       const wb = window.XLSX.read(buf, { type: 'array' });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const raw = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const toIso = (v) => {
+        if (v === null || v === undefined || v === '') return '';
+        if (typeof v === 'number') {
+          const dt = new Date(Math.round((v - 25569) * 86400 * 1000));
+          return dt.toISOString().slice(0, 10);
+        }
+        const s = String(v).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+      };
+
       const imported = [];
-      let curSection = 'B';
-      let curGroupTitle = 'NGHIỆM THU CÔNG VIỆC';
-      raw.forEach((r, i) => {
-        const c0 = String(r[0] || '').trim();
-        const c3 = String(r[3] || '').trim();
-        const c5 = String(r[5] || '').trim();
-        if (c0 === 'A' || c0 === 'B') { curSection = c0; return; }
-        if (/^(I|II|III|IV|V|VI)$/i.test(c0) && c5) { curGroupTitle = c5; return; }
-        if (c5 && c3) {
-          const toIso = (v) => {
-            if (!v) return '';
-            if (typeof v === 'number') {
-              const dt = new Date(Math.round((v - 25569) * 86400 * 1000));
-              return dt.toISOString().slice(0, 10);
-            }
-            const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-            return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
-          };
-          const start = toIso(r[1]) || new Date().toISOString().slice(0, 10);
-          const end = toIso(r[2]) || start;
+      // Kiểm tra xem có phải file MS Project Excel xuất từ MAIO (header có Task Name / Duration / Start / Finish / Predecessors)
+      const hdrIdx = raw.findIndex((r) => {
+        const joined = r.slice(0, 10).map((c) => String(c || '').toLowerCase()).join('|');
+        return joined.includes('task name') && (joined.includes('duration') || joined.includes('start'));
+      });
+
+      if (hdrIdx >= 0) {
+        const hdr = raw[hdrIdx].map((c) => String(c || '').trim().toLowerCase());
+        const colIdx = (kws, fallback) => {
+          const found = hdr.findIndex((h) => kws.some((k) => h.includes(k)));
+          return found >= 0 ? found : fallback;
+        };
+        const cSec = colIdx(['phần', 'phan', 'section'], 1);
+        const cGrp = colIdx(['nhóm', 'nhom', 'group'], 2);
+        const cVt = colIdx(['vt', 'vị trí', 'location'], 3);
+        const cName = colIdx(['task name', 'công việc', 'name'], 4);
+        const cDur = colIdx(['duration', 'ngày', 'days'], 5);
+        const cStart = colIdx(['start', 'bắt đầu'], 6);
+        const cEnd = colIdx(['finish', 'end', 'kết thúc'], 7);
+        const cDep = colIdx(['predecessor', 'phụ thuộc', 'dep'], 8);
+
+        for (let i = hdrIdx + 1; i < raw.length; i++) {
+          const r = raw[i];
+          const taskName = String(r[cName] || '').trim();
+          if (!taskName) continue;
+          const secRaw = String(r[cSec] || '').trim().toUpperCase();
+          const section = secRaw === 'A' ? 'A' : 'B';
+          const groupTitle = String(r[cGrp] || '').trim() || (section === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
+          const locationCode = String(r[cVt] || '').trim() || (section === 'A' ? 'VL' : 'MG');
+          const start = toIso(r[cStart]) || new Date().toISOString().slice(0, 10);
+          const end = toIso(r[cEnd]) || start;
+          const durRaw = String(r[cDur] || '').trim();
+          const parsedDur = durRaw !== '' ? parseInt(durRaw.replace(/[^\d]/g, ''), 10) : NaN;
+          const days = !Number.isNaN(parsedDur) ? Math.max(0, parsedDur) : Math.max(1, diffDays(start, end) + 1);
           imported.push({
             id: `SCH-${Date.now()}-${i}`,
-            section: curSection,
+            section,
             groupCode: 'I',
-            groupTitle: curGroupTitle,
-            locationCode: c3,
-            docNo: String(r[4] || '').trim(),
-            name: c5,
-            testContent: String(r[6] || '').trim(),
+            groupTitle,
+            locationCode,
+            docNo: '',
+            name: taskName,
+            testContent: '',
             startDate: start,
-            days: Math.max(1, diffDays(start, end) + 1),
-            endDate: end,
-            dep: '',
+            days,
+            endDate: days === 0 ? start : (toIso(r[cEnd]) || addDays(start, Math.max(0, days - 1))),
+            dep: String(r[cDep] || '').trim(),
           });
         }
-      });
+      } else {
+        // Fallback: định dạng DMHS Excel cũ
+        let curSection = 'B';
+        let curGroupTitle = 'NGHIỆM THU CÔNG VIỆC';
+        raw.forEach((r, i) => {
+          const c0 = String(r[0] || '').trim();
+          const c3 = String(r[3] || '').trim();
+          const c5 = String(r[5] || '').trim();
+          if (c0 === 'A' || c0 === 'B') { curSection = c0; return; }
+          if (/^(I|II|III|IV|V|VI)$/i.test(c0) && c5) { curGroupTitle = c5; return; }
+          if (c5 && c3) {
+            const start = toIso(r[1]) || new Date().toISOString().slice(0, 10);
+            const end = toIso(r[2]) || start;
+            imported.push({
+              id: `SCH-${Date.now()}-${i}`,
+              section: curSection,
+              groupCode: 'I',
+              groupTitle: curGroupTitle,
+              locationCode: c3,
+              docNo: String(r[4] || '').trim(),
+              name: c5,
+              testContent: String(r[6] || '').trim(),
+              startDate: start,
+              days: Math.max(1, diffDays(start, end) + 1),
+              endDate: end,
+              dep: '',
+            });
+          }
+        });
+      }
       if (!imported.length) {
         mgr.showToast('Không nhận diện được dòng dữ liệu hợp lệ từ file Excel.', 'warning');
         return;
       }
       mgr.data.scheduleTasks = imported;
+      computeProjectSchedule(mgr.data.scheduleTasks);
       syncDmhsFromSchedule(mgr);
       mgr.saveLocal();
       mgr.render();
