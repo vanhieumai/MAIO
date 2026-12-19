@@ -828,15 +828,10 @@ export class OfficeManager {
                   <i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa
                 </button>
               `}
-              <select id="sel-att-export-scope" title="Chọn bảng muốn xuất Excel / PDF" style="padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.78rem; font-weight: 600;">
-                <option value="both" ${(this.attExportScope || 'both') === 'both' ? 'selected' : ''}>Xuất: Cả 2 bảng</option>
-                <option value="work" ${this.attExportScope === 'work' ? 'selected' : ''}>Xuất: Chỉ Chấm Công</option>
-                <option value="meal" ${this.attExportScope === 'meal' ? 'selected' : ''}>Xuất: Chỉ Ăn Ca</option>
-              </select>
               <button type="button" id="btn-att-export-excel" class="button button-primary button-sm" style="background: #059669; border-color: #059669;">
                 <i class="fa-solid fa-file-excel"></i> Xuất Excel
               </button>
-              <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu theo lựa chọn bảng">
+              <button type="button" id="btn-att-export-pdf" class="button button-primary button-sm" style="background: #dc2626; border-color: #dc2626;" title="Xuất PDF chuẩn mẫu">
                 <i class="fa-solid fa-file-pdf"></i> Xuất PDF
               </button>
               <button type="button" id="btn-att-delete-month" class="button button-outline button-sm" style="color: #dc2626; border-color: #fecaca;" title="Xóa bảng chấm công tháng ${monthStr}/${yearStr}">
@@ -1237,18 +1232,58 @@ export class OfficeManager {
       this.showToast(`Đã lưu & chốt bảng chấm công tháng ${monthStr}/${yearStr} vào lịch sử!`, 'success');
     });
 
-    container.querySelector('#sel-att-export-scope')?.addEventListener('change', (e) => {
-      this.attExportScope = e.target.value || 'both';
-    });
+    const askAttendanceExportScope = (formatLabel, btnColor, onConfirm) => {
+      document.getElementById('off-att-export-scope-modal')?.remove();
+      const dlg = document.createElement('div');
+      dlg.id = 'off-att-export-scope-modal';
+      dlg.className = 'modal-overlay';
+      dlg.innerHTML = `
+        <div class="modal-container" style="max-width: 400px; width: 92vw;">
+          <div class="modal-header" style="padding: 12px 16px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="margin: 0; font-size: 0.95rem;">Chọn nội dung Xuất ${escapeHtml(formatLabel)}</h3>
+            <button type="button" class="btn-close-exp-scope" style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">&times;</button>
+          </div>
+          <div class="modal-body" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+            <label style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600;">
+              <input type="radio" name="att-exp-scope" value="both" checked>
+              <span>Cả 2 bảng (Chấm công &amp; Ăn ca)</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; font-size: 0.85rem;">
+              <input type="radio" name="att-exp-scope" value="work">
+              <span>Chỉ Bảng Chấm Công</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; font-size: 0.85rem;">
+              <input type="radio" name="att-exp-scope" value="meal">
+              <span>Chỉ Bảng Chấm Ăn Ca</span>
+            </label>
+          </div>
+          <div class="modal-footer" style="padding: 10px 16px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="button button-outline button-sm btn-close-exp-scope">Hủy</button>
+            <button type="button" id="btn-confirm-att-export" class="button button-primary button-sm" style="background: ${btnColor}; border-color: ${btnColor};">Xuất ${escapeHtml(formatLabel)}</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(dlg);
+      const closeDlg = () => dlg.remove();
+      dlg.querySelectorAll('.btn-close-exp-scope').forEach((b) => b.addEventListener('click', closeDlg));
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+      dlg.querySelector('#btn-confirm-att-export')?.addEventListener('click', () => {
+        const scope = dlg.querySelector('input[name="att-exp-scope"]:checked')?.value || 'both';
+        closeDlg();
+        onConfirm(scope);
+      });
+    };
 
     container.querySelector('#btn-att-export-excel')?.addEventListener('click', () => {
-      const scope = container.querySelector('#sel-att-export-scope')?.value || this.attExportScope || 'both';
-      this.exportAttendanceExcel(ym, scope);
+      askAttendanceExportScope('Excel', '#059669', (scope) => {
+        this.exportAttendanceExcel(ym, scope);
+      });
     });
 
     container.querySelector('#btn-att-export-pdf')?.addEventListener('click', () => {
-      const scope = container.querySelector('#sel-att-export-scope')?.value || this.attExportScope || 'both';
-      this.exportAttendancePdf(ym, scope);
+      askAttendanceExportScope('PDF', '#dc2626', (scope) => {
+        this.exportAttendancePdf(ym, scope);
+      });
     });
 
     container.querySelector('#btn-att-delete-month')?.addEventListener('click', () => {
