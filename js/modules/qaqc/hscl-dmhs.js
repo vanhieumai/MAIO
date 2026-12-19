@@ -2101,20 +2101,46 @@ export function bindVbaSchedule(mgr, root) {
     });
 
     // Thu hẹp chiều cao các dòng Gantt & scale tọa độ Y đường nối SVG cho khớp 100%
+    // Đồng thời chuyển toàn bộ tọa độ ngang sang % để tự động vừa khít 100% trang in (cả Portrait & Landscape)
+    const ganttHdr = clone.querySelector('.msp-gantt-header');
+    const oldGanttW = parseFloat(ganttHdr?.style.width)
+      || parseFloat(clone.querySelector('.msp-gantt-body')?.style.width)
+      || splitEl.querySelector('.msp-gantt-header')?.getBoundingClientRect().width
+      || 800;
+    const toPct = (pxStr) => {
+      const val = parseFloat(pxStr);
+      return Number.isNaN(val) || oldGanttW <= 0 ? pxStr : `${((val / oldGanttW) * 100).toFixed(4)}%`;
+    };
+    if (ganttHdr) ganttHdr.style.width = '100%';
+    clone.querySelectorAll('.msp-month-hdr, .msp-day-hdr, .msp-grid-col, .msp-summary-bar, .msp-task-bar').forEach((el) => {
+      if (el.style.left) el.style.left = toPct(el.style.left);
+      if (el.style.width) el.style.width = toPct(el.style.width);
+    });
+    clone.querySelectorAll('.msp-milestone-diamond').forEach((el) => {
+      if (el.style.left) el.style.left = toPct(el.style.left);
+    });
+
     const ganttRows = clone.querySelectorAll('.msp-gantt-row');
     ganttRows.forEach((gr, idx) => {
       gr.style.top = `${idx * PRINT_ROW_H}px`;
       gr.style.height = `${PRINT_ROW_H}px`;
+      gr.style.width = '100%';
     });
     const ganttBody = clone.querySelector('.msp-gantt-body');
     if (ganttBody) {
       const totalH = ganttRows.length * PRINT_ROW_H;
+      ganttBody.style.width = '100%';
       ganttBody.style.height = `${totalH}px`;
       const svg = ganttBody.querySelector('.msp-gantt-svg');
       if (svg) {
+        svg.style.width = '100%';
         svg.style.height = `${totalH}px`;
+        svg.setAttribute('width', '100%');
         svg.setAttribute('height', String(totalH));
+        svg.setAttribute('viewBox', `0 0 ${oldGanttW} ${totalH}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
         svg.querySelectorAll('path').forEach((p) => {
+          p.setAttribute('vector-effect', 'non-scaling-stroke');
           const d = p.getAttribute('d');
           if (!d) return;
           const scaledD = d.replace(/([MLHV])\s*([^MLHVZ]+)/gi, (_, cmd, coords) => {
@@ -2176,19 +2202,20 @@ export function bindVbaSchedule(mgr, root) {
       .prt-hdr { text-align: center; margin-bottom: 10px; }
       .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
       .prt-hdr p { margin: 3px 0 0; font-size: 10.5px; color: #475569; }
-      .msp-split-wrap { display: flex; border: 1px solid #cbd5e1; }
+      .msp-split-wrap { display: flex; width: 100%; border: 1px solid #cbd5e1; overflow: hidden; }
       .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
-      .msp-gantt-pane { flex: 1; overflow: visible; }
+      .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; }
       .msp-table { border-collapse: collapse; font-size: 9.5px; width: auto !important; table-layout: auto !important; }
       .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 1px 5px; box-sizing: border-box; vertical-align: middle; }
+      .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 220px; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: 9.5px !important; line-height: 1.2; }
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
       .msp-table tbody td { height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px; }
-      .msp-gantt-header { position: relative; height: 34px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
-      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; }
-      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; }
-      .msp-gantt-body { position: relative; }
+      .msp-gantt-header { position: relative; width: 100% !important; height: 34px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
+      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; white-space: nowrap; overflow: hidden; }
+      .msp-gantt-body { position: relative; width: 100% !important; }
       .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #e2e8f0; }
       .msp-grid-col.week-start { border-left: 1px solid #cbd5e1; }
       .msp-gantt-row { position: absolute; left: 0; height: ${PRINT_ROW_H}px !important; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
