@@ -314,6 +314,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   const partyACode = extractShortCode(contract, 'a');
   const partyBCode = extractShortCode(contract, 'b');
   const partyBFull = String(contract?.company_b || contract?.company_a || '').trim();
+  const contractNumber = String(contract?.contract_number || contract?.code || '').trim();
   const docDisplayTitle = String(doc?.title || doc?.name || doc?.doc_no || 'Hồ sơ đệ trình').trim();
   const docDisplayCode = String(doc?.doc_no || doc?.id || '').trim();
 
@@ -324,6 +325,9 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     projectTitle: String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
     projectAddress: project?.location || 'Phu Thuong, Xuan La, Tay Ho, Hanoi',
     picName: assets.defaultPicName || 'Mai Văn Hiếu',
+    repName: '',
+    companyName: partyBFull || '',
+    contractNumber,
     sendTo: partyBFull || '',
     issueDate: todayIso,
     replyDueDate: addDaysIso(todayIso, 7),
@@ -364,6 +368,9 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   // Luôn đồng bộ Tên dự án & Địa điểm theo thông tin chung của CPMS
   if (project?.name) cs.projectTitle = String(project.name).toUpperCase();
   if (project?.location) cs.projectAddress = String(project.location);
+  if (!cs.companyName && partyBFull) cs.companyName = partyBFull;
+  if (!cs.contractNumber && contractNumber) cs.contractNumber = contractNumber;
+  if (typeof cs.repName !== 'string') cs.repName = '';
 
   const modal = document.createElement('div');
   modal.id = 'cpms-comment-sheet-modal';
@@ -382,8 +389,14 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
               <i class="fa-solid fa-file-circle-check" style="color:var(--primary);"></i>
               <span>Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)</span>
             </h3>
-            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              Hồ sơ: <strong>${esc(docDisplayCode)}</strong> — ${esc(docDisplayTitle)}
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:520px;">Hồ sơ: <strong>${esc(docDisplayCode)}</strong> — ${esc(docDisplayTitle)}</span>
+              ${cs.contractNumber ? `
+                <span style="display:inline-flex; align-items:center; gap:5px; padding:1px 7px; border-radius:6px; background:var(--bg-card-subtle); border:1px solid var(--border-color); color:var(--text-main); font-size:0.74rem;">
+                  <span>Số HĐ: <strong id="cs-contract-no-text">${esc(cs.contractNumber)}</strong></span>
+                  <button type="button" id="cs-btn-copy-contract" title="Copy số hợp đồng" style="background:none; border:none; padding:0 2px; cursor:pointer; color:var(--primary); font-size:0.74rem;"><i class="fa-regular fa-copy"></i></button>
+                </span>
+              ` : ''}
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; flex-shrink:0;">
@@ -407,8 +420,12 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
                 <div><label style="${labelStyle}">Đơn vị đánh giá</label><input type="text" id="cs-inp-reviewer" class="form-control" value="${esc(cs.reviewerUnit)}"></div>
               </div>
               <div>
+                <label style="${labelStyle}">Tên đại diện nhà thầu</label>
+                <input type="text" id="cs-inp-repname" class="form-control" value="${esc(cs.repName || '')}" placeholder="Nhập tên đại diện (để trống nếu chỉ ghi tên công ty)">
+              </div>
+              <div>
                 <label style="${labelStyle}">Gửi tới (Đại diện nhà thầu)</label>
-                <textarea id="cs-inp-sendto" class="form-control" rows="2" placeholder="VD: Mr. Nguyễn Anh Tuấn - Chỉ huy trưởng Nhà thầu TTT">${esc(cs.sendTo)}</textarea>
+                <textarea id="cs-inp-sendto" class="form-control" rows="2" placeholder="VD: Nguyễn Văn A - Công ty CP ...">${esc(cs.sendTo)}</textarea>
               </div>
               <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
                 <div><label style="${labelStyle}">Ngày ban hành</label><input type="date" id="cs-inp-issue" class="form-control" value="${esc(cs.issueDate)}"></div>
@@ -512,6 +529,7 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
 
     const syncInputs = () => {
       cs.picName = modal.querySelector('#cs-inp-pic').value;
+      cs.repName = modal.querySelector('#cs-inp-repname')?.value || '';
       cs.sendTo = modal.querySelector('#cs-inp-sendto').value;
       cs.issueDate = modal.querySelector('#cs-inp-issue').value;
       cs.replyDueDate = modal.querySelector('#cs-inp-due').value;
@@ -542,6 +560,30 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
     modal.querySelector('#cs-btn-regen-ref')?.addEventListener('click', regenRefNo);
     modal.querySelector('#cs-inp-seq')?.addEventListener('change', regenRefNo);
     modal.querySelector('#cs-inp-issue')?.addEventListener('change', regenRefNo);
+
+    modal.querySelector('#cs-btn-copy-contract')?.addEventListener('click', async () => {
+      const text = cs.contractNumber || '';
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        showNotify(`Đã copy số hợp đồng: ${text}`, 'success');
+      } catch (_) {
+        showNotify(`Số hợp đồng: ${text}`, 'info');
+      }
+    });
+
+    modal.querySelector('#cs-inp-repname')?.addEventListener('input', () => {
+      const rep = (modal.querySelector('#cs-inp-repname')?.value || '').trim();
+      const baseCompany = (cs.companyName || partyBFull || '').trim();
+      const nextSendTo = rep
+        ? (baseCompany ? `${rep} - ${baseCompany}` : rep)
+        : baseCompany;
+      const sendToEl = modal.querySelector('#cs-inp-sendto');
+      if (sendToEl) sendToEl.value = nextSendTo;
+      cs.repName = modal.querySelector('#cs-inp-repname')?.value || '';
+      cs.sendTo = nextSendTo;
+      refreshPreview();
+    });
 
     ['#cs-inp-pic', '#cs-inp-sendto', '#cs-inp-due', '#cs-inp-ref', '#cs-inp-reviewer', '#cs-inp-conclusion', '#cs-inp-concl-st'].forEach((s) => {
       modal.querySelector(s)?.addEventListener('input', syncInputs);
