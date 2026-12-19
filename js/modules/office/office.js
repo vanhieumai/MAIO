@@ -782,17 +782,21 @@ export class OfficeManager {
     let grandMealDays = 0;
     let grandMealMoney = 0;
 
+    const historyYears = Array.from(new Set(allMonthKeys.map((m) => m.split('-')[0]))).sort((a, b) => b.localeCompare(a));
+    if (this.attHistoryYearFilter && this.attHistoryYearFilter !== 'all' && !historyYears.includes(this.attHistoryYearFilter)) {
+      this.attHistoryYearFilter = 'all';
+    }
+    const activeYearFilter = this.attHistoryYearFilter || 'all';
+    const visibleHistoryMonths = activeYearFilter === 'all'
+      ? allMonthKeys
+      : allMonthKeys.filter((m) => m.startsWith(`${activeYearFilter}-`));
+
     container.innerHTML = `
       <div class="office-card">
         <div class="office-toolbar">
           <div class="office-toolbar-group">
-            <label style="font-size: 0.82rem; font-weight: 600;">Tháng chấm:</label>
             ${this.renderMonthPickerHtml('att-month-picker', ym, allMonthKeys)}
             ${monthObj ? `
-              <span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:0.74rem; font-weight:700; ${isDraft ? 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;' : 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;'}">
-                <i class="fa-solid ${isDraft ? 'fa-pen-to-square' : 'fa-circle-check'}"></i>
-                ${isDraft ? 'Bản nháp (chưa chốt)' : (isAttEditable ? 'Đang chỉnh sửa' : 'Đã lưu lịch sử')}
-              </span>
               <div class="office-mode-pills">
                 <button type="button" class="office-mode-pill ${!isMeal ? 'active' : ''}" data-att-mode="work">
                   <i class="fa-solid fa-user-check"></i> Bảng Chấm Công
@@ -842,25 +846,25 @@ export class OfficeManager {
           ` : ''}
         </div>
 
-        ${savedMonths.length > 0 ? `
-          <div class="office-history-pills">
-            <span style="font-size: 0.76rem; color: #15803d; font-weight: 700;"><i class="fa-solid fa-box-archive"></i> Lịch sử đã lưu (${savedMonths.length}):</span>
-            ${savedMonths.map((m) => `
-              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-hist-month="${m}">
-                <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i> Tháng ${m.split('-')[1]}/${m.split('-')[0]}
-              </button>
-            `).join('')}
-          </div>
-        ` : ''}
-
-        ${draftMonths.length > 0 ? `
-          <div class="office-history-pills" style="margin-top: 6px;">
-            <span style="font-size: 0.76rem; color: #b45309; font-weight: 700;"><i class="fa-solid fa-pen-ruler"></i> Bản nháp chưa chốt (${draftMonths.length}):</span>
-            ${draftMonths.map((m) => `
-              <button type="button" class="office-history-pill ${m === ym ? 'active' : ''}" data-hist-month="${m}" style="border-color: #fcd34d; background: ${m === ym ? '#d97706' : '#fffbeb'}; color: ${m === ym ? '#fff' : '#b45309'};">
-                Tháng ${m.split('-')[1]}/${m.split('-')[0]} (Nháp)
-              </button>
-            `).join('')}
+        ${allMonthKeys.length > 0 ? `
+          <div class="office-history-bar">
+            ${historyYears.length > 1 ? `
+              <select id="att-history-year-filter" class="office-history-year-select" title="Lọc danh sách tháng theo năm">
+                <option value="all" ${activeYearFilter === 'all' ? 'selected' : ''}>Tất cả (${allMonthKeys.length})</option>
+                ${historyYears.map((y) => `<option value="${y}" ${activeYearFilter === y ? 'selected' : ''}>Năm ${y}</option>`).join('')}
+              </select>
+            ` : ''}
+            <div class="office-history-pills" id="att-history-pills-scroll">
+              ${visibleHistoryMonths.map((m) => {
+                const mStatus = this.data.attendanceByMonth[m]?.status === 'draft' ? 'draft' : 'saved';
+                const [yy, mm] = m.split('-');
+                return `
+                  <button type="button" class="office-history-pill ${mStatus === 'draft' ? 'is-draft' : 'is-saved'} ${m === ym ? 'active' : ''}" data-hist-month="${m}" title="${mStatus === 'draft' ? 'Bản nháp (chưa chốt)' : 'Đã lưu lịch sử'}">
+                    <i class="fa-solid ${mStatus === 'draft' ? 'fa-pen' : 'fa-check'}" style="font-size: 0.66rem;"></i> Tháng ${mm}/${yy}
+                  </button>
+                `;
+              }).join('')}
+            </div>
           </div>
         ` : ''}
 
@@ -1005,6 +1009,23 @@ export class OfficeManager {
       this.selectedMonth = newYm;
       this.renderAttendanceTab(container);
     });
+
+    container.querySelector('#att-history-year-filter')?.addEventListener('change', (e) => {
+      this.attHistoryYearFilter = e.target.value || 'all';
+      this.renderAttendanceTab(container);
+    });
+
+    const histScrollEl = container.querySelector('#att-history-pills-scroll');
+    if (histScrollEl) {
+      histScrollEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && histScrollEl.scrollWidth > histScrollEl.clientWidth) {
+          e.preventDefault();
+          histScrollEl.scrollLeft += e.deltaY;
+        }
+      }, { passive: false });
+      const activePill = histScrollEl.querySelector('.office-history-pill.active');
+      activePill?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
 
     container.querySelectorAll('[data-hist-month]').forEach((btn) => {
       btn.addEventListener('click', () => {
