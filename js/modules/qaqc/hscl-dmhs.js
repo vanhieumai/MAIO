@@ -2189,7 +2189,6 @@ export function bindVbaSchedule(mgr, root) {
           <div>
             ${s.company ? `<div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'}; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
             <div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'}; text-transform:uppercase;">${esc(s.role)}</div>
-            <div style="font-style:italic; font-size:${pCfg.fitOnePage ? '8.5px' : '9.5px'}; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
             <div style="height:${sigBoxH}px;"></div>
             <div style="font-weight:700; font-size:${pCfg.fitOnePage ? '9.5px' : '10.5px'};">${esc(s.name)}</div>
           </div>
