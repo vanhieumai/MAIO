@@ -2213,29 +2213,23 @@ export function bindVbaSchedule(mgr, root) {
       .prt-hdr { text-align: center; margin-bottom: ${pCfg.fitOnePage ? '5px' : '10px'}; }
       .prt-hdr h1 { margin: 0; font-size: ${pCfg.fitOnePage ? '13.5px' : '16px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
       .prt-hdr p { margin: 2px 0 0; font-size: ${pCfg.fitOnePage ? '9px' : '10.5px'}; color: #475569; }
-      .msp-split-wrap { display: flex; width: 100%; border: 0.3pt solid #475569; overflow: hidden; }
-      .msp-grid-pane { flex: 0 0 auto; border-right: 0.3pt solid #475569; }
-      .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+      .msp-split-wrap { position: relative; display: flex; width: 100%; overflow: hidden; }
+      .msp-grid-pane { flex: 0 0 auto; position: relative; z-index: 2; }
+      .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; position: relative; z-index: 2; }
       .msp-gantt-pane > div { width: 100% !important; }
       .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; }
-      .msp-table th, .msp-table td { border: 0.3pt solid #475569; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
-      .msp-table thead tr:first-child th { border-top: none; }
-      .msp-table tbody tr:last-child td { border-bottom: none; }
-      .msp-table tr > *:nth-child(3) { border-left: none; }
-      .msp-table tr > *:nth-child(7) { border-right: none; }
+      .msp-table th, .msp-table td { border: none; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
       .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 215px; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
       .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px !important; }
-      .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; border-bottom: 0.3pt solid #475569; }
-      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 0.3pt solid #475569; border-bottom: 0.3pt solid #475569; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
-      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 0.3pt solid #475569; white-space: nowrap; overflow: hidden; }
+      .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; }
+      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
       .msp-gantt-body { position: relative; width: 100% !important; }
-      .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 0.25pt dashed #cbd5e1; }
-      .msp-grid-col.week-start { border-left: 0.25pt solid #94a3b8; }
-      .msp-gantt-row { position: absolute; left: 0; width: 100% !important; height: ${PRINT_ROW_H}px !important; border-bottom: 0.25pt solid #cbd5e1; box-sizing: border-box; }
-      .msp-gantt-row:last-child { border-bottom: none; }
+      .msp-grid-col { position: absolute; top: 0; bottom: 0; }
+      .msp-gantt-row { position: absolute; left: 0; width: 100% !important; height: ${PRINT_ROW_H}px !important; box-sizing: border-box; }
       .msp-summary-bar { position: absolute; top: ${sumTop}px; height: ${sumH}px; background: #1e293b; }
       .msp-task-bar { position: absolute; top: ${barTop}px; height: ${barH}px; border-radius: 2px; background: #3b82f6; }
       .msp-task-bar.critical { background: #ef4444; }
@@ -2339,6 +2333,72 @@ export function bindVbaSchedule(mgr, root) {
               });
               svg.innerHTML = paths.join('');
             }
+          }
+          var splitWrap = document.querySelector('.msp-split-wrap');
+          var gridPane = document.querySelector('.msp-grid-pane');
+          if (splitWrap && gridPane) {
+            var wr = splitWrap.getBoundingClientRect();
+            var gpr = gridPane.getBoundingClientRect();
+            var splitX = +(gpr.right - wr.left).toFixed(2);
+            var thR = thead ? thead.getBoundingClientRect() : null;
+            var theadBottom = thR ? +(thR.bottom - wr.top).toFixed(2) : 34;
+            var firstMonth = document.querySelector('.msp-month-hdr');
+            var monthBottom = firstMonth ? +(firstMonth.getBoundingClientRect().bottom - wr.top).toFixed(2) : 17;
+            var bgLines = [];
+            var fgLines = [];
+            // Khung ngoài + đường chia bảng trái/biểu đồ + đường dưới header
+            fgLines.push('<rect x="0.22" y="0.22" width="' + (wr.width - 0.44).toFixed(2) + '" height="' + (wr.height - 0.44).toFixed(2) + '" fill="none" stroke="#475569" stroke-width="0.42" />');
+            fgLines.push('<line x1="' + splitX + '" y1="0" x2="' + splitX + '" y2="' + wr.height.toFixed(2) + '" stroke="#475569" stroke-width="0.42" />');
+            fgLines.push('<line x1="0" y1="' + theadBottom + '" x2="' + wr.width.toFixed(2) + '" y2="' + theadBottom + '" stroke="#475569" stroke-width="0.42" />');
+            fgLines.push('<line x1="' + splitX + '" y1="' + monthBottom + '" x2="' + wr.width.toFixed(2) + '" y2="' + monthBottom + '" stroke="#475569" stroke-width="0.38" />');
+            // Đường dọc các cột bảng trái
+            var visThs = Array.prototype.slice.call(document.querySelectorAll('.msp-table thead th')).filter(function(el) {
+              return el.style.display !== 'none' && el.getBoundingClientRect().width > 0;
+            });
+            for (var c = 1; c < visThs.length; c++) {
+              var cx = +(visThs[c].getBoundingClientRect().left - wr.left).toFixed(2);
+              fgLines.push('<line x1="' + cx + '" y1="0" x2="' + cx + '" y2="' + wr.height.toFixed(2) + '" stroke="#64748b" stroke-width="0.36" />');
+            }
+            // Đường dọc header tháng & ngày
+            var mHdrs = document.querySelectorAll('.msp-month-hdr');
+            for (var m = 0; m < mHdrs.length - 1; m++) {
+              var mx = +(mHdrs[m].getBoundingClientRect().right - wr.left).toFixed(2);
+              fgLines.push('<line x1="' + mx + '" y1="0" x2="' + mx + '" y2="' + monthBottom + '" stroke="#475569" stroke-width="0.38" />');
+            }
+            document.querySelectorAll('.msp-day-hdr').forEach(function(dh) {
+              var dx = +(dh.getBoundingClientRect().left - wr.left).toFixed(2);
+              if (dx > splitX + 1) {
+                fgLines.push('<line x1="' + dx + '" y1="' + monthBottom + '" x2="' + dx + '" y2="' + theadBottom + '" stroke="#475569" stroke-width="0.36" />');
+              }
+            });
+            // Đường dọc lưới biểu đồ (tuần & ngày mờ mảnh nằm dưới thanh bar)
+            document.querySelectorAll('.msp-grid-col').forEach(function(gc) {
+              var gx = +(gc.getBoundingClientRect().left - wr.left).toFixed(2);
+              if (gx <= splitX + 0.5) return;
+              if (gc.classList.contains('week-start')) {
+                bgLines.push('<line x1="' + gx + '" y1="' + theadBottom + '" x2="' + gx + '" y2="' + wr.height.toFixed(2) + '" stroke="#94a3b8" stroke-width="0.3" />');
+              } else {
+                bgLines.push('<line x1="' + gx + '" y1="' + theadBottom + '" x2="' + gx + '" y2="' + wr.height.toFixed(2) + '" stroke="#cbd5e1" stroke-width="0.22" stroke-dasharray="1.5,1.5" />');
+              }
+            });
+            // Đường ngang từng dòng (bảng trái trên fg, lưới biểu đồ dưới thanh bar)
+            for (var r = 0; r < leftRows.length - 1; r++) {
+              var ry = +(leftRows[r].getBoundingClientRect().bottom - wr.top).toFixed(2);
+              fgLines.push('<line x1="0" y1="' + ry + '" x2="' + splitX + '" y2="' + ry + '" stroke="#64748b" stroke-width="0.32" />');
+              bgLines.push('<line x1="' + splitX + '" y1="' + ry + '" x2="' + wr.width.toFixed(2) + '" y2="' + ry + '" stroke="#cbd5e1" stroke-width="0.22" />');
+            }
+            var bgSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            bgSvg.setAttribute('width', wr.width.toFixed(2));
+            bgSvg.setAttribute('height', wr.height.toFixed(2));
+            bgSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:1;';
+            bgSvg.innerHTML = bgLines.join('');
+            splitWrap.appendChild(bgSvg);
+            var fgSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            fgSvg.setAttribute('width', wr.width.toFixed(2));
+            fgSvg.setAttribute('height', wr.height.toFixed(2));
+            fgSvg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
+            fgSvg.innerHTML = fgLines.join('');
+            splitWrap.appendChild(fgSvg);
           }
           if (${pCfg.fitOnePage ? 'true' : 'false'}) {
             var totalDocH = document.body.scrollHeight;
