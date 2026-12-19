@@ -1820,9 +1820,9 @@ export function bindVbaSchedule(mgr, root) {
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
       ${pageSizeRule}
-      body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { font-family: "Segoe UI", Tahoma, "Times New Roman", sans-serif; margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .prt-hdr { text-align: center; margin-bottom: 10px; }
-      .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 800; text-transform: uppercase; }
+      .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
       .prt-hdr p { margin: 3px 0 0; font-size: 11px; color: #475569; }
       .msp-split-wrap { display: flex; border: 1px solid #cbd5e1; }
       .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
