@@ -2484,7 +2484,7 @@ export function bindVbaSchedule(mgr, root) {
         section: sec,
         groupCode: 'I',
         groupTitle: curGroupTitle,
-        locationCode: sec === 'A' ? 'VL' : 'MG',
+        locationCode: '',
         docNo: '',
         name,
         testContent: fixVietnameseFont(getTag(el, 'Notes') || ''),
@@ -2632,7 +2632,7 @@ export function bindVbaSchedule(mgr, root) {
           const secRaw = String(r[cSec] || '').trim().toUpperCase();
           const section = secRaw === 'A' ? 'A' : 'B';
           const groupTitle = fixVietnameseFont(String(r[cGrp] || '').trim()) || (section === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
-          const locationCode = String(r[cVt] || '').trim() || (section === 'A' ? 'VL' : 'MG');
+          const locationCode = cVt >= 0 ? String(r[cVt] || '').trim() : '';
           const start = toIso(r[cStart]) || new Date().toISOString().slice(0, 10);
           const end = toIso(r[cEnd]) || start;
           const durRaw = String(r[cDur] || '').trim();
