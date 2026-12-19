@@ -335,8 +335,7 @@ export function renderVbaSchedule(mgr) {
                 <th style="width:26px;"></th>
                 <th style="width:36px; text-align:center;">TT</th>
                 <th style="width:42px; text-align:center;">Phần</th>
-                <th style="width:48px; text-align:center;">VT</th>
-                <th style="min-width:190px;">Task Name (Công việc)</th>
+                <th style="min-width:210px;">Task Name (Công việc)</th>
                 <th style="width:54px; text-align:center;">Ngày</th>
                 <th style="width:108px;">Start</th>
                 <th style="width:82px;">Finish</th>
@@ -354,14 +353,15 @@ export function renderVbaSchedule(mgr) {
                     <tr class="msp-summary-row" style="height:${rowHeight}px;">
                       <td></td>
                       <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(g.section)}</td>
-                      <td colspan="3" style="font-weight:800;">
+                      <td colspan="2" style="font-weight:800;">
                         <div style="display:flex; align-items:center; gap:6px;">
                           <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Bấm để thu gọn/mở rộng">
                             <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
                             <span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:0.65rem; font-weight:700; margin-right:5px; vertical-align:middle; ${isMatSec ? 'background:#dbeafe; color:#1d4ed8;' : 'background:#d1fae5; color:#047857;'}">${isMatSec ? 'VL đầu vào' : 'NT công việc'}</span>
                             ${esc(g.title)}
+                            ${g.items?.[0]?.locationCode ? `<span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); margin-left:4px;">[${esc(g.items[0].locationCode)}]</span>` : ''}
                           </span>
-                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần (A/B)" style="padding:1px 5px; font-size:0.68rem;">
+                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần (A/B) / Mã VT" style="padding:1px 5px; font-size:0.68rem;">
                             <i class="fa-solid fa-pen"></i>
                           </button>
                           <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 5px; font-size:0.68rem;">
@@ -387,7 +387,6 @@ export function renderVbaSchedule(mgr) {
                         <option value="B" ${(t.section || 'B') === 'B' ? 'selected' : ''}>B</option>
                       </select>
                     </td>
-                    <td><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="locationCode" value="${esc(t.locationCode || '')}" style="width:42px; text-align:center; font-weight:700;"></td>
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
                     </td>
@@ -536,12 +535,10 @@ export function bindVbaSchedule(mgr, root) {
               <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Tên Nhóm / Hạng mục *</label>
               <input type="text" id="inp-sch-grp-title" value="${esc(initialTitle)}" required placeholder="VD: PHẦN MÓNG, PHẦN THÂN..." style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; box-sizing: border-box;">
             </div>
-            ${!isEdit ? `
-              <div>
-                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Mã vị trí viết tắt (VT)</label>
-                <input type="text" id="inp-sch-grp-loc" value="${esc(initialLoc)}" placeholder="VD: VL, CP, MG, TH, HT" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; text-transform: uppercase; box-sizing: border-box;">
-              </div>
-            ` : ''}
+            <div>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Mã vị trí viết tắt (VT)</label>
+              <input type="text" id="inp-sch-grp-loc" value="${esc(initialLoc)}" placeholder="VD: VL, CP, MG, TH, HT" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; text-transform: uppercase; box-sizing: border-box;">
+            </div>
           </div>
           <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
             <button type="button" class="button button-outline button-sm btn-close-sch-grp">Hủy</button>
@@ -622,16 +619,22 @@ export function bindVbaSchedule(mgr, root) {
       e.stopPropagation();
       const key = btn.getAttribute('data-grp-key') || '';
       const [oldSec, oldTitle] = key.split('|||');
+      const grpTasks = (mgr.data.scheduleTasks || []).filter(
+        (t) => (t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle
+      );
+      const oldLoc = grpTasks[0]?.locationCode || (oldSec === 'A' ? 'VL' : 'TH');
       openScheduleGroupModal({
         mode: 'edit',
         initialSection: oldSec || 'B',
         initialTitle: oldTitle || '',
-        onSubmit: ({ section: nextSec, title: nextTitle }) => {
+        initialLoc: oldLoc,
+        onSubmit: ({ section: nextSec, title: nextTitle, locationCode: nextLoc }) => {
           pushScheduleUndo();
           (mgr.data.scheduleTasks || []).forEach((t) => {
             if ((t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle) {
               t.groupTitle = nextTitle;
               t.section = nextSec;
+              t.locationCode = nextLoc;
             }
           });
           syncDmhsFromSchedule(mgr);
@@ -824,6 +827,7 @@ export function bindVbaSchedule(mgr, root) {
       if (targetTask) {
         moved.section = targetTask.section;
         moved.groupTitle = targetTask.groupTitle;
+        moved.locationCode = targetTask.locationCode || moved.locationCode;
       }
       tasks.splice(toIdx, 0, moved);
       remapPredecessorsAfterMove(tasks, oldOrderIds);
