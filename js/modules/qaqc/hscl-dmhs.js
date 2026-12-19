@@ -1915,6 +1915,7 @@ export function bindVbaSchedule(mgr, root) {
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
       paperSize: cur.paperSize || 'auto',
       fitOnePage: Boolean(cur.fitOnePage),
+      note: cur.note || '',
       signers: Array.isArray(cur.signers) && cur.signers.length > 0
         ? cur.signers.map((s) => {
           const hasOrg = typeof s.company === 'string';
@@ -1994,6 +1995,10 @@ export function bindVbaSchedule(mgr, root) {
                 ${renderSignersRows()}
               </div>
             </div>
+            <div style="border-top: 1px dashed var(--border-color); padding-top: 10px;">
+              <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--text-main); margin-bottom:4px;">Ghi chú (hiển thị dưới bên trái bảng tiến độ khi in)</label>
+              <textarea id="inp-sch-prt-note" rows="3" placeholder="VD: - Lưu ý tiến độ bàn giao mặt bằng...&#10;- Đường màu đỏ là đường găng..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.82rem; box-sizing:border-box; resize:vertical;">${esc(pCfg.note || '')}</textarea>
+            </div>
           </div>
           <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
             <button type="button" class="button button-outline button-sm btn-close-sch-prt">Hủy</button>
@@ -2051,6 +2056,7 @@ export function bindVbaSchedule(mgr, root) {
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
         paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
         fitOnePage: Boolean(dlg.querySelector('#inp-sch-prt-fit1')?.checked),
+        note: dlg.querySelector('#inp-sch-prt-note')?.value?.trim() || '',
         signers: pCfg.signers.filter((s) => (s.company || '').trim() || s.role.trim() || s.name.trim()),
       });
       mgr.saveLocal();
@@ -2074,8 +2080,10 @@ export function bindVbaSchedule(mgr, root) {
       const targetPageH = ps.includes('a3') && ps.includes('portrait') ? 1480
         : (ps.includes('a4') && ps.includes('landscape') ? 710 : 1030);
       const hdrCost = 58 + (pCfg.workItem ? 18 : 0) + (pCfg.subtitle ? 16 : 0) + 34;
+      const noteLines = pCfg.note ? String(pCfg.note).split(/\r?\n/).length : 0;
+      const noteCost = pCfg.note ? Math.min(80, 20 + noteLines * 14) : 0;
       const sigCost = pCfg.signers.length ? 92 : 0;
-      const availBodyH = Math.max(200, targetPageH - hdrCost - sigCost);
+      const availBodyH = Math.max(200, targetPageH - hdrCost - noteCost - sigCost);
       PRINT_ROW_H = Math.max(12, Math.min(22, Math.floor(availBodyH / totalRowCount)));
     }
     const printFontSize = Math.max(7.2, Math.min(9.5, +(PRINT_ROW_H * 0.44).toFixed(1)));
@@ -2220,6 +2228,13 @@ export function bindVbaSchedule(mgr, root) {
       }
     }
 
+    const noteHtml = pCfg.note ? `
+      <div class="prt-note" style="margin-top:${pCfg.fitOnePage ? '6px' : '10px'}; text-align:left; font-size:${pCfg.fitOnePage ? '9px' : '10px'}; line-height:1.4; color:#1e293b; page-break-inside:avoid;">
+        <div style="font-weight:700; margin-bottom:2px;">Ghi chú:</div>
+        <div style="white-space:pre-line;">${esc(pCfg.note)}</div>
+      </div>
+    ` : '';
+
     const sigGapTop = pCfg.fitOnePage ? 10 : 20;
     const sigBoxH = pCfg.fitOnePage ? 34 : 52;
     const signersHtml = pCfg.signers.length ? `
@@ -2276,6 +2291,7 @@ export function bindVbaSchedule(mgr, root) {
         ${pCfg.workItem ? `<div style="font-size:${pCfg.fitOnePage ? '11px' : '12.5px'}; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
       </div>
       ${clone.outerHTML}
+      ${noteHtml}
       ${signersHtml}
     </body></html>`);
     w.document.close();
