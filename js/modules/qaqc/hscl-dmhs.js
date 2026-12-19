@@ -1586,7 +1586,7 @@ export function bindVbaSchedule(mgr, root) {
         .map(([, title]) => title);
       const curGroupTitle = grpParts.length
         ? grpParts.join(' › ')
-        : (outlineStack.get(1) || 'PHẦN MÓNG');
+        : (outlineLevel === 2 ? name : (outlineStack.get(1) || 'PHẦN MÓNG'));
       const curSection = isMatKw(curGroupTitle) || isMatKw(name) ? 'A' : 'B';
 
       const startIso = (getTag(el, 'Start') || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
