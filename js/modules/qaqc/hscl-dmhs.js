@@ -1974,12 +1974,12 @@ export function bindVbaSchedule(mgr, root) {
               </div>
             </div>
             <div>
-              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Hạng mục</label>
-              <input type="text" id="inp-sch-prt-item" value="${esc(pCfg.workItem)}" placeholder="VD: Hạng mục: Kết cấu phần thân / Hoàn thiện căn hộ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
-            </div>
-            <div>
               <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Phụ đề / Tên công trình, địa điểm</label>
               <input type="text" id="inp-sch-prt-sub" value="${esc(pCfg.subtitle)}" placeholder="VD: Dự án: ... — Địa điểm: ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+            </div>
+            <div>
+              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Hạng mục</label>
+              <input type="text" id="inp-sch-prt-item" value="${esc(pCfg.workItem)}" placeholder="VD: Hạng mục: Kết cấu phần thân / Hoàn thiện căn hộ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
             </div>
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-main); padding:6px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-secondary);">
               <input type="checkbox" id="inp-sch-prt-fit1" ${pCfg.fitOnePage ? 'checked' : ''} style="width:15px; height:15px; accent-color:var(--primary); cursor:pointer;">
@@ -2272,8 +2272,8 @@ export function bindVbaSchedule(mgr, root) {
     </style></head><body>
       <div class="prt-hdr">
         <h1>${esc(pCfg.title)}</h1>
-        ${pCfg.workItem ? `<div style="font-size:${pCfg.fitOnePage ? '11px' : '12.5px'}; font-weight:700; margin-top:2px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
         ${pCfg.subtitle ? `<p>${esc(pCfg.subtitle)}</p>` : ''}
+        ${pCfg.workItem ? `<div style="font-size:${pCfg.fitOnePage ? '11px' : '12.5px'}; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
       </div>
       ${clone.outerHTML}
       ${signersHtml}
