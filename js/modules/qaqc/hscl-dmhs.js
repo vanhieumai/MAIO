@@ -442,12 +442,12 @@ export function renderVbaSchedule(mgr) {
                   <input type="checkbox" id="msp-check-all" style="cursor:pointer;">
                 </th>
                 <th style="width:32px; text-align:center;">TT</th>
-                <th style="min-width:118px; width:132px;">Task Name</th>
+                <th style="width:165px;">Task Name</th>
                 <th style="width:40px; text-align:center;">Ngày</th>
-                <th style="width:98px; text-align:center;">Start</th>
-                <th style="width:72px; text-align:center;">Finish</th>
-                <th style="width:58px; text-align:center;">Phụ thuộc</th>
-                <th style="width:56px; text-align:center;">HS</th>
+                <th style="width:104px; text-align:center;">Start</th>
+                <th style="width:76px; text-align:center;">Finish</th>
+                <th style="width:62px; text-align:center;">Phụ thuộc</th>
+                <th style="width:58px; text-align:center;">HS</th>
               </tr>
             </thead>
             <tbody>
@@ -472,9 +472,9 @@ export function renderVbaSchedule(mgr) {
                       <td></td>
                       <td></td>
                       <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
-                      <td style="font-weight:800;">
-                        <div style="display:flex; align-items:center; gap:6px;">
-                          <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="Bấm để thu gọn/mở rộng">
+                      <td style="font-weight:800; overflow:hidden;">
+                        <div style="display:flex; align-items:center; gap:4px; width:100%; min-width:0;">
+                          <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(g.title)} (Bấm để thu gọn/mở rộng)">
                             <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
                             ${esc(g.title)}
                             ${g.items?.[0]?.locationCode ? `<span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); margin-left:4px;">[${esc(g.items[0].locationCode)}]</span>` : ''}
@@ -501,12 +501,12 @@ export function renderVbaSchedule(mgr) {
                     <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
-                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:130px; font-weight:600;">
+                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; font-weight:600;">
                     </td>
-                    <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:36px; text-align:center; margin:0 auto;"></td>
-                    <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:94px; text-align:center;"></td>
+                    <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:100%; text-align:center; margin:0 auto;"></td>
+                    <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:100%; text-align:center; font-size:0.71rem; padding:2px 2px;"></td>
                     <td style="font-size:0.72rem; white-space:nowrap; text-align:center;">${fmtDate(t.endDate)}</td>
-                    <td style="text-align:center;"><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:48px; text-align:center; margin:0 auto;"></td>
+                    <td style="text-align:center;"><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:100%; text-align:center; margin:0 auto;"></td>
                     <td style="text-align:center; white-space:nowrap;">
                       ${(() => {
                         const hasMat = Boolean(t.hasMaterialSample || t.sampleDate || t.resultDate || t.sampleAccDate || t.sampleName || t.testContent || (t.section || 'B') === 'A');

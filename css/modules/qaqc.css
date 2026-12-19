@@ -872,7 +872,8 @@
 }
 
 .msp-table {
-  width: 100%;
+  width: 585px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.77rem;
 }
