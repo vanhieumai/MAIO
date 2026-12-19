@@ -547,6 +547,12 @@ export function renderVbaSchedule(mgr) {
     </div>
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+      <button type="button" id="vba-sch-move-selected" class="button button-outline button-sm" style="display:none; color:#2563eb; border-color:#93c5fd; background:#eff6ff;" title="Di chuyển các công việc đã chọn sang nhóm hoặc vị trí khác">
+        <i class="fa-solid fa-arrows-up-down-left-right"></i> Di chuyển (<span id="vba-sch-move-count">0</span>)
+      </button>
+      <button type="button" id="vba-sch-copy-selected" class="button button-outline button-sm" style="display:none; color:#059669; border-color:#6ee7b7; background:#ecfdf5;" title="Sao chép các công việc đã chọn sang nhóm hoặc vị trí khác">
+        <i class="fa-solid fa-copy"></i> Sao chép (<span id="vba-sch-copy-count">0</span>)
+      </button>
       <button type="button" id="vba-sch-del-selected" class="button button-outline button-sm" style="display:none; color:#dc2626; border-color:#fca5a5; background:#fef2f2;" title="Xóa các công việc đã tick chọn">
         <i class="fa-solid fa-trash"></i> Xóa đã chọn (<span id="vba-sch-sel-count">0</span>)
       </button>
@@ -651,7 +657,9 @@ export function renderVbaSchedule(mgr) {
                   return `
                     <tr class="msp-summary-row" style="height:${rowHeight}px; ${g.depth > 0 ? 'background:rgba(148,163,184,0.06);' : ''}">
                       <td></td>
-                      <td></td>
+                      <td style="text-align:center;" title="Chọn / bỏ chọn toàn bộ công việc trong nhóm này">
+                        <input type="checkbox" class="msp-grp-chk" data-grp-key="${esc(g.key)}" style="cursor:pointer;">
+                      </td>
                       <td style="text-align:center; font-weight:800; font-size:${g.depth > 0 ? '0.7rem' : '0.77rem'}; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
                       <td style="font-weight:800; overflow:hidden;">
                         <div style="display:flex; align-items:center; width:100%; min-width:0; padding-left:${indentPx}px; box-sizing:border-box;">
@@ -685,7 +693,7 @@ export function renderVbaSchedule(mgr) {
                 return `
                   <tr class="msp-task-row" data-raw-idx="${t.rawIdx}" style="height:${rowHeight}px;">
                     <td class="msp-drag-handle" title="Kéo thả để sắp xếp thứ tự"><i class="fa-solid fa-grip-vertical"></i></td>
-                    <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
+                    <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" data-grp-key="${esc(`${(t.section || 'B') === 'A' ? 'A' : 'B'}|||${t.groupTitle || 'CHUNG'}`)}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; padding-left:${Math.min(20, (t.treeDepth || 1) * 8)}px; font-weight:600;">
@@ -1024,26 +1032,98 @@ export function bindVbaSchedule(mgr, root) {
     mgr.showToast('Đã quay lại thao tác trước đó!', 'info');
   });
 
-  // Chọn nhiều dòng công việc (hỗ trợ Shift+Click) để xóa hàng loạt
+  // Chọn nhiều dòng công việc / chọn cả nhóm (hỗ trợ Shift+Click & kéo) để Xóa / Di chuyển / Sao chép
   const rowChks = Array.from(root.querySelectorAll('.msp-row-chk'));
+  const grpChks = Array.from(root.querySelectorAll('.msp-grp-chk'));
   const checkAllEl = root.querySelector('#msp-check-all');
+  const moveSelBtn = root.querySelector('#vba-sch-move-selected');
+  const copySelBtn = root.querySelector('#vba-sch-copy-selected');
   const delSelBtn = root.querySelector('#vba-sch-del-selected');
+  const moveCountEl = root.querySelector('#vba-sch-move-count');
+  const copyCountEl = root.querySelector('#vba-sch-copy-count');
   const selCountEl = root.querySelector('#vba-sch-sel-count');
+  const checkedCollapsedGrps = new Set();
   let lastCheckedIdx = -1;
 
-  const updateMultiSelectUI = () => {
-    let checkedCount = 0;
+  const isGrpMatch = (taskGrpKey, targetGrpKey) => (
+    taskGrpKey === targetGrpKey || taskGrpKey.startsWith(`${targetGrpKey} › `)
+  );
+
+  const getTaskGrpKey = (t) => `${(t.section || 'B') === 'A' ? 'A' : 'B'}|||${t.groupTitle || 'CHUNG'}`;
+
+  const getSelectedRawIndices = () => {
+    const selected = new Set();
     rowChks.forEach((c) => {
-      if (c.checked) checkedCount += 1;
+      if (c.checked) selected.add(Number(c.getAttribute('data-raw-idx')));
+    });
+    if (checkedCollapsedGrps.size > 0) {
+      const allTasks = getActiveScheduleRef(mgr).tasks;
+      allTasks.forEach((t, idx) => {
+        const tk = getTaskGrpKey(t);
+        for (const gk of checkedCollapsedGrps) {
+          if (isGrpMatch(tk, gk)) {
+            selected.add(idx);
+            break;
+          }
+        }
+      });
+    }
+    return selected;
+  };
+
+  const updateMultiSelectUI = () => {
+    const selectedSet = getSelectedRawIndices();
+    const checkedCount = selectedSet.size;
+    let visibleChecked = 0;
+    rowChks.forEach((c) => {
+      if (c.checked) visibleChecked += 1;
       c.closest('tr')?.classList.toggle('is-selected-row', c.checked);
     });
+    const allTasks = getActiveScheduleRef(mgr).tasks;
+    grpChks.forEach((gc) => {
+      const gk = gc.getAttribute('data-grp-key') || '';
+      let totalInGrp = 0;
+      let checkedInGrp = 0;
+      allTasks.forEach((t, idx) => {
+        if (isGrpMatch(getTaskGrpKey(t), gk)) {
+          totalInGrp += 1;
+          if (selectedSet.has(idx)) checkedInGrp += 1;
+        }
+      });
+      gc.checked = totalInGrp > 0 && checkedInGrp === totalInGrp;
+      gc.indeterminate = checkedInGrp > 0 && checkedInGrp < totalInGrp;
+    });
     if (selCountEl) selCountEl.textContent = String(checkedCount);
+    if (moveCountEl) moveCountEl.textContent = String(checkedCount);
+    if (copyCountEl) copyCountEl.textContent = String(checkedCount);
     if (delSelBtn) delSelBtn.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
+    if (moveSelBtn) moveSelBtn.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
+    if (copySelBtn) copySelBtn.style.display = checkedCount > 0 ? 'inline-flex' : 'none';
     if (checkAllEl) {
-      checkAllEl.checked = rowChks.length > 0 && checkedCount === rowChks.length;
-      checkAllEl.indeterminate = checkedCount > 0 && checkedCount < rowChks.length;
+      checkAllEl.checked = rowChks.length > 0 && visibleChecked === rowChks.length;
+      checkAllEl.indeterminate = visibleChecked > 0 && visibleChecked < rowChks.length;
     }
   };
+
+  grpChks.forEach((gc) => {
+    gc.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const gk = gc.getAttribute('data-grp-key') || '';
+      const nextState = gc.checked;
+      if (nextState) checkedCollapsedGrps.add(gk);
+      else {
+        checkedCollapsedGrps.delete(gk);
+        Array.from(checkedCollapsedGrps).forEach((k) => {
+          if (isGrpMatch(k, gk) || isGrpMatch(gk, k)) checkedCollapsedGrps.delete(k);
+        });
+      }
+      rowChks.forEach((c) => {
+        const ck = c.getAttribute('data-grp-key') || '';
+        if (isGrpMatch(ck, gk)) c.checked = nextState;
+      });
+      updateMultiSelectUI();
+    });
+  });
 
   let isDragSelecting = false;
   let dragStartPos = -1;
@@ -1098,13 +1178,21 @@ export function bindVbaSchedule(mgr, root) {
           rowChks[k].checked = chk.checked;
         }
       }
+      if (!chk.checked) {
+        const ck = chk.getAttribute('data-grp-key') || '';
+        Array.from(checkedCollapsedGrps).forEach((gk) => {
+          if (isGrpMatch(ck, gk)) checkedCollapsedGrps.delete(gk);
+        });
+      }
       lastCheckedIdx = pos;
       updateMultiSelectUI();
     });
   });
 
   checkAllEl?.addEventListener('change', () => {
-    rowChks.forEach((c) => { c.checked = checkAllEl.checked; });
+    const nextState = checkAllEl.checked;
+    if (!nextState) checkedCollapsedGrps.clear();
+    rowChks.forEach((c) => { c.checked = nextState; });
     updateMultiSelectUI();
   });
 
@@ -1144,9 +1232,7 @@ export function bindVbaSchedule(mgr, root) {
   };
 
   delSelBtn?.addEventListener('click', () => {
-    const selectedRawIndices = new Set(
-      rowChks.filter((c) => c.checked).map((c) => Number(c.getAttribute('data-raw-idx')))
-    );
+    const selectedRawIndices = getSelectedRawIndices();
     if (!selectedRawIndices.size) return;
     openScheduleConfirmModal({
       title: 'Xác nhận xóa công việc',
@@ -1167,6 +1253,228 @@ export function bindVbaSchedule(mgr, root) {
       },
     });
   });
+
+  const openMoveCopyModal = (mode) => {
+    const selectedRawIndices = getSelectedRawIndices();
+    if (!selectedRawIndices.size) return;
+    const isMove = mode === 'move';
+    const curRef = getActiveScheduleRef(mgr);
+    const allTasks = curRef.tasks;
+    const existingGroupOpts = [];
+    const seenGrpKeys = new Set();
+    allTasks.forEach((t) => {
+      const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+      const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+      let acc = '';
+      parts.forEach((p) => {
+        acc = acc ? `${acc} › ${p}` : p;
+        const gk = `${sec}|||${acc}`;
+        if (!seenGrpKeys.has(gk)) {
+          seenGrpKeys.add(gk);
+          existingGroupOpts.push({ key: gk, section: sec, title: acc });
+        }
+      });
+    });
+
+    const selectedList = Array.from(selectedRawIndices).sort((a, b) => a - b).map((i) => allTasks[i]).filter(Boolean);
+    const hasSubGroups = selectedList.some((t) => String(t.groupTitle || '').includes(' › '));
+
+    document.getElementById('hscl-sch-movecopy-modal')?.remove();
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-sch-movecopy-modal';
+    dlg.className = 'modal-overlay';
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 500px; width: 94vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px; color: ${isMove ? '#2563eb' : '#059669'};">
+            <i class="fa-solid ${isMove ? 'fa-arrows-up-down-left-right' : 'fa-copy'}"></i>
+            <span>${isMove ? 'Di chuyển' : 'Sao chép'} ${selectedList.length} công việc đã chọn</span>
+          </h3>
+          <button type="button" class="btn-close-sch-mc" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <form id="form-hscl-sch-mc">
+          <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="display:flex; gap:14px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem; font-weight:600;">
+                <input type="radio" name="mc-target-mode" value="existing" checked style="accent-color:var(--primary);"> Nhóm có sẵn
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.84rem; font-weight:600;">
+                <input type="radio" name="mc-target-mode" value="new" style="accent-color:var(--primary);"> Tạo nhóm mới
+              </label>
+            </div>
+            <div id="mc-existing-wrap">
+              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Chọn nhóm đích</label>
+              <select id="mc-existing-sel" style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem;">
+                ${existingGroupOpts.map((g) => `<option value="${esc(g.key)}">[${g.section === 'A' ? 'A - VLDV' : 'B - NTCV'}] ${esc(g.title)}</option>`).join('')}
+              </select>
+            </div>
+            <div id="mc-new-wrap" style="display:none; flex-direction:column; gap:10px;">
+              <div style="display:grid; grid-template-columns: 1fr 110px; gap:8px;">
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Phần hồ sơ</label>
+                  <select id="mc-new-sec" style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem;">
+                    <option value="B">B - Nghiệm thu công việc</option>
+                    <option value="A">A - Vật liệu đầu vào</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Mã VT (nếu có)</label>
+                  <input type="text" id="mc-new-loc" value="" placeholder="Để trống..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+                </div>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Tên nhóm mới *</label>
+                <input type="text" id="mc-new-title" placeholder="VD: Trát tường ngoài / Tháp C..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Vị trí chèn trong nhóm đích</label>
+              <select id="mc-insert-pos" style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem;">
+                <option value="end">Cuối nhóm đích</option>
+                <option value="start">Đầu nhóm đích</option>
+              </select>
+            </div>
+            ${hasSubGroups ? `
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.8rem; color:var(--text-main); padding:6px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-secondary);">
+                <input type="checkbox" id="mc-keep-sub" checked style="accent-color:var(--primary);">
+                <span>Giữ tên nhóm con (VD: Tháp A, Tháp B) bên trong nhóm đích</span>
+              </label>
+            ` : ''}
+          </div>
+          <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="button button-outline button-sm btn-close-sch-mc">Hủy</button>
+            <button type="submit" class="button button-primary button-sm" style="background: ${isMove ? '#2563eb' : '#059669'}; border-color: ${isMove ? '#2563eb' : '#059669'};">
+              <i class="fa-solid ${isMove ? 'fa-arrows-up-down-left-right' : 'fa-copy'}"></i> ${isMove ? 'Di chuyển' : 'Sao chép'}
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-sch-mc').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+
+    const exWrap = dlg.querySelector('#mc-existing-wrap');
+    const newWrap = dlg.querySelector('#mc-new-wrap');
+    dlg.querySelectorAll('input[name="mc-target-mode"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        const isNew = dlg.querySelector('input[name="mc-target-mode"]:checked')?.value === 'new';
+        if (exWrap) exWrap.style.display = isNew ? 'none' : 'block';
+        if (newWrap) newWrap.style.display = isNew ? 'flex' : 'none';
+      });
+    });
+
+    dlg.querySelector('#form-hscl-sch-mc')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const targetMode = dlg.querySelector('input[name="mc-target-mode"]:checked')?.value || 'existing';
+      let targetSec = 'B';
+      let targetGrpTitle = '';
+      let targetLoc = null;
+      if (targetMode === 'new') {
+        targetSec = dlg.querySelector('#mc-new-sec')?.value === 'A' ? 'A' : 'B';
+        targetGrpTitle = dlg.querySelector('#mc-new-title')?.value?.trim() || '';
+        const locVal = dlg.querySelector('#mc-new-loc')?.value?.trim() || '';
+        targetLoc = locVal;
+        if (!targetGrpTitle) {
+          mgr.showToast('Vui lòng nhập tên nhóm mới.', 'warning');
+          return;
+        }
+      } else {
+        const val = dlg.querySelector('#mc-existing-sel')?.value || '';
+        const [sec, ...rest] = val.split('|||');
+        targetSec = sec === 'A' ? 'A' : 'B';
+        targetGrpTitle = rest.join('|||');
+      }
+      const insertPos = dlg.querySelector('#mc-insert-pos')?.value || 'end';
+      const keepSub = Boolean(dlg.querySelector('#mc-keep-sub')?.checked);
+
+      pushScheduleUndo();
+      const oldOrderIds = allTasks.map((t) => t.id);
+      const baseTasks = isMove ? allTasks.filter((_, i) => !selectedRawIndices.has(i)) : allTasks.slice();
+
+      const buildMovedGroupTitle = (origTitle) => {
+        if (!keepSub) return targetGrpTitle;
+        const parts = String(origTitle || '').split(/\s*›\s*/).filter(Boolean);
+        if (parts.length > 1) {
+          const subSuffix = parts.slice(1).join(' › ');
+          if (!targetGrpTitle.endsWith(subSuffix)) return `${targetGrpTitle} › ${subSuffix}`;
+        }
+        return targetGrpTitle;
+      };
+
+      const nowTs = Date.now();
+      const idMapClone = new Map();
+      const payloadTasks = selectedList.map((src, k) => {
+        const nextGrp = buildMovedGroupTitle(src.groupTitle);
+        if (isMove) {
+          return {
+            ...src,
+            section: targetSec,
+            groupTitle: nextGrp,
+            ...(targetLoc !== null ? { locationCode: targetLoc } : {}),
+          };
+        }
+        const newId = `SCH-${nowTs}-${k}-${Math.random().toString(36).slice(2, 6)}`;
+        idMapClone.set(src.id, newId);
+        return {
+          ...JSON.parse(JSON.stringify(src)),
+          id: newId,
+          section: targetSec,
+          groupTitle: nextGrp,
+          ...(targetLoc !== null ? { locationCode: targetLoc } : {}),
+        };
+      });
+
+      // Tìm vị trí chèn trong baseTasks theo nhóm đích
+      let insertAt = baseTasks.length;
+      const targetKeyPrefix = `${targetSec}|||${targetGrpTitle}`;
+      const matchIndices = [];
+      baseTasks.forEach((t, idx) => {
+        if (isGrpMatch(getTaskGrpKey(t), targetKeyPrefix)) matchIndices.push(idx);
+      });
+      if (matchIndices.length > 0) {
+        insertAt = insertPos === 'start' ? matchIndices[0] : matchIndices[matchIndices.length - 1] + 1;
+      }
+
+      const nextTasks = [
+        ...baseTasks.slice(0, insertAt),
+        ...payloadTasks,
+        ...baseTasks.slice(insertAt),
+      ];
+
+      if (isMove) {
+        remapPredecessorsAfterMove(nextTasks, oldOrderIds);
+      } else {
+        // Giữ nguyên dep của các task cũ; remap dep nội bộ cho các task mới được sao chép
+        const newSttById = new Map();
+        nextTasks.forEach((t, i) => newSttById.set(t.id, i + 1));
+        payloadTasks.forEach((t) => {
+          const deps = parsePredecessors(t.dep);
+          if (!deps.length) return;
+          const updated = deps.map((d) => {
+            const origTargetId = oldOrderIds[d.stt - 1];
+            const mappedId = (origTargetId && idMapClone.get(origTargetId)) || origTargetId;
+            const nextStt = mappedId ? newSttById.get(mappedId) : null;
+            if (!nextStt || nextStt === newSttById.get(t.id)) return null;
+            const lagStr = d.lag > 0 ? `+${d.lag}` : d.lag < 0 ? String(d.lag) : '';
+            return `${nextStt}${d.type}${lagStr}`;
+          }).filter(Boolean);
+          t.dep = updated.join(', ');
+        });
+      }
+
+      curRef.setTasks(nextTasks);
+      commitScheduleChange(mgr);
+      mgr.saveLocal();
+      closeDlg();
+      mgr.render();
+      mgr.showToast(`Đã ${isMove ? 'di chuyển' : 'sao chép'} ${payloadTasks.length} công việc sang "${targetGrpTitle}"!`, 'success');
+    });
+  };
+
+  moveSelBtn?.addEventListener('click', () => openMoveCopyModal('move'));
+  copySelBtn?.addEventListener('click', () => openMoveCopyModal('copy'));
 
   root.querySelector('#vba-sch-seed')?.addEventListener('click', () => {
     pushScheduleUndo();
