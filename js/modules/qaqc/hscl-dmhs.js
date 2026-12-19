@@ -444,12 +444,20 @@ export function renderVbaSchedule(mgr) {
     });
   });
 
-  // Header ngày trên Gantt
+  // Header ngày trên Gantt (2 tầng: Tháng/Năm + Tuần/Ngày)
   const dayCells = [];
+  const monthGroups = [];
   for (let i = 0; i < totalSpan; i++) {
     const dt = addDays(minDate, i);
     const parts = dt.split('-');
-    dayCells.push({ label: `${parts[2]}/${parts[1]}`, isWeekStart: i % 7 === 0 });
+    const monthLabel = `${parts[1]}/${parts[0]}`;
+    dayCells.push({ label: `${parts[2]}/${parts[1]}`, monthLabel, isWeekStart: i % 7 === 0 });
+    const lastGrp = monthGroups[monthGroups.length - 1];
+    if (lastGrp && lastGrp.label === monthLabel) {
+      lastGrp.count += 1;
+    } else {
+      monthGroups.push({ label: monthLabel, startIdx: i, count: 1 });
+    }
   }
   const totalBodyHeight = visibleRows.length * rowHeight;
 
@@ -473,6 +481,8 @@ export function renderVbaSchedule(mgr) {
         <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls,.csv,.xml,.mpp" style="display:none;">
         <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
+        <button type="button" id="vba-sch-print-settings" class="button button-outline button-sm" title="Cài đặt tiêu đề tiến độ & thành phần ký khi in"><i class="fa-solid fa-sliders"></i> Cài đặt in</button>
+        <button type="button" id="vba-sch-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fca5a5;" title="In / Xuất PDF tiến độ kèm tiêu đề & thành phần ký"><i class="fa-solid fa-print"></i> In tiến độ</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
         ${tasks.length > 0 ? (() => {
           const allGroupDepths = new Map();
@@ -636,6 +646,11 @@ export function renderVbaSchedule(mgr) {
         <div class="msp-gantt-pane">
           <div style="width:${ganttW}px; position:relative;">
             <div class="msp-gantt-header" style="width:${ganttW}px;">
+              ${monthGroups.map((mg) => `
+                <div class="msp-month-hdr" style="left:${mg.startIdx * pxPerDay}px; width:${mg.count * pxPerDay}px;">
+                  ${mg.count * pxPerDay >= 42 ? `Tháng ${mg.label}` : mg.label}
+                </div>
+              `).join('')}
               ${(() => {
                 const weekStep = pxPerDay < 5 ? 4 : pxPerDay < 10 ? 2 : 1;
                 let weekCounter = 0;
@@ -1599,6 +1614,219 @@ export function bindVbaSchedule(mgr, root) {
   });
 
   root.querySelector('#vba-sch-export-xlsx')?.addEventListener('click', () => exportProjectExcel(mgr));
+
+  const getSchedulePrintConfig = () => {
+    const cfg = mgr.getActiveProjectConfig();
+    const cur = mgr.data.schedulePrintConfig && typeof mgr.data.schedulePrintConfig === 'object'
+      ? mgr.data.schedulePrintConfig
+      : {};
+    return {
+      title: cur.title || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
+      subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
+      paperSize: cur.paperSize === 'A4' ? 'A4' : 'A3',
+      signers: Array.isArray(cur.signers) && cur.signers.length > 0
+        ? cur.signers.map((s) => ({ role: s.role || '', name: s.name || '' }))
+        : [
+          { role: 'NGƯỜI LẬP TIẾN ĐỘ', name: cfg.signers?.preparerName || '' },
+          { role: 'TƯ VẤN GIÁM SÁT', name: cfg.supervisionConsultant || '' },
+          { role: 'CHỈ HUY TRƯỞNG / TỔNG THẦU', name: cfg.generalContractor || '' },
+        ],
+    };
+  };
+
+  root.querySelector('#vba-sch-print-settings')?.addEventListener('click', () => {
+    document.getElementById('hscl-sch-print-settings-modal')?.remove();
+    const pCfg = getSchedulePrintConfig();
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-sch-print-settings-modal';
+    dlg.className = 'modal-overlay';
+
+    const renderSignersRows = () => pCfg.signers.map((s, idx) => `
+      <div style="display:grid; grid-template-columns: 1fr 1fr 32px; gap:8px; align-items:center;">
+        <input type="text" class="sch-prt-sig-role" data-idx="${idx}" value="${esc(s.role)}" placeholder="Chức danh / Thành phần ký" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.82rem;">
+        <input type="text" class="sch-prt-sig-name" data-idx="${idx}" value="${esc(s.name)}" placeholder="Họ tên / Đơn vị" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.82rem;">
+        <button type="button" class="button button-outline button-sm sch-prt-del-sig" data-idx="${idx}" style="padding:5px; color:var(--danger);" title="Xóa thành phần ký">&times;</button>
+      </div>
+    `).join('');
+
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 620px; width: 94vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-sliders" style="color: var(--primary); margin-right: 6px;"></i>Cài đặt Tiêu đề &amp; Thành phần ký Tiến độ</h3>
+          <button type="button" class="btn-close-sch-prt" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <form id="form-hscl-sch-prt">
+          <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-height: 70vh; overflow-y: auto;">
+            <div style="display:grid; grid-template-columns: 1fr 140px; gap:10px;">
+              <div>
+                <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Tiêu đề bảng tiến độ *</label>
+                <input type="text" id="inp-sch-prt-title" value="${esc(pCfg.title)}" required style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+              </div>
+              <div>
+                <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Khổ giấy in</label>
+                <select id="inp-sch-prt-paper" style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem;">
+                  <option value="A3" ${pCfg.paperSize === 'A3' ? 'selected' : ''}>A3 Ngang</option>
+                  <option value="A4" ${pCfg.paperSize === 'A4' ? 'selected' : ''}>A4 Ngang</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Phụ đề / Tên công trình, địa điểm</label>
+              <input type="text" id="inp-sch-prt-sub" value="${esc(pCfg.subtitle)}" placeholder="VD: Dự án: ... — Địa điểm: ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+            </div>
+            <div style="border-top: 1px dashed var(--border-color); padding-top: 10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <label style="font-size:0.8rem; font-weight:700; color:var(--text-main);">Thành phần ký cuối bảng</label>
+                <button type="button" id="btn-sch-prt-add-sig" class="button button-outline button-sm" style="padding:3px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm thành phần ký</button>
+              </div>
+              <div id="sch-prt-signers-list" style="display:flex; flex-direction:column; gap:8px;">
+                ${renderSignersRows()}
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="button button-outline button-sm btn-close-sch-prt">Hủy</button>
+            <button type="submit" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu cài đặt</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-sch-prt').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+
+    const syncSignersFromDom = () => {
+      dlg.querySelectorAll('.sch-prt-sig-role').forEach((el) => {
+        const i = Number(el.getAttribute('data-idx'));
+        if (pCfg.signers[i]) pCfg.signers[i].role = el.value;
+      });
+      dlg.querySelectorAll('.sch-prt-sig-name').forEach((el) => {
+        const i = Number(el.getAttribute('data-idx'));
+        if (pCfg.signers[i]) pCfg.signers[i].name = el.value;
+      });
+    };
+
+    const rebindSignersList = () => {
+      const wrap = dlg.querySelector('#sch-prt-signers-list');
+      if (!wrap) return;
+      wrap.innerHTML = renderSignersRows();
+      wrap.querySelectorAll('.sch-prt-del-sig').forEach((b) => {
+        b.addEventListener('click', () => {
+          syncSignersFromDom();
+          pCfg.signers.splice(Number(b.getAttribute('data-idx')), 1);
+          rebindSignersList();
+        });
+      });
+    };
+    rebindSignersList();
+
+    dlg.querySelector('#btn-sch-prt-add-sig')?.addEventListener('click', () => {
+      syncSignersFromDom();
+      pCfg.signers.push({ role: 'ĐƠN VỊ LIÊN QUAN', name: '' });
+      rebindSignersList();
+    });
+
+    dlg.querySelector('#form-hscl-sch-prt')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      syncSignersFromDom();
+      mgr.data.schedulePrintConfig = {
+        title: dlg.querySelector('#inp-sch-prt-title')?.value?.trim() || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
+        subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
+        paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value === 'A4' ? 'A4' : 'A3',
+        signers: pCfg.signers.filter((s) => s.role.trim() || s.name.trim()),
+      };
+      mgr.saveLocal();
+      closeDlg();
+      mgr.showToast('Đã lưu cài đặt tiêu đề & thành phần ký Tiến độ!', 'success');
+    });
+  });
+
+  root.querySelector('#vba-sch-print')?.addEventListener('click', () => {
+    const splitEl = root.querySelector('.msp-split-wrap');
+    if (!splitEl) {
+      mgr.showToast('Chưa có dữ liệu tiến độ để in.', 'warning');
+      return;
+    }
+    const pCfg = getSchedulePrintConfig();
+    const clone = splitEl.cloneNode(true);
+    // Chuyển giá trị input sang text tĩnh gọn đẹp khi in, bỏ cột checkbox/kéo/nút thao tác
+    clone.querySelectorAll('input').forEach((inp) => {
+      const span = document.createElement('span');
+      const val = inp.type === 'date' ? fmtDate(inp.value) : inp.value;
+      span.textContent = val || '';
+      span.style.cssText = inp.getAttribute('data-field') === 'name'
+        ? 'font-weight:600; display:block;'
+        : 'display:block; text-align:center;';
+      inp.replaceWith(span);
+    });
+    clone.querySelectorAll('.msp-drag-handle, .msp-chk-cell, #msp-check-all, .msp-edit-grp, .msp-add-subgrp, .msp-add-to-grp, .vba-sch-qc-meta').forEach((el) => {
+      const td = el.closest('td, th');
+      if (el.tagName === 'TD' || el.tagName === 'TH') el.style.display = 'none';
+      else if (el.id === 'msp-check-all') { if (td) td.style.display = 'none'; }
+      else el.style.display = 'none';
+    });
+    clone.querySelectorAll('.msp-table thead th').forEach((th, i) => {
+      if (i === 0 || i === 1 || i === 8) th.style.display = 'none';
+    });
+    clone.querySelectorAll('.msp-table tbody tr').forEach((tr) => {
+      const cells = tr.querySelectorAll('td');
+      if (cells[0]) cells[0].style.display = 'none';
+      if (cells[1]) cells[1].style.display = 'none';
+      if (tr.classList.contains('msp-task-row') && cells[8]) cells[8].style.display = 'none';
+      if (tr.classList.contains('msp-summary-row') && cells[7]) cells[7].style.display = 'none';
+    });
+
+    const signersHtml = pCfg.signers.length ? `
+      <div style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:22px; page-break-inside:avoid; text-align:center;">
+        ${pCfg.signers.map((s) => `
+          <div>
+            <div style="font-weight:800; font-size:11px; text-transform:uppercase;">${esc(s.role)}</div>
+            <div style="font-style:italic; font-size:10px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
+            <div style="height:56px;"></div>
+            <div style="font-weight:700; font-size:11px;">${esc(s.name)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    const w = window.open('', '_blank', 'width=1200,height=820');
+    if (!w) return;
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
+      @page { size: ${pCfg.paperSize} landscape; margin: 10mm; }
+      body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .prt-hdr { text-align: center; margin-bottom: 10px; }
+      .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 800; text-transform: uppercase; }
+      .prt-hdr p { margin: 3px 0 0; font-size: 11px; color: #475569; }
+      .msp-split-wrap { display: flex; border: 1px solid #cbd5e1; }
+      .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
+      .msp-gantt-pane { flex: 1; overflow: visible; }
+      .msp-table { border-collapse: collapse; font-size: 10px; width: auto !important; table-layout: auto !important; }
+      .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 2px 5px; height: 28px; box-sizing: border-box; }
+      .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 38px; }
+      .msp-gantt-header { position: relative; height: 38px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
+      .msp-month-hdr { position: absolute; top: 0; height: 18px; font-size: 9px; font-weight: 800; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; }
+      .msp-day-hdr { position: absolute; top: 18px; bottom: 0; font-size: 8px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; }
+      .msp-gantt-body { position: relative; }
+      .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #e2e8f0; }
+      .msp-grid-col.week-start { border-left: 1px solid #cbd5e1; }
+      .msp-gantt-row { position: absolute; left: 0; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
+      .msp-summary-bar { position: absolute; top: 11px; height: 5px; background: #1e293b; }
+      .msp-task-bar { position: absolute; top: 7px; height: 14px; border-radius: 3px; background: #3b82f6; }
+      .msp-task-bar.critical { background: #ef4444; }
+      .msp-milestone-diamond { position: absolute; top: 9px; width: 9px; height: 9px; background: #0f172a; transform: rotate(45deg); }
+    </style></head><body>
+      <div class="prt-hdr">
+        <h1>${esc(pCfg.title)}</h1>
+        ${pCfg.subtitle ? `<p>${esc(pCfg.subtitle)}</p>` : ''}
+      </div>
+      ${clone.outerHTML}
+      ${signersHtml}
+    </body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
+  });
 
   root.querySelector('#vba-sch-import')?.addEventListener('click', () => {
     root.querySelector('#vba-sch-import-inp')?.click();

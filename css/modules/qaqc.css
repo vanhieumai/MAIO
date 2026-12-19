@@ -888,7 +888,7 @@
 }
 
 .msp-table thead th {
-  height: 34px;
+  height: 38px;
   background: var(--bg-card-subtle);
   font-size: 0.7rem;
   font-weight: 700;
@@ -956,17 +956,34 @@
 
 .msp-gantt-header {
   position: relative;
-  height: 34px;
+  height: 38px;
   background: var(--bg-card-subtle);
   border-bottom: 1px solid var(--border-color);
   box-sizing: border-box;
 }
 
-.msp-day-hdr {
+.msp-month-hdr {
   position: absolute;
   top: 0;
-  bottom: 0;
+  height: 18px;
   font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.msp-day-hdr {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  font-size: 0.66rem;
   font-weight: 700;
   color: var(--text-muted);
   display: flex;
