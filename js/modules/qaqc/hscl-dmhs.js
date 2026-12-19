@@ -1623,7 +1623,7 @@ export function bindVbaSchedule(mgr, root) {
     return {
       title: cur.title || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
-      paperSize: cur.paperSize === 'A4' ? 'A4' : 'A3',
+      paperSize: cur.paperSize || 'auto',
       signers: Array.isArray(cur.signers) && cur.signers.length > 0
         ? cur.signers.map((s) => ({ role: s.role || '', name: s.name || '' }))
         : [
@@ -1665,8 +1665,11 @@ export function bindVbaSchedule(mgr, root) {
               <div>
                 <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Khổ giấy in</label>
                 <select id="inp-sch-prt-paper" style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem;">
-                  <option value="A3" ${pCfg.paperSize === 'A3' ? 'selected' : ''}>A3 Ngang</option>
-                  <option value="A4" ${pCfg.paperSize === 'A4' ? 'selected' : ''}>A4 Ngang</option>
+                  <option value="auto" ${pCfg.paperSize === 'auto' ? 'selected' : ''}>Tự chọn lúc in (Dọc/Ngang)</option>
+                  <option value="A3 landscape" ${pCfg.paperSize === 'A3 landscape' || pCfg.paperSize === 'A3' ? 'selected' : ''}>A3 Ngang</option>
+                  <option value="A3 portrait" ${pCfg.paperSize === 'A3 portrait' ? 'selected' : ''}>A3 Dọc</option>
+                  <option value="A4 landscape" ${pCfg.paperSize === 'A4 landscape' || pCfg.paperSize === 'A4' ? 'selected' : ''}>A4 Ngang</option>
+                  <option value="A4 portrait" ${pCfg.paperSize === 'A4 portrait' ? 'selected' : ''}>A4 Dọc</option>
                 </select>
               </div>
             </div>
@@ -1733,7 +1736,7 @@ export function bindVbaSchedule(mgr, root) {
       mgr.data.schedulePrintConfig = {
         title: dlg.querySelector('#inp-sch-prt-title')?.value?.trim() || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
-        paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value === 'A4' ? 'A4' : 'A3',
+        paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
         signers: pCfg.signers.filter((s) => s.role.trim() || s.name.trim()),
       };
       mgr.saveLocal();
@@ -1790,11 +1793,14 @@ export function bindVbaSchedule(mgr, root) {
       </div>
     ` : '';
 
+    const pageSizeRule = pCfg.paperSize && pCfg.paperSize !== 'auto'
+      ? `@page { size: ${pCfg.paperSize}; margin: 0; }`
+      : '@page { margin: 0; }';
     const w = window.open('', '_blank', 'width=1200,height=820');
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
-      @page { size: ${pCfg.paperSize} landscape; margin: 10mm; }
-      body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      ${pageSizeRule}
+      body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .prt-hdr { text-align: center; margin-bottom: 10px; }
       .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 800; text-transform: uppercase; }
       .prt-hdr p { margin: 3px 0 0; font-size: 11px; color: #475569; }
