@@ -310,8 +310,9 @@ export function renderVbaSchedule(mgr) {
   if (!maxDate || maxDate < minDate) maxDate = addDays(minDate, 20);
   const totalSpan = Math.max(16, diffDays(minDate, maxDate) + 4);
   const activeZoom = mgr.ganttZoom || (totalSpan > 45 ? 'week' : 'day');
+  const fitPaneW = mgr._lastGanttPaneWidth || 680;
   const pxPerDay = activeZoom === 'fit'
-    ? Math.max(2, Math.min(20, Math.floor(520 / totalSpan)))
+    ? Math.max(1.5, fitPaneW / totalSpan)
     : activeZoom === 'month'
       ? 3.5
       : activeZoom === 'week'
@@ -578,16 +579,17 @@ export function renderVbaSchedule(mgr) {
                 }
                 const t = vr.task;
                 const sx = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
+                const bw = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
+                const depsAttr = esc(JSON.stringify(t.deps || []));
                 if (t.days === 0) {
                   return `
-                    <div class="msp-gantt-row" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
+                    <div class="msp-gantt-row" data-task-stt="${t.stt}" data-sx="${sx}" data-ex="${sx + bw}" data-deps="${depsAttr}" data-critical="${t.isCritical ? '1' : '0'}" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
                       <div class="msp-milestone-diamond" style="left:${sx}px;" title="${esc(t.name)} (${fmtDate(t.startDate)})"></div>
                     </div>
                   `;
                 }
-                const bw = Math.max(pxPerDay, t.days * pxPerDay);
                 return `
-                  <div class="msp-gantt-row" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
+                  <div class="msp-gantt-row" data-task-stt="${t.stt}" data-sx="${sx}" data-ex="${sx + bw}" data-deps="${depsAttr}" data-critical="${t.isCritical ? '1' : '0'}" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px;">
                     <div class="msp-task-bar ${t.isCritical ? 'critical' : 'normal'}" style="left:${sx}px; width:${bw}px;" title="${esc(t.name)}: ${fmtDate(t.startDate)} → ${fmtDate(t.endDate)} (${t.days}d)"></div>
                   </div>
                 `;
@@ -1021,8 +1023,21 @@ export function bindVbaSchedule(mgr, root) {
     };
   }
 
-  // Đồng bộ chính xác chiều cao header & từng dòng giữa bảng trái và biểu đồ Gantt phải
+  // Đồng bộ chính xác chiều cao header, từng dòng & vẽ lại SVG đường liên kết theo tọa độ thực tế
   const syncMspGanttGeometry = () => {
+    const ganttPane = root.querySelector('.msp-gantt-pane');
+    if (ganttPane && ganttPane.clientWidth > 100) {
+      const activeZoomMode = mgr.ganttZoom || 'week';
+      const curW = Number(ganttPane.querySelector('.msp-gantt-header')?.style.width?.replace('px', '') || 0);
+      if (activeZoomMode === 'fit' && Math.abs(ganttPane.clientWidth - curW) > 4 && mgr._fitRerenderedFor !== ganttPane.clientWidth) {
+        mgr._lastGanttPaneWidth = ganttPane.clientWidth;
+        mgr._fitRerenderedFor = ganttPane.clientWidth;
+        mgr.render();
+        return;
+      }
+      mgr._lastGanttPaneWidth = ganttPane.clientWidth;
+    }
+
     const theadEl = root.querySelector('.msp-table thead');
     const ganttHeaderEl = root.querySelector('.msp-gantt-header');
     const ganttBodyEl = root.querySelector('.msp-gantt-body');
@@ -1035,18 +1050,64 @@ export function bindVbaSchedule(mgr, root) {
     if (theadH > 0) ganttHeaderEl.style.height = `${theadH}px`;
 
     let accTop = 0;
+    const realPosByStt = new Map();
     leftRows.forEach((tr, idx) => {
       const h = tr.getBoundingClientRect().height;
       const gRow = rightRows[idx];
       if (gRow && h > 0) {
         gRow.style.top = `${accTop}px`;
         gRow.style.height = `${h}px`;
+        const sttStr = gRow.getAttribute('data-task-stt');
+        if (sttStr) {
+          realPosByStt.set(Number(sttStr), {
+            xStart: Number(gRow.getAttribute('data-sx') || 0),
+            xEnd: Number(gRow.getAttribute('data-ex') || 0),
+            yCenter: accTop + h / 2,
+            rowH: h,
+            deps: JSON.parse(gRow.getAttribute('data-deps') || '[]'),
+            isCritical: gRow.getAttribute('data-critical') === '1',
+          });
+        }
       }
       accTop += h;
     });
     if (accTop > 0) {
       ganttBodyEl.style.height = `${accTop}px`;
-      if (svgEl) svgEl.setAttribute('height', String(Math.ceil(accTop)));
+      if (svgEl) {
+        svgEl.setAttribute('height', String(Math.ceil(accTop)));
+        const paths = [];
+        realPosByStt.forEach((toPos) => {
+          (toPos.deps || []).forEach((d) => {
+            const fromPos = realPosByStt.get(d.stt);
+            if (!fromPos) return;
+            const sx = d.type === 'SS' ? fromPos.xStart : fromPos.xEnd;
+            const sy = fromPos.yCenter;
+            const ex = d.type === 'FF' ? toPos.xEnd : toPos.xStart;
+            const ey = toPos.yCenter;
+            const color = toPos.isCritical ? '#ef4444' : '#3b82f6';
+            let pathD = '';
+            if (d.type === 'FF') {
+              const turnX = Math.max(sx, ex) + 7;
+              pathD = `M ${sx} ${sy} L ${turnX} ${sy} L ${turnX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex + 5},${ey - 3} ${ex + 5},${ey + 3}" fill="${color}" />`);
+            } else if (ex >= sx + 10) {
+              const midX = sx + 6;
+              pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
+            } else {
+              const midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
+              const outX = sx + 5;
+              const inX = Math.max(1, ex - 7);
+              pathD = `M ${sx} ${sy} L ${outX} ${sy} L ${outX} ${midY} L ${inX} ${midY} L ${inX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
+            }
+          });
+        });
+        svgEl.innerHTML = paths.join('');
+      }
     }
   };
   requestAnimationFrame(syncMspGanttGeometry);
@@ -1312,8 +1373,7 @@ export function bindVbaSchedule(mgr, root) {
     };
 
     const rawItems = [];
-    let curGroupTitle = 'PHẦN MÓNG';
-    let curSection = 'B';
+    const outlineStack = new Map();
     const isMatKw = (str) => /vật liệu|vl đầu vào|lấy mẫu|thí nghiệm|cấp phối|vldv/i.test(String(str || ''));
 
     taskEls.forEach((el) => {
@@ -1324,16 +1384,27 @@ export function bindVbaSchedule(mgr, root) {
 
       const isSummary = getTag(el, 'Summary') === '1';
       if (isSummary) {
-        curGroupTitle = name;
-        curSection = isMatKw(name) ? 'A' : 'B';
+        outlineStack.set(outlineLevel, name);
+        Array.from(outlineStack.keys()).forEach((lvl) => {
+          if (lvl > outlineLevel) outlineStack.delete(lvl);
+        });
         return;
       }
+
+      const grpParts = Array.from(outlineStack.entries())
+        .filter(([lvl]) => lvl >= 2 && lvl < outlineLevel)
+        .sort((a, b) => a[0] - b[0])
+        .map(([, title]) => title);
+      const curGroupTitle = grpParts.length
+        ? grpParts.join(' › ')
+        : (outlineStack.get(1) || 'PHẦN MÓNG');
+      const curSection = isMatKw(curGroupTitle) || isMatKw(name) ? 'A' : 'B';
 
       const startIso = (getTag(el, 'Start') || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
       const endIso = (getTag(el, 'Finish') || '').slice(0, 10) || startIso;
       const isMilestone = getTag(el, 'Milestone') === '1';
       const days = parseIsoDurDays(getTag(el, 'Duration'), startIso, endIso, isMilestone);
-      const sec = isMatKw(curGroupTitle) || isMatKw(name) ? 'A' : curSection;
+      const sec = curSection;
 
       const predLinks = Array.from(el.getElementsByTagName('PredecessorLink')).map((pEl) => {
         const predUid = getTag(pEl, 'PredecessorUID');
