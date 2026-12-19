@@ -1914,6 +1914,7 @@ export function bindVbaSchedule(mgr, root) {
       workItem: cur.workItem || '',
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
       paperSize: cur.paperSize || 'auto',
+      fitOnePage: Boolean(cur.fitOnePage),
       signers: Array.isArray(cur.signers) && cur.signers.length > 0
         ? cur.signers.map((s) => {
           const hasOrg = typeof s.company === 'string';
@@ -1980,6 +1981,10 @@ export function bindVbaSchedule(mgr, root) {
               <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Phụ đề / Tên công trình, địa điểm</label>
               <input type="text" id="inp-sch-prt-sub" value="${esc(pCfg.subtitle)}" placeholder="VD: Dự án: ... — Địa điểm: ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
             </div>
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-main); padding:6px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-secondary);">
+              <input type="checkbox" id="inp-sch-prt-fit1" ${pCfg.fitOnePage ? 'checked' : ''} style="width:15px; height:15px; accent-color:var(--primary); cursor:pointer;">
+              <span>In gọn tất cả trong 1 trang (tự động co chiều cao dòng &amp; phần ký vừa khít 1 tờ)</span>
+            </label>
             <div style="border-top: 1px dashed var(--border-color); padding-top: 10px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <label style="font-size:0.8rem; font-weight:700; color:var(--text-main);">Thành phần ký cuối bảng</label>
@@ -2045,6 +2050,7 @@ export function bindVbaSchedule(mgr, root) {
         workItem: dlg.querySelector('#inp-sch-prt-item')?.value?.trim() || '',
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
         paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
+        fitOnePage: Boolean(dlg.querySelector('#inp-sch-prt-fit1')?.checked),
         signers: pCfg.signers.filter((s) => (s.company || '').trim() || s.role.trim() || s.name.trim()),
       });
       mgr.saveLocal();
@@ -2059,14 +2065,27 @@ export function bindVbaSchedule(mgr, root) {
       mgr.showToast('Chưa có dữ liệu tiến độ để in.', 'warning');
       return;
     }
-    const PRINT_ROW_H = 22;
-    const oldRowH = splitEl.querySelector('.msp-gantt-row')?.getBoundingClientRect().height
-      || splitEl.querySelector('.msp-table tbody tr')?.getBoundingClientRect().height
-      || 36;
-    const scaleY = oldRowH > 0 ? (PRINT_ROW_H / oldRowH) : (PRINT_ROW_H / 36);
-
     const pCfg = getSchedulePrintConfig();
     const clone = splitEl.cloneNode(true);
+    const totalRowCount = clone.querySelectorAll('.msp-table tbody tr').length || 1;
+    let PRINT_ROW_H = 22;
+    if (pCfg.fitOnePage) {
+      const ps = String(pCfg.paperSize || 'auto').toLowerCase();
+      const targetPageH = ps.includes('a3') && ps.includes('portrait') ? 1480
+        : (ps.includes('a4') && ps.includes('landscape') ? 710 : 1030);
+      const hdrCost = 58 + (pCfg.workItem ? 18 : 0) + (pCfg.subtitle ? 16 : 0) + 34;
+      const sigCost = pCfg.signers.length ? 92 : 0;
+      const availBodyH = Math.max(200, targetPageH - hdrCost - sigCost);
+      PRINT_ROW_H = Math.max(12, Math.min(22, Math.floor(availBodyH / totalRowCount)));
+    }
+    const printFontSize = Math.max(7.2, Math.min(9.5, +(PRINT_ROW_H * 0.44).toFixed(1)));
+    const barH = Math.max(6, Math.round(PRINT_ROW_H * 0.54));
+    const barTop = Math.round((PRINT_ROW_H - barH) / 2);
+    const sumH = Math.max(3, Math.round(PRINT_ROW_H * 0.18));
+    const sumTop = Math.round((PRINT_ROW_H - sumH) / 2);
+    const diaSize = Math.max(5, Math.round(PRINT_ROW_H * 0.36));
+    const diaTop = Math.round((PRINT_ROW_H - diaSize) / 2);
+
     // Chuyển giá trị input sang text tĩnh gọn đẹp khi in, bỏ cột checkbox/kéo/phụ thuộc/HS/nút thao tác
     clone.querySelectorAll('input').forEach((inp) => {
       const span = document.createElement('span');
@@ -2100,8 +2119,7 @@ export function bindVbaSchedule(mgr, root) {
       }
     });
 
-    // Thu hẹp chiều cao các dòng Gantt & scale tọa độ Y đường nối SVG cho khớp 100%
-    // Đồng thời chuyển toàn bộ tọa độ ngang sang % để tự động vừa khít 100% trang in (cả Portrait & Landscape)
+    // Đồng bộ tọa độ ngang sang % và vẽ lại toàn bộ đường nối SVG theo đúng PRINT_ROW_H mới
     const ganttHdr = clone.querySelector('.msp-gantt-header');
     const oldGanttW = parseFloat(ganttHdr?.style.width)
       || parseFloat(clone.querySelector('.msp-gantt-body')?.style.width)
@@ -2121,10 +2139,23 @@ export function bindVbaSchedule(mgr, root) {
     });
 
     const ganttRows = clone.querySelectorAll('.msp-gantt-row');
+    const realPosByStt = new Map();
     ganttRows.forEach((gr, idx) => {
-      gr.style.top = `${idx * PRINT_ROW_H}px`;
+      const topY = idx * PRINT_ROW_H;
+      gr.style.top = `${topY}px`;
       gr.style.height = `${PRINT_ROW_H}px`;
       gr.style.width = '100%';
+      const sttStr = gr.getAttribute('data-task-stt');
+      if (sttStr) {
+        realPosByStt.set(Number(sttStr), {
+          xStart: Number(gr.getAttribute('data-sx') || 0),
+          xEnd: Number(gr.getAttribute('data-ex') || 0),
+          yCenter: topY + PRINT_ROW_H / 2,
+          rowH: PRINT_ROW_H,
+          deps: JSON.parse(gr.getAttribute('data-deps') || '[]'),
+          isCritical: gr.getAttribute('data-critical') === '1',
+        });
+      }
     });
     const ganttBody = clone.querySelector('.msp-gantt-body');
     if (ganttBody) {
@@ -2139,51 +2170,66 @@ export function bindVbaSchedule(mgr, root) {
         svg.setAttribute('height', String(totalH));
         svg.setAttribute('viewBox', `0 0 ${oldGanttW} ${totalH}`);
         svg.setAttribute('preserveAspectRatio', 'none');
-        svg.querySelectorAll('path').forEach((p) => {
-          p.setAttribute('vector-effect', 'non-scaling-stroke');
-          const d = p.getAttribute('d');
-          if (!d) return;
-          const scaledD = d.replace(/([MLHV])\s*([^MLHVZ]+)/gi, (_, cmd, coords) => {
-            const c = cmd.toUpperCase();
-            const nums = coords.trim().split(/[\s,]+/);
-            if (c === 'M' || c === 'L') {
-              for (let k = 1; k < nums.length; k += 2) {
-                const y = parseFloat(nums[k]);
-                if (!Number.isNaN(y)) nums[k] = (y * scaleY).toFixed(1);
-              }
-              return `${cmd} ${nums.join(' ')} `;
+        const paths = [];
+        const laneUsage = new Map();
+        const allocLaneX = (baseX) => {
+          const bucket = Math.round(baseX / 5);
+          const count = laneUsage.get(bucket) || 0;
+          laneUsage.set(bucket, count + 1);
+          const sign = count % 2 === 0 ? 1 : -1;
+          const step = Math.ceil(count / 2) * 3;
+          return baseX + Math.min(9, step) * sign;
+        };
+        realPosByStt.forEach((toPos) => {
+          (toPos.deps || []).forEach((d) => {
+            const fromPos = realPosByStt.get(d.stt);
+            if (!fromPos) return;
+            const sx = d.type === 'SS' ? fromPos.xStart : fromPos.xEnd;
+            const sy = fromPos.yCenter;
+            const ex = d.type === 'FF' ? toPos.xEnd : toPos.xStart;
+            const ey = toPos.yCenter;
+            const color = toPos.isCritical ? '#ef4444' : '#3b82f6';
+            let pathD = '';
+            if (d.type === 'FF') {
+              const turnX = allocLaneX(Math.max(sx, ex) + 6);
+              pathD = `M ${sx} ${sy} L ${turnX} ${sy} L ${turnX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex + 5},${ey - 3} ${ex + 5},${ey + 3}" fill="${color}" />`);
+            } else if (ey > sy && ex >= sx - 2) {
+              const barTopY = ey - Math.round(barH / 2);
+              const dropX = allocLaneX(Math.max(sx + 4, ex + 5));
+              pathD = `M ${sx} ${sy} L ${dropX} ${sy} L ${dropX} ${barTopY}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
+              paths.push(`<polygon points="${dropX},${barTopY} ${dropX - 3},${barTopY - 4} ${dropX + 3},${barTopY - 4}" fill="${color}" />`);
+            } else if (ex >= sx + 10) {
+              const midX = allocLaneX(sx + 6);
+              pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
+            } else {
+              const midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
+              const outX = allocLaneX(sx + 5);
+              const inX = Math.max(1, ex - 7);
+              pathD = `M ${sx} ${sy} L ${outX} ${sy} L ${outX} ${midY} L ${inX} ${midY} L ${inX} ${ey} L ${ex} ${ey}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke" />`);
+              paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
             }
-            if (c === 'V') {
-              return `${cmd} ${nums.map((n) => {
-                const y = parseFloat(n);
-                return Number.isNaN(y) ? n : (y * scaleY).toFixed(1);
-              }).join(' ')} `;
-            }
-            return `${cmd} ${coords} `;
           });
-          p.setAttribute('d', scaledD.trim());
         });
-        svg.querySelectorAll('polygon').forEach((poly) => {
-          const pts = poly.getAttribute('points');
-          if (!pts) return;
-          const scaledPts = pts.trim().split(/\s+/).map((pt) => {
-            const [xStr, yStr] = pt.split(',');
-            const y = parseFloat(yStr);
-            return Number.isNaN(y) ? pt : `${xStr},${(y * scaleY).toFixed(1)}`;
-          }).join(' ');
-          poly.setAttribute('points', scaledPts);
-        });
+        svg.innerHTML = paths.join('');
       }
     }
 
+    const sigGapTop = pCfg.fitOnePage ? 10 : 20;
+    const sigBoxH = pCfg.fitOnePage ? 34 : 52;
     const signersHtml = pCfg.signers.length ? `
-      <div style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:20px; page-break-inside:avoid; text-align:center;">
+      <div class="prt-signers" style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:${sigGapTop}px; page-break-inside:avoid; text-align:center;">
         ${pCfg.signers.map((s) => `
           <div>
             ${s.company ? `<div style="font-weight:700; font-size:10.5px; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
             <div style="font-weight:700; font-size:10.5px; text-transform:uppercase;">${esc(s.role)}</div>
             <div style="font-style:italic; font-size:9.5px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
-            <div style="height:52px;"></div>
+            <div style="height:${sigBoxH}px;"></div>
             <div style="font-weight:700; font-size:10.5px;">${esc(s.name)}</div>
           </div>
         `).join('')}
@@ -2198,35 +2244,35 @@ export function bindVbaSchedule(mgr, root) {
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
       ${pageSizeRule}
       * { font-family: "Segoe UI", Tahoma, "Times New Roman", sans-serif; box-sizing: border-box; }
-      body { margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .prt-hdr { text-align: center; margin-bottom: 10px; }
-      .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
-      .prt-hdr p { margin: 3px 0 0; font-size: 10.5px; color: #475569; }
-      .msp-split-wrap { display: flex; width: 100%; border: 1px solid #cbd5e1; overflow: hidden; }
+      body { margin: 0; padding: ${pCfg.fitOnePage ? '7mm' : '10mm'}; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .prt-hdr { text-align: center; margin-bottom: ${pCfg.fitOnePage ? '6px' : '10px'}; }
+      .prt-hdr h1 { margin: 0; font-size: ${pCfg.fitOnePage ? '14px' : '16px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+      .prt-hdr p { margin: 2px 0 0; font-size: ${pCfg.fitOnePage ? '9.5px' : '10.5px'}; color: #475569; }
+      .msp-split-wrap { display: flex; width: 100%; border: 1px solid #cbd5e1; overflow: hidden; ${pCfg.fitOnePage ? 'page-break-inside: avoid;' : ''} }
       .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
       .msp-gantt-pane { flex: 1 1 auto; min-width: 0; overflow: hidden; }
-      .msp-table { border-collapse: collapse; font-size: 9.5px; width: auto !important; table-layout: auto !important; }
-      .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 1px 5px; box-sizing: border-box; vertical-align: middle; }
+      .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; }
+      .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
       .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 220px; }
-      .msp-table td, .msp-table td span, .msp-table td div { font-size: 9.5px !important; line-height: 1.2; }
+      .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
-      .msp-table tbody td { height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px; }
-      .msp-gantt-header { position: relative; width: 100% !important; height: 34px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
+      .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px !important; }
+      .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
       .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
       .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; white-space: nowrap; overflow: hidden; }
       .msp-gantt-body { position: relative; width: 100% !important; }
       .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #e2e8f0; }
       .msp-grid-col.week-start { border-left: 1px solid #cbd5e1; }
       .msp-gantt-row { position: absolute; left: 0; height: ${PRINT_ROW_H}px !important; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
-      .msp-summary-bar { position: absolute; top: 9px; height: 4px; background: #1e293b; }
-      .msp-task-bar { position: absolute; top: 5px; height: 12px; border-radius: 2px; background: #3b82f6; }
+      .msp-summary-bar { position: absolute; top: ${sumTop}px; height: ${sumH}px; background: #1e293b; }
+      .msp-task-bar { position: absolute; top: ${barTop}px; height: ${barH}px; border-radius: 2px; background: #3b82f6; }
       .msp-task-bar.critical { background: #ef4444; }
-      .msp-milestone-diamond { position: absolute; top: 7px; width: 8px; height: 8px; background: #0f172a; transform: rotate(45deg); }
+      .msp-milestone-diamond { position: absolute; top: ${diaTop}px; width: ${diaSize}px; height: ${diaSize}px; background: #0f172a; transform: rotate(45deg); }
     </style></head><body>
       <div class="prt-hdr">
         <h1>${esc(pCfg.title)}</h1>
-        ${pCfg.workItem ? `<div style="font-size:12.5px; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
+        ${pCfg.workItem ? `<div style="font-size:${pCfg.fitOnePage ? '11px' : '12.5px'}; font-weight:700; margin-top:2px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
         ${pCfg.subtitle ? `<p>${esc(pCfg.subtitle)}</p>` : ''}
       </div>
       ${clone.outerHTML}
