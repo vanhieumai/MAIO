@@ -33,6 +33,55 @@ function toRoman(num) {
   return out;
 }
 
+const TCVN3_MAP = {
+  '¡': 'Ă', '¢': 'Â', '£': 'Ê', '¤': 'Ô', '¥': 'Ơ', '¦': 'Ư', '§': 'Đ',
+  '¨': 'ă', '©': 'â', 'ª': 'ê', '«': 'ô', '¬': 'ơ', '\u00AD': 'ư', '®': 'đ',
+  'µ': 'à', '¶': 'ả', '·': 'ã', '¸': 'á', '¹': 'ạ',
+  '»': 'ằ', '¼': 'ẳ', '½': 'ẵ', '¾': 'ắ', 'Æ': 'ặ',
+  'Ç': 'ầ', 'È': 'ẩ', 'É': 'ẫ', 'Ê': 'ấ', 'Ë': 'ậ',
+  'Ì': 'è', 'Î': 'ẻ', 'Ï': 'ẽ', 'Ð': 'é', 'Ñ': 'ẹ',
+  'Ò': 'ề', 'Ó': 'ể', 'Ô': 'ễ', 'Õ': 'ế', 'Ö': 'ệ',
+  '×': 'ì', 'Ø': 'ỉ', 'Ü': 'ĩ', 'Ý': 'í', 'Þ': 'ị',
+  'ß': 'ò', 'á': 'ỏ', 'â': 'õ', 'ä': 'ọ',
+  'å': 'ồ', 'æ': 'ổ', 'ç': 'ỗ', 'è': 'ố', 'é': 'ộ',
+  'ê': 'ờ', 'ë': 'ở', 'ì': 'ỡ', 'í': 'ớ', 'î': 'ợ',
+  'ï': 'ù', 'ñ': 'ủ', 'ò': 'ũ', 'ó': 'ú', 'ô': 'ụ',
+  'õ': 'ừ', 'ö': 'ử', '÷': 'ữ', 'ø': 'ứ', 'ù': 'ự',
+  'ú': 'ỳ', 'û': 'ỷ', 'ü': 'ỹ', 'ý': 'ý', 'þ': 'ỵ',
+};
+
+const TCVN3_SIGNAL_RE = /[¡¢£¤¥¦§¨©ª«¬®µ¶·¸¹»¼½¾ÆÇÈÉÊËÌÎÏÐÑÒÓÔÕÖ×ØÜÞßäåæçëîïñö÷øûüþ]/;
+
+function fixVietnameseFont(str) {
+  const s = String(str ?? '');
+  if (!s) return '';
+  // Nếu đã có ký tự Unicode tiếng Việt (> \u0100 ngoài trừ ký tự đặc biệt) thì giữ nguyên
+  if (/[\u0102\u0103\u0110\u0111\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/.test(s)) return s;
+  if (!TCVN3_SIGNAL_RE.test(s)) return s;
+  return Array.from(s).map((ch) => TCVN3_MAP[ch] || ch).join('');
+}
+
+function decodeProjectFileText(buf) {
+  const bytes = new Uint8Array(buf);
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+    return new TextDecoder('utf-16le').decode(buf);
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+    return new TextDecoder('utf-16be').decode(buf);
+  }
+  const utf8Text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  const decl = utf8Text.slice(0, 240).toLowerCase();
+  if (decl.includes('encoding="windows-1258"') || decl.includes("encoding='windows-1258'")) {
+    try { return new TextDecoder('windows-1258').decode(buf); } catch (_) { /* ignore */ }
+  }
+  if (utf8Text.includes('\uFFFD') || decl.includes('iso-8859-1') || decl.includes('windows-1252')) {
+    try { return new TextDecoder('windows-1258').decode(buf); } catch (_) {
+      try { return new TextDecoder('windows-1252').decode(buf); } catch (_) { /* ignore */ }
+    }
+  }
+  return utf8Text;
+}
+
 function fmtDate(iso) {
   if (!iso) return '';
   const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -260,8 +309,15 @@ export function renderVbaSchedule(mgr) {
   if (!minDate) minDate = new Date().toISOString().slice(0, 10);
   if (!maxDate || maxDate < minDate) maxDate = addDays(minDate, 20);
   const totalSpan = Math.max(16, diffDays(minDate, maxDate) + 4);
-  const pxPerDay = 20;
-  const ganttW = totalSpan * pxPerDay;
+  const activeZoom = mgr.ganttZoom || (totalSpan > 45 ? 'week' : 'day');
+  const pxPerDay = activeZoom === 'fit'
+    ? Math.max(2, Math.min(20, Math.floor(520 / totalSpan)))
+    : activeZoom === 'month'
+      ? 3.5
+      : activeZoom === 'week'
+        ? 8
+        : 20;
+  const ganttW = Math.round(totalSpan * pxPerDay);
 
   // Gom nhóm Summary Tasks theo (section + groupTitle)
   const groups = [];
@@ -359,6 +415,14 @@ export function renderVbaSchedule(mgr) {
         <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
+        <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
+          ${[
+            { id: 'day', label: 'Ngày' },
+            { id: 'week', label: 'Tuần' },
+            { id: 'month', label: 'Tháng' },
+            { id: 'fit', label: 'Vừa khung' },
+          ].map((z) => `<button type="button" class="vba-gantt-zoom-btn" data-zoom="${z.id}" style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:${activeZoom === z.id ? 'var(--primary)' : 'transparent'}; color:${activeZoom === z.id ? '#fff' : 'var(--text-secondary)'};">${z.label}</button>`).join('')}
+        </div>
       </div>
     </div>
 
@@ -473,11 +537,21 @@ export function renderVbaSchedule(mgr) {
         <div class="msp-gantt-pane">
           <div style="width:${ganttW}px; position:relative;">
             <div class="msp-gantt-header" style="width:${ganttW}px;">
-              ${dayCells.map((dc, i) => dc.isWeekStart ? `
-                <div class="msp-day-hdr week-start" style="left:${i * pxPerDay}px; width:${Math.min(7, dayCells.length - i) * pxPerDay}px; justify-content:center; padding-left:0; text-align:center;">
-                  ${dc.label}
-                </div>
-              ` : '').join('')}
+              ${(() => {
+                const weekStep = pxPerDay < 5 ? 4 : pxPerDay < 10 ? 2 : 1;
+                let weekCounter = 0;
+                return dayCells.map((dc, i) => {
+                  if (!dc.isWeekStart) return '';
+                  const showLabel = weekCounter % weekStep === 0;
+                  weekCounter += 1;
+                  const spanDays = Math.min(7 * weekStep, dayCells.length - i);
+                  return showLabel ? `
+                    <div class="msp-day-hdr week-start" style="left:${i * pxPerDay}px; width:${spanDays * pxPerDay}px; justify-content:center; padding-left:0; text-align:center;">
+                      ${dc.label}
+                    </div>
+                  ` : '';
+                }).join('');
+              })()}
             </div>
 
             <div class="msp-gantt-body" style="position:relative; width:${ganttW}px; height:${totalBodyHeight}px;">
@@ -900,6 +974,53 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
+  root.querySelectorAll('.vba-gantt-zoom-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mgr.ganttZoom = btn.getAttribute('data-zoom') || 'week';
+      mgr.render();
+    });
+  });
+
+  // Giữ header bảng & header Gantt luôn dính ngay dưới tabbar khi cuộn trang xuống
+  if (mgr._schStickyScrollCleanup) {
+    mgr._schStickyScrollCleanup();
+    mgr._schStickyScrollCleanup = null;
+  }
+  const splitWrapEl = root.querySelector('.msp-split-wrap');
+  const theadStickEl = root.querySelector('.msp-table thead');
+  const ganttHdrStickEl = root.querySelector('.msp-gantt-header');
+  if (splitWrapEl && theadStickEl && ganttHdrStickEl) {
+    const updateStickyHeaders = () => {
+      if (!document.body.contains(splitWrapEl)) return;
+      const tabbarEl = document.querySelector('.hscl-tabbar') || document.querySelector('.top-nav') || document.querySelector('header');
+      const stickyTop = tabbarEl ? Math.max(0, tabbarEl.getBoundingClientRect().bottom) : 0;
+      const wrapRect = splitWrapEl.getBoundingClientRect();
+      const hdrH = theadStickEl.getBoundingClientRect().height || 36;
+      if (wrapRect.top < stickyTop && wrapRect.bottom > stickyTop + hdrH + 24) {
+        const dy = Math.min(stickyTop - wrapRect.top, wrapRect.height - hdrH);
+        theadStickEl.style.transform = `translateY(${dy}px)`;
+        theadStickEl.style.position = 'relative';
+        theadStickEl.style.zIndex = '20';
+        theadStickEl.style.boxShadow = '0 2px 6px rgba(15,23,42,0.08)';
+        ganttHdrStickEl.style.transform = `translateY(${dy}px)`;
+        ganttHdrStickEl.style.zIndex = '20';
+        ganttHdrStickEl.style.boxShadow = '0 2px 6px rgba(15,23,42,0.08)';
+      } else {
+        theadStickEl.style.transform = '';
+        theadStickEl.style.boxShadow = '';
+        ganttHdrStickEl.style.transform = '';
+        ganttHdrStickEl.style.boxShadow = '';
+      }
+    };
+    window.addEventListener('scroll', updateStickyHeaders, true);
+    window.addEventListener('resize', updateStickyHeaders);
+    requestAnimationFrame(updateStickyHeaders);
+    mgr._schStickyScrollCleanup = () => {
+      window.removeEventListener('scroll', updateStickyHeaders, true);
+      window.removeEventListener('resize', updateStickyHeaders);
+    };
+  }
+
   // Đồng bộ chính xác chiều cao header & từng dòng giữa bảng trái và biểu đồ Gantt phải
   const syncMspGanttGeometry = () => {
     const theadEl = root.querySelector('.msp-table thead');
@@ -1198,7 +1319,7 @@ export function bindVbaSchedule(mgr, root) {
     taskEls.forEach((el) => {
       const uid = getTag(el, 'UID');
       const outlineLevel = Number(getTag(el, 'OutlineLevel') || 0);
-      const name = getTag(el, 'Name');
+      const name = fixVietnameseFont(getTag(el, 'Name'));
       if (!name || uid === '0' || outlineLevel === 0) return;
 
       const isSummary = getTag(el, 'Summary') === '1';
@@ -1232,7 +1353,7 @@ export function bindVbaSchedule(mgr, root) {
         locationCode: sec === 'A' ? 'VL' : 'MG',
         docNo: '',
         name,
-        testContent: getTag(el, 'Notes') || '',
+        testContent: fixVietnameseFont(getTag(el, 'Notes') || ''),
         startDate: startIso,
         days,
         endDate: days === 0 ? startIso : endIso,
@@ -1307,7 +1428,7 @@ export function bindVbaSchedule(mgr, root) {
       }
 
       if (lowerName.endsWith('.xml') || (!isOle2Mpp && lowerName.endsWith('.mpp'))) {
-        const text = new TextDecoder('utf-8').decode(buf);
+        const text = decodeProjectFileText(buf);
         if (text.includes('<Project') && text.includes('<Task')) {
           const importedXml = parseMsProjectXmlText(text);
           if (!importedXml.length) {
@@ -1372,11 +1493,11 @@ export function bindVbaSchedule(mgr, root) {
 
         for (let i = hdrIdx + 1; i < raw.length; i++) {
           const r = raw[i];
-          const taskName = String(r[cName] || '').trim();
+          const taskName = fixVietnameseFont(String(r[cName] || '').trim());
           if (!taskName) continue;
           const secRaw = String(r[cSec] || '').trim().toUpperCase();
           const section = secRaw === 'A' ? 'A' : 'B';
-          const groupTitle = String(r[cGrp] || '').trim() || (section === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
+          const groupTitle = fixVietnameseFont(String(r[cGrp] || '').trim()) || (section === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
           const locationCode = String(r[cVt] || '').trim() || (section === 'A' ? 'VL' : 'MG');
           const start = toIso(r[cStart]) || new Date().toISOString().slice(0, 10);
           const end = toIso(r[cEnd]) || start;
@@ -1405,7 +1526,7 @@ export function bindVbaSchedule(mgr, root) {
         raw.forEach((r, i) => {
           const c0 = String(r[0] || '').trim();
           const c3 = String(r[3] || '').trim();
-          const c5 = String(r[5] || '').trim();
+          const c5 = fixVietnameseFont(String(r[5] || '').trim());
           if (c0 === 'A' || c0 === 'B') { curSection = c0; return; }
           if (/^(I|II|III|IV|V|VI)$/i.test(c0) && c5) { curGroupTitle = c5; return; }
           if (c5 && c3) {
@@ -1419,7 +1540,7 @@ export function bindVbaSchedule(mgr, root) {
               locationCode: c3,
               docNo: String(r[4] || '').trim(),
               name: c5,
-              testContent: String(r[6] || '').trim(),
+              testContent: fixVietnameseFont(String(r[6] || '').trim()),
               startDate: start,
               days: Math.max(1, diffDays(start, end) + 1),
               endDate: end,
