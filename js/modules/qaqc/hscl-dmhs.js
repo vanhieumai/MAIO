@@ -183,11 +183,15 @@ export function syncDmhsFromSchedule(mgr) {
     const hasTest = Boolean(String(t.testContent || '').trim());
 
     const prev = prevByTaskId.get(t.id);
-    const sampleDate = isMat || hasTest ? start : '';
+    const hasCustomMat = typeof t.hasMaterialSample === 'boolean' ? t.hasMaterialSample : (isMat || hasTest);
+    const defaultSampleDate = hasCustomMat ? start : '';
     const resultOffset = loc === 'CP' ? 28 : 1;
-    const resultDate = isMat || hasTest ? addDays(start, resultOffset) : '';
-    const reqDate = isMat ? (resultDate || end) : end;
-    const accDate = isMat ? (resultDate || end) : end;
+    const defaultResultDate = hasCustomMat ? addDays(start, resultOffset) : '';
+    const resolvedSampleDate = t.sampleDate || (prev?.manualDates ? prev.sampleDate : defaultSampleDate);
+    const resolvedResultDate = t.resultDate || (prev?.manualDates ? prev.resultDate : defaultResultDate);
+    const resolvedSampleAccDate = t.sampleAccDate || resolvedResultDate || '';
+    const resolvedReqDate = t.reqDate || (prev?.manualDates ? prev.reqDate : (isMat ? (resolvedResultDate || end) : end));
+    const resolvedAccDate = t.accDate || (prev?.manualDates ? prev.accDate : (isMat ? (resolvedResultDate || end) : end));
 
     return {
       id: prev?.id || `DMHS-${t.id || idx}`,
@@ -200,12 +204,14 @@ export function syncDmhsFromSchedule(mgr) {
       locationCode: loc,
       docNo: autoNo,
       name: t.name || '',
-      testContent: t.testContent || '',
-      sampleDate: prev?.manualDates ? prev.sampleDate : sampleDate,
-      resultDate: prev?.manualDates ? prev.resultDate : resultDate,
-      reqDate: prev?.manualDates ? prev.reqDate : reqDate,
-      accDate: prev?.manualDates ? prev.accDate : accDate,
-      manualDates: Boolean(prev?.manualDates),
+      testContent: t.sampleName || t.testContent || '',
+      hasMaterialSample: hasCustomMat,
+      sampleDate: hasCustomMat ? resolvedSampleDate : '',
+      resultDate: hasCustomMat ? resolvedResultDate : '',
+      sampleAccDate: hasCustomMat ? resolvedSampleAccDate : '',
+      reqDate: resolvedReqDate,
+      accDate: resolvedAccDate,
+      manualDates: Boolean(prev?.manualDates || t.reqDate || t.accDate || t.sampleDate || t.resultDate || t.sampleAccDate),
     };
   });
 
@@ -308,14 +314,12 @@ export function renderVbaSchedule(mgr) {
         <button type="button" id="vba-sch-import" class="button button-outline button-sm"><i class="fa-solid fa-file-import"></i> Nhập Excel</button>
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
-        <button type="button" id="vba-sch-add" class="button button-outline button-sm"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
-        <button type="button" id="vba-sch-sync-dmhs" class="hscl-btn-accent"><i class="fa-solid fa-bolt"></i> Đồng bộ DMHS (${dmhsCount})</button>
       </div>
     </div>
 
     ${tasks.length === 0 ? `
       <div class="hscl-settings-card" style="text-align:center; padding:36px; color:var(--text-muted);">
-        Chưa có công việc nào. Bấm <strong>Nạp mẫu</strong>, <strong>Nhập Excel</strong> hoặc <strong>+ Thêm dòng</strong> để lập tiến độ MS Project.
+        Chưa có công việc nào. Bấm <strong>Nạp mẫu</strong>, <strong>Nhập Excel</strong> hoặc <strong>Thêm nhóm</strong> để lập tiến độ MS Project.
       </div>
     ` : `
       <div class="msp-split-wrap">
@@ -332,7 +336,7 @@ export function renderVbaSchedule(mgr) {
                 <th style="width:108px;">Start</th>
                 <th style="width:82px;">Finish</th>
                 <th style="width:74px;">Phụ thuộc</th>
-                <th style="width:38px;"></th>
+                <th style="width:66px; text-align:center;">HS / Xóa</th>
               </tr>
             </thead>
             <tbody>
@@ -384,8 +388,20 @@ export function renderVbaSchedule(mgr) {
                     <td><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:104px;"></td>
                     <td style="font-size:0.74rem; white-space:nowrap;">${fmtDate(t.endDate)}</td>
                     <td><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:66px;"></td>
-                    <td style="text-align:center;">
-                      <button type="button" class="button button-outline button-sm vba-sch-del" data-idx="${t.rawIdx}" style="padding:2px 5px; color:var(--danger);"><i class="fa-solid fa-trash"></i></button>
+                    <td style="text-align:center; white-space:nowrap;">
+                      ${(() => {
+                        const hasQc = Boolean(t.hasMaterialSample || t.sampleDate || t.resultDate || t.sampleAccDate || t.reqDate || t.accDate || t.sampleName || t.testContent);
+                        const tipParts = [];
+                        if (t.sampleName || t.testContent) tipParts.push(`Mẫu: ${t.sampleName || t.testContent}`);
+                        if (t.sampleDate) tipParts.push(`Lấy mẫu: ${fmtDate(t.sampleDate)}`);
+                        if (t.resultDate) tipParts.push(`Kết quả: ${fmtDate(t.resultDate)}`);
+                        if (t.sampleAccDate) tipParts.push(`NT mẫu: ${fmtDate(t.sampleAccDate)}`);
+                        if (t.reqDate) tipParts.push(`YC NT CV: ${fmtDate(t.reqDate)}`);
+                        if (t.accDate) tipParts.push(`NT CV: ${fmtDate(t.accDate)}`);
+                        const tip = tipParts.length ? tipParts.join(' | ') : 'Thiết lập ngày lấy mẫu vật liệu & nghiệm thu công việc';
+                        return `<button type="button" class="button button-outline button-sm vba-sch-qc-meta" data-idx="${t.rawIdx}" style="padding:2px 5px; margin-right:3px; ${hasQc ? 'color:#059669; border-color:#86efac; background:#f0fdf4;' : ''}" title="${esc(tip)}"><i class="fa-solid fa-clipboard-check"></i></button>`;
+                      })()}
+                      <button type="button" class="button button-outline button-sm vba-sch-del" data-idx="${t.rawIdx}" style="padding:2px 5px; color:var(--danger);" title="Xóa công việc"><i class="fa-solid fa-trash"></i></button>
                     </td>
                   </tr>
                 `;
@@ -460,29 +476,6 @@ export function bindVbaSchedule(mgr, root) {
     mgr.saveLocal();
     mgr.render();
     mgr.showToast('Đã nạp tiến độ mẫu & tự động đồng bộ DMHS!', 'success');
-  });
-
-  root.querySelector('#vba-sch-add')?.addEventListener('click', () => {
-    if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
-    const last = mgr.data.scheduleTasks[mgr.data.scheduleTasks.length - 1];
-    const start = last?.endDate || new Date().toISOString().slice(0, 10);
-    mgr.data.scheduleTasks.push({
-      id: `SCH-${Date.now()}`,
-      section: last?.section || 'B',
-      groupCode: last?.groupCode || 'I',
-      groupTitle: last?.groupTitle || 'PHẦN MÓNG',
-      locationCode: last?.locationCode || 'MG',
-      docNo: '',
-      name: 'Công việc mới',
-      testContent: '',
-      dep: '',
-      startDate: start,
-      days: 1,
-      endDate: start,
-    });
-    syncDmhsFromSchedule(mgr);
-    mgr.saveLocal();
-    mgr.render();
   });
 
   const openScheduleGroupModal = ({ mode, initialSection = 'B', initialTitle = '', initialLoc = 'TH', onSubmit }) => {
@@ -775,6 +768,116 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
+  root.querySelectorAll('.vba-sch-qc-meta').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-idx'));
+      const task = mgr.data.scheduleTasks?.[idx];
+      if (!task) return;
+      document.getElementById('hscl-sch-qc-modal')?.remove();
+      const isMatChecked = typeof task.hasMaterialSample === 'boolean'
+        ? task.hasMaterialSample
+        : Boolean((task.section || 'B') === 'A' || task.sampleName || task.testContent || task.sampleDate || task.resultDate || task.sampleAccDate);
+      const dlg = document.createElement('div');
+      dlg.id = 'hscl-sch-qc-modal';
+      dlg.className = 'modal-overlay';
+      dlg.innerHTML = `
+        <div class="modal-container" style="max-width: 560px; width: 94vw;">
+          <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-clipboard-check" style="color: var(--primary); margin-right: 6px;"></i>Hồ sơ Nghiệm thu &amp; Lấy mẫu</h3>
+              <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">${esc(task.name || 'Công việc')} (${fmtDate(task.startDate)} → ${fmtDate(task.endDate)})</div>
+            </div>
+            <button type="button" class="btn-close-sch-qc" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+          </div>
+          <form id="form-hscl-sch-qc">
+            <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 14px;">
+              <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px;">
+                <div style="font-size: 0.8rem; font-weight: 700; color: var(--text-main); margin-bottom: 8px;"><i class="fa-solid fa-check-double" style="color: #2563eb; margin-right: 5px;"></i>Nghiệm thu công việc</div>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+                  <div>
+                    <label style="display: block; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Ngày yêu cầu nghiệm thu CV</label>
+                    <input type="date" id="inp-qc-req-date" value="${esc(task.reqDate || task.endDate || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.82rem; box-sizing: border-box;">
+                  </div>
+                  <div>
+                    <label style="display: block; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Ngày nghiệm thu công việc</label>
+                    <input type="date" id="inp-qc-acc-date" value="${esc(task.accDate || task.endDate || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.82rem; box-sizing: border-box;">
+                  </div>
+                </div>
+              </div>
+
+              <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 700; color: var(--text-main); cursor: pointer;">
+                  <input type="checkbox" id="chk-qc-has-mat" ${isMatChecked ? 'checked' : ''}>
+                  <span>Công việc có liên quan đến Vật liệu / Lấy mẫu thí nghiệm</span>
+                </label>
+                <div id="qc-mat-fields" style="display: ${isMatChecked ? 'flex' : 'none'}; flex-direction: column; gap: 10px;">
+                  <div>
+                    <label style="display: block; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Loại mẫu / Vật liệu lấy mẫu</label>
+                    <input type="text" id="inp-qc-sample-name" value="${esc(task.sampleName || task.testContent || '')}" placeholder="VD: Bê tông thương phẩm M300, Thép D16, Gạch không nung..." style="width: 100%; padding: 7px 9px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.82rem; box-sizing: border-box;">
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;">
+                    <div>
+                      <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Ngày lấy mẫu</label>
+                      <input type="date" id="inp-qc-sample-date" value="${esc(task.sampleDate || task.startDate || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.8rem; box-sizing: border-box;">
+                    </div>
+                    <div>
+                      <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Ngày có kết quả</label>
+                      <input type="date" id="inp-qc-result-date" value="${esc(task.resultDate || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.8rem; box-sizing: border-box;">
+                    </div>
+                    <div>
+                      <label style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px;">Ngày nghiệm thu mẫu</label>
+                      <input type="date" id="inp-qc-sample-acc-date" value="${esc(task.sampleAccDate || '')}" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); color: var(--text-main); font-size: 0.8rem; box-sizing: border-box;">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+              <button type="button" class="button button-outline button-sm btn-close-sch-qc">Đóng</button>
+              <button type="submit" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu &amp; Đồng bộ DMHS</button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(dlg);
+      const closeDlg = () => dlg.remove();
+      dlg.querySelectorAll('.btn-close-sch-qc').forEach((b) => b.addEventListener('click', closeDlg));
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+
+      const matChk = dlg.querySelector('#chk-qc-has-mat');
+      const matWrap = dlg.querySelector('#qc-mat-fields');
+      matChk?.addEventListener('change', () => {
+        if (matWrap) matWrap.style.display = matChk.checked ? 'flex' : 'none';
+      });
+
+      dlg.querySelector('#form-hscl-sch-qc')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const hasMat = Boolean(matChk?.checked);
+        task.reqDate = dlg.querySelector('#inp-qc-req-date')?.value || '';
+        task.accDate = dlg.querySelector('#inp-qc-acc-date')?.value || '';
+        task.hasMaterialSample = hasMat;
+        if (hasMat) {
+          task.sampleName = dlg.querySelector('#inp-qc-sample-name')?.value?.trim() || '';
+          task.testContent = task.sampleName;
+          task.sampleDate = dlg.querySelector('#inp-qc-sample-date')?.value || '';
+          task.resultDate = dlg.querySelector('#inp-qc-result-date')?.value || '';
+          task.sampleAccDate = dlg.querySelector('#inp-qc-sample-acc-date')?.value || '';
+        } else {
+          task.sampleName = '';
+          task.testContent = '';
+          task.sampleDate = '';
+          task.resultDate = '';
+          task.sampleAccDate = '';
+        }
+        syncDmhsFromSchedule(mgr);
+        mgr.saveLocal();
+        closeDlg();
+        mgr.render();
+        mgr.showToast('Đã lưu thông tin lấy mẫu & nghiệm thu, tự động đồng bộ DMHS!', 'success');
+      });
+    });
+  });
+
   root.querySelectorAll('.vba-sch-del').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.getAttribute('data-idx'));
@@ -786,14 +889,6 @@ export function bindVbaSchedule(mgr, root) {
       mgr.saveLocal();
       mgr.render();
     });
-  });
-
-  root.querySelector('#vba-sch-sync-dmhs')?.addEventListener('click', () => {
-    const rows = syncDmhsFromSchedule(mgr);
-    mgr.saveLocal();
-    mgr.activeTab = 'dmhs';
-    mgr.render();
-    mgr.showToast(`Đã đồng bộ ${rows.length} đầu mục sang Danh mục Hồ sơ (DMHS)!`, 'success');
   });
 
   root.querySelector('#vba-sch-export-xlsx')?.addEventListener('click', () => exportProjectExcel(mgr));
