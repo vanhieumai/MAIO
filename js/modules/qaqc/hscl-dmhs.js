@@ -2059,15 +2059,21 @@ export function bindVbaSchedule(mgr, root) {
       mgr.showToast('Chưa có dữ liệu tiến độ để in.', 'warning');
       return;
     }
+    const PRINT_ROW_H = 22;
+    const oldRowH = splitEl.querySelector('.msp-gantt-row')?.getBoundingClientRect().height
+      || splitEl.querySelector('.msp-table tbody tr')?.getBoundingClientRect().height
+      || 36;
+    const scaleY = oldRowH > 0 ? (PRINT_ROW_H / oldRowH) : (PRINT_ROW_H / 36);
+
     const pCfg = getSchedulePrintConfig();
     const clone = splitEl.cloneNode(true);
-    // Chuyển giá trị input sang text tĩnh gọn đẹp khi in, bỏ cột checkbox/kéo/nút thao tác
+    // Chuyển giá trị input sang text tĩnh gọn đẹp khi in, bỏ cột checkbox/kéo/phụ thuộc/HS/nút thao tác
     clone.querySelectorAll('input').forEach((inp) => {
       const span = document.createElement('span');
       const val = inp.type === 'date' ? fmtDate(inp.value) : inp.value;
       span.textContent = val || '';
       span.style.cssText = inp.getAttribute('data-field') === 'name'
-        ? 'font-weight:600; display:block;'
+        ? 'font-weight:400; display:block; overflow:hidden; text-overflow:ellipsis;'
         : 'display:block; text-align:center;';
       inp.replaceWith(span);
     });
@@ -2078,25 +2084,81 @@ export function bindVbaSchedule(mgr, root) {
       else el.style.display = 'none';
     });
     clone.querySelectorAll('.msp-table thead th').forEach((th, i) => {
-      if (i === 0 || i === 1 || i === 8) th.style.display = 'none';
+      if (i === 0 || i === 1 || i === 7 || i === 8) th.style.display = 'none';
     });
     clone.querySelectorAll('.msp-table tbody tr').forEach((tr) => {
+      tr.style.height = `${PRINT_ROW_H}px`;
       const cells = tr.querySelectorAll('td');
       if (cells[0]) cells[0].style.display = 'none';
       if (cells[1]) cells[1].style.display = 'none';
-      if (tr.classList.contains('msp-task-row') && cells[8]) cells[8].style.display = 'none';
-      if (tr.classList.contains('msp-summary-row') && cells[7]) cells[7].style.display = 'none';
+      if (tr.classList.contains('msp-task-row')) {
+        if (cells[7]) cells[7].style.display = 'none';
+        if (cells[8]) cells[8].style.display = 'none';
+      }
+      if ((tr.classList.contains('msp-summary-row') || tr.classList.contains('msp-section-row')) && cells[7]) {
+        cells[7].style.display = 'none';
+      }
     });
 
+    // Thu hẹp chiều cao các dòng Gantt & scale tọa độ Y đường nối SVG cho khớp 100%
+    const ganttRows = clone.querySelectorAll('.msp-gantt-row');
+    ganttRows.forEach((gr, idx) => {
+      gr.style.top = `${idx * PRINT_ROW_H}px`;
+      gr.style.height = `${PRINT_ROW_H}px`;
+    });
+    const ganttBody = clone.querySelector('.msp-gantt-body');
+    if (ganttBody) {
+      const totalH = ganttRows.length * PRINT_ROW_H;
+      ganttBody.style.height = `${totalH}px`;
+      const svg = ganttBody.querySelector('.msp-gantt-svg');
+      if (svg) {
+        svg.style.height = `${totalH}px`;
+        svg.setAttribute('height', String(totalH));
+        svg.querySelectorAll('path').forEach((p) => {
+          const d = p.getAttribute('d');
+          if (!d) return;
+          const scaledD = d.replace(/([MLHV])\s*([^MLHVZ]+)/gi, (_, cmd, coords) => {
+            const c = cmd.toUpperCase();
+            const nums = coords.trim().split(/[\s,]+/);
+            if (c === 'M' || c === 'L') {
+              for (let k = 1; k < nums.length; k += 2) {
+                const y = parseFloat(nums[k]);
+                if (!Number.isNaN(y)) nums[k] = (y * scaleY).toFixed(1);
+              }
+              return `${cmd} ${nums.join(' ')} `;
+            }
+            if (c === 'V') {
+              return `${cmd} ${nums.map((n) => {
+                const y = parseFloat(n);
+                return Number.isNaN(y) ? n : (y * scaleY).toFixed(1);
+              }).join(' ')} `;
+            }
+            return `${cmd} ${coords} `;
+          });
+          p.setAttribute('d', scaledD.trim());
+        });
+        svg.querySelectorAll('polygon').forEach((poly) => {
+          const pts = poly.getAttribute('points');
+          if (!pts) return;
+          const scaledPts = pts.trim().split(/\s+/).map((pt) => {
+            const [xStr, yStr] = pt.split(',');
+            const y = parseFloat(yStr);
+            return Number.isNaN(y) ? pt : `${xStr},${(y * scaleY).toFixed(1)}`;
+          }).join(' ');
+          poly.setAttribute('points', scaledPts);
+        });
+      }
+    }
+
     const signersHtml = pCfg.signers.length ? `
-      <div style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:22px; page-break-inside:avoid; text-align:center;">
+      <div style="display:grid; grid-template-columns: repeat(${pCfg.signers.length}, minmax(0, 1fr)); gap:16px; margin-top:20px; page-break-inside:avoid; text-align:center;">
         ${pCfg.signers.map((s) => `
           <div>
-            ${s.company ? `<div style="font-weight:800; font-size:11px; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
-            <div style="font-weight:700; font-size:11px; text-transform:uppercase;">${esc(s.role)}</div>
-            <div style="font-style:italic; font-size:10px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
-            <div style="height:56px;"></div>
-            <div style="font-weight:700; font-size:11px;">${esc(s.name)}</div>
+            ${s.company ? `<div style="font-weight:700; font-size:10.5px; text-transform:uppercase; margin-bottom:2px;">${esc(s.company)}</div>` : ''}
+            <div style="font-weight:700; font-size:10.5px; text-transform:uppercase;">${esc(s.role)}</div>
+            <div style="font-style:italic; font-size:9.5px; color:#64748b; margin-top:2px;">(Ký, ghi rõ họ tên)</div>
+            <div style="height:52px;"></div>
+            <div style="font-weight:700; font-size:10.5px;">${esc(s.name)}</div>
           </div>
         `).join('')}
       </div>
@@ -2109,31 +2171,35 @@ export function bindVbaSchedule(mgr, root) {
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title></title><style>
       ${pageSizeRule}
-      body { font-family: "Segoe UI", Tahoma, "Times New Roman", sans-serif; margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      * { font-family: "Segoe UI", Tahoma, "Times New Roman", sans-serif; box-sizing: border-box; }
+      body { margin: 0; padding: 10mm; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .prt-hdr { text-align: center; margin-bottom: 10px; }
       .prt-hdr h1 { margin: 0; font-size: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
-      .prt-hdr p { margin: 3px 0 0; font-size: 11px; color: #475569; }
+      .prt-hdr p { margin: 3px 0 0; font-size: 10.5px; color: #475569; }
       .msp-split-wrap { display: flex; border: 1px solid #cbd5e1; }
       .msp-grid-pane { flex: 0 0 auto; border-right: 1px solid #94a3b8; }
       .msp-gantt-pane { flex: 1; overflow: visible; }
-      .msp-table { border-collapse: collapse; font-size: 10px; width: auto !important; table-layout: auto !important; }
-      .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 2px 5px; height: 28px; box-sizing: border-box; }
-      .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 38px; }
-      .msp-gantt-header { position: relative; height: 38px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
-      .msp-month-hdr { position: absolute; top: 0; height: 18px; font-size: 9px; font-weight: 800; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; }
-      .msp-day-hdr { position: absolute; top: 18px; bottom: 0; font-size: 8px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; }
+      .msp-table { border-collapse: collapse; font-size: 9.5px; width: auto !important; table-layout: auto !important; }
+      .msp-table th, .msp-table td { border: 1px solid #cbd5e1; padding: 1px 5px; box-sizing: border-box; vertical-align: middle; }
+      .msp-table td, .msp-table td span, .msp-table td div { font-size: 9.5px !important; line-height: 1.2; }
+      .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
+      .msp-table tbody td { height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px; }
+      .msp-gantt-header { position: relative; height: 34px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
+      .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; box-sizing: border-box; }
+      .msp-day-hdr { position: absolute; top: 17px; bottom: 0; font-size: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; border-left: 1px solid #cbd5e1; }
       .msp-gantt-body { position: relative; }
       .msp-grid-col { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #e2e8f0; }
       .msp-grid-col.week-start { border-left: 1px solid #cbd5e1; }
-      .msp-gantt-row { position: absolute; left: 0; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
-      .msp-summary-bar { position: absolute; top: 11px; height: 5px; background: #1e293b; }
-      .msp-task-bar { position: absolute; top: 7px; height: 14px; border-radius: 3px; background: #3b82f6; }
+      .msp-gantt-row { position: absolute; left: 0; height: ${PRINT_ROW_H}px !important; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
+      .msp-summary-bar { position: absolute; top: 9px; height: 4px; background: #1e293b; }
+      .msp-task-bar { position: absolute; top: 5px; height: 12px; border-radius: 2px; background: #3b82f6; }
       .msp-task-bar.critical { background: #ef4444; }
-      .msp-milestone-diamond { position: absolute; top: 9px; width: 9px; height: 9px; background: #0f172a; transform: rotate(45deg); }
+      .msp-milestone-diamond { position: absolute; top: 7px; width: 8px; height: 8px; background: #0f172a; transform: rotate(45deg); }
     </style></head><body>
       <div class="prt-hdr">
         <h1>${esc(pCfg.title)}</h1>
-        ${pCfg.workItem ? `<div style="font-size:13px; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
+        ${pCfg.workItem ? `<div style="font-size:12.5px; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
         ${pCfg.subtitle ? `<p>${esc(pCfg.subtitle)}</p>` : ''}
       </div>
       ${clone.outerHTML}
