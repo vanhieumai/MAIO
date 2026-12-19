@@ -229,7 +229,7 @@ function remapPredecessorsAfterMove(tasks, oldOrderIds) {
  * Tự động sinh toàn bộ Danh mục Hồ sơ (DMHS) từ bảng Tiến độ (Project)
  */
 export function syncDmhsFromSchedule(mgr) {
-  const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  const tasks = getActiveScheduleRef(mgr).tasks;
   computeProjectSchedule(tasks);
   const existingDmhs = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
   const prevByTaskId = new Map(existingDmhs.map((r) => [r.taskId, r]));
@@ -293,9 +293,55 @@ export function syncDmhsFromSchedule(mgr) {
   return nextDmhs;
 }
 
+// ==================== HELPER: QUẢN LÝ NHIỀU TIẾN ĐỘ (HSCL + TIẾN ĐỘ LẺ) ====================
+function getActiveScheduleRef(mgr) {
+  if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
+  if (!Array.isArray(mgr.data.standaloneSchedules)) mgr.data.standaloneSchedules = [];
+  const activeId = mgr.activeScheduleId || 'hscl';
+  if (activeId !== 'hscl') {
+    const found = mgr.data.standaloneSchedules.find((s) => s.id === activeId);
+    if (found) {
+      if (!Array.isArray(found.tasks)) found.tasks = [];
+      return {
+        isHscl: false,
+        id: found.id,
+        name: found.name || 'Tiến độ thi công lẻ',
+        meta: found,
+        tasks: found.tasks,
+        setTasks: (arr) => { found.tasks = arr; },
+        getPrintConfig: () => found.printConfig,
+        setPrintConfig: (c) => { found.printConfig = c; },
+      };
+    }
+    mgr.activeScheduleId = 'hscl';
+  }
+  return {
+    isHscl: true,
+    id: 'hscl',
+    name: 'Tiến độ HSCL (Liên kết DMHS)',
+    meta: null,
+    tasks: mgr.data.scheduleTasks,
+    setTasks: (arr) => { mgr.data.scheduleTasks = arr; },
+    getPrintConfig: () => mgr.data.schedulePrintConfig,
+    setPrintConfig: (c) => { mgr.data.schedulePrintConfig = c; },
+  };
+}
+
+function commitScheduleChange(mgr) {
+  const ref = getActiveScheduleRef(mgr);
+  computeProjectSchedule(ref.tasks);
+  if (ref.isHscl) {
+    syncDmhsFromSchedule(mgr);
+  } else if (ref.meta) {
+    ref.meta.updatedAt = new Date().toISOString();
+  }
+}
+
 // ==================== TAB 3: TIẾN ĐỘ (MS PROJECT) ====================
 export function renderVbaSchedule(mgr) {
-  const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  const activeRef = getActiveScheduleRef(mgr);
+  const standaloneList = Array.isArray(mgr.data.standaloneSchedules) ? mgr.data.standaloneSchedules : [];
+  const tasks = activeRef.tasks;
   const { computed } = computeProjectSchedule(tasks);
   const dmhsCount = (mgr.data.dmhsRows || []).length;
   const collapsedGroups = mgr.collapsedScheduleGroups || new Set();
@@ -344,11 +390,21 @@ export function renderVbaSchedule(mgr) {
   ['A', 'B'].forEach((secCode) => {
     const secGroups = groups.filter((g) => (g.section === 'A' ? 'A' : 'B') === secCode);
     if (!secGroups.length) return;
+    let secMinStart = '';
+    let secMaxEnd = '';
+    secGroups.forEach((g) => {
+      if (g.minStart && (!secMinStart || g.minStart < secMinStart)) secMinStart = g.minStart;
+      if (g.maxEnd && (!secMaxEnd || g.maxEnd > secMaxEnd)) secMaxEnd = g.maxEnd;
+    });
+    const secDays = secMinStart && secMaxEnd ? Math.max(1, diffDays(secMinStart, secMaxEnd) + 1) : 0;
     visibleRows.push({
       type: 'section',
       section: secCode,
       showCode: hasBothSections,
       title: secCode === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC',
+      minStart: secMinStart,
+      maxEnd: secMaxEnd,
+      days: secDays,
     });
 
     const rootTree = { children: [], childMap: new Map() };
@@ -461,70 +517,89 @@ export function renderVbaSchedule(mgr) {
   }
   const totalBodyHeight = visibleRows.length * rowHeight;
 
-  const undoCount = Array.isArray(mgr.scheduleUndoStack) ? mgr.scheduleUndoStack.length : 0;
+  const undoStack = mgr.scheduleUndoById?.[activeRef.id] || [];
+  const undoCount = undoStack.length;
 
   return `
     <div class="hscl-breadcrumb">Hồ sơ chất lượng &rsaquo; 3. Tiến độ (MS Project)</div>
-    <div class="hscl-page-header">
+    <div class="hscl-page-header" style="margin-bottom:8px;">
       <div>
-        <h1 class="hscl-page-title">Tiến độ công việc (MS Project)</h1>
+        <h1 class="hscl-page-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span>Tiến độ công việc (MS Project)</span>
+          <span style="font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; ${activeRef.isHscl ? 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;' : 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;'}">
+            ${activeRef.isHscl ? '<i class="fa-solid fa-link"></i> Liên kết DMHS (HSCL)' : '<i class="fa-solid fa-eye"></i> Tiến độ lẻ (Theo dõi riêng)'}
+          </span>
+        </h1>
         <p class="hscl-page-subtitle">Kéo thả tay nắm <code>⋮⋮</code> để sắp xếp công việc; nhập <code>Phụ thuộc</code> (VD: <code>7FS</code>, <code>8FF</code>, <code>5SS+2</code>) để tự động tính lịch &amp; đường găng đỏ.</p>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="vba-sch-del-selected" class="button button-outline button-sm" style="display:none; color:#dc2626; border-color:#fca5a5; background:#fef2f2;" title="Xóa các công việc đã tick chọn">
-          <i class="fa-solid fa-trash"></i> Xóa đã chọn (<span id="vba-sch-sel-count">0</span>)
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <select id="vba-sch-selector" title="Chọn bảng tiến độ đang xem" style="padding:5px 9px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); color:var(--text-main); font-size:0.78rem; font-weight:700; max-width:250px;">
+          <option value="hscl" ${activeRef.isHscl ? 'selected' : ''}>★ Tiến độ HSCL (Liên kết DMHS)</option>
+          ${standaloneList.map((s) => `<option value="${esc(s.id)}" ${activeRef.id === s.id ? 'selected' : ''}>${esc(s.name)} (${Array.isArray(s.tasks) ? s.tasks.length : 0})</option>`).join('')}
+        </select>
+        <button type="button" id="vba-sch-new-standalone" class="button button-outline button-sm" style="color:#7c3aed; border-color:#ddd6fe; background:#f5f3ff;" title="Tạo bảng tiến độ thi công lẻ mới (không liên kết DMHS)">
+          <i class="fa-solid fa-plus"></i> Tiến độ lẻ
         </button>
-        <button type="button" id="vba-sch-undo" class="button button-outline button-sm" ${undoCount === 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : 'style="color:#b45309; border-color:#fcd34d; background:#fffbeb;"'} title="Hoàn tác thao tác vừa thực hiện (Ctrl+Z)">
-          <i class="fa-solid fa-rotate-left"></i> Quay lại${undoCount > 0 ? ` (${undoCount})` : ''}
+        <button type="button" id="vba-sch-manage-list" class="button button-outline button-sm" title="Quản lý danh sách các bảng tiến độ">
+          <i class="fa-solid fa-list-check"></i> DS Tiến độ (${1 + standaloneList.length})
         </button>
-        <button type="button" id="vba-sch-seed" class="button button-outline button-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Nạp mẫu</button>
-        <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls,.csv,.xml,.mpp" style="display:none;">
-        <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
-        <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
-        <button type="button" id="vba-sch-print-settings" class="button button-outline button-sm" title="Cài đặt tiêu đề tiến độ & thành phần ký khi in"><i class="fa-solid fa-sliders"></i> Cài đặt in</button>
-        <button type="button" id="vba-sch-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fca5a5;" title="In / Xuất PDF tiến độ kèm tiêu đề & thành phần ký"><i class="fa-solid fa-print"></i> In tiến độ</button>
-        <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
-        ${tasks.length > 0 ? (() => {
-          const allGroupDepths = new Map();
-          tasks.forEach((t) => {
-            const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
-            const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
-            let acc = '';
-            parts.forEach((p, d) => {
-              acc = acc ? `${acc} › ${p}` : p;
-              allGroupDepths.set(`${sec}|||${acc}`, d);
-            });
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+      <button type="button" id="vba-sch-del-selected" class="button button-outline button-sm" style="display:none; color:#dc2626; border-color:#fca5a5; background:#fef2f2;" title="Xóa các công việc đã tick chọn">
+        <i class="fa-solid fa-trash"></i> Xóa đã chọn (<span id="vba-sch-sel-count">0</span>)
+      </button>
+      <button type="button" id="vba-sch-undo" class="button button-outline button-sm" ${undoCount === 0 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : 'style="color:#b45309; border-color:#fcd34d; background:#fffbeb;"'} title="Hoàn tác thao tác vừa thực hiện (Ctrl+Z)">
+        <i class="fa-solid fa-rotate-left"></i> Quay lại${undoCount > 0 ? ` (${undoCount})` : ''}
+      </button>
+      <button type="button" id="vba-sch-seed" class="button button-outline button-sm"><i class="fa-solid fa-wand-magic-sparkles"></i> Nạp mẫu</button>
+      <input type="file" id="vba-sch-import-inp" accept=".xlsx,.xls,.csv,.xml,.mpp" style="display:none;">
+      <button type="button" id="vba-sch-import" class="button button-outline button-sm" title="Hỗ trợ Excel (.xlsx/.xls/.csv), MS Project XML (.xml) và kiểm tra file .mpp"><i class="fa-solid fa-file-import"></i> Nhập Excel / Project</button>
+      <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
+      <button type="button" id="vba-sch-print-settings" class="button button-outline button-sm" title="Cài đặt tiêu đề tiến độ & thành phần ký khi in"><i class="fa-solid fa-sliders"></i> Cài đặt in</button>
+      <button type="button" id="vba-sch-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fca5a5;" title="In / Xuất PDF tiến độ kèm tiêu đề & thành phần ký"><i class="fa-solid fa-print"></i> In tiến độ</button>
+      <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
+      ${tasks.length > 0 ? (() => {
+        const allGroupDepths = new Map();
+        tasks.forEach((t) => {
+          const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+          const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+          let acc = '';
+          parts.forEach((p, d) => {
+            acc = acc ? `${acc} › ${p}` : p;
+            allGroupDepths.set(`${sec}|||${acc}`, d);
           });
-          let minCollapsedDepth = Infinity;
-          let maxOpenDepth = -1;
-          allGroupDepths.forEach((d, k) => {
-            if (collapsedGroups.has(k)) {
-              if (d < minCollapsedDepth) minCollapsedDepth = d;
-            } else if (d > maxOpenDepth) {
-              maxOpenDepth = d;
-            }
-          });
-          const canExpand = minCollapsedDepth < Infinity;
-          const canCollapse = maxOpenDepth >= 0;
-          return `
-            <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);">
-              <button type="button" id="vba-sch-collapse-step" ${!canCollapse ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Thu gọn dần từng cấp ngược lại">
-                <i class="fa-solid fa-angles-up"></i> Thu cấp
-              </button>
-              <button type="button" id="vba-sch-expand-step" ${!canExpand ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Mở dần từng cấp">
-                <i class="fa-solid fa-angles-down"></i> Mở cấp
-              </button>
-            </div>
-          `;
-        })() : ''}
-        <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
-          ${[
-            { id: 'day', label: 'Ngày' },
-            { id: 'week', label: 'Tuần' },
-            { id: 'month', label: 'Tháng' },
-            { id: 'fit', label: 'Vừa khung' },
-          ].map((z) => `<button type="button" class="vba-gantt-zoom-btn" data-zoom="${z.id}" style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:${activeZoom === z.id ? 'var(--primary)' : 'transparent'}; color:${activeZoom === z.id ? '#fff' : 'var(--text-secondary)'};">${z.label}</button>`).join('')}
-        </div>
+        });
+        let minCollapsedDepth = Infinity;
+        let maxOpenDepth = -1;
+        allGroupDepths.forEach((d, k) => {
+          if (collapsedGroups.has(k)) {
+            if (d < minCollapsedDepth) minCollapsedDepth = d;
+          } else if (d > maxOpenDepth) {
+            maxOpenDepth = d;
+          }
+        });
+        const canExpand = minCollapsedDepth < Infinity;
+        const canCollapse = maxOpenDepth >= 0;
+        return `
+          <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);">
+            <button type="button" id="vba-sch-collapse-step" ${!canCollapse ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Thu gọn dần từng cấp ngược lại">
+              <i class="fa-solid fa-angles-up"></i> Thu cấp
+            </button>
+            <button type="button" id="vba-sch-expand-step" ${!canExpand ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Mở dần từng cấp">
+              <i class="fa-solid fa-angles-down"></i> Mở cấp
+            </button>
+          </div>
+        `;
+      })() : ''}
+      <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
+        ${[
+          { id: 'day', label: 'Ngày' },
+          { id: 'week', label: 'Tuần' },
+          { id: 'month', label: 'Tháng' },
+          { id: 'fit', label: 'Vừa khung' },
+        ].map((z) => `<button type="button" class="vba-gantt-zoom-btn" data-zoom="${z.id}" style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:${activeZoom === z.id ? 'var(--primary)' : 'transparent'}; color:${activeZoom === z.id ? '#fff' : 'var(--text-secondary)'};">${z.label}</button>`).join('')}
       </div>
     </div>
 
@@ -560,7 +635,11 @@ export function renderVbaSchedule(mgr) {
                       <td></td>
                       <td></td>
                       <td style="text-align:center; font-weight:900; color:${isMatSec ? '#1d4ed8' : '#047857'};">${vr.showCode ? esc(vr.section) : ''}</td>
-                      <td colspan="6" style="font-weight:900; font-size:0.78rem; letter-spacing:0.02em; color:${isMatSec ? '#1e40af' : '#065f46'};">${esc(vr.title)}</td>
+                      <td style="font-weight:900; font-size:0.78rem; letter-spacing:0.02em; color:${isMatSec ? '#1e40af' : '#065f46'};">${esc(vr.title)}</td>
+                      <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1e40af' : '#065f46'};">${vr.days ? `${vr.days}d` : ''}</td>
+                      <td style="font-size:0.74rem; font-weight:700; text-align:center; color:${isMatSec ? '#1e40af' : '#065f46'};">${fmtDate(vr.minStart)}</td>
+                      <td style="font-size:0.74rem; font-weight:700; text-align:center; color:${isMatSec ? '#1e40af' : '#065f46'};">${fmtDate(vr.maxEnd)}</td>
+                      <td colspan="2"></td>
                     </tr>
                   `;
                 }
@@ -678,7 +757,13 @@ export function renderVbaSchedule(mgr) {
               ${visibleRows.map((vr, rowIdx) => {
                 const topPx = rowIdx * rowHeight;
                 if (vr.type === 'section') {
-                  return `<div class="msp-gantt-row msp-section-bg" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px; background:${vr.section === 'A' ? 'rgba(59,130,246,0.06)' : 'rgba(16,185,129,0.06)'};"></div>`;
+                  const sx = vr.minStart ? Math.max(0, diffDays(minDate, vr.minStart) * pxPerDay) : 0;
+                  const sw = vr.days ? Math.max(pxPerDay, vr.days * pxPerDay) : 0;
+                  return `
+                    <div class="msp-gantt-row msp-section-bg" style="top:${topPx}px; height:${rowHeight}px; width:${ganttW}px; background:${vr.section === 'A' ? 'rgba(59,130,246,0.06)' : 'rgba(16,185,129,0.06)'};">
+                      ${sw > 0 ? `<div class="msp-summary-bar" style="left:${sx}px; width:${sw}px; background:${vr.section === 'A' ? '#1d4ed8' : '#047857'};"></div>` : ''}
+                    </div>
+                  `;
                 }
                 if (vr.type === 'summary') {
                   const g = vr.group;
@@ -722,17 +807,218 @@ export function renderVbaSchedule(mgr) {
 }
 
 export function bindVbaSchedule(mgr, root) {
+  const activeRef = getActiveScheduleRef(mgr);
   const pushScheduleUndo = () => {
-    if (!Array.isArray(mgr.scheduleUndoStack)) mgr.scheduleUndoStack = [];
-    const snap = JSON.parse(JSON.stringify(mgr.data.scheduleTasks || []));
-    mgr.scheduleUndoStack.push(snap);
-    if (mgr.scheduleUndoStack.length > 25) mgr.scheduleUndoStack.shift();
+    if (!mgr.scheduleUndoById) mgr.scheduleUndoById = {};
+    const curRef = getActiveScheduleRef(mgr);
+    if (!Array.isArray(mgr.scheduleUndoById[curRef.id])) mgr.scheduleUndoById[curRef.id] = [];
+    const snap = JSON.parse(JSON.stringify(curRef.tasks || []));
+    mgr.scheduleUndoById[curRef.id].push(snap);
+    if (mgr.scheduleUndoById[curRef.id].length > 25) mgr.scheduleUndoById[curRef.id].shift();
   };
 
+  root.querySelector('#vba-sch-selector')?.addEventListener('change', (e) => {
+    mgr.activeScheduleId = e.target.value || 'hscl';
+    mgr.render();
+  });
+
+  const openStandaloneCreateOrRenameModal = ({ mode = 'create', item = null }) => {
+    document.getElementById('hscl-standalone-sch-modal')?.remove();
+    const isEdit = mode === 'edit' && item;
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-standalone-sch-modal';
+    dlg.className = 'modal-overlay';
+    dlg.innerHTML = `
+      <div class="modal-container" style="max-width: 460px; width: 92vw;">
+        <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-calendar-plus" style="color: #7c3aed; margin-right: 6px;"></i>${isEdit ? 'Sửa thông tin Tiến độ lẻ' : 'Tạo bảng Tiến độ thi công lẻ'}</h3>
+          <button type="button" class="btn-close-std-sch" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <form id="form-hscl-std-sch">
+          <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;">
+            <div style="font-size:0.78rem; color:var(--text-muted); background:var(--bg-card-subtle); padding:8px 10px; border-radius:6px; border:1px solid var(--border-color);">
+              Tiến độ lẻ dùng để lập &amp; theo dõi riêng (<strong>không tự động đồng bộ hay làm thay đổi DMHS</strong>).
+            </div>
+            <div>
+              <label style="display:block; font-size:0.78rem; font-weight:600; margin-bottom:4px;">Tên bảng tiến độ *</label>
+              <input type="text" id="inp-std-sch-name" value="${esc(isEdit ? item.name : '')}" required placeholder="VD: Tiến độ thi công Tháp A, Tiến độ M&E..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+            </div>
+            <div>
+              <label style="display:block; font-size:0.78rem; font-weight:600; margin-bottom:4px;">Ghi chú / Mô tả</label>
+              <input type="text" id="inp-std-sch-desc" value="${esc(isEdit ? (item.description || '') : '')}" placeholder="VD: Theo dõi tiến độ tuần nhà thầu..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+            </div>
+          </div>
+          <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="button button-outline button-sm btn-close-std-sch">Hủy</button>
+            <button type="submit" class="button button-primary button-sm" style="background:#7c3aed; border-color:#7c3aed;">${isEdit ? 'Lưu thay đổi' : 'Tạo & Mở bảng'}</button>
+          </div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+    const closeDlg = () => dlg.remove();
+    dlg.querySelectorAll('.btn-close-std-sch').forEach((b) => b.addEventListener('click', closeDlg));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+    setTimeout(() => dlg.querySelector('#inp-std-sch-name')?.focus(), 20);
+
+    dlg.querySelector('#form-hscl-std-sch')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = dlg.querySelector('#inp-std-sch-name')?.value?.trim();
+      if (!name) return;
+      const description = dlg.querySelector('#inp-std-sch-desc')?.value?.trim() || '';
+      if (!Array.isArray(mgr.data.standaloneSchedules)) mgr.data.standaloneSchedules = [];
+      if (isEdit) {
+        item.name = name;
+        item.description = description;
+        item.updatedAt = new Date().toISOString();
+      } else {
+        const newId = `SCH-SOLO-${Date.now()}`;
+        mgr.data.standaloneSchedules.push({
+          id: newId,
+          name,
+          description,
+          tasks: [],
+          printConfig: null,
+          updatedAt: new Date().toISOString(),
+        });
+        mgr.activeScheduleId = newId;
+      }
+      mgr.saveLocal();
+      closeDlg();
+      mgr.render();
+      mgr.showToast(isEdit ? 'Đã cập nhật tên tiến độ lẻ!' : `Đã tạo tiến độ lẻ "${name}"!`, 'success');
+    });
+  };
+
+  root.querySelector('#vba-sch-new-standalone')?.addEventListener('click', () => {
+    openStandaloneCreateOrRenameModal({ mode: 'create' });
+  });
+
+  root.querySelector('#vba-sch-manage-list')?.addEventListener('click', () => {
+    document.getElementById('hscl-sch-list-modal')?.remove();
+    const dlg = document.createElement('div');
+    dlg.id = 'hscl-sch-list-modal';
+    dlg.className = 'modal-overlay';
+
+    const renderListModal = () => {
+      const hsclTasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+      const list = Array.isArray(mgr.data.standaloneSchedules) ? mgr.data.standaloneSchedules : [];
+      const calcSpanText = (arr) => {
+        if (!arr || !arr.length) return 'Chưa có công việc';
+        let minD = '';
+        let maxD = '';
+        arr.forEach((t) => {
+          if (t.startDate && (!minD || t.startDate < minD)) minD = t.startDate;
+          if (t.endDate && (!maxD || t.endDate > maxD)) maxD = t.endDate;
+        });
+        return minD && maxD ? `${fmtDate(minD)} → ${fmtDate(maxD)}` : `${arr.length} dòng`;
+      };
+
+      dlg.innerHTML = `
+        <div class="modal-container" style="max-width: 760px; width: 94vw; max-height: 86vh; display: flex; flex-direction: column;">
+          <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="margin: 0; font-size: 0.98rem;"><i class="fa-solid fa-list-check" style="color: var(--primary); margin-right: 6px;"></i>Danh sách quản lý các Tiến độ</h3>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button type="button" id="btn-sch-list-create" class="button button-primary button-sm" style="background:#7c3aed; border-color:#7c3aed;"><i class="fa-solid fa-plus"></i> Tạo tiến độ lẻ</button>
+              <button type="button" class="btn-close-sch-list" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+            </div>
+          </div>
+          <div class="modal-body" style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid ${(mgr.activeScheduleId || 'hscl') === 'hscl' ? 'var(--primary)' : 'var(--border-color)'}; border-radius:10px; background:var(--bg-card);">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="font-size:0.9rem;">★ Tiến độ tổng thể HSCL</strong>
+                  <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#dcfce7; color:#15803d;">Liên kết DMHS</span>
+                </div>
+                <div style="font-size:0.76rem; color:var(--text-muted); margin-top:3px;">${hsclTasks.length} công việc • ${calcSpanText(hsclTasks)}</div>
+              </div>
+              <button type="button" class="button button-primary button-sm btn-open-sch-item" data-sch-id="hscl">${(mgr.activeScheduleId || 'hscl') === 'hscl' ? 'Đang mở' : 'Mở bảng'}</button>
+            </div>
+
+            ${list.length === 0 ? `
+              <div style="text-align:center; padding:24px; border:1px dashed var(--border-color); border-radius:10px; color:var(--text-muted); font-size:0.82rem;">
+                Chưa có bảng tiến độ thi công lẻ nào. Bấm <strong>+ Tạo tiến độ lẻ</strong> để lập bảng theo dõi riêng không liên kết DMHS.
+              </div>
+            ` : list.map((s) => {
+              const sTasks = Array.isArray(s.tasks) ? s.tasks : [];
+              const isCur = mgr.activeScheduleId === s.id;
+              return `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid ${isCur ? '#7c3aed' : 'var(--border-color)'}; border-radius:10px; background:var(--bg-card);">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <strong style="font-size:0.9rem;">${esc(s.name)}</strong>
+                      <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#fef3c7; color:#b45309;">Tiến độ lẻ (Không liên kết DMHS)</span>
+                    </div>
+                    <div style="font-size:0.76rem; color:var(--text-muted); margin-top:3px;">${sTasks.length} công việc • ${calcSpanText(sTasks)}${s.description ? ` • ${esc(s.description)}` : ''}</div>
+                  </div>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" class="button ${isCur ? 'button-primary' : 'button-outline'} button-sm btn-open-sch-item" data-sch-id="${esc(s.id)}">${isCur ? 'Đang mở' : 'Mở bảng'}</button>
+                    <button type="button" class="button button-outline button-sm btn-rename-sch-item" data-sch-id="${esc(s.id)}" title="Đổi tên / Mô tả"><i class="fa-solid fa-pen"></i></button>
+                    <button type="button" class="button button-outline button-sm btn-del-sch-item" data-sch-id="${esc(s.id)}" style="color:var(--danger); border-color:#fecaca;" title="Xóa tiến độ lẻ"><i class="fa-solid fa-trash"></i></button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
+            <button type="button" class="button button-outline button-sm btn-close-sch-list">Đóng</button>
+          </div>
+        </div>
+      `;
+
+      dlg.querySelectorAll('.btn-close-sch-list').forEach((b) => b.addEventListener('click', () => dlg.remove()));
+      dlg.querySelector('#btn-sch-list-create')?.addEventListener('click', () => {
+        dlg.remove();
+        openStandaloneCreateOrRenameModal({ mode: 'create' });
+      });
+      dlg.querySelectorAll('.btn-open-sch-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          mgr.activeScheduleId = b.getAttribute('data-sch-id') || 'hscl';
+          dlg.remove();
+          mgr.render();
+        });
+      });
+      dlg.querySelectorAll('.btn-rename-sch-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          const item = (mgr.data.standaloneSchedules || []).find((x) => x.id === b.getAttribute('data-sch-id'));
+          if (!item) return;
+          dlg.remove();
+          openStandaloneCreateOrRenameModal({ mode: 'edit', item });
+        });
+      });
+      dlg.querySelectorAll('.btn-del-sch-item').forEach((b) => {
+        b.addEventListener('click', () => {
+          const sid = b.getAttribute('data-sch-id');
+          const item = (mgr.data.standaloneSchedules || []).find((x) => x.id === sid);
+          if (!item) return;
+          openScheduleConfirmModal({
+            title: 'Xóa bảng tiến độ lẻ',
+            message: `Bạn có chắc chắn muốn xóa bảng tiến độ "${item.name}"? (Thao tác này không ảnh hưởng đến Tiến độ HSCL và DMHS.)`,
+            confirmLabel: 'Xóa tiến độ',
+            onConfirm: () => {
+              mgr.data.standaloneSchedules = (mgr.data.standaloneSchedules || []).filter((x) => x.id !== sid);
+              if (mgr.activeScheduleId === sid) mgr.activeScheduleId = 'hscl';
+              mgr.saveLocal();
+              renderListModal();
+              mgr.render();
+              mgr.showToast(`Đã xóa tiến độ lẻ "${item.name}".`, 'info');
+            },
+          });
+        });
+      });
+    };
+
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.remove(); });
+    renderListModal();
+  });
+
   root.querySelector('#vba-sch-undo')?.addEventListener('click', () => {
-    if (!Array.isArray(mgr.scheduleUndoStack) || !mgr.scheduleUndoStack.length) return;
-    mgr.data.scheduleTasks = mgr.scheduleUndoStack.pop();
-    syncDmhsFromSchedule(mgr);
+    const curRef = getActiveScheduleRef(mgr);
+    const stack = mgr.scheduleUndoById?.[curRef.id];
+    if (!Array.isArray(stack) || !stack.length) return;
+    curRef.setTasks(stack.pop());
+    commitScheduleChange(mgr);
     mgr.saveLocal();
     mgr.render();
     mgr.showToast('Đã quay lại thao tác trước đó!', 'info');
@@ -868,11 +1154,13 @@ export function bindVbaSchedule(mgr, root) {
       confirmLabel: `Xóa ${selectedRawIndices.size} công việc`,
       onConfirm: () => {
         pushScheduleUndo();
-        const tasks = mgr.data.scheduleTasks || [];
+        const curRef = getActiveScheduleRef(mgr);
+        const tasks = curRef.tasks;
         const oldOrderIds = tasks.map((t) => t.id);
-        mgr.data.scheduleTasks = tasks.filter((_, i) => !selectedRawIndices.has(i));
-        remapPredecessorsAfterMove(mgr.data.scheduleTasks, oldOrderIds);
-        syncDmhsFromSchedule(mgr);
+        const nextTasks = tasks.filter((_, i) => !selectedRawIndices.has(i));
+        curRef.setTasks(nextTasks);
+        remapPredecessorsAfterMove(nextTasks, oldOrderIds);
+        commitScheduleChange(mgr);
         mgr.saveLocal();
         mgr.render();
         mgr.showToast(`Đã xóa ${selectedRawIndices.size} công việc (bấm "Quay lại" nếu muốn hoàn tác).`, 'info');
@@ -882,17 +1170,18 @@ export function bindVbaSchedule(mgr, root) {
 
   root.querySelector('#vba-sch-seed')?.addEventListener('click', () => {
     pushScheduleUndo();
-    mgr.data.scheduleTasks = SAMPLE_VBA_SCHEDULE_ROWS.map((r, i) => ({ id: `SCH-${Date.now()}-${i}`, ...r }));
-    syncDmhsFromSchedule(mgr);
+    const curRef = getActiveScheduleRef(mgr);
+    curRef.setTasks(SAMPLE_VBA_SCHEDULE_ROWS.map((r, i) => ({ id: `SCH-${Date.now()}-${i}`, ...r })));
+    commitScheduleChange(mgr);
     mgr.saveLocal();
     mgr.render();
-    mgr.showToast('Đã nạp tiến độ mẫu & tự động đồng bộ DMHS!', 'success');
+    mgr.showToast(curRef.isHscl ? 'Đã nạp tiến độ mẫu & tự động đồng bộ DMHS!' : 'Đã nạp tiến độ mẫu!', 'success');
   });
 
   const openScheduleGroupModal = ({ mode, initialSection = 'B', initialParent = '', initialTitle = '', initialLoc = 'TH', onSubmit }) => {
     document.getElementById('hscl-sch-group-modal')?.remove();
     const isEdit = mode === 'edit';
-    const existingParents = Array.from(new Set((mgr.data.scheduleTasks || []).map((t) => String(t.groupTitle || '').trim()).filter(Boolean)));
+    const existingParents = Array.from(new Set((getActiveScheduleRef(mgr).tasks || []).map((t) => String(t.groupTitle || '').trim()).filter(Boolean)));
     const dlg = document.createElement('div');
     dlg.id = 'hscl-sch-group-modal';
     dlg.className = 'modal-overlay';
@@ -986,9 +1275,9 @@ export function bindVbaSchedule(mgr, root) {
       initialLoc: 'TH',
       onSubmit: ({ section, title, locationCode }) => {
         pushScheduleUndo();
-        if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
+        const tasks = getActiveScheduleRef(mgr).tasks;
         const today = new Date().toISOString().slice(0, 10);
-        mgr.data.scheduleTasks.push({
+        tasks.push({
           id: `SCH-${Date.now()}`,
           section,
           groupCode: 'I',
@@ -1002,7 +1291,7 @@ export function bindVbaSchedule(mgr, root) {
           days: 1,
           endDate: today,
         });
-        syncDmhsFromSchedule(mgr);
+        commitScheduleChange(mgr);
         mgr.saveLocal();
         mgr.render();
       },
@@ -1022,7 +1311,7 @@ export function bindVbaSchedule(mgr, root) {
         initialLoc: sec === 'A' ? 'VL' : 'MG',
         onSubmit: ({ section, title, locationCode }) => {
           pushScheduleUndo();
-          const tasks = mgr.data.scheduleTasks || (mgr.data.scheduleTasks = []);
+          const tasks = getActiveScheduleRef(mgr).tasks;
           let lastIdx = -1;
           tasks.forEach((t, idx) => {
             if ((t.section || 'B') === sec && (t.groupTitle === parentTitle || String(t.groupTitle || '').startsWith(`${parentTitle} › `))) {
@@ -1047,7 +1336,7 @@ export function bindVbaSchedule(mgr, root) {
           };
           if (lastIdx >= 0) tasks.splice(lastIdx + 1, 0, newTask);
           else tasks.push(newTask);
-          syncDmhsFromSchedule(mgr);
+          commitScheduleChange(mgr);
           mgr.saveLocal();
           mgr.render();
         },
@@ -1060,7 +1349,8 @@ export function bindVbaSchedule(mgr, root) {
       e.stopPropagation();
       const key = btn.getAttribute('data-grp-key') || '';
       const [oldSec, oldTitle] = key.split('|||');
-      const grpTasks = (mgr.data.scheduleTasks || []).filter(
+      const curTasks = getActiveScheduleRef(mgr).tasks;
+      const grpTasks = curTasks.filter(
         (t) => (t.section || 'B') === oldSec && (t.groupTitle === oldTitle || String(t.groupTitle || '').startsWith(`${oldTitle} › `))
       );
       const oldLoc = grpTasks[0]?.locationCode || (oldSec === 'A' ? 'VL' : 'TH');
@@ -1071,7 +1361,7 @@ export function bindVbaSchedule(mgr, root) {
         initialLoc: oldLoc,
         onSubmit: ({ section: nextSec, title: nextTitle, locationCode: nextLoc }) => {
           pushScheduleUndo();
-          (mgr.data.scheduleTasks || []).forEach((t) => {
+          getActiveScheduleRef(mgr).tasks.forEach((t) => {
             if ((t.section || 'B') === oldSec) {
               if (t.groupTitle === oldTitle) {
                 t.groupTitle = nextTitle;
@@ -1083,7 +1373,7 @@ export function bindVbaSchedule(mgr, root) {
               }
             }
           });
-          syncDmhsFromSchedule(mgr);
+          commitScheduleChange(mgr);
           mgr.saveLocal();
           mgr.render();
         },
@@ -1097,7 +1387,7 @@ export function bindVbaSchedule(mgr, root) {
       pushScheduleUndo();
       const key = btn.getAttribute('data-grp-key') || '';
       const [sec, title] = key.split('|||');
-      const tasks = mgr.data.scheduleTasks || (mgr.data.scheduleTasks = []);
+      const tasks = getActiveScheduleRef(mgr).tasks;
       let lastIdx = -1;
       tasks.forEach((t, idx) => {
         if ((t.section || 'B') === sec && (t.groupTitle || 'CHUNG') === title) lastIdx = idx;
@@ -1120,7 +1410,7 @@ export function bindVbaSchedule(mgr, root) {
       };
       if (lastIdx >= 0) tasks.splice(lastIdx + 1, 0, newTask);
       else tasks.push(newTask);
-      syncDmhsFromSchedule(mgr);
+      commitScheduleChange(mgr);
       mgr.saveLocal();
       mgr.render();
     });
@@ -1128,7 +1418,7 @@ export function bindVbaSchedule(mgr, root) {
 
   const collectGroupMeta = () => {
     const meta = new Map();
-    (mgr.data.scheduleTasks || []).forEach((t) => {
+    getActiveScheduleRef(mgr).tasks.forEach((t) => {
       const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
       const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
       let acc = '';
@@ -1211,14 +1501,14 @@ export function bindVbaSchedule(mgr, root) {
     inp.addEventListener('change', () => {
       const idx = Number(inp.getAttribute('data-idx'));
       const field = inp.getAttribute('data-field');
-      const task = mgr.data.scheduleTasks?.[idx];
+      const task = getActiveScheduleRef(mgr).tasks?.[idx];
       if (!task || !field) return;
       pushScheduleUndo();
       task[field] = field === 'days' ? Math.max(0, Number(inp.value ?? 1)) : inp.value.trim();
       if (task.startDate) {
         task.endDate = task.days === 0 ? task.startDate : addDays(task.startDate, Math.max(0, Number(task.days || 1) - 1));
       }
-      syncDmhsFromSchedule(mgr);
+      commitScheduleChange(mgr);
       mgr.saveLocal();
       mgr.render();
     });
@@ -1459,7 +1749,7 @@ export function bindVbaSchedule(mgr, root) {
       const toIdx = Number(row.getAttribute('data-raw-idx'));
       if (dragFromIdx === null || Number.isNaN(toIdx) || dragFromIdx === toIdx) return;
       pushScheduleUndo();
-      const tasks = mgr.data.scheduleTasks;
+      const tasks = getActiveScheduleRef(mgr).tasks;
       const oldOrderIds = tasks.map((t) => t.id);
       const [moved] = tasks.splice(dragFromIdx, 1);
       const targetTask = tasks[toIdx > dragFromIdx ? toIdx - 1 : toIdx];
@@ -1470,7 +1760,7 @@ export function bindVbaSchedule(mgr, root) {
       }
       tasks.splice(toIdx, 0, moved);
       remapPredecessorsAfterMove(tasks, oldOrderIds);
-      syncDmhsFromSchedule(mgr);
+      commitScheduleChange(mgr);
       mgr.saveLocal();
       mgr.render();
       mgr.showToast('Đã sắp xếp lại thứ tự công việc & cập nhật phụ thuộc!', 'success');
@@ -1480,7 +1770,7 @@ export function bindVbaSchedule(mgr, root) {
   root.querySelectorAll('.vba-sch-qc-meta').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.getAttribute('data-idx'));
-      const task = mgr.data.scheduleTasks?.[idx];
+      const task = getActiveScheduleRef(mgr).tasks?.[idx];
       if (!task) return;
       document.getElementById('hscl-sch-qc-modal')?.remove();
       const isMatChecked = typeof task.hasMaterialSample === 'boolean'
@@ -1565,11 +1855,11 @@ export function bindVbaSchedule(mgr, root) {
           confirmLabel: 'Xóa công việc',
           onConfirm: () => {
             pushScheduleUndo();
-            const tasks = mgr.data.scheduleTasks;
+            const tasks = getActiveScheduleRef(mgr).tasks;
             const oldOrderIds = tasks.map((t) => t.id);
             tasks.splice(idx, 1);
             remapPredecessorsAfterMove(tasks, oldOrderIds);
-            syncDmhsFromSchedule(mgr);
+            commitScheduleChange(mgr);
             mgr.saveLocal();
             closeDlg();
             mgr.render();
@@ -1604,11 +1894,11 @@ export function bindVbaSchedule(mgr, root) {
           task.resultDate = '';
           task.sampleAccDate = '';
         }
-        syncDmhsFromSchedule(mgr);
+        commitScheduleChange(mgr);
         mgr.saveLocal();
         closeDlg();
         mgr.render();
-        mgr.showToast('Đã lưu thông tin lấy mẫu & nghiệm thu, tự động đồng bộ DMHS!', 'success');
+        mgr.showToast(getActiveScheduleRef(mgr).isHscl ? 'Đã lưu thông tin lấy mẫu & nghiệm thu, tự động đồng bộ DMHS!' : 'Đã lưu thông tin công việc!', 'success');
       });
     });
   });
@@ -1617,11 +1907,10 @@ export function bindVbaSchedule(mgr, root) {
 
   const getSchedulePrintConfig = () => {
     const cfg = mgr.getActiveProjectConfig();
-    const cur = mgr.data.schedulePrintConfig && typeof mgr.data.schedulePrintConfig === 'object'
-      ? mgr.data.schedulePrintConfig
-      : {};
+    const rawCur = getActiveScheduleRef(mgr).getPrintConfig();
+    const cur = rawCur && typeof rawCur === 'object' ? rawCur : {};
     return {
-      title: cur.title || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
+      title: cur.title || (activeRef.isHscl ? 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT' : activeRef.name.toUpperCase()),
       workItem: cur.workItem || '',
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
       paperSize: cur.paperSize || 'auto',
@@ -1751,13 +2040,13 @@ export function bindVbaSchedule(mgr, root) {
     dlg.querySelector('#form-hscl-sch-prt')?.addEventListener('submit', (e) => {
       e.preventDefault();
       syncSignersFromDom();
-      mgr.data.schedulePrintConfig = {
+      getActiveScheduleRef(mgr).setPrintConfig({
         title: dlg.querySelector('#inp-sch-prt-title')?.value?.trim() || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
         workItem: dlg.querySelector('#inp-sch-prt-item')?.value?.trim() || '',
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
         paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
         signers: pCfg.signers.filter((s) => (s.company || '').trim() || s.role.trim() || s.name.trim()),
-      };
+      });
       mgr.saveLocal();
       closeDlg();
       mgr.showToast('Đã lưu cài đặt tiêu đề & thành phần ký Tiến độ!', 'success');
@@ -2011,12 +2300,12 @@ export function bindVbaSchedule(mgr, root) {
             return;
           }
           pushScheduleUndo();
-          mgr.data.scheduleTasks = importedXml;
-          computeProjectSchedule(mgr.data.scheduleTasks);
-          syncDmhsFromSchedule(mgr);
+          const curRef = getActiveScheduleRef(mgr);
+          curRef.setTasks(importedXml);
+          commitScheduleChange(mgr);
           mgr.saveLocal();
           mgr.render();
-          mgr.showToast(`Đã nhập ${importedXml.length} công việc từ MS Project XML & đồng bộ DMHS!`, 'success');
+          mgr.showToast(curRef.isHscl ? `Đã nhập ${importedXml.length} công việc từ MS Project XML & đồng bộ DMHS!` : `Đã nhập ${importedXml.length} công việc từ MS Project XML!`, 'success');
           return;
         }
         if (lowerName.endsWith('.mpp')) {
@@ -2129,12 +2418,12 @@ export function bindVbaSchedule(mgr, root) {
         return;
       }
       pushScheduleUndo();
-      mgr.data.scheduleTasks = imported;
-      computeProjectSchedule(mgr.data.scheduleTasks);
-      syncDmhsFromSchedule(mgr);
+      const curRef = getActiveScheduleRef(mgr);
+      curRef.setTasks(imported);
+      commitScheduleChange(mgr);
       mgr.saveLocal();
       mgr.render();
-      mgr.showToast(`Đã nhập ${imported.length} dòng tiến độ & tự động tạo DMHS!`, 'success');
+      mgr.showToast(curRef.isHscl ? `Đã nhập ${imported.length} dòng tiến độ & tự động tạo DMHS!` : `Đã nhập ${imported.length} dòng tiến độ!`, 'success');
     } catch (err) {
       mgr.showToast(`Lỗi đọc file Excel: ${err.message}`, 'error');
     }
@@ -2147,7 +2436,7 @@ async function exportProjectExcel(mgr) {
     mgr.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'warning');
     return;
   }
-  const tasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
+  const tasks = getActiveScheduleRef(mgr).tasks;
   if (!tasks.length) {
     mgr.showToast('Bảng tiến độ đang trống.', 'warning');
     return;
