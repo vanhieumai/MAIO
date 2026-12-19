@@ -1622,6 +1622,7 @@ export function bindVbaSchedule(mgr, root) {
       : {};
     return {
       title: cur.title || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
+      workItem: cur.workItem || '',
       subtitle: cur.subtitle || (cfg.projectName ? `Dự án: ${cfg.projectName}${cfg.location ? ` — ${cfg.location}` : ''}` : ''),
       paperSize: cur.paperSize || 'auto',
       signers: Array.isArray(cur.signers) && cur.signers.length > 0
@@ -1672,6 +1673,10 @@ export function bindVbaSchedule(mgr, root) {
                   <option value="A4 portrait" ${pCfg.paperSize === 'A4 portrait' ? 'selected' : ''}>A4 Dọc</option>
                 </select>
               </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Hạng mục</label>
+              <input type="text" id="inp-sch-prt-item" value="${esc(pCfg.workItem)}" placeholder="VD: Hạng mục: Kết cấu phần thân / Hoàn thiện căn hộ..." style="width:100%; padding:7px 9px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
             </div>
             <div>
               <label style="display:block; font-size:0.76rem; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Phụ đề / Tên công trình, địa điểm</label>
@@ -1735,6 +1740,7 @@ export function bindVbaSchedule(mgr, root) {
       syncSignersFromDom();
       mgr.data.schedulePrintConfig = {
         title: dlg.querySelector('#inp-sch-prt-title')?.value?.trim() || 'BẢNG TIẾN ĐỘ THI CÔNG CHI TIẾT',
+        workItem: dlg.querySelector('#inp-sch-prt-item')?.value?.trim() || '',
         subtitle: dlg.querySelector('#inp-sch-prt-sub')?.value?.trim() || '',
         paperSize: dlg.querySelector('#inp-sch-prt-paper')?.value || 'auto',
         signers: pCfg.signers.filter((s) => s.role.trim() || s.name.trim()),
@@ -1824,6 +1830,7 @@ export function bindVbaSchedule(mgr, root) {
     </style></head><body>
       <div class="prt-hdr">
         <h1>${esc(pCfg.title)}</h1>
+        ${pCfg.workItem ? `<div style="font-size:13px; font-weight:700; margin-top:3px; color:#1e293b;">${esc(pCfg.workItem)}</div>` : ''}
         ${pCfg.subtitle ? `<p>${esc(pCfg.subtitle)}</p>` : ''}
       </div>
       ${clone.outerHTML}
