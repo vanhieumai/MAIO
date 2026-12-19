@@ -36,7 +36,7 @@ import {
   bindVbaSchedule,
   renderVbaDmhs,
   bindVbaDmhs,
-} from './hscl-dmhs.js?v=2.4';
+} from './hscl-dmhs.js?v=2.5';
 import {
   renderVbaMinutes,
   bindVbaMinutes,

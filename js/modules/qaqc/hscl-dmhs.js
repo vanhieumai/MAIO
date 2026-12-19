@@ -379,9 +379,9 @@ export function renderVbaSchedule(mgr) {
                 <th style="width:38px; text-align:center;">TT</th>
                 <th style="min-width:220px;">Task Name (Công việc)</th>
                 <th style="width:54px; text-align:center;">Ngày</th>
-                <th style="width:108px;">Start</th>
-                <th style="width:82px;">Finish</th>
-                <th style="width:74px;">Phụ thuộc</th>
+                <th style="width:108px; text-align:center;">Start</th>
+                <th style="width:82px; text-align:center;">Finish</th>
+                <th style="width:74px; text-align:center;">Phụ thuộc</th>
                 <th style="width:94px; text-align:center;">HS VL / NT</th>
               </tr>
             </thead>
@@ -423,8 +423,8 @@ export function renderVbaSchedule(mgr) {
                         </div>
                       </td>
                       <td style="text-align:center; font-weight:700;">${vr.days}d</td>
-                      <td style="font-size:0.74rem;">${fmtDate(g.minStart)}</td>
-                      <td style="font-size:0.74rem;">${fmtDate(g.maxEnd)}</td>
+                      <td style="font-size:0.74rem; text-align:center;">${fmtDate(g.minStart)}</td>
+                      <td style="font-size:0.74rem; text-align:center;">${fmtDate(g.maxEnd)}</td>
                       <td colspan="2"></td>
                     </tr>
                   `;
@@ -438,10 +438,10 @@ export function renderVbaSchedule(mgr) {
                     <td>
                       <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" style="width:100%; font-weight:600;">
                     </td>
-                    <td><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:46px; text-align:center;"></td>
-                    <td><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:104px;"></td>
-                    <td style="font-size:0.74rem; white-space:nowrap;">${fmtDate(t.endDate)}</td>
-                    <td><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:66px;"></td>
+                    <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:46px; text-align:center; margin:0 auto;"></td>
+                    <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:104px; text-align:center;"></td>
+                    <td style="font-size:0.74rem; white-space:nowrap; text-align:center;">${fmtDate(t.endDate)}</td>
+                    <td style="text-align:center;"><input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="dep" value="${esc(t.dep || '')}" placeholder="1FS" style="width:66px; text-align:center; margin:0 auto;"></td>
                     <td style="text-align:center; white-space:nowrap;">
                       ${(() => {
                         const hasMat = Boolean(t.hasMaterialSample || t.sampleDate || t.resultDate || t.sampleAccDate || t.sampleName || t.testContent || (t.section || 'B') === 'A');
@@ -473,11 +473,11 @@ export function renderVbaSchedule(mgr) {
         <div class="msp-gantt-pane">
           <div style="width:${ganttW}px; position:relative;">
             <div class="msp-gantt-header" style="width:${ganttW}px;">
-              ${dayCells.map((dc, i) => `
-                <div class="msp-day-hdr ${dc.isWeekStart ? 'week-start' : ''}" style="left:${i * pxPerDay}px; width:${pxPerDay}px;">
-                  ${dc.isWeekStart ? dc.label : ''}
+              ${dayCells.map((dc, i) => dc.isWeekStart ? `
+                <div class="msp-day-hdr week-start" style="left:${i * pxPerDay}px; width:${Math.min(7, dayCells.length - i) * pxPerDay}px; justify-content:center; padding-left:0; text-align:center;">
+                  ${dc.label}
                 </div>
-              `).join('')}
+              ` : '').join('')}
             </div>
 
             <div class="msp-gantt-body" style="position:relative; width:${ganttW}px; height:${totalBodyHeight}px;">
