@@ -1264,49 +1264,70 @@ export class OfficeManager {
         </div>
 
         <div class="modal-body" style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
-          <form id="form-off-add-leave" style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
-            <div class="office-grid-3">
-              <div class="office-field-group">
-                <label>Nhân viên *</label>
-                <select id="sel-leave-emp" required>
-                  ${employees.map((e) => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
-                </select>
+          <div id="leave-list-view" style="display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-color);">
+              <div id="leave-list-title" style="font-weight: 700; font-size: 0.88rem; color: var(--text-main);">
+                <i class="fa-solid fa-list-ul" style="color: #7c3aed; margin-right: 4px;"></i> Danh sách đơn xin nghỉ phép
               </div>
-              <div class="office-field-group">
-                <label>Từ ngày *</label>
-                <input type="date" id="inp-leave-from" value="${ym}-01" required>
-              </div>
-              <div class="office-field-group">
-                <label>Đến ngày *</label>
-                <input type="date" id="inp-leave-to" value="${ym}-01" required>
-              </div>
+              <button type="button" id="btn-open-create-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
+                <i class="fa-solid fa-plus"></i> Tạo mới đơn xin nghỉ phép
+              </button>
             </div>
-            <div class="office-grid-2">
-              <div class="office-field-group">
-                <label>Lý do / Ghi chú</label>
-                <input type="text" id="inp-leave-note" placeholder="VD: Nghỉ phép năm...">
-              </div>
-              <div class="office-field-group">
-                <label>File đơn xin nghỉ phép (Ảnh / PDF)</label>
-                <input type="file" id="inp-leave-file" accept="image/*,.pdf" required style="padding: 4px;">
-                <div id="leave-file-edit-hint" style="display: none; font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;"></div>
-              </div>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; cursor: pointer;">
-                <input type="checkbox" id="chk-leave-auto-p" checked>
-                <span>Tự động đánh dấu <strong>P</strong> trên Bảng Chấm công & Ăn ca</span>
-              </label>
-              <div style="display: flex; gap: 6px; align-items: center;">
-                <button type="button" id="btn-cancel-edit-leave" class="button button-outline button-sm" style="display: none;">Hủy sửa</button>
-                <button type="submit" id="btn-submit-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
-                  <i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn
-                </button>
-              </div>
-            </div>
-          </form>
+            <div id="off-leave-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          </div>
 
-          <div id="off-leave-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+          <div id="leave-form-view" style="display: none; flex-direction: column; gap: 10px;">
+            <div id="leave-form-banner" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #f5f3ff; border: 1px solid #ddd6fe;">
+              <div id="leave-form-mode-title" style="font-weight: 700; font-size: 0.9rem; color: #6d28d9;">
+                <i class="fa-solid fa-file-circle-plus"></i> Tạo mới đơn xin nghỉ phép
+              </div>
+              <button type="button" id="btn-back-leave-list" class="button button-outline button-sm">
+                <i class="fa-solid fa-arrow-left"></i> Quay lại danh sách
+              </button>
+            </div>
+
+            <form id="form-off-add-leave" style="background: var(--bg-card-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+              <div class="office-grid-3">
+                <div class="office-field-group">
+                  <label>Nhân viên *</label>
+                  <select id="sel-leave-emp" required>
+                    ${employees.map((e) => `<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="office-field-group">
+                  <label>Từ ngày *</label>
+                  <input type="date" id="inp-leave-from" value="${ym}-01" required>
+                </div>
+                <div class="office-field-group">
+                  <label>Đến ngày *</label>
+                  <input type="date" id="inp-leave-to" value="${ym}-01" required>
+                </div>
+              </div>
+              <div class="office-grid-2">
+                <div class="office-field-group">
+                  <label>Lý do / Ghi chú</label>
+                  <input type="text" id="inp-leave-note" placeholder="VD: Nghỉ phép năm...">
+                </div>
+                <div class="office-field-group">
+                  <label>File đơn xin nghỉ phép (Ảnh / PDF)</label>
+                  <input type="file" id="inp-leave-file" accept="image/*,.pdf" required style="padding: 4px;">
+                  <div id="leave-file-edit-hint" style="display: none; font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;"></div>
+                </div>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; cursor: pointer;">
+                  <input type="checkbox" id="chk-leave-auto-p" checked>
+                  <span>Tự động đánh dấu <strong>P</strong> trên Bảng Chấm công & Ăn ca</span>
+                </label>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <button type="button" id="btn-cancel-edit-leave" class="button button-outline button-sm">Hủy</button>
+                  <button type="submit" id="btn-submit-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn mới
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
         </div>
 
         <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end;">
@@ -1317,6 +1338,11 @@ export class OfficeManager {
     document.body.appendChild(modal);
 
     let editingLeaveId = null;
+    const listViewEl = modal.querySelector('#leave-list-view');
+    const listTitleEl = modal.querySelector('#leave-list-title');
+    const formViewEl = modal.querySelector('#leave-form-view');
+    const formBannerEl = modal.querySelector('#leave-form-banner');
+    const formModeTitleEl = modal.querySelector('#leave-form-mode-title');
     const formEl = modal.querySelector('#form-off-add-leave');
     const empSel = modal.querySelector('#sel-leave-emp');
     const fromInp = modal.querySelector('#inp-leave-from');
@@ -1327,11 +1353,44 @@ export class OfficeManager {
     const autoPChk = modal.querySelector('#chk-leave-auto-p');
     const submitBtn = modal.querySelector('#btn-submit-leave');
     const cancelEditBtn = modal.querySelector('#btn-cancel-edit-leave');
+    const backListBtn = modal.querySelector('#btn-back-leave-list');
+    const openCreateBtn = modal.querySelector('#btn-open-create-leave');
     const listEl = modal.querySelector('#off-leave-list');
 
-    const resetLeaveForm = () => {
+    const ensureEmpOption = (empId, empName) => {
+      if (!empSel) return;
+      const byId = Array.from(empSel.options).find((o) => o.value === empId);
+      if (byId) {
+        empSel.value = byId.value;
+        return;
+      }
+      const byName = empName
+        ? Array.from(empSel.options).find((o) => o.textContent.trim().toLowerCase() === empName.trim().toLowerCase())
+        : null;
+      if (byName) {
+        empSel.value = byName.value;
+        return;
+      }
+      if (empId || empName) {
+        const opt = document.createElement('option');
+        opt.value = empId || empName;
+        opt.textContent = empName || empId;
+        opt.dataset.tempExtra = '1';
+        empSel.appendChild(opt);
+        empSel.value = opt.value;
+      }
+    };
+
+    const showListView = () => {
+      editingLeaveId = null;
+      if (listViewEl) listViewEl.style.display = 'flex';
+      if (formViewEl) formViewEl.style.display = 'none';
+    };
+
+    const showCreateFormView = () => {
       editingLeaveId = null;
       formEl?.reset();
+      Array.from(empSel?.options || []).forEach((o) => { if (o.dataset.tempExtra) o.remove(); });
       if (fromInp) fromInp.value = `${ym}-01`;
       if (toInp) toInp.value = `${ym}-01`;
       if (autoPChk) autoPChk.checked = true;
@@ -1340,11 +1399,64 @@ export class OfficeManager {
         fileHintEl.style.display = 'none';
         fileHintEl.textContent = '';
       }
-      if (cancelEditBtn) cancelEditBtn.style.display = 'none';
-      if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn';
+      if (formBannerEl) {
+        formBannerEl.style.background = '#f5f3ff';
+        formBannerEl.style.borderColor = '#ddd6fe';
+      }
+      if (formModeTitleEl) {
+        formModeTitleEl.style.color = '#6d28d9';
+        formModeTitleEl.innerHTML = '<i class="fa-solid fa-file-circle-plus"></i> Tạo mới đơn xin nghỉ phép';
+      }
+      if (submitBtn) {
+        submitBtn.style.background = '#7c3aed';
+        submitBtn.style.borderColor = '#7c3aed';
+        submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn mới';
+      }
+      if (listViewEl) listViewEl.style.display = 'none';
+      if (formViewEl) formViewEl.style.display = 'flex';
     };
 
-    cancelEditBtn?.addEventListener('click', resetLeaveForm);
+    const showEditFormView = (item) => {
+      editingLeaveId = item.id;
+      Array.from(empSel?.options || []).forEach((o) => { if (o.dataset.tempExtra) o.remove(); });
+      ensureEmpOption(item.empId, item.empName);
+      if (fromInp) fromInp.value = item.fromDate || `${ym}-01`;
+      if (toInp) toInp.value = item.toDate || `${ym}-01`;
+      if (noteInp) noteInp.value = item.note || '';
+      if (fileInp) {
+        fileInp.value = '';
+        fileInp.required = false;
+      }
+      if (fileHintEl) {
+        fileHintEl.style.display = 'block';
+        fileHintEl.textContent = item.fileName
+          ? `Để trống nếu giữ nguyên file: ${item.fileName}`
+          : 'Chọn file mới nếu cần thay đổi.';
+      }
+      if (formBannerEl) {
+        formBannerEl.style.background = '#fffbeb';
+        formBannerEl.style.borderColor = '#fde68a';
+      }
+      if (formModeTitleEl) {
+        formModeTitleEl.style.color = '#b45309';
+        formModeTitleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa đơn: ${escapeHtml(item.empName || '')}`;
+      }
+      if (submitBtn) {
+        submitBtn.style.background = '#d97706';
+        submitBtn.style.borderColor = '#d97706';
+        submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+      }
+      if (listViewEl) listViewEl.style.display = 'none';
+      if (formViewEl) formViewEl.style.display = 'flex';
+    };
+
+    const resetLeaveForm = () => {
+      showListView();
+    };
+
+    openCreateBtn?.addEventListener('click', showCreateFormView);
+    backListBtn?.addEventListener('click', showListView);
+    cancelEditBtn?.addEventListener('click', showListView);
 
     const applyLeaveMarks = (targetEmpId, fromDate, toDate, mode = 'set') => {
       if (!targetEmpId || !fromDate || !toDate) return;
@@ -1377,8 +1489,11 @@ export class OfficeManager {
 
     const renderList = () => {
       const items = getMonthObj().leaveForms || [];
+      if (listTitleEl) {
+        listTitleEl.innerHTML = `<i class="fa-solid fa-list-ul" style="color: #7c3aed; margin-right: 4px;"></i> Danh sách đơn đã lưu (${items.length})`;
+      }
       if (items.length === 0) {
-        listEl.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-color); border-radius: 8px;">Chưa có đơn xin nghỉ phép nào trong tháng ${monthStr}/${yearStr}.</div>`;
+        listEl.innerHTML = `<div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: 0.82rem; border: 1px dashed var(--border-color); border-radius: 8px;">Chưa có đơn xin nghỉ phép nào trong tháng ${monthStr}/${yearStr}. Nhấn <strong>"Tạo mới đơn xin nghỉ phép"</strong> để thêm.</div>`;
         return;
       }
       listEl.innerHTML = items.map((item) => `
@@ -1407,25 +1522,7 @@ export class OfficeManager {
         btn.addEventListener('click', () => {
           const item = items.find((i) => i.id === btn.getAttribute('data-lid'));
           if (!item) return;
-          editingLeaveId = item.id;
-          if (empSel) empSel.value = item.empId || '';
-          if (fromInp) fromInp.value = item.fromDate || `${ym}-01`;
-          if (toInp) toInp.value = item.toDate || `${ym}-01`;
-          if (noteInp) noteInp.value = item.note || '';
-          if (fileInp) {
-            fileInp.value = '';
-            fileInp.required = false;
-          }
-          if (fileHintEl) {
-            fileHintEl.style.display = 'block';
-            fileHintEl.textContent = item.fileName
-              ? `Để trống nếu giữ nguyên file: ${item.fileName}`
-              : 'Chọn file mới nếu cần thay đổi.';
-          }
-          if (cancelEditBtn) cancelEditBtn.style.display = 'inline-flex';
-          if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
-          renderList();
-          formEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          showEditFormView(item);
         });
       });
 
@@ -1449,7 +1546,10 @@ export class OfficeManager {
     formEl?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const empId = empSel?.value;
-      const emp = employees.find((x) => x.id === empId);
+      const emp = employees.find((x) => x.id === empId) || (empId ? {
+        id: empId,
+        name: empSel?.options?.[empSel.selectedIndex]?.textContent?.trim() || empId,
+      } : null);
       const fromDate = fromInp?.value;
       const toDate = toInp?.value;
       const note = noteInp?.value?.trim() || '';
