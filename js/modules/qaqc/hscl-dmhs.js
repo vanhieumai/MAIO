@@ -734,6 +734,37 @@ export function bindVbaSchedule(mgr, root) {
   };
   requestAnimationFrame(syncMspGanttGeometry);
 
+  // Kéo chuột trực tiếp trên biểu đồ Gantt để cuộn ngang (không cần kéo xuống scrollbar)
+  const ganttPaneEl = root.querySelector('.msp-gantt-pane');
+  if (ganttPaneEl) {
+    let isPanning = false;
+    let panStartX = 0;
+    let panStartScroll = 0;
+    ganttPaneEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isPanning = true;
+      panStartX = e.clientX;
+      panStartScroll = ganttPaneEl.scrollLeft;
+      ganttPaneEl.classList.add('is-panning');
+    });
+    const stopPan = () => {
+      if (!isPanning) return;
+      isPanning = false;
+      ganttPaneEl.classList.remove('is-panning');
+    };
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning) return;
+      ganttPaneEl.scrollLeft = panStartScroll - (e.clientX - panStartX);
+    });
+    window.addEventListener('mouseup', stopPan);
+    ganttPaneEl.addEventListener('wheel', (e) => {
+      if (e.shiftKey && Math.abs(e.deltaY) > 0 && ganttPaneEl.scrollWidth > ganttPaneEl.clientWidth) {
+        e.preventDefault();
+        ganttPaneEl.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+  }
+
   // Kéo thả sắp xếp lại thứ tự các công việc (chỉ kích hoạt khi kéo vào tay nắm đầu dòng)
   let dragFromIdx = null;
   let allowDragRow = null;

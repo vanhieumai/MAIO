@@ -861,6 +861,12 @@
   min-width: 340px;
   overflow-x: auto;
   background: var(--hscl-surface);
+  cursor: grab;
+}
+
+.msp-gantt-pane.is-panning {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .msp-table {
