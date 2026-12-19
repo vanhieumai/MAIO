@@ -475,19 +475,36 @@ export function renderVbaSchedule(mgr) {
         <button type="button" id="vba-sch-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-file-excel"></i> Xuất Project Excel</button>
         <button type="button" id="vba-sch-add-group" class="button button-outline button-sm"><i class="fa-solid fa-folder-plus"></i> Thêm nhóm</button>
         ${tasks.length > 0 ? (() => {
-          let minCollapsedDepth = Infinity;
-          collapsedGroups.forEach((k) => {
-            const titlePart = String(k.split('|||')[1] || '');
-            const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
-            if (depth < minCollapsedDepth) minCollapsedDepth = depth;
+          const allGroupDepths = new Map();
+          tasks.forEach((t) => {
+            const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+            const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+            let acc = '';
+            parts.forEach((p, d) => {
+              acc = acc ? `${acc} › ${p}` : p;
+              allGroupDepths.set(`${sec}|||${acc}`, d);
+            });
           });
-          const hasCollapsed = minCollapsedDepth < Infinity;
-          const btnLabel = hasCollapsed ? `Mở cấp ${minCollapsedDepth + 1}` : 'Thu gọn tất cả';
-          const btnTitle = hasCollapsed ? `Mở dần thêm cấp ${minCollapsedDepth + 1} (đang thu gọn)` : 'Thu gọn tất cả các nhóm';
+          let minCollapsedDepth = Infinity;
+          let maxOpenDepth = -1;
+          allGroupDepths.forEach((d, k) => {
+            if (collapsedGroups.has(k)) {
+              if (d < minCollapsedDepth) minCollapsedDepth = d;
+            } else if (d > maxOpenDepth) {
+              maxOpenDepth = d;
+            }
+          });
+          const canExpand = minCollapsedDepth < Infinity;
+          const canCollapse = maxOpenDepth >= 0;
           return `
-            <button type="button" id="vba-sch-toggle-all-groups" class="button button-outline button-sm" title="${btnTitle}">
-              <i class="fa-solid ${hasCollapsed ? 'fa-angles-down' : 'fa-angles-up'}"></i> ${btnLabel}
-            </button>
+            <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);">
+              <button type="button" id="vba-sch-collapse-step" ${!canCollapse ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Thu gọn dần từng cấp ngược lại">
+                <i class="fa-solid fa-angles-up"></i> Thu cấp
+              </button>
+              <button type="button" id="vba-sch-expand-step" ${!canExpand ? 'disabled style="opacity:0.45; cursor:not-allowed; border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; background:transparent; color:var(--text-secondary);"' : 'style="border:none; border-left:1px solid var(--border-color); padding:4px 8px; font-size:0.73rem; font-weight:700; cursor:pointer; background:transparent; color:var(--text-secondary);"'} title="Mở dần từng cấp">
+                <i class="fa-solid fa-angles-down"></i> Mở cấp
+              </button>
+            </div>
           `;
         })() : ''}
         <div style="display:inline-flex; border:1px solid var(--border-color); border-radius:8px; overflow:hidden; background:var(--bg-card);" title="Thu phóng hiển thị nhiều tuần trên biểu đồ Gantt">
@@ -1094,31 +1111,50 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
-  root.querySelector('#vba-sch-toggle-all-groups')?.addEventListener('click', () => {
+  const collectGroupDepths = () => {
+    const map = new Map();
+    (mgr.data.scheduleTasks || []).forEach((t) => {
+      const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+      const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+      let acc = '';
+      parts.forEach((p, d) => {
+        acc = acc ? `${acc} › ${p}` : p;
+        map.set(`${sec}|||${acc}`, d);
+      });
+    });
+    return map;
+  };
+
+  root.querySelector('#vba-sch-expand-step')?.addEventListener('click', () => {
     if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
-    if (mgr.collapsedScheduleGroups.size > 0) {
-      let minDepth = Infinity;
-      mgr.collapsedScheduleGroups.forEach((k) => {
-        const titlePart = String(k.split('|||')[1] || '');
-        const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
-        if (depth < minDepth) minDepth = depth;
-      });
-      Array.from(mgr.collapsedScheduleGroups).forEach((k) => {
-        const titlePart = String(k.split('|||')[1] || '');
-        const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
-        if (depth === minDepth) mgr.collapsedScheduleGroups.delete(k);
-      });
-    } else {
-      (mgr.data.scheduleTasks || []).forEach((t) => {
-        const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
-        const parts = String(t.groupTitle || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
-        let acc = '';
-        parts.forEach((p) => {
-          acc = acc ? `${acc} › ${p}` : p;
-          mgr.collapsedScheduleGroups.add(`${sec}|||${acc}`);
-        });
-      });
-    }
+    let minDepth = Infinity;
+    mgr.collapsedScheduleGroups.forEach((k) => {
+      const titlePart = String(k.split('|||')[1] || '');
+      const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
+      if (depth < minDepth) minDepth = depth;
+    });
+    if (minDepth === Infinity) return;
+    Array.from(mgr.collapsedScheduleGroups).forEach((k) => {
+      const titlePart = String(k.split('|||')[1] || '');
+      const depth = Math.max(0, titlePart.split(/\s*›\s*/).filter(Boolean).length - 1);
+      if (depth === minDepth) mgr.collapsedScheduleGroups.delete(k);
+    });
+    mgr.render();
+  });
+
+  root.querySelector('#vba-sch-collapse-step')?.addEventListener('click', () => {
+    if (!mgr.collapsedScheduleGroups) mgr.collapsedScheduleGroups = new Set();
+    const allMap = collectGroupDepths();
+    let maxOpenDepth = -1;
+    allMap.forEach((d, k) => {
+      if (!mgr.collapsedScheduleGroups.has(k) && d > maxOpenDepth) {
+        maxOpenDepth = d;
+      }
+    });
+    if (maxOpenDepth < 0) return;
+    allMap.forEach((d, k) => {
+      if (d === maxOpenDepth) mgr.collapsedScheduleGroups.add(k);
+    });
     mgr.render();
   });
 
