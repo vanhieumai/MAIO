@@ -336,7 +336,7 @@ export function renderVbaSchedule(mgr) {
     if (t.endDate && (!g.maxEnd || t.endDate > g.maxEnd)) g.maxEnd = t.endDate;
   });
 
-  // Đếm tọa độ từng dòng hiển thị để vẽ SVG đường nối phụ thuộc (phân tách rõ mục A và mục B, đánh số La Mã I, II, III...)
+  // Dựng cây phân cấp Summary nhiều tầng (tách theo ' › ') theo từng mục A / B
   const rowHeight = 36;
   const visibleRows = [];
   const rowPosByStt = new Map();
@@ -350,20 +350,78 @@ export function renderVbaSchedule(mgr) {
       showCode: hasBothSections,
       title: secCode === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC',
     });
-    secGroups.forEach((g, gIdx) => {
-      const roman = toRoman(gIdx + 1);
-      const gDays = g.minStart && g.maxEnd ? Math.max(1, diffDays(g.minStart, g.maxEnd) + 1) : 1;
-      visibleRows.push({ type: 'summary', group: g, roman, days: gDays });
-      if (!collapsedGroups.has(g.key)) {
-        g.items.forEach((t) => {
-          const yCenter = visibleRows.length * rowHeight + rowHeight / 2;
-          const xStart = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
-          const barW = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
-          rowPosByStt.set(t.stt, { xStart, xEnd: xStart + barW, yCenter });
-          visibleRows.push({ type: 'task', task: t });
-        });
-      }
+
+    const rootTree = { children: [], childMap: new Map() };
+    secGroups.forEach((g) => {
+      const parts = String(g.title || 'CHUNG').split(/\s*›\s*/).filter(Boolean);
+      if (!parts.length) parts.push('CHUNG');
+      let cur = rootTree;
+      let accPath = '';
+      parts.forEach((partName, depth) => {
+        accPath = accPath ? `${accPath} › ${partName}` : partName;
+        if (!cur.childMap.has(partName)) {
+          const node = {
+            name: partName,
+            fullTitle: accPath,
+            key: `${secCode}|||${accPath}`,
+            section: secCode,
+            depth,
+            minStart: '',
+            maxEnd: '',
+            loc: g.items?.[0]?.locationCode || '',
+            items: [],
+            children: [],
+            childMap: new Map(),
+          };
+          cur.childMap.set(partName, node);
+          cur.children.push(node);
+        }
+        const node = cur.childMap.get(partName);
+        if (g.minStart && (!node.minStart || g.minStart < node.minStart)) node.minStart = g.minStart;
+        if (g.maxEnd && (!node.maxEnd || g.maxEnd > node.maxEnd)) node.maxEnd = g.maxEnd;
+        if (depth === parts.length - 1) {
+          node.items.push(...g.items);
+          node.loc = g.items?.[0]?.locationCode || node.loc;
+        }
+        cur = node;
+      });
     });
+
+    const pushTreeNodes = (nodes, prefixNum = '') => {
+      nodes.forEach((node, idx) => {
+        const codeLabel = node.depth === 0 ? toRoman(idx + 1) : `${prefixNum}.${idx + 1}`;
+        const gDays = node.minStart && node.maxEnd ? Math.max(1, diffDays(node.minStart, node.maxEnd) + 1) : 1;
+        visibleRows.push({
+          type: 'summary',
+          group: {
+            key: node.key,
+            section: node.section,
+            title: node.name,
+            fullTitle: node.fullTitle,
+            depth: node.depth,
+            minStart: node.minStart,
+            maxEnd: node.maxEnd,
+            items: node.items,
+            loc: node.loc,
+          },
+          roman: codeLabel,
+          days: gDays,
+        });
+        if (!collapsedGroups.has(node.key)) {
+          if (node.children.length) {
+            pushTreeNodes(node.children, codeLabel);
+          }
+          node.items.forEach((t) => {
+            const yCenter = visibleRows.length * rowHeight + rowHeight / 2;
+            const xStart = Math.max(0, diffDays(minDate, t.startDate) * pxPerDay);
+            const barW = t.days === 0 ? 10 : Math.max(pxPerDay, t.days * pxPerDay);
+            rowPosByStt.set(t.stt, { xStart, xEnd: xStart + barW, yCenter });
+            visibleRows.push({ type: 'task', task: { ...t, treeDepth: node.depth + 1 } });
+          });
+        }
+      });
+    };
+    pushTreeNodes(rootTree.children);
   });
 
   // Sinh các đường SVG nối phụ thuộc
@@ -467,22 +525,26 @@ export function renderVbaSchedule(mgr) {
                   const g = vr.group;
                   const isCol = collapsedGroups.has(g.key);
                   const isMatSec = (g.section || 'B') === 'A';
+                  const indentPx = (g.depth || 0) * 12;
                   return `
-                    <tr class="msp-summary-row" style="height:${rowHeight}px;">
+                    <tr class="msp-summary-row" style="height:${rowHeight}px; ${g.depth > 0 ? 'background:rgba(148,163,184,0.06);' : ''}">
                       <td></td>
                       <td></td>
-                      <td style="text-align:center; font-weight:800; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
+                      <td style="text-align:center; font-weight:800; font-size:${g.depth > 0 ? '0.7rem' : '0.77rem'}; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
                       <td style="font-weight:800; overflow:hidden;">
-                        <div style="display:flex; align-items:center; gap:4px; width:100%; min-width:0;">
-                          <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(g.title)} (Bấm để thu gọn/mở rộng)">
-                            <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:5px;"></i>
+                        <div style="display:flex; align-items:center; gap:3px; width:100%; min-width:0; padding-left:${indentPx}px; box-sizing:border-box;">
+                          <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(g.fullTitle || g.title)} (Bấm để thu gọn/mở rộng)">
+                            <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:4px;"></i>
                             ${esc(g.title)}
-                            ${g.items?.[0]?.locationCode ? `<span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); margin-left:4px;">[${esc(g.items[0].locationCode)}]</span>` : ''}
+                            ${g.loc ? `<span style="font-size:0.66rem; font-weight:700; color:var(--text-muted); margin-left:3px;">[${esc(g.loc)}]</span>` : ''}
                           </span>
-                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần (A/B) / Mã VT" style="padding:1px 5px; font-size:0.68rem;">
+                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần / Mã VT" style="padding:1px 4px; font-size:0.66rem;">
                             <i class="fa-solid fa-pen"></i>
                           </button>
-                          <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 5px; font-size:0.68rem;">
+                          <button type="button" class="button button-outline button-sm msp-add-subgrp" data-grp-key="${esc(g.key)}" title="Thêm phần nhỏ (nhóm con) bên trong" style="padding:1px 4px; font-size:0.66rem;">
+                            <i class="fa-solid fa-folder-plus"></i>
+                          </button>
+                          <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 4px; font-size:0.66rem;">
                             <i class="fa-solid fa-plus"></i>
                           </button>
                         </div>
@@ -501,7 +563,7 @@ export function renderVbaSchedule(mgr) {
                     <td class="msp-chk-cell" style="text-align:center;" title="Click hoặc ấn giữ chuột kéo để chọn nhiều công việc"><input type="checkbox" class="msp-row-chk" data-raw-idx="${t.rawIdx}" style="cursor:pointer;"></td>
                     <td style="text-align:center; font-weight:700;">${t.stt}</td>
                     <td>
-                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; font-weight:600;">
+                      <input type="text" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="name" value="${esc(t.name || '')}" title="${esc(t.name || '')}" style="width:100%; padding-left:${Math.min(20, (t.treeDepth || 1) * 8)}px; font-weight:600;">
                     </td>
                     <td style="text-align:center;"><input type="number" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="days" value="${t.days}" min="0" style="width:100%; text-align:center; margin:0 auto;"></td>
                     <td style="text-align:center;"><input type="date" class="hscl-sch-inp" data-idx="${t.rawIdx}" data-field="startDate" value="${esc(t.startDate || '')}" style="width:100%; text-align:center; font-size:0.71rem; padding:2px 2px;"></td>
@@ -776,9 +838,10 @@ export function bindVbaSchedule(mgr, root) {
     mgr.showToast('Đã nạp tiến độ mẫu & tự động đồng bộ DMHS!', 'success');
   });
 
-  const openScheduleGroupModal = ({ mode, initialSection = 'B', initialTitle = '', initialLoc = 'TH', onSubmit }) => {
+  const openScheduleGroupModal = ({ mode, initialSection = 'B', initialParent = '', initialTitle = '', initialLoc = 'TH', onSubmit }) => {
     document.getElementById('hscl-sch-group-modal')?.remove();
     const isEdit = mode === 'edit';
+    const existingParents = Array.from(new Set((mgr.data.scheduleTasks || []).map((t) => String(t.groupTitle || '').trim()).filter(Boolean)));
     const dlg = document.createElement('div');
     dlg.id = 'hscl-sch-group-modal';
     dlg.className = 'modal-overlay';
@@ -787,7 +850,7 @@ export function bindVbaSchedule(mgr, root) {
         <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
           <h3 style="margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid ${isEdit ? 'fa-pen-to-square' : 'fa-folder-plus'}" style="color: var(--primary);"></i>
-            <span>${isEdit ? 'Sửa Nhóm / Hạng mục' : 'Thêm Nhóm / Hạng mục mới'}</span>
+            <span>${isEdit ? 'Sửa Nhóm / Phần nhỏ' : 'Thêm Nhóm / Phần nhỏ mới'}</span>
           </h3>
           <button type="button" class="btn-close-sch-grp" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
         </div>
@@ -796,13 +859,22 @@ export function bindVbaSchedule(mgr, root) {
             <div>
               <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Thuộc Phần *</label>
               <select id="inp-sch-grp-sec" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.84rem;">
-                <option value="A" ${initialSection === 'A' ? 'selected' : ''}>A — Hồ sơ Vật liệu đầu vào</option>
-                <option value="B" ${initialSection !== 'A' ? 'selected' : ''}>B — Hồ sơ Nghiệm thu công việc</option>
+                <option value="A" ${initialSection === 'A' ? 'selected' : ''}>A — Vật liệu đầu vào</option>
+                <option value="B" ${initialSection !== 'A' ? 'selected' : ''}>B — Nghiệm thu công việc</option>
               </select>
             </div>
+            ${!isEdit ? `
+              <div>
+                <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Thuộc nhóm cha (nếu là phần nhỏ bên trong)</label>
+                <select id="inp-sch-grp-parent" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.84rem;">
+                  <option value="">-- Nhóm gốc cấp 1 --</option>
+                  ${existingParents.map((p) => `<option value="${esc(p)}" ${initialParent === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Tên Nhóm / Hạng mục *</label>
-              <input type="text" id="inp-sch-grp-title" value="${esc(initialTitle)}" required placeholder="VD: PHẦN MÓNG, PHẦN THÂN..." style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; box-sizing: border-box;">
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Tên Nhóm / Phần nhỏ *</label>
+              <input type="text" id="inp-sch-grp-title" value="${esc(initialTitle)}" required placeholder="VD: Tháp A, Phần Móng, Tầng 4-7..." style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card); color: var(--text-main); font-size: 0.85rem; box-sizing: border-box;">
             </div>
             <div>
               <label style="display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Mã vị trí viết tắt (VT)</label>
@@ -824,6 +896,7 @@ export function bindVbaSchedule(mgr, root) {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
 
     const secEl = dlg.querySelector('#inp-sch-grp-sec');
+    const parentEl = dlg.querySelector('#inp-sch-grp-parent');
     const titleEl = dlg.querySelector('#inp-sch-grp-title');
     const locEl = dlg.querySelector('#inp-sch-grp-loc');
     if (!isEdit && secEl && titleEl && locEl) {
@@ -843,8 +916,10 @@ export function bindVbaSchedule(mgr, root) {
 
     dlg.querySelector('#form-hscl-sch-grp')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const nextTitle = titleEl?.value?.trim() || '';
-      if (!nextTitle) return;
+      const rawTitle = titleEl?.value?.trim() || '';
+      if (!rawTitle) return;
+      const parentTitle = parentEl?.value?.trim() || '';
+      const nextTitle = parentTitle ? `${parentTitle} › ${rawTitle}` : rawTitle;
       const nextSec = secEl?.value === 'A' ? 'A' : 'B';
       const nextLoc = (locEl?.value?.trim() || (nextSec === 'A' ? 'VL' : 'TH')).toUpperCase();
       closeDlg();
@@ -883,13 +958,59 @@ export function bindVbaSchedule(mgr, root) {
     });
   });
 
+  root.querySelectorAll('.msp-add-subgrp').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const key = btn.getAttribute('data-grp-key') || '';
+      const [sec, parentTitle] = key.split('|||');
+      openScheduleGroupModal({
+        mode: 'add',
+        initialSection: sec || 'B',
+        initialParent: parentTitle || '',
+        initialTitle: 'Tháp A',
+        initialLoc: sec === 'A' ? 'VL' : 'MG',
+        onSubmit: ({ section, title, locationCode }) => {
+          pushScheduleUndo();
+          const tasks = mgr.data.scheduleTasks || (mgr.data.scheduleTasks = []);
+          let lastIdx = -1;
+          tasks.forEach((t, idx) => {
+            if ((t.section || 'B') === sec && (t.groupTitle === parentTitle || String(t.groupTitle || '').startsWith(`${parentTitle} › `))) {
+              lastIdx = idx;
+            }
+          });
+          const refTask = lastIdx >= 0 ? tasks[lastIdx] : null;
+          const start = refTask?.endDate || new Date().toISOString().slice(0, 10);
+          const newTask = {
+            id: `SCH-${Date.now()}`,
+            section,
+            groupCode: 'I',
+            groupTitle: title,
+            locationCode,
+            docNo: '',
+            name: 'Công việc đầu tiên',
+            testContent: '',
+            dep: '',
+            startDate: start,
+            days: 1,
+            endDate: start,
+          };
+          if (lastIdx >= 0) tasks.splice(lastIdx + 1, 0, newTask);
+          else tasks.push(newTask);
+          syncDmhsFromSchedule(mgr);
+          mgr.saveLocal();
+          mgr.render();
+        },
+      });
+    });
+  });
+
   root.querySelectorAll('.msp-edit-grp').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const key = btn.getAttribute('data-grp-key') || '';
       const [oldSec, oldTitle] = key.split('|||');
       const grpTasks = (mgr.data.scheduleTasks || []).filter(
-        (t) => (t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle
+        (t) => (t.section || 'B') === oldSec && (t.groupTitle === oldTitle || String(t.groupTitle || '').startsWith(`${oldTitle} › `))
       );
       const oldLoc = grpTasks[0]?.locationCode || (oldSec === 'A' ? 'VL' : 'TH');
       openScheduleGroupModal({
@@ -900,10 +1021,15 @@ export function bindVbaSchedule(mgr, root) {
         onSubmit: ({ section: nextSec, title: nextTitle, locationCode: nextLoc }) => {
           pushScheduleUndo();
           (mgr.data.scheduleTasks || []).forEach((t) => {
-            if ((t.section || 'B') === oldSec && (t.groupTitle || 'CHUNG') === oldTitle) {
-              t.groupTitle = nextTitle;
-              t.section = nextSec;
-              t.locationCode = nextLoc;
+            if ((t.section || 'B') === oldSec) {
+              if (t.groupTitle === oldTitle) {
+                t.groupTitle = nextTitle;
+                t.section = nextSec;
+                t.locationCode = nextLoc;
+              } else if (String(t.groupTitle || '').startsWith(`${oldTitle} › `)) {
+                t.groupTitle = nextTitle + t.groupTitle.slice(oldTitle.length);
+                t.section = nextSec;
+              }
             }
           });
           syncDmhsFromSchedule(mgr);
@@ -1076,6 +1202,15 @@ export function bindVbaSchedule(mgr, root) {
       if (svgEl) {
         svgEl.setAttribute('height', String(Math.ceil(accTop)));
         const paths = [];
+        const laneUsage = new Map();
+        const allocLaneX = (baseX) => {
+          const bucket = Math.round(baseX / 5);
+          const count = laneUsage.get(bucket) || 0;
+          laneUsage.set(bucket, count + 1);
+          const sign = count % 2 === 0 ? 1 : -1;
+          const step = Math.ceil(count / 2) * 3;
+          return baseX + Math.min(9, step) * sign;
+        };
         realPosByStt.forEach((toPos) => {
           (toPos.deps || []).forEach((d) => {
             const fromPos = realPosByStt.get(d.stt);
@@ -1087,21 +1222,28 @@ export function bindVbaSchedule(mgr, root) {
             const color = toPos.isCritical ? '#ef4444' : '#3b82f6';
             let pathD = '';
             if (d.type === 'FF') {
-              const turnX = Math.max(sx, ex) + 7;
+              const turnX = allocLaneX(Math.max(sx, ex) + 6);
               pathD = `M ${sx} ${sy} L ${turnX} ${sy} L ${turnX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" />`);
               paths.push(`<polygon points="${ex},${ey} ${ex + 5},${ey - 3} ${ex + 5},${ey + 3}" fill="${color}" />`);
+            } else if (ey > sy && ex >= sx - 2) {
+              // Kiểu MS Project chuẩn: đi ngang từ cạnh phải thanh nguồn rồi đâm thẳng xuống đỉnh thanh đích
+              const barTopY = ey - 9;
+              const dropX = allocLaneX(Math.max(sx + 4, ex + 5));
+              pathD = `M ${sx} ${sy} L ${dropX} ${sy} L ${dropX} ${barTopY}`;
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" />`);
+              paths.push(`<polygon points="${dropX},${barTopY} ${dropX - 3},${barTopY - 5} ${dropX + 3},${barTopY - 5}" fill="${color}" />`);
             } else if (ex >= sx + 10) {
-              const midX = sx + 6;
+              const midX = allocLaneX(sx + 6);
               pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" />`);
               paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
             } else {
               const midY = ey >= sy ? sy + Math.round(fromPos.rowH / 2) : sy - Math.round(fromPos.rowH / 2);
-              const outX = sx + 5;
+              const outX = allocLaneX(sx + 5);
               const inX = Math.max(1, ex - 7);
               pathD = `M ${sx} ${sy} L ${outX} ${sy} L ${outX} ${midY} L ${inX} ${midY} L ${inX} ${ey} L ${ex} ${ey}`;
-              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.25" />`);
+              paths.push(`<path d="${pathD}" fill="none" stroke="${color}" stroke-width="1.2" />`);
               paths.push(`<polygon points="${ex},${ey} ${ex - 5},${ey - 3} ${ex - 5},${ey + 3}" fill="${color}" />`);
             }
           });
