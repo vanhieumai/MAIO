@@ -1279,6 +1279,7 @@ export class OfficeManager {
               <div class="office-field-group">
                 <label>File đơn xin nghỉ phép (Ảnh / PDF)</label>
                 <input type="file" id="inp-leave-file" accept="image/*,.pdf" required style="padding: 4px;">
+                <div id="leave-file-edit-hint" style="display: none; font-size: 0.72rem; color: var(--text-muted); margin-top: 3px;"></div>
               </div>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -1286,9 +1287,12 @@ export class OfficeManager {
                 <input type="checkbox" id="chk-leave-auto-p" checked>
                 <span>Tự động đánh dấu <strong>P</strong> trên Bảng Chấm công & Ăn ca</span>
               </label>
-              <button type="submit" id="btn-submit-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
-                <i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn
-              </button>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button type="button" id="btn-cancel-edit-leave" class="button button-outline button-sm" style="display: none;">Hủy sửa</button>
+                <button type="submit" id="btn-submit-leave" class="button button-primary button-sm" style="background: #7c3aed; border-color: #7c3aed;">
+                  <i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn
+                </button>
+              </div>
             </div>
           </form>
 
@@ -1302,7 +1306,56 @@ export class OfficeManager {
     `;
     document.body.appendChild(modal);
 
+    let editingLeaveId = null;
+    const formEl = modal.querySelector('#form-off-add-leave');
+    const empSel = modal.querySelector('#sel-leave-emp');
+    const fromInp = modal.querySelector('#inp-leave-from');
+    const toInp = modal.querySelector('#inp-leave-to');
+    const noteInp = modal.querySelector('#inp-leave-note');
+    const fileInp = modal.querySelector('#inp-leave-file');
+    const fileHintEl = modal.querySelector('#leave-file-edit-hint');
+    const autoPChk = modal.querySelector('#chk-leave-auto-p');
+    const submitBtn = modal.querySelector('#btn-submit-leave');
+    const cancelEditBtn = modal.querySelector('#btn-cancel-edit-leave');
     const listEl = modal.querySelector('#off-leave-list');
+
+    const resetLeaveForm = () => {
+      editingLeaveId = null;
+      formEl?.reset();
+      if (fromInp) fromInp.value = `${ym}-01`;
+      if (toInp) toInp.value = `${ym}-01`;
+      if (autoPChk) autoPChk.checked = true;
+      if (fileInp) fileInp.required = true;
+      if (fileHintEl) {
+        fileHintEl.style.display = 'none';
+        fileHintEl.textContent = '';
+      }
+      if (cancelEditBtn) cancelEditBtn.style.display = 'none';
+      if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn';
+    };
+
+    cancelEditBtn?.addEventListener('click', resetLeaveForm);
+
+    const applyLeaveMarks = (targetEmpId, fromDate, toDate, mode = 'set') => {
+      if (!targetEmpId || !fromDate || !toDate) return;
+      const rec = monthObj.records[targetEmpId] || (monthObj.records[targetEmpId] = { workDays: {}, mealDays: {} });
+      const daysCount = getDaysInMonth(ym);
+      for (let d = 1; d <= daysCount; d++) {
+        const key = pad2(d);
+        const iso = `${ym}-${key}`;
+        if (iso >= fromDate && iso <= toDate) {
+          if (mode === 'clear') {
+            if (rec.workDays[key] === 'P') rec.workDays[key] = '';
+            if (rec.mealDays[key] === 'P') rec.mealDays[key] = '';
+          } else {
+            const { isSunday } = getDayOfWeekLabel(ym, d);
+            rec.workDays[key] = isSunday ? '' : 'P';
+            rec.mealDays[key] = 'P';
+          }
+        }
+      }
+    };
+
     const renderList = () => {
       const items = monthObj.leaveForms || [];
       if (items.length === 0) {
@@ -1310,7 +1363,7 @@ export class OfficeManager {
         return;
       }
       listEl.innerHTML = items.map((item) => `
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid ${item.id === editingLeaveId ? '#7c3aed' : 'var(--border-color)'}; border-radius: 8px; background: var(--bg-card);">
           <div>
             <div style="font-weight: 700; font-size: 0.85rem;">${escapeHtml(item.empName)} <span style="font-weight: 500; color: var(--text-muted);">(${formatDateVN(item.fromDate)} → ${formatDateVN(item.toDate)})</span></div>
             <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(item.note || '')} • <i class="fa-regular fa-file"></i> ${escapeHtml(item.fileName || '')}</div>
@@ -1318,7 +1371,8 @@ export class OfficeManager {
           <div style="display: flex; gap: 6px; align-items: center;">
             ${item.webViewLink ? `<a href="${escapeHtml(item.webViewLink)}" target="_blank" rel="noopener noreferrer" class="button button-outline button-sm"><i class="fa-brands fa-google-drive"></i> Xem Drive</a>` : ''}
             ${item.localDataUrl ? `<button type="button" class="button button-outline button-sm btn-preview-leave" data-lid="${item.id}"><i class="fa-solid fa-eye"></i> Xem</button>` : ''}
-            <button type="button" class="button button-outline button-sm btn-del-leave" data-lid="${item.id}" style="color: var(--danger); border-color: #fecaca;"><i class="fa-solid fa-trash"></i></button>
+            <button type="button" class="button button-outline button-sm btn-edit-leave" data-lid="${item.id}" title="Sửa đơn xin nghỉ phép"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="button button-outline button-sm btn-del-leave" data-lid="${item.id}" style="color: var(--danger); border-color: #fecaca;" title="Xóa đơn xin nghỉ phép"><i class="fa-solid fa-trash"></i></button>
           </div>
         </div>
       `).join('');
@@ -1330,92 +1384,154 @@ export class OfficeManager {
         });
       });
 
+      listEl.querySelectorAll('.btn-edit-leave').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items.find((i) => i.id === btn.getAttribute('data-lid'));
+          if (!item) return;
+          editingLeaveId = item.id;
+          if (empSel) empSel.value = item.empId || '';
+          if (fromInp) fromInp.value = item.fromDate || `${ym}-01`;
+          if (toInp) toInp.value = item.toDate || `${ym}-01`;
+          if (noteInp) noteInp.value = item.note || '';
+          if (fileInp) {
+            fileInp.value = '';
+            fileInp.required = false;
+          }
+          if (fileHintEl) {
+            fileHintEl.style.display = 'block';
+            fileHintEl.textContent = item.fileName
+              ? `Để trống nếu giữ nguyên file: ${item.fileName}`
+              : 'Chọn file mới nếu cần thay đổi.';
+          }
+          if (cancelEditBtn) cancelEditBtn.style.display = 'inline-flex';
+          if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi';
+          renderList();
+          formEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      });
+
       listEl.querySelectorAll('.btn-del-leave').forEach((btn) => {
         btn.addEventListener('click', () => {
           const lid = btn.getAttribute('data-lid');
           if (!confirm('Xóa đơn xin nghỉ phép này?')) return;
           monthObj.leaveForms = monthObj.leaveForms.filter((i) => i.id !== lid);
+          if (editingLeaveId === lid) resetLeaveForm();
           this.saveLocal();
           renderList();
         });
       });
     };
 
-    modal.querySelector('#form-off-add-leave')?.addEventListener('submit', async (e) => {
+    formEl?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const empId = modal.querySelector('#sel-leave-emp')?.value;
+      const empId = empSel?.value;
       const emp = employees.find((x) => x.id === empId);
-      const fromDate = modal.querySelector('#inp-leave-from')?.value;
-      const toDate = modal.querySelector('#inp-leave-to')?.value;
-      const note = modal.querySelector('#inp-leave-note')?.value?.trim() || '';
-      const file = modal.querySelector('#inp-leave-file')?.files?.[0];
-      const autoP = modal.querySelector('#chk-leave-auto-p')?.checked;
-      if (!emp || !file) return;
+      const fromDate = fromInp?.value;
+      const toDate = toInp?.value;
+      const note = noteInp?.value?.trim() || '';
+      const file = fileInp?.files?.[0];
+      const autoP = autoPChk?.checked;
+      const isEditing = Boolean(editingLeaveId);
+      const existingItem = isEditing ? monthObj.leaveForms.find((i) => i.id === editingLeaveId) : null;
+      if (!emp || (!isEditing && !file)) return;
+      if (fromDate && toDate && fromDate > toDate) {
+        alert('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
+        return;
+      }
 
-      const submitBtn = modal.querySelector('#btn-submit-leave');
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải lên...';
+      submitBtn.innerHTML = file
+        ? '<i class="fa-solid fa-spinner fa-spin"></i> Đang tải lên...'
+        : '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
 
       try {
-        let driveFileId = '';
-        let webViewLink = '';
-        if (gdrive && gdrive.isSignedIn() && !gdrive.currentUser?.isOffline) {
-          const folderId = await gdrive.ensureFolderPath(['02_QuanLy_VanPhong', 'DonXinNghiPhep', ym]);
-          const preloaded = await gdrive.listProjectFiles(folderId);
-          const safeName = `${emp.name.replace(/[^\w.\-() ]+/g, '_')}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
-          const res = await gdrive.uploadBinaryFile(safeName, file, file.type || 'application/octet-stream', folderId, preloaded);
-          if (res?.id) {
-            driveFileId = res.id;
-            webViewLink = res.webViewLink || `https://drive.google.com/file/d/${res.id}/view`;
+        let driveFileId = existingItem?.driveFileId || '';
+        let webViewLink = existingItem?.webViewLink || '';
+        let localDataUrl = existingItem?.localDataUrl || '';
+        let fileName = existingItem?.fileName || '';
+        let mimeType = existingItem?.mimeType || '';
+
+        if (file) {
+          driveFileId = '';
+          webViewLink = '';
+          localDataUrl = '';
+          fileName = file.name;
+          mimeType = file.type;
+
+          if (gdrive && gdrive.isSignedIn() && !gdrive.currentUser?.isOffline) {
+            const folderId = await gdrive.ensureFolderPath(['02_QuanLy_VanPhong', 'DonXinNghiPhep', ym]);
+            const preloaded = await gdrive.listProjectFiles(folderId);
+            const safeName = `${emp.name.replace(/[^\w.\-() ]+/g, '_')}_${Date.now()}_${file.name.replace(/[^\w.\-() ]+/g, '_')}`;
+            const res = await gdrive.uploadBinaryFile(safeName, file, file.type || 'application/octet-stream', folderId, preloaded);
+            if (res?.id) {
+              driveFileId = res.id;
+              webViewLink = res.webViewLink || `https://drive.google.com/file/d/${res.id}/view`;
+            }
+          }
+
+          if (!driveFileId && file.type.startsWith('image/')) {
+            localDataUrl = await new Promise((resolve) => {
+              const r = new FileReader();
+              r.onload = () => resolve(r.result);
+              r.readAsDataURL(file);
+            });
           }
         }
 
-        let localDataUrl = '';
-        if (!driveFileId && file.type.startsWith('image/')) {
-          localDataUrl = await new Promise((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result);
-            r.readAsDataURL(file);
+        if (isEditing && existingItem) {
+          if (autoP) {
+            applyLeaveMarks(existingItem.empId, existingItem.fromDate, existingItem.toDate, 'clear');
+            applyLeaveMarks(emp.id, fromDate, toDate, 'set');
+          }
+          Object.assign(existingItem, {
+            empId: emp.id,
+            empName: emp.name,
+            fromDate,
+            toDate,
+            note,
+            fileName,
+            mimeType,
+            driveFileId,
+            webViewLink,
+            localDataUrl,
+            updatedAt: new Date().toISOString(),
           });
-        }
+        } else {
+          monthObj.leaveForms.push({
+            id: `LEAVE-${Date.now()}`,
+            empId: emp.id,
+            empName: emp.name,
+            fromDate,
+            toDate,
+            note,
+            fileName,
+            mimeType,
+            driveFileId,
+            webViewLink,
+            localDataUrl,
+            uploadedAt: new Date().toISOString(),
+          });
 
-        monthObj.leaveForms.push({
-          id: `LEAVE-${Date.now()}`,
-          empId: emp.id,
-          empName: emp.name,
-          fromDate,
-          toDate,
-          note,
-          fileName: file.name,
-          mimeType: file.type,
-          driveFileId,
-          webViewLink,
-          localDataUrl,
-          uploadedAt: new Date().toISOString(),
-        });
-
-        if (autoP && fromDate && toDate) {
-          const rec = monthObj.records[emp.id] || (monthObj.records[emp.id] = { workDays: {}, mealDays: {} });
-          const daysCount = getDaysInMonth(ym);
-          for (let d = 1; d <= daysCount; d++) {
-            const iso = `${ym}-${pad2(d)}`;
-            if (iso >= fromDate && iso <= toDate) {
-              const { isSunday } = getDayOfWeekLabel(ym, d);
-              rec.workDays[pad2(d)] = isSunday ? '' : 'P';
-              rec.mealDays[pad2(d)] = 'P';
-            }
+          if (autoP) {
+            applyLeaveMarks(emp.id, fromDate, toDate, 'set');
           }
         }
 
         monthObj.updatedAt = new Date().toISOString();
         this.saveLocal();
+        resetLeaveForm();
         renderList();
-        this.showToast(`Đã lưu đơn xin nghỉ phép của ${emp.name}!`, 'success');
+        this.showToast(
+          isEditing ? `Đã cập nhật đơn xin nghỉ phép của ${emp.name}!` : `Đã lưu đơn xin nghỉ phép của ${emp.name}!`,
+          'success'
+        );
       } catch (err) {
         alert(`Lỗi tải đơn xin nghỉ phép: ${err.message}`);
       } finally {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn';
+        submitBtn.innerHTML = editingLeaveId
+          ? '<i class="fa-solid fa-floppy-disk"></i> Lưu thay đổi'
+          : '<i class="fa-solid fa-cloud-arrow-up"></i> Tải lên & Lưu đơn';
       }
     });
 
