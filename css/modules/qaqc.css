@@ -891,12 +891,16 @@
 
 .msp-table thead th {
   height: 38px;
+  padding: 2px 3px;
   background: var(--bg-card-subtle);
-  font-size: 0.7rem;
+  font-size: 0.63rem;
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: -0.01em;
   color: var(--text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .msp-table tbody tr {
