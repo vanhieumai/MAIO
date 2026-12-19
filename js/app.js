@@ -9,8 +9,8 @@ import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=29.6';
 import { financeManager } from './modules/finance/finance.js?v=6.7';
 import { officeManager } from './modules/office/office.js?v=6.6';
-import { qaqcManager } from './modules/qaqc/qaqc.js?v=5.3';
-import { libraryManager } from './modules/qaqc/library.js?v=3.9';
+import { qaqcManager } from './modules/qaqc/qaqc.js?v=5.4';
+import { libraryManager } from './modules/qaqc/library.js?v=4.0';
 
 class App {
   constructor() {

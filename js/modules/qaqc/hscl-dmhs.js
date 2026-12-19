@@ -532,27 +532,30 @@ export function renderVbaSchedule(mgr) {
                       <td></td>
                       <td style="text-align:center; font-weight:800; font-size:${g.depth > 0 ? '0.7rem' : '0.77rem'}; color:${isMatSec ? '#1d4ed8' : '#047857'};">${esc(vr.roman)}</td>
                       <td style="font-weight:800; overflow:hidden;">
-                        <div style="display:flex; align-items:center; gap:3px; width:100%; min-width:0; padding-left:${indentPx}px; box-sizing:border-box;">
+                        <div style="display:flex; align-items:center; width:100%; min-width:0; padding-left:${indentPx}px; box-sizing:border-box;">
                           <span class="msp-toggle-grp" data-grp-key="${esc(g.key)}" style="cursor:pointer; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(g.fullTitle || g.title)} (Bấm để thu gọn/mở rộng)">
                             <i class="fa-solid ${isCol ? 'fa-caret-right' : 'fa-caret-down'}" style="margin-right:4px;"></i>
                             ${esc(g.title)}
                             ${g.loc ? `<span style="font-size:0.66rem; font-weight:700; color:var(--text-muted); margin-left:3px;">[${esc(g.loc)}]</span>` : ''}
                           </span>
-                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần / Mã VT" style="padding:1px 4px; font-size:0.66rem;">
-                            <i class="fa-solid fa-pen"></i>
-                          </button>
-                          <button type="button" class="button button-outline button-sm msp-add-subgrp" data-grp-key="${esc(g.key)}" title="Thêm phần nhỏ (nhóm con) bên trong" style="padding:1px 4px; font-size:0.66rem;">
-                            <i class="fa-solid fa-folder-plus"></i>
-                          </button>
-                          <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 4px; font-size:0.66rem;">
-                            <i class="fa-solid fa-plus"></i>
-                          </button>
                         </div>
                       </td>
                       <td style="text-align:center; font-weight:700;">${vr.days}d</td>
                       <td style="font-size:0.74rem; text-align:center;">${fmtDate(g.minStart)}</td>
                       <td style="font-size:0.74rem; text-align:center;">${fmtDate(g.maxEnd)}</td>
-                      <td colspan="2"></td>
+                      <td colspan="2" style="text-align:center; white-space:nowrap;">
+                        <div style="display:inline-flex; align-items:center; gap:3px; justify-content:center;">
+                          <button type="button" class="button button-outline button-sm msp-edit-grp" data-grp-key="${esc(g.key)}" title="Sửa tên nhóm / Phần / Mã VT" style="padding:1px 5px; font-size:0.66rem;">
+                            <i class="fa-solid fa-pen"></i>
+                          </button>
+                          <button type="button" class="button button-outline button-sm msp-add-subgrp" data-grp-key="${esc(g.key)}" title="Thêm phần nhỏ (nhóm con) bên trong" style="padding:1px 5px; font-size:0.66rem;">
+                            <i class="fa-solid fa-folder-plus"></i>
+                          </button>
+                          <button type="button" class="button button-outline button-sm msp-add-to-grp" data-grp-key="${esc(g.key)}" title="Thêm công việc vào nhóm này" style="padding:1px 5px; font-size:0.66rem;">
+                            <i class="fa-solid fa-plus"></i>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   `;
                 }
