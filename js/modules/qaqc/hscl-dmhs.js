@@ -2219,7 +2219,11 @@ export function bindVbaSchedule(mgr, root) {
       .msp-table { border-collapse: collapse; font-size: ${printFontSize}px; width: auto !important; table-layout: auto !important; position: relative; z-index: 1; }
       .msp-table thead, .msp-table thead th, .msp-table tbody tr, .msp-table tbody td { position: static !important; z-index: auto !important; }
       .msp-table th, .msp-table td { border: none; padding: 0 4px; box-sizing: border-box; vertical-align: middle; }
-      .msp-table th:nth-child(4), .msp-table td:nth-child(4) { max-width: 215px; }
+      .msp-table th:nth-child(3), .msp-table td:nth-child(3) { width: 28px !important; min-width: 28px !important; max-width: 32px !important; text-align: center; }
+      .msp-table th:nth-child(4), .msp-table td:nth-child(4) { width: auto !important; min-width: 185px !important; max-width: 255px !important; }
+      .msp-table th:nth-child(5), .msp-table td:nth-child(5) { width: 32px !important; min-width: 32px !important; max-width: 36px !important; text-align: center; }
+      .msp-table th:nth-child(6), .msp-table td:nth-child(6),
+      .msp-table th:nth-child(7), .msp-table td:nth-child(7) { width: 56px !important; min-width: 56px !important; max-width: 56px !important; text-align: center; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
       .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
       .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
