@@ -1092,11 +1092,30 @@
 }
 
 @media (max-width: 960px) {
+  .msp-grid-pane {
+    max-width: 52%;
+  }
+  .msp-gantt-pane {
+    min-width: 220px;
+  }
+}
+
+@media (max-width: 640px) {
   .msp-split-wrap {
     flex-direction: column;
   }
   .msp-grid-pane {
+    width: 100%;
+    max-width: 100%;
     border-right: none;
     border-bottom: 2px solid var(--border-color);
+  }
+  .msp-gantt-pane {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .msp-gantt-pane > div {
+    min-width: 100%;
   }
 }
