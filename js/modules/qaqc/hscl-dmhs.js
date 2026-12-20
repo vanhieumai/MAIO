@@ -225,122 +225,138 @@ function remapPredecessorsAfterMove(tasks, oldOrderIds) {
   });
 }
 
-/**
- * Tự động sinh toàn bộ Danh mục Hồ sơ (DMHS) từ bảng Tiến độ (Project)
- */
-export function syncDmhsFromSchedule(mgr) {
-  const tasks = getActiveScheduleRef(mgr).tasks;
-  computeProjectSchedule(tasks);
-  const existingDmhs = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
-  const prevByTaskId = new Map(existingDmhs.map((r) => [r.taskId, r]));
-  const docCounters = new Map();
-  const sectionGroupOrder = { A: new Map(), B: new Map() };
-
-  const nextDmhs = tasks.map((t, idx) => {
-    const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
-    const grpTitle = t.groupTitle || (sec === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
-    const secGrpMap = sectionGroupOrder[sec];
-    if (!secGrpMap.has(grpTitle)) {
-      secGrpMap.set(grpTitle, toRoman(secGrpMap.size + 1));
-    }
-    const autoGroupCode = secGrpMap.get(grpTitle);
-    t.groupCode = autoGroupCode;
-
-    const loc = String(t.locationCode || (sec === 'A' ? 'VL' : 'CV')).trim().toUpperCase();
-    const count = (docCounters.get(loc) || 0) + 1;
-    docCounters.set(loc, count);
-    const autoNo = t.docNo ? String(t.docNo) : String(count).padStart(2, '0');
-    const start = t.startDate || '';
-    const days = Math.max(0, Number(t.days ?? 1));
-    const end = t.endDate || (start ? addDays(start, Math.max(0, days - 1)) : '');
-    const isMat = sec === 'A';
-    const hasTest = Boolean(String(t.testContent || '').trim());
-
-    const prev = prevByTaskId.get(t.id);
-    const hasCustomMat = typeof t.hasMaterialSample === 'boolean' ? t.hasMaterialSample : (isMat || hasTest);
-    const defaultSampleDate = hasCustomMat ? start : '';
-    const resultOffset = loc === 'CP' ? 28 : 1;
-    const defaultResultDate = hasCustomMat ? addDays(start, resultOffset) : '';
-    const resolvedSampleDate = t.sampleDate || (prev?.manualDates ? prev.sampleDate : defaultSampleDate);
-    const resolvedResultDate = t.resultDate || (prev?.manualDates ? prev.resultDate : defaultResultDate);
-    const resolvedSampleAccDate = t.sampleAccDate || resolvedResultDate || '';
-    const resolvedReqDate = t.reqDate || (prev?.manualDates ? prev.reqDate : (isMat ? (resolvedResultDate || end) : end));
-    const resolvedAccDate = t.accDate || (prev?.manualDates ? prev.accDate : (isMat ? (resolvedResultDate || end) : end));
-
-    return {
-      id: prev?.id || `DMHS-${t.id || idx}`,
-      taskId: t.id,
-      section: sec,
-      groupCode: autoGroupCode,
-      groupTitle: grpTitle,
-      startDate: start,
-      endDate: end,
-      locationCode: loc,
-      docNo: autoNo,
-      name: t.name || '',
-      testContent: t.sampleName || t.testContent || '',
-      hasMaterialSample: hasCustomMat,
-      sampleDate: hasCustomMat ? resolvedSampleDate : '',
-      resultDate: hasCustomMat ? resolvedResultDate : '',
-      sampleAccDate: hasCustomMat ? resolvedSampleAccDate : '',
-      reqDate: resolvedReqDate,
-      accDate: resolvedAccDate,
-      manualDates: Boolean(prev?.manualDates || t.reqDate || t.accDate || t.sampleDate || t.resultDate || t.sampleAccDate),
-    };
-  });
-
-  mgr.data.dmhsRows = nextDmhs;
-  return nextDmhs;
-}
-
-// ==================== HELPER: QUẢN LÝ NHIỀU TIẾN ĐỘ (HSCL + TIẾN ĐỘ LẺ) ====================
-function getActiveScheduleRef(mgr) {
+export function getAllSchedules(mgr) {
   if (!Array.isArray(mgr.data.scheduleTasks)) mgr.data.scheduleTasks = [];
   if (!Array.isArray(mgr.data.standaloneSchedules)) mgr.data.standaloneSchedules = [];
-  const activeId = mgr.activeScheduleId || 'hscl';
-  if (activeId !== 'hscl') {
-    const found = mgr.data.standaloneSchedules.find((s) => s.id === activeId);
-    if (found) {
-      if (!Array.isArray(found.tasks)) found.tasks = [];
-      return {
-        isHscl: false,
-        id: found.id,
-        name: found.name || 'Tiến độ thi công lẻ',
-        meta: found,
-        tasks: found.tasks,
-        setTasks: (arr) => { found.tasks = arr; },
-        getPrintConfig: () => found.printConfig,
-        setPrintConfig: (c) => { found.printConfig = c; },
-      };
-    }
-    mgr.activeScheduleId = 'hscl';
-  }
-  return {
+  const mainSch = {
     isHscl: true,
+    isPrimary: true,
     id: 'hscl',
-    name: 'Tiến độ HSCL (Liên kết DMHS)',
+    name: mgr.data.hsclScheduleName || 'Tiến độ tổng thể',
+    description: mgr.data.hsclScheduleDesc || '',
     meta: null,
     tasks: mgr.data.scheduleTasks,
     setTasks: (arr) => { mgr.data.scheduleTasks = arr; },
     getPrintConfig: () => mgr.data.schedulePrintConfig,
     setPrintConfig: (c) => { mgr.data.schedulePrintConfig = c; },
   };
+  const extraSchs = mgr.data.standaloneSchedules.map((found) => {
+    if (!Array.isArray(found.tasks)) found.tasks = [];
+    return {
+      isHscl: true,
+      isPrimary: false,
+      id: found.id,
+      name: found.name || 'Tiến độ thi công',
+      description: found.description || '',
+      meta: found,
+      tasks: found.tasks,
+      setTasks: (arr) => { found.tasks = arr; },
+      getPrintConfig: () => found.printConfig,
+      setPrintConfig: (c) => { found.printConfig = c; },
+    };
+  });
+  return [mainSch, ...extraSchs];
+}
+
+/**
+ * Tự động sinh toàn bộ Danh mục Hồ sơ (DMHS) từ tất cả các bảng Tiến độ (Project)
+ */
+export function syncDmhsFromSchedule(mgr) {
+  const allSchedules = getAllSchedules(mgr);
+  const existingDmhs = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
+  const prevByTaskId = new Map(existingDmhs.map((r) => [r.taskId, r]));
+  const nextDmhs = [];
+
+  allSchedules.forEach((sch) => {
+    const tasks = sch.tasks;
+    computeProjectSchedule(tasks);
+    const docCounters = new Map();
+    const sectionGroupOrder = { A: new Map(), B: new Map() };
+
+    tasks.forEach((t, idx) => {
+      const sec = (t.section || 'B') === 'A' ? 'A' : 'B';
+      const grpTitle = t.groupTitle || (sec === 'A' ? 'LẤY MẪU VL ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC');
+      const secGrpMap = sectionGroupOrder[sec];
+      if (!secGrpMap.has(grpTitle)) {
+        secGrpMap.set(grpTitle, toRoman(secGrpMap.size + 1));
+      }
+      const autoGroupCode = secGrpMap.get(grpTitle);
+      t.groupCode = autoGroupCode;
+
+      const loc = String(t.locationCode || '').trim().toUpperCase();
+      const counterKey = loc || (sec === 'A' ? '__A__' : '__B__');
+      const count = (docCounters.get(counterKey) || 0) + 1;
+      docCounters.set(counterKey, count);
+      const autoNo = t.docNo ? String(t.docNo) : String(count).padStart(2, '0');
+      const start = t.startDate || '';
+      const days = Math.max(0, Number(t.days ?? 1));
+      const end = t.endDate || (start ? addDays(start, Math.max(0, days - 1)) : '');
+      const isMat = sec === 'A';
+      const hasTest = Boolean(String(t.testContent || '').trim());
+
+      const prev = prevByTaskId.get(t.id);
+      const hasCustomMat = typeof t.hasMaterialSample === 'boolean' ? t.hasMaterialSample : (isMat || hasTest);
+      const defaultSampleDate = hasCustomMat ? start : '';
+      const resultOffset = loc === 'CP' ? 28 : 1;
+      const defaultResultDate = hasCustomMat ? addDays(start, resultOffset) : '';
+      const resolvedSampleDate = t.sampleDate || (prev?.manualDates ? prev.sampleDate : defaultSampleDate);
+      const resolvedResultDate = t.resultDate || (prev?.manualDates ? prev.resultDate : defaultResultDate);
+      const resolvedSampleAccDate = t.sampleAccDate || resolvedResultDate || '';
+      const resolvedReqDate = t.reqDate || (prev?.manualDates ? prev.reqDate : (isMat ? (resolvedResultDate || end) : end));
+      const resolvedAccDate = t.accDate || (prev?.manualDates ? prev.accDate : (isMat ? (resolvedResultDate || end) : end));
+
+      nextDmhs.push({
+        id: prev?.id || `DMHS-${t.id || `${sch.id}-${idx}`}`,
+        taskId: t.id,
+        scheduleId: sch.id,
+        scheduleName: sch.name,
+        section: sec,
+        groupCode: autoGroupCode,
+        groupTitle: grpTitle,
+        startDate: start,
+        endDate: end,
+        locationCode: loc,
+        docNo: autoNo,
+        name: t.name || '',
+        testContent: t.sampleName || t.testContent || '',
+        hasMaterialSample: hasCustomMat,
+        sampleDate: hasCustomMat ? resolvedSampleDate : '',
+        resultDate: hasCustomMat ? resolvedResultDate : '',
+        sampleAccDate: hasCustomMat ? resolvedSampleAccDate : '',
+        reqDate: resolvedReqDate,
+        accDate: resolvedAccDate,
+        manualDates: Boolean(prev?.manualDates || t.reqDate || t.accDate || t.sampleDate || t.resultDate || t.sampleAccDate),
+      });
+    });
+  });
+
+  mgr.data.dmhsRows = nextDmhs;
+  return nextDmhs;
+}
+
+// ==================== HELPER: QUẢN LÝ NHIỀU TIẾN ĐỘ (ĐỀU LIÊN KẾT DMHS) ====================
+function getActiveScheduleRef(mgr) {
+  const all = getAllSchedules(mgr);
+  const activeId = mgr.activeScheduleId || 'hscl';
+  const found = all.find((s) => s.id === activeId);
+  if (found) return found;
+  mgr.activeScheduleId = all[0].id;
+  return all[0];
 }
 
 function commitScheduleChange(mgr) {
   const ref = getActiveScheduleRef(mgr);
   computeProjectSchedule(ref.tasks);
-  if (ref.isHscl) {
-    syncDmhsFromSchedule(mgr);
-  } else if (ref.meta) {
+  if (ref.meta) {
     ref.meta.updatedAt = new Date().toISOString();
   }
+  syncDmhsFromSchedule(mgr);
 }
 
 // ==================== TAB 3: TIẾN ĐỘ (MS PROJECT) ====================
 export function renderVbaSchedule(mgr) {
+  const allSchedules = getAllSchedules(mgr);
   const activeRef = getActiveScheduleRef(mgr);
-  const standaloneList = Array.isArray(mgr.data.standaloneSchedules) ? mgr.data.standaloneSchedules : [];
   const tasks = activeRef.tasks;
   const { computed } = computeProjectSchedule(tasks);
   const dmhsCount = (mgr.data.dmhsRows || []).length;
@@ -526,22 +542,21 @@ export function renderVbaSchedule(mgr) {
       <div>
         <h1 class="hscl-page-title" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <span>Tiến độ công việc (MS Project)</span>
-          <span style="font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; ${activeRef.isHscl ? 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;' : 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;'}">
-            ${activeRef.isHscl ? '<i class="fa-solid fa-link"></i> Liên kết DMHS (HSCL)' : '<i class="fa-solid fa-eye"></i> Tiến độ lẻ (Theo dõi riêng)'}
+          <span style="font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;">
+            <i class="fa-solid fa-link"></i> ${esc(activeRef.name)} • Tự động đồng bộ DMHS
           </span>
         </h1>
         <p class="hscl-page-subtitle">Kéo thả tay nắm <code>⋮⋮</code> để sắp xếp công việc; nhập <code>Phụ thuộc</code> (VD: <code>7FS</code>, <code>8FF</code>, <code>5SS+2</code>) để tự động tính lịch &amp; đường găng đỏ.</p>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
         <select id="vba-sch-selector" title="Chọn bảng tiến độ đang xem" style="padding:5px 9px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); color:var(--text-main); font-size:0.78rem; font-weight:700; max-width:250px;">
-          <option value="hscl" ${activeRef.isHscl ? 'selected' : ''}>★ Tiến độ HSCL (Liên kết DMHS)</option>
-          ${standaloneList.map((s) => `<option value="${esc(s.id)}" ${activeRef.id === s.id ? 'selected' : ''}>${esc(s.name)} (${Array.isArray(s.tasks) ? s.tasks.length : 0})</option>`).join('')}
+          ${allSchedules.map((s) => `<option value="${esc(s.id)}" ${activeRef.id === s.id ? 'selected' : ''}>${esc(s.name)} (${s.tasks.length})</option>`).join('')}
         </select>
-        <button type="button" id="vba-sch-new-standalone" class="button button-outline button-sm" style="color:#7c3aed; border-color:#ddd6fe; background:#f5f3ff;" title="Tạo bảng tiến độ thi công lẻ mới (không liên kết DMHS)">
-          <i class="fa-solid fa-plus"></i> Tiến độ lẻ
+        <button type="button" id="vba-sch-new-standalone" class="button button-primary button-sm" title="Thêm bảng tiến độ mới (tự động đồng bộ sang DMHS)">
+          <i class="fa-solid fa-plus"></i> Thêm tiến độ
         </button>
-        <button type="button" id="vba-sch-manage-list" class="button button-outline button-sm" title="Quản lý danh sách các bảng tiến độ">
-          <i class="fa-solid fa-list-check"></i> DS Tiến độ (${1 + standaloneList.length})
+        <button type="button" id="vba-sch-manage-list" class="button button-outline button-sm" title="Quản lý danh sách, đổi tên hoặc xóa các bảng tiến độ">
+          <i class="fa-solid fa-list-check"></i> DS Tiến độ (${allSchedules.length})
         </button>
       </div>
     </div>
@@ -839,26 +854,26 @@ export function bindVbaSchedule(mgr, root) {
     dlg.innerHTML = `
       <div class="modal-container" style="max-width: 460px; width: 92vw;">
         <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
-          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-calendar-plus" style="color: #7c3aed; margin-right: 6px;"></i>${isEdit ? 'Sửa thông tin Tiến độ lẻ' : 'Tạo bảng Tiến độ thi công lẻ'}</h3>
+          <h3 style="margin: 0; font-size: 0.96rem;"><i class="fa-solid fa-calendar-plus" style="color: var(--primary); margin-right: 6px;"></i>${isEdit ? 'Sửa thông tin Tiến độ' : 'Thêm bảng Tiến độ mới'}</h3>
           <button type="button" class="btn-close-std-sch" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
         </div>
         <form id="form-hscl-std-sch">
           <div class="modal-body" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;">
             <div style="font-size:0.78rem; color:var(--text-muted); background:var(--bg-card-subtle); padding:8px 10px; border-radius:6px; border:1px solid var(--border-color);">
-              Tiến độ lẻ dùng để lập &amp; theo dõi riêng (<strong>không tự động đồng bộ hay làm thay đổi DMHS</strong>).
+              Mỗi bảng tiến độ đều <strong>tự động đồng bộ sang Danh mục Hồ sơ (DMHS)</strong> và quản lý theo tên tiến độ này.
             </div>
             <div>
               <label style="display:block; font-size:0.78rem; font-weight:600; margin-bottom:4px;">Tên bảng tiến độ *</label>
-              <input type="text" id="inp-std-sch-name" value="${esc(isEdit ? item.name : '')}" required placeholder="VD: Tiến độ thi công Tháp A, Tiến độ M&E..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+              <input type="text" id="inp-std-sch-name" value="${esc(isEdit ? item.name : '')}" required placeholder="VD: Tiến độ Kết cấu, Tiến độ Hoàn thiện Tháp A, M&E..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
             </div>
             <div>
               <label style="display:block; font-size:0.78rem; font-weight:600; margin-bottom:4px;">Ghi chú / Mô tả</label>
-              <input type="text" id="inp-std-sch-desc" value="${esc(isEdit ? (item.description || '') : '')}" placeholder="VD: Theo dõi tiến độ tuần nhà thầu..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
+              <input type="text" id="inp-std-sch-desc" value="${esc(isEdit ? (item.description || '') : '')}" placeholder="VD: Theo dõi hạng mục hoàn thiện..." style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; box-sizing:border-box;">
             </div>
           </div>
           <div class="modal-footer" style="padding: 12px 18px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 8px;">
             <button type="button" class="button button-outline button-sm btn-close-std-sch">Hủy</button>
-            <button type="submit" class="button button-primary button-sm" style="background:#7c3aed; border-color:#7c3aed;">${isEdit ? 'Lưu thay đổi' : 'Tạo & Mở bảng'}</button>
+            <button type="submit" class="button button-primary button-sm">${isEdit ? 'Lưu thay đổi' : 'Tạo & Mở bảng'}</button>
           </div>
         </form>
       </div>
@@ -876,11 +891,20 @@ export function bindVbaSchedule(mgr, root) {
       const description = dlg.querySelector('#inp-std-sch-desc')?.value?.trim() || '';
       if (!Array.isArray(mgr.data.standaloneSchedules)) mgr.data.standaloneSchedules = [];
       if (isEdit) {
-        item.name = name;
-        item.description = description;
-        item.updatedAt = new Date().toISOString();
+        if (item.id === 'hscl') {
+          mgr.data.hsclScheduleName = name;
+          mgr.data.hsclScheduleDesc = description;
+        } else {
+          const found = mgr.data.standaloneSchedules.find((x) => x.id === item.id);
+          if (found) {
+            found.name = name;
+            found.description = description;
+            found.updatedAt = new Date().toISOString();
+          }
+        }
+        syncDmhsFromSchedule(mgr);
       } else {
-        const newId = `SCH-SOLO-${Date.now()}`;
+        const newId = `SCH-${Date.now()}`;
         mgr.data.standaloneSchedules.push({
           id: newId,
           name,
@@ -890,11 +914,12 @@ export function bindVbaSchedule(mgr, root) {
           updatedAt: new Date().toISOString(),
         });
         mgr.activeScheduleId = newId;
+        syncDmhsFromSchedule(mgr);
       }
       mgr.saveLocal();
       closeDlg();
       mgr.render();
-      mgr.showToast(isEdit ? 'Đã cập nhật tên tiến độ lẻ!' : `Đã tạo tiến độ lẻ "${name}"!`, 'success');
+      mgr.showToast(isEdit ? `Đã cập nhật tiến độ "${name}" & đồng bộ DMHS!` : `Đã thêm tiến độ "${name}"!`, 'success');
     });
   };
 
@@ -909,8 +934,7 @@ export function bindVbaSchedule(mgr, root) {
     dlg.className = 'modal-overlay';
 
     const renderListModal = () => {
-      const hsclTasks = Array.isArray(mgr.data.scheduleTasks) ? mgr.data.scheduleTasks : [];
-      const list = Array.isArray(mgr.data.standaloneSchedules) ? mgr.data.standaloneSchedules : [];
+      const allSchs = getAllSchedules(mgr);
       const calcSpanText = (arr) => {
         if (!arr || !arr.length) return 'Chưa có công việc';
         let minD = '';
@@ -927,42 +951,27 @@ export function bindVbaSchedule(mgr, root) {
           <div class="modal-header" style="padding: 13px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
             <h3 style="margin: 0; font-size: 0.98rem;"><i class="fa-solid fa-list-check" style="color: var(--primary); margin-right: 6px;"></i>Danh sách quản lý các Tiến độ</h3>
             <div style="display:flex; gap:8px; align-items:center;">
-              <button type="button" id="btn-sch-list-create" class="button button-primary button-sm" style="background:#7c3aed; border-color:#7c3aed;"><i class="fa-solid fa-plus"></i> Tạo tiến độ lẻ</button>
+              <button type="button" id="btn-sch-list-create" class="button button-primary button-sm"><i class="fa-solid fa-plus"></i> Thêm tiến độ</button>
               <button type="button" class="btn-close-sch-list" style="background: none; border: none; font-size: 1.35rem; cursor: pointer; color: var(--text-muted);">&times;</button>
             </div>
           </div>
           <div class="modal-body" style="padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid ${(mgr.activeScheduleId || 'hscl') === 'hscl' ? 'var(--primary)' : 'var(--border-color)'}; border-radius:10px; background:var(--bg-card);">
-              <div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <strong style="font-size:0.9rem;">★ Tiến độ tổng thể HSCL</strong>
-                  <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#dcfce7; color:#15803d;">Liên kết DMHS</span>
-                </div>
-                <div style="font-size:0.76rem; color:var(--text-muted); margin-top:3px;">${hsclTasks.length} công việc • ${calcSpanText(hsclTasks)}</div>
-              </div>
-              <button type="button" class="button button-primary button-sm btn-open-sch-item" data-sch-id="hscl">${(mgr.activeScheduleId || 'hscl') === 'hscl' ? 'Đang mở' : 'Mở bảng'}</button>
-            </div>
-
-            ${list.length === 0 ? `
-              <div style="text-align:center; padding:24px; border:1px dashed var(--border-color); border-radius:10px; color:var(--text-muted); font-size:0.82rem;">
-                Chưa có bảng tiến độ thi công lẻ nào. Bấm <strong>+ Tạo tiến độ lẻ</strong> để lập bảng theo dõi riêng không liên kết DMHS.
-              </div>
-            ` : list.map((s) => {
+            ${allSchs.map((s) => {
               const sTasks = Array.isArray(s.tasks) ? s.tasks : [];
-              const isCur = mgr.activeScheduleId === s.id;
+              const isCur = (mgr.activeScheduleId || 'hscl') === s.id;
               return `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid ${isCur ? '#7c3aed' : 'var(--border-color)'}; border-radius:10px; background:var(--bg-card);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; border:1px solid ${isCur ? 'var(--primary)' : 'var(--border-color)'}; border-radius:10px; background:var(--bg-card);">
                   <div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                       <strong style="font-size:0.9rem;">${esc(s.name)}</strong>
-                      <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#fef3c7; color:#b45309;">Tiến độ lẻ (Không liên kết DMHS)</span>
+                      <span style="font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; background:#dcfce7; color:#15803d;">Liên kết DMHS</span>
                     </div>
                     <div style="font-size:0.76rem; color:var(--text-muted); margin-top:3px;">${sTasks.length} công việc • ${calcSpanText(sTasks)}${s.description ? ` • ${esc(s.description)}` : ''}</div>
                   </div>
                   <div style="display:flex; gap:6px; align-items:center;">
                     <button type="button" class="button ${isCur ? 'button-primary' : 'button-outline'} button-sm btn-open-sch-item" data-sch-id="${esc(s.id)}">${isCur ? 'Đang mở' : 'Mở bảng'}</button>
                     <button type="button" class="button button-outline button-sm btn-rename-sch-item" data-sch-id="${esc(s.id)}" title="Đổi tên / Mô tả"><i class="fa-solid fa-pen"></i></button>
-                    <button type="button" class="button button-outline button-sm btn-del-sch-item" data-sch-id="${esc(s.id)}" style="color:var(--danger); border-color:#fecaca;" title="Xóa tiến độ lẻ"><i class="fa-solid fa-trash"></i></button>
+                    ${allSchs.length > 1 ? `<button type="button" class="button button-outline button-sm btn-del-sch-item" data-sch-id="${esc(s.id)}" style="color:var(--danger); border-color:#fecaca;" title="Xóa tiến độ &amp; DMHS tương ứng"><i class="fa-solid fa-trash"></i></button>` : ''}
                   </div>
                 </div>
               `;
@@ -988,7 +997,7 @@ export function bindVbaSchedule(mgr, root) {
       });
       dlg.querySelectorAll('.btn-rename-sch-item').forEach((b) => {
         b.addEventListener('click', () => {
-          const item = (mgr.data.standaloneSchedules || []).find((x) => x.id === b.getAttribute('data-sch-id'));
+          const item = getAllSchedules(mgr).find((x) => x.id === b.getAttribute('data-sch-id'));
           if (!item) return;
           dlg.remove();
           openStandaloneCreateOrRenameModal({ mode: 'edit', item });
@@ -997,19 +1006,33 @@ export function bindVbaSchedule(mgr, root) {
       dlg.querySelectorAll('.btn-del-sch-item').forEach((b) => {
         b.addEventListener('click', () => {
           const sid = b.getAttribute('data-sch-id');
-          const item = (mgr.data.standaloneSchedules || []).find((x) => x.id === sid);
+          const item = getAllSchedules(mgr).find((x) => x.id === sid);
           if (!item) return;
           openScheduleConfirmModal({
-            title: 'Xóa bảng tiến độ lẻ',
-            message: `Bạn có chắc chắn muốn xóa bảng tiến độ "${item.name}"? (Thao tác này không ảnh hưởng đến Tiến độ HSCL và DMHS.)`,
+            title: 'Xóa bảng tiến độ',
+            message: `Bạn có chắc chắn muốn xóa bảng tiến độ "${item.name}"? Các mục DMHS thuộc tiến độ này cũng sẽ tự động bị xóa theo.`,
             confirmLabel: 'Xóa tiến độ',
             onConfirm: () => {
-              mgr.data.standaloneSchedules = (mgr.data.standaloneSchedules || []).filter((x) => x.id !== sid);
-              if (mgr.activeScheduleId === sid) mgr.activeScheduleId = 'hscl';
+              if (sid === 'hscl') {
+                const nextMain = (mgr.data.standaloneSchedules || []).shift();
+                if (nextMain) {
+                  mgr.data.scheduleTasks = Array.isArray(nextMain.tasks) ? nextMain.tasks : [];
+                  mgr.data.hsclScheduleName = nextMain.name || 'Tiến độ tổng thể';
+                  mgr.data.hsclScheduleDesc = nextMain.description || '';
+                  mgr.data.schedulePrintConfig = nextMain.printConfig || null;
+                } else {
+                  mgr.data.scheduleTasks = [];
+                }
+                mgr.activeScheduleId = 'hscl';
+              } else {
+                mgr.data.standaloneSchedules = (mgr.data.standaloneSchedules || []).filter((x) => x.id !== sid);
+                if (mgr.activeScheduleId === sid) mgr.activeScheduleId = 'hscl';
+              }
+              syncDmhsFromSchedule(mgr);
               mgr.saveLocal();
               renderListModal();
               mgr.render();
-              mgr.showToast(`Đã xóa tiến độ lẻ "${item.name}".`, 'info');
+              mgr.showToast(`Đã xóa tiến độ "${item.name}" và cập nhật DMHS.`, 'info');
             },
           });
         });
@@ -3116,34 +3139,98 @@ async function exportProjectExcel(mgr) {
 // ==================== TAB 4: DANH MỤC HỒ SƠ (DMHS) ====================
 export function renderVbaDmhs(mgr) {
   const cfg = mgr.getActiveProjectConfig();
+  const allSchedules = getAllSchedules(mgr);
   const rows = Array.isArray(mgr.data.dmhsRows) ? mgr.data.dmhsRows : [];
-  const f = mgr.dmhsFilter || { q: '', section: '' };
+  const f = mgr.dmhsFilter || { q: '', section: '', scheduleId: '' };
   const filtered = rows.filter((r) => {
+    const rSchId = r.scheduleId || 'hscl';
+    if (f.scheduleId && rSchId !== f.scheduleId) return false;
     if (f.section && r.section !== f.section) return false;
-    if (f.q && !`${r.name} ${r.locationCode} ${r.docNo} ${r.groupTitle}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+    if (f.q && !`${r.name} ${r.locationCode} ${r.docNo} ${r.groupTitle} ${r.scheduleName || ''}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
   });
 
-  const secMap = new Map([['A', new Map()], ['B', new Map()]]);
-  const secRomanMap = { A: new Map(), B: new Map() };
+  const schNameById = new Map(allSchedules.map((s) => [s.id, s.name]));
+  const dmhsBySch = new Map();
   filtered.forEach((r) => {
-    const sec = r.section === 'A' ? 'A' : 'B';
-    const grpTitle = r.groupTitle || '';
-    if (!secRomanMap[sec].has(grpTitle)) {
-      secRomanMap[sec].set(grpTitle, toRoman(secRomanMap[sec].size + 1));
-    }
-    const roman = secRomanMap[sec].get(grpTitle);
-    const gKey = `${roman}|||${grpTitle}`;
-    if (!secMap.get(sec).has(gKey)) secMap.get(sec).set(gKey, []);
-    secMap.get(sec).get(gKey).push(r);
+    const sid = r.scheduleId || 'hscl';
+    if (!dmhsBySch.has(sid)) dmhsBySch.set(sid, []);
+    dmhsBySch.get(sid).push(r);
   });
+
+  const renderSchGroupRows = (schId, schRows) => {
+    const schName = schNameById.get(schId) || schRows[0]?.scheduleName || 'Tiến độ tổng thể';
+    const secMap = new Map([['A', new Map()], ['B', new Map()]]);
+    const secRomanMap = { A: new Map(), B: new Map() };
+    schRows.forEach((r) => {
+      const sec = r.section === 'A' ? 'A' : 'B';
+      const grpTitle = r.groupTitle || '';
+      if (!secRomanMap[sec].has(grpTitle)) {
+        secRomanMap[sec].set(grpTitle, toRoman(secRomanMap[sec].size + 1));
+      }
+      const roman = secRomanMap[sec].get(grpTitle);
+      const gKey = `${roman}|||${grpTitle}`;
+      if (!secMap.get(sec).has(gKey)) secMap.get(sec).set(gKey, []);
+      secMap.get(sec).get(gKey).push(r);
+    });
+
+    const schHeaderRow = `
+      <tr class="hscl-dmhs-sch-row" style="background:rgba(37,99,235,0.08);">
+        <td colspan="12" style="font-weight:800; color:var(--primary); padding:7px 10px;">
+          <i class="fa-solid fa-calendar-days" style="margin-right:6px;"></i>Tiến độ: ${esc(schName)} (${schRows.length} mục)
+        </td>
+      </tr>
+    `;
+
+    return schHeaderRow + ['A', 'B'].map((secKey) => {
+      const gMap = secMap.get(secKey);
+      if (!gMap || gMap.size === 0) return '';
+      const hasBothDmhsSec = (secMap.get('A')?.size || 0) > 0 && (secMap.get('B')?.size || 0) > 0;
+      const secTitle = secKey === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC';
+      return `
+        <tr class="hscl-dmhs-sec-row">
+          <td style="text-align:center; font-weight:800;">${hasBothDmhsSec ? secKey : ''}</td>
+          <td colspan="11" style="font-weight:800;">${secTitle}</td>
+        </tr>
+        ${Array.from(gMap.entries()).map(([gKey, items]) => {
+          const [gCode, gTitle] = gKey.split('|||');
+          return `
+            <tr class="hscl-dmhs-grp-row">
+              <td style="text-align:center; font-weight:700;">${esc(gCode)}</td>
+              <td colspan="11" style="font-weight:700;">${esc(gTitle)}</td>
+            </tr>
+            ${items.map((r) => `
+              <tr>
+                <td></td>
+                <td style="text-align:center;">${fmtDate(r.startDate)}</td>
+                <td style="text-align:center;">${fmtDate(r.endDate)}</td>
+                <td style="text-align:center; font-weight:700;">${esc(r.locationCode)}</td>
+                <td style="text-align:center; font-weight:700;">${esc(r.docNo)}</td>
+                <td><strong>${esc(r.name)}</strong></td>
+                <td style="font-size:0.76rem;">${esc(r.testContent || '')}</td>
+                <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="sampleDate" value="${esc(r.sampleDate || '')}"></td>
+                <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="resultDate" value="${esc(r.resultDate || '')}"></td>
+                <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="reqDate" value="${esc(r.reqDate || '')}"></td>
+                <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="accDate" value="${esc(r.accDate || '')}"></td>
+                <td style="text-align:center;">
+                  <button type="button" class="hscl-btn-accent vba-dmhs-print-btn" data-id="${esc(r.id)}" style="padding:4px 8px; font-size:0.72rem;" title="Mở &amp; In biên bản này">
+                    <i class="fa-solid fa-print"></i>
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          `;
+        }).join('')}
+      `;
+    }).join('');
+  };
 
   return `
     <div class="hscl-breadcrumb">Hồ sơ chất lượng &rsaquo; 4. Danh mục Hồ sơ (DMHS)</div>
     <div class="hscl-page-header">
       <div>
         <h1 class="hscl-page-title">Danh mục Hồ sơ (DMHS)</h1>
-        <p class="hscl-page-subtitle">Tự động liên kết từ Thông tin &amp; Tiến độ. Bấm vào nút In ở mỗi dòng để xuất Biên bản / Phiếu YC tương ứng.</p>
+        <p class="hscl-page-subtitle">Tự động liên kết &amp; thêm/bớt theo từng bảng Tiến độ. Bấm vào nút In ở mỗi dòng để xuất Biên bản / Phiếu YC tương ứng.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button type="button" id="vba-dmhs-resync" class="button button-outline button-sm"><i class="fa-solid fa-arrows-rotate"></i> Đồng bộ lại từ Tiến độ</button>
@@ -3164,7 +3251,14 @@ export function renderVbaDmhs(mgr) {
     </div>
 
     <div class="hscl-filter-bar">
-      <input type="text" id="vba-dmhs-q" value="${esc(f.q)}" placeholder="Tìm nội dung công việc, vị trí (VL, CP, MG...), số BB...">
+      <input type="text" id="vba-dmhs-q" value="${esc(f.q)}" placeholder="Tìm nội dung công việc, tên tiến độ, vị trí, số BB...">
+      <select id="vba-dmhs-sch" title="Lọc DMHS theo bảng tiến độ">
+        <option value="">Tất cả tiến độ (${allSchedules.length})</option>
+        ${allSchedules.map((s) => {
+          const cnt = rows.filter((r) => (r.scheduleId || 'hscl') === s.id).length;
+          return `<option value="${esc(s.id)}" ${f.scheduleId === s.id ? 'selected' : ''}>${esc(s.name)} (${cnt})</option>`;
+        }).join('')}
+      </select>
       <select id="vba-dmhs-sec">
         <option value="">Tất cả phần (A &amp; B)</option>
         <option value="A" ${f.section === 'A' ? 'selected' : ''}>A — Hồ sơ Vật liệu đầu vào</option>
@@ -3197,47 +3291,7 @@ export function renderVbaDmhs(mgr) {
         <tbody>
           ${filtered.length === 0 ? `
             <tr><td colspan="12" style="text-align:center; padding:28px; color:var(--text-muted);">Chưa có dữ liệu DMHS. Hãy sang tab <strong>3. Tiến độ (Project)</strong> bấm <strong>Nạp mẫu</strong> hoặc nhập tiến độ.</td></tr>
-          ` : ['A', 'B'].map((secKey) => {
-            const gMap = secMap.get(secKey);
-            if (!gMap || gMap.size === 0) return '';
-            const hasBothDmhsSec = (secMap.get('A')?.size || 0) > 0 && (secMap.get('B')?.size || 0) > 0;
-            const secTitle = secKey === 'A' ? 'VẬT LIỆU ĐẦU VÀO' : 'NGHIỆM THU CÔNG VIỆC';
-            return `
-              <tr class="hscl-dmhs-sec-row">
-                <td style="text-align:center; font-weight:800;">${hasBothDmhsSec ? secKey : ''}</td>
-                <td colspan="11" style="font-weight:800;">${secTitle}</td>
-              </tr>
-              ${Array.from(gMap.entries()).map(([gKey, items]) => {
-                const [gCode, gTitle] = gKey.split('|||');
-                return `
-                  <tr class="hscl-dmhs-grp-row">
-                    <td style="text-align:center; font-weight:700;">${esc(gCode)}</td>
-                    <td colspan="11" style="font-weight:700;">${esc(gTitle)}</td>
-                  </tr>
-                  ${items.map((r) => `
-                    <tr>
-                      <td></td>
-                      <td style="text-align:center;">${fmtDate(r.startDate)}</td>
-                      <td style="text-align:center;">${fmtDate(r.endDate)}</td>
-                      <td style="text-align:center; font-weight:700;">${esc(r.locationCode)}</td>
-                      <td style="text-align:center; font-weight:700;">${esc(r.docNo)}</td>
-                      <td><strong>${esc(r.name)}</strong></td>
-                      <td style="font-size:0.76rem;">${esc(r.testContent || '')}</td>
-                      <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="sampleDate" value="${esc(r.sampleDate || '')}"></td>
-                      <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="resultDate" value="${esc(r.resultDate || '')}"></td>
-                      <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="reqDate" value="${esc(r.reqDate || '')}"></td>
-                      <td><input type="date" class="vba-dmhs-date" data-id="${esc(r.id)}" data-f="accDate" value="${esc(r.accDate || '')}"></td>
-                      <td style="text-align:center;">
-                        <button type="button" class="hscl-btn-accent vba-dmhs-print-btn" data-id="${esc(r.id)}" style="padding:4px 8px; font-size:0.72rem;" title="Mở &amp; In biên bản này">
-                          <i class="fa-solid fa-print"></i>
-                        </button>
-                      </td>
-                    </tr>
-                  `).join('')}
-                `;
-              }).join('')}
-            `;
-          }).join('')}
+          ` : Array.from(dmhsBySch.entries()).map(([sid, sRows]) => renderSchGroupRows(sid, sRows)).join('')}
         </tbody>
       </table>
     </div>
@@ -3245,12 +3299,16 @@ export function renderVbaDmhs(mgr) {
 }
 
 export function bindVbaDmhs(mgr, root) {
-  if (!mgr.dmhsFilter) mgr.dmhsFilter = { q: '', section: '' };
+  if (!mgr.dmhsFilter) mgr.dmhsFilter = { q: '', section: '', scheduleId: '' };
   root.querySelector('#vba-dmhs-q')?.addEventListener('input', (e) => {
     mgr.dmhsFilter.q = e.target.value;
     mgr.render();
     const el = document.getElementById('vba-dmhs-q');
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  });
+  root.querySelector('#vba-dmhs-sch')?.addEventListener('change', (e) => {
+    mgr.dmhsFilter.scheduleId = e.target.value;
+    mgr.render();
   });
   root.querySelector('#vba-dmhs-sec')?.addEventListener('change', (e) => {
     mgr.dmhsFilter.section = e.target.value;
@@ -3289,7 +3347,10 @@ function exportDmhsExcel(mgr) {
     return;
   }
   const cfg = mgr.getActiveProjectConfig();
-  const rows = mgr.data.dmhsRows || [];
+  const f = mgr.dmhsFilter || {};
+  const allRows = mgr.data.dmhsRows || [];
+  const rows = f.scheduleId ? allRows.filter((r) => (r.scheduleId || 'hscl') === f.scheduleId) : allRows;
+  const schNameById = new Map(getAllSchedules(mgr).map((s) => [s.id, s.name]));
   const aoa = [
     ['DANH MỤC HỒ SƠ'],
     [`Dự án: ${cfg.projectName || ''}`],
@@ -3299,9 +3360,18 @@ function exportDmhsExcel(mgr) {
     [`Tư vấn giám sát: ${cfg.supervisionConsultant || ''}`],
     ['TT', 'Từ ngày', 'Đến ngày', 'Vị trí', 'Số BB', 'Nội dung công việc', 'Nội dung thí nghiệm', 'BB lấy mẫu TN', 'Kết quả TN', 'Phiếu YC NT', 'Biên bản NT'],
   ];
+  let lastSch = '';
   let lastSec = '';
   let lastGrp = '';
   rows.forEach((r) => {
+    const sid = r.scheduleId || 'hscl';
+    if (sid !== lastSch) {
+      lastSch = sid;
+      const sName = schNameById.get(sid) || r.scheduleName || 'Tiến độ tổng thể';
+      aoa.push(['', '', '', '', '', `TIẾN ĐỘ: ${sName.toUpperCase()}`]);
+      lastSec = '';
+      lastGrp = '';
+    }
     if (r.section !== lastSec) {
       lastSec = r.section;
       aoa.push([r.section, '', '', '', '', r.section === 'A' ? 'HỒ SƠ VẬT LIỆU ĐẦU VÀO' : 'HỒ SƠ NGHIỆM THU CÔNG VIỆC']);

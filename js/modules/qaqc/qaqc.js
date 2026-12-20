@@ -36,7 +36,7 @@ import {
   bindVbaSchedule,
   renderVbaDmhs,
   bindVbaDmhs,
-} from './hscl-dmhs.js?v=6.0';
+} from './hscl-dmhs.js?v=6.1';
 import {
   renderVbaMinutes,
   bindVbaMinutes,
@@ -187,6 +187,8 @@ export class QaqcManager {
       tests: [],
       ncrs: [],
       scheduleTasks: [],
+      hsclScheduleName: 'Tiến độ tổng thể',
+      hsclScheduleDesc: '',
       standaloneSchedules: [],
       schedulePrintConfig: null,
       dmhsRows: [],
@@ -276,6 +278,8 @@ export class QaqcManager {
       tests: Array.isArray(raw.tests) ? raw.tests : [],
       ncrs: Array.isArray(raw.ncrs) ? raw.ncrs : [],
       scheduleTasks: Array.isArray(raw.scheduleTasks) ? raw.scheduleTasks : [],
+      hsclScheduleName: raw.hsclScheduleName || 'Tiến độ tổng thể',
+      hsclScheduleDesc: raw.hsclScheduleDesc || '',
       standaloneSchedules: Array.isArray(raw.standaloneSchedules) ? raw.standaloneSchedules : [],
       schedulePrintConfig: raw.schedulePrintConfig && typeof raw.schedulePrintConfig === 'object' ? raw.schedulePrintConfig : null,
       dmhsRows: Array.isArray(raw.dmhsRows) ? raw.dmhsRows : [],
