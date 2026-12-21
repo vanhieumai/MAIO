@@ -3868,39 +3868,79 @@ class FinanceManager {
     const balance = totalIncome - totalExpense;
     const remaining = Math.max(0, totalExpected - totalIncome);
 
+    const fullBorder = {
+      top: { style: 'thin', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      bottom: { style: 'thin', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } },
+    };
+
     // Sheet 1: TongHopThuChi
     const wsSum = wb.addWorksheet('TongHopThuChi');
-    wsSum.columns = [{ width: 7 }, { width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 26 }];
-    this.styleExcelTitleBanner(wsSum, 7, `BÁO CÁO THU - CHI ĐỢT QUỸ: ${(campaign.name || '').toUpperCase()}`, campaign.projectName ? `Dự án: ${campaign.projectName}` : '', 'FFE0F2FE', 'FF0C4A6E');
+    wsSum.columns = [{ width: 7 }, { width: 24 }, { width: 16 }, { width: 10 }, { width: 22 }, { width: 16 }, { width: 24 }];
+    wsSum.mergeCells('A1:G1');
+    const rTitle = wsSum.getRow(1);
+    rTitle.height = 40;
+    const cTitle = wsSum.getCell('A1');
+    cTitle.value = `BÁO CÁO THU - CHI ĐỢT QUỸ: ${(campaign.name || '').toUpperCase()}`;
+    cTitle.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+    cTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+    cTitle.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
 
-    const kpiPairs = [
-      ['Hạn hoàn thành', campaign.dueDate ? this.formatDateVN(campaign.dueDate) : '—', 'Tổng phải thu', totalExpected],
-      ['Tổng đã thu thực tế', totalIncome, 'Tổng đã chi cho đợt', totalExpense],
-      ['Tồn quỹ đợt (Thu - Chi)', balance, 'Còn phải thu', remaining],
+    wsSum.mergeCells('A2:G2');
+    const rSub = wsSum.getRow(2);
+    rSub.height = 20;
+    const cSub = wsSum.getCell('A2');
+    cSub.value = campaign.projectName ? `Dự án: ${campaign.projectName}` : 'Báo cáo tổng hợp thu chi theo đợt quỹ';
+    cSub.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF1E40AF' } };
+    cSub.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+    cSub.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const kpiRows = [
+      { l1: 'Hạn hoàn thành', v1: campaign.dueDate ? this.formatDateVN(campaign.dueDate) : '—', bg1: 'FFF8FAFC', col1: 'FF0F172A', l2: 'Tổng phải thu', v2: totalExpected, bg2: 'FFF8FAFC', col2: 'FF0F172A' },
+      { l1: 'Tổng đã thu thực tế', v1: totalIncome, bg1: 'FFECFDF5', col1: 'FF047857', l2: 'Tổng đã chi cho đợt', v2: totalExpense, bg2: 'FFFEF2F2', col2: 'FFB91C1C' },
+      { l1: 'Tồn quỹ đợt (Thu - Chi)', v1: balance, bg1: 'FFEFF6FF', col1: 'FF1D4ED8', l2: 'Còn phải thu', v2: remaining, bg2: 'FFFFFBEB', col2: 'FFB45309' },
     ];
-    kpiPairs.forEach((pair) => {
-      const r = wsSum.addRow(['', pair[0], pair[1], '', pair[2], pair[3], '']);
-      r.height = 21;
-      [2, 5].forEach((cIdx) => { r.getCell(cIdx).font = { name: 'Calibri', size: 10, bold: true }; });
-      [3, 6].forEach((cIdx) => {
-        const c = r.getCell(cIdx);
-        c.font = { name: 'Calibri', size: 10, bold: true };
-        if (typeof c.value === 'number') {
-          c.numFmt = '#,##0';
-          c.alignment = { horizontal: 'right', vertical: 'middle' };
+    kpiRows.forEach((k, idx) => {
+      const rNum = 3 + idx;
+      const r = wsSum.getRow(rNum);
+      r.height = 22;
+      wsSum.mergeCells(`A${rNum}:B${rNum}`);
+      wsSum.mergeCells(`C${rNum}:D${rNum}`);
+      wsSum.mergeCells(`F${rNum}:G${rNum}`);
+      wsSum.getCell(rNum, 1).value = k.l1;
+      wsSum.getCell(rNum, 3).value = k.v1;
+      wsSum.getCell(rNum, 5).value = k.l2;
+      wsSum.getCell(rNum, 6).value = k.v2;
+      for (let cIdx = 1; cIdx <= 7; cIdx++) {
+        const c = wsSum.getCell(rNum, cIdx);
+        c.border = fullBorder;
+        const isRightSide = cIdx >= 5;
+        const bg = isRightSide ? k.bg2 : k.bg1;
+        const fg = isRightSide ? k.col2 : k.col1;
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: (cIdx === 1 || cIdx === 5) ? 'FF334155' : fg } };
+        if (cIdx === 3 || cIdx === 6) {
+          if (typeof c.value === 'number') {
+            c.numFmt = '#,##0';
+            c.alignment = { horizontal: 'right', vertical: 'middle' };
+          } else {
+            c.alignment = { horizontal: 'center', vertical: 'middle' };
+          }
+        } else {
+          c.alignment = { horizontal: 'left', vertical: 'middle' };
         }
-      });
-      r.eachCell((c) => this.applyExcelBorder(c));
+      }
     });
     wsSum.addRow([]);
 
     const hRow = wsSum.addRow(['STT', 'Đơn vị / Nhà thầu', 'Phải thu', 'Đã thu', 'Còn phải thu', 'Tỷ lệ %', 'Ghi chú']);
-    hRow.height = 24;
+    hRow.height = 26;
     hRow.eachCell((c) => {
-      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E40AF' } };
       c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      this.applyExcelBorder(c);
+      c.border = fullBorder;
     });
 
     const paidByMember = new Map();
@@ -3913,38 +3953,60 @@ class FinanceManager {
     items.forEach((it, idx) => {
       const expAmt = Number(it.expectedAmount) || 0;
       const paidAmt = paidByMember.get(String(it.unitName || '').trim()) || 0;
-      const row = wsSum.addRow([idx + 1, it.unitName || '', expAmt, paidAmt, { formula: `MAX(0,C${dStart + idx}-D${dStart + idx})` }, { formula: `IF(C${dStart + idx}>0,D${dStart + idx}/C${dStart + idx},0)` }, it.note || '']);
-      row.height = 20;
-      row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-      [3, 4, 5].forEach((cIdx) => {
-        row.getCell(cIdx).numFmt = '#,##0';
-        row.getCell(cIdx).alignment = { horizontal: 'right', vertical: 'middle' };
+      const remAmt = Math.max(0, expAmt - paidAmt);
+      const row = wsSum.addRow([idx + 1, it.unitName || '', expAmt, paidAmt, { formula: `MAX(0,C${dStart + idx}-D${dStart + idx})`, result: remAmt }, { formula: `IF(C${dStart + idx}>0,D${dStart + idx}/C${dStart + idx},0)`, result: expAmt > 0 ? paidAmt / expAmt : 0 }, it.note || '']);
+      row.height = 21;
+      const zebraBg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      row.eachCell((c, cIdx) => {
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraBg } };
+        c.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
+        c.border = fullBorder;
+        if (cIdx === 1) c.alignment = { horizontal: 'center', vertical: 'middle' };
+        else if (cIdx >= 3 && cIdx <= 5) {
+          c.numFmt = '#,##0';
+          c.alignment = { horizontal: 'right', vertical: 'middle' };
+          if (cIdx === 4 && paidAmt > 0) c.font = { name: 'Calibri', size: 10, color: { argb: 'FF047857' } };
+          if (cIdx === 5 && remAmt > 0) c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        } else if (cIdx === 6) {
+          c.numFmt = '0%';
+          c.alignment = { horizontal: 'center', vertical: 'middle' };
+          c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: remAmt === 0 && expAmt > 0 ? 'FF047857' : 'FF334155' } };
+        } else {
+          c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        }
       });
-      row.getCell(6).numFmt = '0%';
-      row.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
-      row.eachCell((c) => this.applyExcelBorder(c));
     });
     const dEnd = dStart + Math.max(0, items.length - 1);
     const totRow = wsSum.addRow(['', 'TỔNG CỘNG', items.length ? { formula: `SUM(C${dStart}:C${dEnd})` } : 0, items.length ? { formula: `SUM(D${dStart}:D${dEnd})` } : 0, items.length ? { formula: `SUM(E${dStart}:E${dEnd})` } : 0, items.length ? { formula: `IF(C${dEnd + 1}>0,D${dEnd + 1}/C${dEnd + 1},0)` } : 0, '']);
-    totRow.height = 22;
+    totRow.height = 24;
     totRow.eachCell((c, cIdx) => {
-      c.font = { name: 'Calibri', size: 10, bold: true };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
+      if (cIdx === 2) c.alignment = { horizontal: 'center', vertical: 'middle' };
       if (cIdx >= 3 && cIdx <= 5) { c.numFmt = '#,##0'; c.alignment = { horizontal: 'right', vertical: 'middle' }; }
       if (cIdx === 6) { c.numFmt = '0%'; c.alignment = { horizontal: 'center', vertical: 'middle' }; }
-      this.applyExcelBorder(c);
+      c.border = fullBorder;
     });
 
     // Sheet 2: ChiTietThuChi
     const wsDetail = wb.addWorksheet('ChiTietThuChi');
-    wsDetail.columns = [{ width: 6 }, { width: 13 }, { width: 15 }, { width: 9 }, { width: 22 }, { width: 20 }, { width: 34 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 24 }];
-    this.styleExcelTitleBanner(wsDetail, 11, `SỔ CHI TIẾT THU - CHI ĐỢT: ${(campaign.name || '').toUpperCase()}`, '', 'FFECFDF5', 'FF065F46');
+    wsDetail.columns = [{ width: 6 }, { width: 13 }, { width: 15 }, { width: 9 }, { width: 22 }, { width: 20 }, { width: 34 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 28 }];
+    wsDetail.mergeCells('A1:K1');
+    const drTitle = wsDetail.getRow(1);
+    drTitle.height = 38;
+    const dcTitle = wsDetail.getCell('A1');
+    dcTitle.value = `SỔ CHI TIẾT THU - CHI ĐỢT: ${(campaign.name || '').toUpperCase()}`;
+    dcTitle.font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+    dcTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
+    dcTitle.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
     const dh = wsDetail.addRow(['STT', 'Ngày', 'Số chứng từ', 'Loại', 'Hạng mục', 'Đơn vị / Đối tượng', 'Nội dung', 'Thu', 'Chi', 'Tồn lũy kế', 'Ghi chú']);
-    dh.height = 24;
+    dh.height = 26;
     dh.eachCell((c) => {
-      c.font = { name: 'Calibri', size: 10, bold: true };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF047857' } };
       c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      this.applyExcelBorder(c);
+      c.border = fullBorder;
     });
 
     const txStart = dh.number + 1;
@@ -3966,15 +4028,27 @@ class FinanceManager {
         { formula: prevFormula, result: running },
         tx.note,
       ]);
-      r.height = 20;
-      r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-      r.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
-      [8, 9, 10].forEach((cIdx) => {
-        r.getCell(cIdx).numFmt = '#,##0';
-        r.getCell(cIdx).alignment = { horizontal: 'right', vertical: 'middle' };
+      r.height = 21;
+      const isChi = tx.type === 'Chi';
+      const rowBg = isChi ? 'FFFEF2F2' : (idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF');
+      r.eachCell((c, cIdx) => {
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+        c.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
+        c.border = fullBorder;
+        if (cIdx === 1 || cIdx === 2) c.alignment = { horizontal: 'center', vertical: 'middle' };
+        else if (cIdx === 4) {
+          c.alignment = { horizontal: 'center', vertical: 'middle' };
+          c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: isChi ? 'FFB91C1C' : 'FF047857' } };
+        } else if (cIdx >= 8 && cIdx <= 10) {
+          c.numFmt = '#,##0';
+          c.alignment = { horizontal: 'right', vertical: 'middle' };
+          if (cIdx === 8 && tx.income > 0) c.font = { name: 'Calibri', size: 10, color: { argb: 'FF047857' } };
+          if (cIdx === 9 && tx.expense > 0) c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+          if (cIdx === 10) c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF1E3A8A' } };
+        } else {
+          c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        }
       });
-      r.eachCell((c) => this.applyExcelBorder(c));
     });
     const txEnd = txStart + Math.max(0, txRows.length - 1);
     const dtRow = wsDetail.addRow([
@@ -3984,11 +4058,14 @@ class FinanceManager {
       txRows.length ? { formula: `H${txEnd + 1}-I${txEnd + 1}` } : 0,
       '',
     ]);
-    dtRow.height = 22;
+    dtRow.height = 24;
     dtRow.eachCell((c, cIdx) => {
-      c.font = { name: 'Calibri', size: 10, bold: true };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF065F46' } };
+      if (cIdx === 7) c.alignment = { horizontal: 'center', vertical: 'middle' };
       if (cIdx >= 8 && cIdx <= 10) { c.numFmt = '#,##0'; c.alignment = { horizontal: 'right', vertical: 'middle' }; }
-      this.applyExcelBorder(c);
+      if (cIdx === 9) c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+      c.border = fullBorder;
     });
 
     const buf = await wb.xlsx.writeBuffer();
