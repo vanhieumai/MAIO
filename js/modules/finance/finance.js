@@ -7,7 +7,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.7';
-import { normalizeUtilitiesData, renderUtilitiesArea } from './utilities.js?v=1.1';
+import { normalizeUtilitiesData, renderUtilitiesArea, openExportAllocationSummaryModal } from './utilities.js?v=1.2';
 
 const PERSONAL_CATEGORIES = {
   expense: ['Ăn uống', 'Di chuyển', 'Hóa đơn & Tiện ích', 'Mua sắm', 'Nhà ở', 'Sức khỏe', 'Giải trí', 'Hiếu hỉ / Quà tặng', 'Khác'],
@@ -2095,9 +2095,12 @@ class FinanceManager {
                 <span>Tất cả</span>
               </label>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%;">
+            <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%;">
               <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
                 <i class="fa-solid fa-magnifying-glass-dollar"></i>
+              </button>
+              <button type="button" id="btn-export-cmp-summary" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Xuất Bảng tổng hợp các đợt thu quỹ theo mẫu">
+                <i class="fa-solid fa-table"></i>
               </button>
               <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
               <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Nhập đợt thu phí mới từ file Excel">
@@ -2167,6 +2170,7 @@ class FinanceManager {
       this.renderFundTab(tabContainer);
     });
     bodyEl.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(tabContainer));
+    bodyEl.querySelector('#btn-export-cmp-summary')?.addEventListener('click', () => openExportAllocationSummaryModal(this, { selectAllCampaigns: true }));
     bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
     const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
     bodyEl.querySelector('#btn-import-cmp-excel')?.addEventListener('click', () => cmpFileInput?.click());

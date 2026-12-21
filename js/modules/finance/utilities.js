@@ -906,7 +906,7 @@ function exportUtilityExcel(sheet, vendorMap, mgr) {
   window.XLSX.writeFile(wb, `${sheet.name.replace(/[^a-zA-Z0-9_\-\s]/g, '_')}.xlsx`);
 }
 
-function openExportAllocationSummaryModal(mgr) {
+export function openExportAllocationSummaryModal(mgr, options = {}) {
   document.getElementById('util-export-summary-modal')?.remove();
   const campaigns = Array.isArray(mgr.fundData?.fund_campaigns) ? mgr.fundData.fund_campaigns : [];
   const sheets = Array.isArray(mgr.fundData?.fund_utilities?.sheets) ? mgr.fundData.fund_utilities.sheets : [];
@@ -935,7 +935,7 @@ function openExportAllocationSummaryModal(mgr) {
         key: `cmp:${c.id || idx}`,
         label: c.name || `Đợt thu ${idx + 1}`,
         isFromUtility: Boolean(c.sourceUtilitySheetId),
-        checked: Boolean(c.sourceUtilitySheetId) || campaigns.every((x) => !x.sourceUtilitySheetId),
+        checked: options.selectAllCampaigns ? true : (Boolean(c.sourceUtilitySheetId) || campaigns.every((x) => !x.sourceUtilitySheetId)),
         totalAmt,
         amountsByUnit,
       };
