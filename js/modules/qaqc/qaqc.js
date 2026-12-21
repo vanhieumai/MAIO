@@ -30,7 +30,7 @@ import {
   openSummaryReportModal,
   openGlobalSearchModal,
   openRoleModulesPicker,
-} from './hscl-views.js?v=1.6';
+} from './hscl-views.js?v=1.7';
 import {
   renderVbaSchedule,
   bindVbaSchedule,

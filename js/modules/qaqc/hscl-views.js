@@ -91,9 +91,14 @@ export function renderHsclShell(mgr, bodyHtml) {
   const cfg = mgr.getActiveProjectConfig();
   const stats = getHsclProjectStats(mgr);
   const data = mgr.data || {};
+  const scheduleCount = 1 + (Array.isArray(data.standaloneSchedules) ? data.standaloneSchedules.length : 0);
+  const dmhsRows = Array.isArray(data.dmhsRows) ? data.dmhsRows : [];
+  const dmhsScheduleCount = dmhsRows.length > 0
+    ? new Set(dmhsRows.map((r) => r.scheduleId || 'hscl')).size
+    : 0;
   const badgeValues = {
-    schedule: (data.scheduleTasks || []).length,
-    dmhs: (data.dmhsRows || []).length,
+    schedule: scheduleCount,
+    dmhs: dmhsScheduleCount,
     dailyLog: (data.dailyLogs || []).length,
     standards: (data.standards || []).length,
   };
