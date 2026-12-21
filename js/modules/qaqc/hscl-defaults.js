@@ -7,12 +7,12 @@ export const HSCL_SIDEBAR_GROUPS = [
     id: 'vba_hscl',
     title: 'HỒ SƠ CHẤT LƯỢNG',
     items: [
-      { id: 'info', label: '1. Thông tin', icon: 'fa-circle-info' },
-      { id: 'standards', label: '2. Tiêu chuẩn (TC)', icon: 'fa-book-open', badgeKey: 'standards' },
-      { id: 'schedule', label: '3. Tiến độ (Project)', icon: 'fa-calendar-days', badgeKey: 'schedule' },
-      { id: 'dmhs', label: '4. Danh mục HS (DMHS)', icon: 'fa-table-list', badgeKey: 'dmhs' },
-      { id: 'minutes', label: '5. Biên bản', icon: 'fa-file-signature' },
-      { id: 'daily-log', label: '6. Nhật ký', icon: 'fa-book', badgeKey: 'dailyLog' },
+      { id: 'info', label: 'Thông tin', icon: 'fa-circle-info' },
+      { id: 'schedule', label: 'Tiến độ', icon: 'fa-calendar-days', badgeKey: 'schedule' },
+      { id: 'dmhs', label: 'Danh mục HS', icon: 'fa-table-list', badgeKey: 'dmhs' },
+      { id: 'minutes', label: 'Biên bản', icon: 'fa-file-signature' },
+      { id: 'daily-log', label: 'Nhật ký', icon: 'fa-book', badgeKey: 'dailyLog' },
+      { id: 'standards', label: 'Tiêu chuẩn', icon: 'fa-book-open', badgeKey: 'standards' },
     ],
   },
 ];

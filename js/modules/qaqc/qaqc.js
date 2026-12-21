@@ -22,7 +22,7 @@ import {
   DEFAULT_ROLE_MATRIX,
   DEFAULT_SHARED_WORKS,
   HSCL_SIDEBAR_GROUPS,
-} from './hscl-defaults.js?v=1.1';
+} from './hscl-defaults.js?v=1.2';
 import {
   renderHsclShell,
   renderHsclOverview,
