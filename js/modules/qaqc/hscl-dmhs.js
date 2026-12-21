@@ -1997,28 +1997,59 @@ export function bindVbaSchedule(mgr, root) {
   };
   requestAnimationFrame(syncMspGanttGeometry);
 
-  // Kéo chuột trực tiếp trên biểu đồ Gantt để cuộn ngang (không cần kéo xuống scrollbar)
+  // Kéo chuột trực tiếp trên biểu đồ Gantt để cuộn cả chiều ngang lẫn chiều dọc cùng scrollbar
   const ganttPaneEl = root.querySelector('.msp-gantt-pane');
   if (ganttPaneEl) {
+    const findScrollVertContainer = (el) => {
+      let cur = el.parentElement;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        const st = window.getComputedStyle(cur);
+        if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    };
     let isPanning = false;
     let panStartX = 0;
+    let panStartY = 0;
     let panStartScroll = 0;
+    let panStartScrollY = 0;
+    let panVertEl = null;
     ganttPaneEl.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       isPanning = true;
       panStartX = e.clientX;
+      panStartY = e.clientY;
       panStartScroll = ganttPaneEl.scrollLeft;
+      panVertEl = findScrollVertContainer(ganttPaneEl);
+      panStartScrollY = panVertEl ? panVertEl.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
       ganttPaneEl.classList.add('is-panning');
+      e.preventDefault();
     });
     const stopPan = () => {
       if (!isPanning) return;
       isPanning = false;
       ganttPaneEl.classList.remove('is-panning');
     };
-    window.addEventListener('mousemove', (e) => {
+    const onPanMove = (e) => {
       if (!isPanning) return;
+      if (!document.body.contains(ganttPaneEl)) {
+        stopPan();
+        window.removeEventListener('mousemove', onPanMove);
+        window.removeEventListener('mouseup', stopPan);
+        return;
+      }
       ganttPaneEl.scrollLeft = panStartScroll - (e.clientX - panStartX);
-    });
+      const nextY = panStartScrollY - (e.clientY - panStartY);
+      if (panVertEl) {
+        panVertEl.scrollTop = nextY;
+      } else {
+        window.scrollTo(window.scrollX || 0, nextY);
+      }
+    };
+    window.addEventListener('mousemove', onPanMove);
     window.addEventListener('mouseup', stopPan);
     ganttPaneEl.addEventListener('wheel', (e) => {
       if (e.shiftKey && Math.abs(e.deltaY) > 0 && ganttPaneEl.scrollWidth > ganttPaneEl.clientWidth) {
