@@ -938,6 +938,8 @@ export function openExportAllocationSummaryModal(mgr, options = {}) {
         checked: options.selectAllCampaigns ? true : (Boolean(c.sourceUtilitySheetId) || campaigns.every((x) => !x.sourceUtilitySheetId)),
         totalAmt,
         amountsByUnit,
+        campaign: c,
+        utilitySheet: c.sourceUtilitySheetId ? (sheets.find((s) => s.id === c.sourceUtilitySheetId) || null) : null,
       };
     }),
     ...sheets.filter((s) => !usedSheetIds.has(s.id)).map((s) => ({
@@ -947,6 +949,8 @@ export function openExportAllocationSummaryModal(mgr, options = {}) {
       checked: false,
       totalAmt: 0,
       amountsByUnit: {},
+      campaign: null,
+      utilitySheet: s,
     })),
   ];
 
@@ -1048,6 +1052,8 @@ export function openExportAllocationSummaryModal(mgr, options = {}) {
       selectedRows.push({
         label: nameInp?.value?.trim() || rowObj.label || '',
         amountsByUnit: rowObj.amountsByUnit || {},
+        campaign: rowObj.campaign || null,
+        utilitySheet: rowObj.utilitySheet || null,
       });
     });
     if (selectedRows.length === 0) {
@@ -1066,6 +1072,24 @@ async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr)
   }
   const wb = new window.ExcelJS.Workbook();
   const ws = wb.addWorksheet('Bảng tổng hợp');
+  const usedSheetNames = new Set(['bảng tổng hợp']);
+  const makeSafeSheetName = (rawName, fallbackPrefix = 'Sheet') => {
+    let base = String(rawName || fallbackPrefix)
+      .replace(/[\\/?*\[\]:]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || fallbackPrefix;
+    if (base.length > 31) base = base.slice(0, 31).trim();
+    let candidate = base;
+    let seq = 2;
+    while (usedSheetNames.has(candidate.toLowerCase())) {
+      const suffix = `_${seq++}`;
+      candidate = `${base.slice(0, Math.max(1, 31 - suffix.length)).trim()}${suffix}`;
+    }
+    usedSheetNames.add(candidate.toLowerCase());
+    return candidate;
+  };
+  const escapeSheetFormulaName = (name) => `'${String(name).replace(/'/g, "''")}'`;
+
   const totalCols = 2 + unitNames.length;
   const colLetter = (colIdx) => {
     let s = '';
@@ -1086,7 +1110,202 @@ async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr)
   };
   const baseFont = { name: 'Times New Roman', size: 10 };
 
-  // Row 1: Tiêu đề
+  // Tạo trước các sheet chi tiết cho từng dòng nội dung để lấy địa chỉ ô link về Bảng tổng hợp
+  selectedRows.forEach((rowObj, idx) => {
+    const label = rowObj.label || `Nội dung ${idx + 1}`;
+    const detailName = makeSafeSheetName(label, `Muc_${idx + 1}`);
+    const dWs = wb.addWorksheet(detailName);
+    rowObj.detailSheetName = detailName;
+    rowObj.unitCellRefMap = {};
+
+    dWs.mergeCells('A1:F1');
+    dWs.getRow(1).height = 24;
+    const dTitle = dWs.getCell('A1');
+    dTitle.value = label.toUpperCase();
+    dTitle.font = { name: 'Times New Roman', size: 13, bold: true };
+    dTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    dWs.mergeCells('A2:F2');
+    dWs.getRow(2).height = 18;
+    const dSub = dWs.getCell('A2');
+    dSub.value = rowObj.campaign?.dueDate ? `Hạn thu: ${rowObj.campaign.dueDate}` : 'Bảng chi tiết phân bổ theo nhà thầu';
+    dSub.font = { ...baseFont, italic: true };
+    dSub.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const headers = ['STT', 'Đơn vị / Nhà thầu', 'Mức phân bổ', 'Hệ số / Tháng', 'Giá trị phân bổ', 'Ghi chú'];
+    dWs.getRow(3).height = 22;
+    headers.forEach((h, cIdx) => {
+      const cell = dWs.getCell(3, cIdx + 1);
+      cell.value = h;
+      cell.font = { ...baseFont, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    const cmpItemsByUnit = new Map();
+    (rowObj.campaign?.items || []).forEach((it) => {
+      const u = String(it.unitName || '').trim();
+      if (u && !cmpItemsByUnit.has(u)) cmpItemsByUnit.set(u, it);
+    });
+    const detailUnits = Array.from(new Set([...unitNames, ...Array.from(cmpItemsByUnit.keys())]));
+    const dStartRow = 4;
+    detailUnits.forEach((u, uIdx) => {
+      const rIdx = dStartRow + uIdx;
+      dWs.getRow(rIdx).height = 20;
+      const it = cmpItemsByUnit.get(u);
+      const val = Number(rowObj.amountsByUnit?.[u] || 0);
+      const months = it ? (Number(it.months) || 1) : 1;
+      const monthly = it ? (Number(it.monthlyFee) || val) : val;
+
+      const c1 = dWs.getCell(rIdx, 1);
+      c1.value = uIdx + 1;
+      c1.font = baseFont;
+      c1.alignment = { horizontal: 'center', vertical: 'middle' };
+      c1.border = thinBorder;
+
+      const c2 = dWs.getCell(rIdx, 2);
+      c2.value = u;
+      c2.font = baseFont;
+      c2.alignment = { horizontal: 'left', vertical: 'middle' };
+      c2.border = thinBorder;
+
+      const c3 = dWs.getCell(rIdx, 3);
+      c3.value = val !== 0 ? monthly : null;
+      c3.font = baseFont;
+      c3.alignment = { horizontal: 'right', vertical: 'middle' };
+      c3.numFmt = '#,##0';
+      c3.border = thinBorder;
+
+      const c4 = dWs.getCell(rIdx, 4);
+      c4.value = val !== 0 ? months : null;
+      c4.font = baseFont;
+      c4.alignment = { horizontal: 'center', vertical: 'middle' };
+      c4.border = thinBorder;
+
+      const c5 = dWs.getCell(rIdx, 5);
+      c5.value = val !== 0 ? val : null;
+      c5.font = baseFont;
+      c5.alignment = { horizontal: 'right', vertical: 'middle' };
+      c5.numFmt = '#,##0';
+      c5.border = thinBorder;
+
+      const c6 = dWs.getCell(rIdx, 6);
+      c6.value = it?.note || '';
+      c6.font = baseFont;
+      c6.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+      c6.border = thinBorder;
+
+      rowObj.unitCellRefMap[u] = `${escapeSheetFormulaName(detailName)}!E${rIdx}`;
+    });
+
+    const dEndRow = dStartRow + detailUnits.length - 1;
+    const dTotRow = dEndRow + 1;
+    dWs.getRow(dTotRow).height = 22;
+    dWs.getCell(dTotRow, 1).border = thinBorder;
+    const dTotLbl = dWs.getCell(dTotRow, 2);
+    dTotLbl.value = 'Tổng cộng';
+    dTotLbl.font = { ...baseFont, bold: true };
+    dTotLbl.alignment = { horizontal: 'center', vertical: 'middle' };
+    dTotLbl.border = thinBorder;
+    [3, 4, 6].forEach((cIdx) => { dWs.getCell(dTotRow, cIdx).border = thinBorder; });
+    const dTotVal = dWs.getCell(dTotRow, 5);
+    dTotVal.value = { formula: `SUM(E${dStartRow}:E${dEndRow})` };
+    dTotVal.font = { ...baseFont, bold: true };
+    dTotVal.alignment = { horizontal: 'right', vertical: 'middle' };
+    dTotVal.numFmt = '#,##0;(#,##0);"-"';
+    dTotVal.border = thinBorder;
+
+    dWs.getColumn(1).width = 6;
+    dWs.getColumn(2).width = 22;
+    dWs.getColumn(3).width = 16;
+    dWs.getColumn(4).width = 14;
+    dWs.getColumn(5).width = 18;
+    dWs.getColumn(6).width = 28;
+
+    // Nếu đợt thu liên kết bảng tiện ích nguồn, xuất thêm sheet chi tiết hạng mục tiện ích
+    if (rowObj.utilitySheet && Array.isArray(rowObj.utilitySheet.groups)) {
+      const uName = makeSafeSheetName(`Chi tiết ${label}`, `CT_${idx + 1}`);
+      const uWs = wb.addWorksheet(uName);
+      uWs.mergeCells('A1:H1');
+      uWs.getRow(1).height = 24;
+      const uTitle = uWs.getCell('A1');
+      uTitle.value = `CHI TIẾT ${(rowObj.utilitySheet.name || label).toUpperCase()}`;
+      uTitle.font = { name: 'Times New Roman', size: 13, bold: true };
+      uTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const uHeaders = ['STT', 'Nội dung công việc', 'Đơn vị', 'Tổng KL', 'Đơn giá', 'Thành tiền (Chưa VAT)', 'Thành tiền (Gồm VAT)', 'Ghi chú'];
+      uWs.getRow(2).height = 22;
+      uHeaders.forEach((h, cIdx) => {
+        const cell = uWs.getCell(2, cIdx + 1);
+        cell.value = h;
+        cell.font = { ...baseFont, bold: true };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+      });
+      let ur = 3;
+      const itemRows = [];
+      rowObj.utilitySheet.groups.forEach((g) => {
+        uWs.getRow(ur).height = 20;
+        uWs.getCell(ur, 1).value = g.code || '';
+        uWs.getCell(ur, 2).value = g.title || '';
+        for (let c = 1; c <= 8; c++) {
+          const cell = uWs.getCell(ur, c);
+          cell.font = { ...baseFont, bold: true };
+          cell.border = thinBorder;
+          if (c === 1) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        }
+        ur += 1;
+        (g.items || []).forEach((it) => {
+          uWs.getRow(ur).height = 20;
+          uWs.getCell(ur, 1).value = it.stt ?? '';
+          uWs.getCell(ur, 2).value = it.name || '';
+          uWs.getCell(ur, 3).value = it.unit || '';
+          uWs.getCell(ur, 4).value = Number(it.totalQty) || 0;
+          uWs.getCell(ur, 5).value = Number(it.unitPrice) || 0;
+          uWs.getCell(ur, 6).value = Number(it.amountBeforeVat) || 0;
+          uWs.getCell(ur, 7).value = Number(it.amountAfterVat) || 0;
+          uWs.getCell(ur, 8).value = it.note || '';
+          for (let c = 1; c <= 8; c++) {
+            const cell = uWs.getCell(ur, c);
+            cell.font = baseFont;
+            cell.border = thinBorder;
+            if (c === 1 || c === 3) cell.alignment = { horizontal: 'center', vertical: 'middle' };
+            else if (c >= 4 && c <= 7) {
+              cell.alignment = { horizontal: 'right', vertical: 'middle' };
+              cell.numFmt = '#,##0';
+            } else cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          }
+          itemRows.push(ur);
+          ur += 1;
+        });
+      });
+      uWs.getRow(ur).height = 22;
+      uWs.getCell(ur, 2).value = 'Tổng cộng';
+      for (let c = 1; c <= 8; c++) {
+        const cell = uWs.getCell(ur, c);
+        cell.font = { ...baseFont, bold: true };
+        cell.border = thinBorder;
+      }
+      if (itemRows.length > 0) {
+        uWs.getCell(ur, 6).value = { formula: `SUM(F3:F${ur - 1})` };
+        uWs.getCell(ur, 6).numFmt = '#,##0';
+        uWs.getCell(ur, 6).alignment = { horizontal: 'right', vertical: 'middle' };
+        uWs.getCell(ur, 7).value = { formula: `SUM(G3:G${ur - 1})` };
+        uWs.getCell(ur, 7).numFmt = '#,##0';
+        uWs.getCell(ur, 7).alignment = { horizontal: 'right', vertical: 'middle' };
+      }
+      uWs.getColumn(1).width = 7;
+      uWs.getColumn(2).width = 36;
+      uWs.getColumn(3).width = 10;
+      uWs.getColumn(4).width = 12;
+      uWs.getColumn(5).width = 14;
+      uWs.getColumn(6).width = 18;
+      uWs.getColumn(7).width = 18;
+      uWs.getColumn(8).width = 24;
+    }
+  });
+
+  // Row 1: Tiêu đề Bảng tổng hợp
   ws.mergeCells(`A1:${lastColLtr}1`);
   const r1 = ws.getRow(1);
   r1.height = 24;
@@ -1118,7 +1337,7 @@ async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr)
     }
   }
 
-  // Các dòng nội dung phân bổ (từ row 4)
+  // Các dòng nội dung phân bổ (từ row 4) — link công thức sang sheet chi tiết
   const startDataRow = 4;
   selectedRows.forEach((rowObj, idx) => {
     const rIdx = startDataRow + idx;
@@ -1132,7 +1351,9 @@ async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr)
     cStt.border = thinBorder;
 
     const cName = ws.getCell(rIdx, 2);
-    cName.value = rowObj.label;
+    cName.value = rowObj.detailSheetName
+      ? { text: rowObj.label || '', hyperlink: `#'${rowObj.detailSheetName}'!A1` }
+      : (rowObj.label || '');
     cName.font = baseFont;
     cName.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
     cName.border = thinBorder;
@@ -1140,10 +1361,16 @@ async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr)
     unitNames.forEach((u, uIdx) => {
       const cell = ws.getCell(rIdx, 3 + uIdx);
       const val = Number(rowObj.amountsByUnit?.[u] || 0);
-      cell.value = val !== 0 ? val : null;
+      const refExpr = rowObj.unitCellRefMap?.[u];
+      if (refExpr) {
+        cell.value = { formula: refExpr, result: val !== 0 ? val : 0 };
+        cell.numFmt = '#,##0;(#,##0);""';
+      } else {
+        cell.value = val !== 0 ? val : null;
+        cell.numFmt = '#,##0';
+      }
       cell.font = baseFont;
       cell.alignment = { horizontal: 'right', vertical: 'middle' };
-      cell.numFmt = '#,##0';
       cell.border = thinBorder;
     });
   });
