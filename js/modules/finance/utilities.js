@@ -252,6 +252,9 @@ export function renderUtilitiesArea(mgr, bodyEl, tabContainer) {
           <button type="button" id="util-btn-export-xlsx" class="button button-outline button-sm" style="color:#059669; border-color:#6ee7b7;">
             <i class="fa-solid fa-file-excel"></i> Xuất Excel
           </button>
+          <button type="button" id="util-btn-export-summary" class="button button-outline button-sm" style="color:#1d4ed8; border-color:#93c5fd; background:#eff6ff;" title="Xuất Bảng tổng hợp giá trị phân bổ cho các nhà thầu theo mẫu">
+            <i class="fa-solid fa-table"></i> Xuất TH Phân bổ
+          </button>
         </div>
       </div>
 
@@ -502,6 +505,10 @@ export function renderUtilitiesArea(mgr, bodyEl, tabContainer) {
 
   bodyEl.querySelector('#util-btn-export-xlsx')?.addEventListener('click', () => {
     exportUtilityExcel(sheet, vendorMap, mgr);
+  });
+
+  bodyEl.querySelector('#util-btn-export-summary')?.addEventListener('click', () => {
+    openExportAllocationSummaryModal(mgr);
   });
 
   bodyEl.querySelector('#util-btn-import-xlsx')?.addEventListener('click', () => {
@@ -897,6 +904,295 @@ function exportUtilityExcel(sheet, vendorMap, mgr) {
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, ws, 'ChiTietTienIch');
   window.XLSX.writeFile(wb, `${sheet.name.replace(/[^a-zA-Z0-9_\-\s]/g, '_')}.xlsx`);
+}
+
+function openExportAllocationSummaryModal(mgr) {
+  document.getElementById('util-export-summary-modal')?.remove();
+  const campaigns = Array.isArray(mgr.fundData?.fund_campaigns) ? mgr.fundData.fund_campaigns : [];
+  const sheets = Array.isArray(mgr.fundData?.fund_utilities?.sheets) ? mgr.fundData.fund_utilities.sheets : [];
+
+  // Gom danh sách tất cả nhà thầu từ các đợt thu hiện có (ưu tiên thứ tự xuất hiện)
+  const unitSet = new Set();
+  campaigns.forEach((c) => {
+    (c.items || []).forEach((it) => { if (it.unitName) unitSet.add(String(it.unitName).trim()); });
+    (c.members || []).forEach((m) => { if (m) unitSet.add(String(m).trim()); });
+  });
+  const allUnits = Array.from(unitSet);
+
+  // Xây dựng danh sách dòng ứng viên từ các đợt thu phân bổ (và bảng tiện ích chưa tạo đợt thu nếu muốn chọn thêm)
+  const usedSheetIds = new Set(campaigns.map((c) => c.sourceUtilitySheetId).filter(Boolean));
+  const candidateRows = [
+    ...campaigns.map((c, idx) => {
+      const amountsByUnit = {};
+      (c.items || []).forEach((it) => {
+        const u = String(it.unitName || '').trim();
+        if (!u) return;
+        const val = Number(it.expectedAmount || ((Number(it.monthlyFee) || 0) * (Number(it.months) || 1))) || 0;
+        amountsByUnit[u] = (amountsByUnit[u] || 0) + val;
+      });
+      const totalAmt = Object.values(amountsByUnit).reduce((s, v) => s + v, 0);
+      return {
+        key: `cmp:${c.id || idx}`,
+        label: c.name || `Đợt thu ${idx + 1}`,
+        isFromUtility: Boolean(c.sourceUtilitySheetId),
+        checked: Boolean(c.sourceUtilitySheetId) || campaigns.every((x) => !x.sourceUtilitySheetId),
+        totalAmt,
+        amountsByUnit,
+      };
+    }),
+    ...sheets.filter((s) => !usedSheetIds.has(s.id)).map((s) => ({
+      key: `sheet:${s.id}`,
+      label: s.name || 'Bảng tiện ích',
+      isFromUtility: true,
+      checked: false,
+      totalAmt: 0,
+      amountsByUnit: {},
+    })),
+  ];
+
+  const modal = document.createElement('div');
+  modal.id = 'util-export-summary-modal';
+  modal.className = 'modal-overlay';
+  modal.style.zIndex = '9996';
+  modal.innerHTML = `
+    <div class="modal-container" style="max-width:700px; width:95vw; max-height:90vh; display:flex; flex-direction:column; padding:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; font-size:1rem;"><i class="fa-solid fa-table" style="color:var(--primary); margin-right:6px;"></i>Xuất Bảng tổng hợp giá trị phân bổ</h3>
+        <button type="button" class="btn-close-sum-exp" style="background:none; border:none; font-size:1.35rem; cursor:pointer; color:var(--text-muted);">&times;</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:0.8rem; color:var(--text-muted);">
+        Chọn các nội dung phân bổ và danh sách nhà thầu đưa vào file Excel <strong>BẢNG TỔNG HỢP</strong> (tự động tính công thức Tổng cộng cho từng cột nhà thầu).
+      </p>
+      <div style="display:flex; flex-direction:column; gap:12px; overflow-y:auto; flex:1; padding-right:4px;">
+        <div>
+          <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:4px;">Tiêu đề bảng Excel</label>
+          <input type="text" id="ues-title" class="form-control" value="BẢNG TỔNG HỢP" style="font-weight:700;">
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <label style="font-size:0.78rem; font-weight:700;">Các dòng nội dung phân bổ (${candidateRows.length})</label>
+            <button type="button" id="ues-add-blank-row" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng nội dung trống</button>
+          </div>
+          <div id="ues-rows-list" style="border:1px solid var(--border-color); border-radius:8px; max-height:220px; overflow-y:auto;">
+            ${candidateRows.length === 0 ? `
+              <div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.8rem;">Chưa có đợt phân bổ nào. Bấm "+ Thêm dòng nội dung trống" nếu muốn xuất mẫu trống.</div>
+            ` : candidateRows.map((r, i) => `
+              <div class="ues-row-item" data-idx="${i}" style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid var(--border-color);">
+                <input type="checkbox" class="ues-row-chk" data-idx="${i}" ${r.checked ? 'checked' : ''} style="cursor:pointer;">
+                <input type="text" class="ues-row-name form-control" data-idx="${i}" value="${esc(r.label)}" style="flex:1; padding:4px 8px; font-size:0.82rem;">
+                <span style="font-size:0.75rem; color:var(--text-muted); min-width:95px; text-align:right;">${r.totalAmt > 0 ? `${fmtMoney(r.totalAmt)} đ` : 'Chưa phân bổ'}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:4px;">Danh sách cột nhà thầu (cách nhau bằng dấu phẩy)</label>
+          <input type="text" id="ues-units-input" class="form-control" value="${esc(allUnits.join(', '))}" placeholder="VD: KD, PADO, TRP, CTC, AUS, TID, 3T, PL, XH, HIS, NSH, THP, SHVN">
+          <small style="color:var(--text-muted); font-size:0.73rem;">Có thể thêm, bớt hoặc sắp xếp lại thứ tự các cột nhà thầu trước khi xuất.</small>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);">
+        <button type="button" class="button button-outline button-sm btn-close-sum-exp">Hủy</button>
+        <button type="button" id="ues-confirm-export" class="button button-primary button-sm" style="background:#059669; border-color:#059669;">
+          <i class="fa-solid fa-file-excel"></i> Xuất Excel (.xlsx)
+        </button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  modal.querySelectorAll('.btn-close-sum-exp').forEach((b) => b.addEventListener('click', () => modal.remove()));
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+  modal.querySelector('#ues-add-blank-row')?.addEventListener('click', () => {
+    const newIdx = candidateRows.length;
+    candidateRows.push({
+      key: `blank:${Date.now()}`,
+      label: '',
+      isFromUtility: false,
+      checked: true,
+      totalAmt: 0,
+      amountsByUnit: {},
+    });
+    const listEl = modal.querySelector('#ues-rows-list');
+    if (listEl) {
+      if (newIdx === 0) listEl.innerHTML = '';
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'ues-row-item';
+      rowDiv.setAttribute('data-idx', String(newIdx));
+      rowDiv.style.cssText = 'display:flex; align-items:center; gap:8px; padding:6px 10px; border-bottom:1px solid var(--border-color);';
+      rowDiv.innerHTML = `
+        <input type="checkbox" class="ues-row-chk" data-idx="${newIdx}" checked style="cursor:pointer;">
+        <input type="text" class="ues-row-name form-control" data-idx="${newIdx}" value="" placeholder="Nhập tên nội dung chi phí..." style="flex:1; padding:4px 8px; font-size:0.82rem;">
+        <span style="font-size:0.75rem; color:var(--text-muted); min-width:95px; text-align:right;">Chưa phân bổ</span>
+      `;
+      listEl.appendChild(rowDiv);
+      rowDiv.querySelector('.ues-row-name')?.focus();
+    }
+  });
+
+  modal.querySelector('#ues-confirm-export')?.addEventListener('click', async () => {
+    const title = modal.querySelector('#ues-title')?.value?.trim() || 'BẢNG TỔNG HỢP';
+    const unitsRaw = modal.querySelector('#ues-units-input')?.value || '';
+    const unitNames = unitsRaw.split(/[,;|\n]+/).map((s) => s.trim()).filter(Boolean);
+    if (unitNames.length === 0) {
+      mgr.showToast('Vui lòng nhập ít nhất 1 cột nhà thầu.', 'warning');
+      return;
+    }
+    const selectedRows = [];
+    modal.querySelectorAll('.ues-row-chk').forEach((chk) => {
+      if (!chk.checked) return;
+      const idx = Number(chk.getAttribute('data-idx'));
+      const nameInp = modal.querySelector(`.ues-row-name[data-idx="${idx}"]`);
+      const rowObj = candidateRows[idx];
+      if (!rowObj) return;
+      selectedRows.push({
+        label: nameInp?.value?.trim() || rowObj.label || '',
+        amountsByUnit: rowObj.amountsByUnit || {},
+      });
+    });
+    if (selectedRows.length === 0) {
+      mgr.showToast('Vui lòng chọn ít nhất 1 dòng nội dung để xuất.', 'warning');
+      return;
+    }
+    await exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr);
+    modal.remove();
+  });
+}
+
+async function exportAllocationSummaryExcel(title, selectedRows, unitNames, mgr) {
+  if (!window.ExcelJS) {
+    mgr.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'warning');
+    return;
+  }
+  const wb = new window.ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Bảng tổng hợp');
+  const totalCols = 2 + unitNames.length;
+  const colLetter = (colIdx) => {
+    let s = '';
+    let n = colIdx;
+    while (n > 0) {
+      const m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  };
+  const lastColLtr = colLetter(totalCols);
+  const thinBorder = {
+    top: { style: 'thin', color: { argb: 'FF000000' } },
+    left: { style: 'thin', color: { argb: 'FF000000' } },
+    bottom: { style: 'thin', color: { argb: 'FF000000' } },
+    right: { style: 'thin', color: { argb: 'FF000000' } },
+  };
+  const baseFont = { name: 'Times New Roman', size: 10 };
+
+  // Row 1: Tiêu đề
+  ws.mergeCells(`A1:${lastColLtr}1`);
+  const r1 = ws.getRow(1);
+  r1.height = 24;
+  const c1 = ws.getCell('A1');
+  c1.value = title;
+  c1.font = { name: 'Times New Roman', size: 13, bold: true };
+  c1.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  // Row 2-3: Header 2 tầng
+  ws.mergeCells('A2:A3');
+  ws.mergeCells('B2:B3');
+  ws.mergeCells(`C2:${lastColLtr}2`);
+  ws.getRow(2).height = 22;
+  ws.getRow(3).height = 22;
+
+  ws.getCell('A2').value = 'STT';
+  ws.getCell('B2').value = 'Nội dung';
+  ws.getCell('C2').value = 'Giá trị phân bổ';
+  unitNames.forEach((u, idx) => {
+    ws.getCell(3, 3 + idx).value = u;
+  });
+
+  for (let r = 2; r <= 3; r++) {
+    for (let c = 1; c <= totalCols; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { ...baseFont, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = thinBorder;
+    }
+  }
+
+  // Các dòng nội dung phân bổ (từ row 4)
+  const startDataRow = 4;
+  selectedRows.forEach((rowObj, idx) => {
+    const rIdx = startDataRow + idx;
+    const row = ws.getRow(rIdx);
+    row.height = 22;
+
+    const cStt = ws.getCell(rIdx, 1);
+    cStt.value = idx + 1;
+    cStt.font = baseFont;
+    cStt.alignment = { horizontal: 'center', vertical: 'middle' };
+    cStt.border = thinBorder;
+
+    const cName = ws.getCell(rIdx, 2);
+    cName.value = rowObj.label;
+    cName.font = baseFont;
+    cName.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+    cName.border = thinBorder;
+
+    unitNames.forEach((u, uIdx) => {
+      const cell = ws.getCell(rIdx, 3 + uIdx);
+      const val = Number(rowObj.amountsByUnit?.[u] || 0);
+      cell.value = val !== 0 ? val : null;
+      cell.font = baseFont;
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = '#,##0';
+      cell.border = thinBorder;
+    });
+  });
+
+  // Dòng Tổng cộng
+  const endDataRow = startDataRow + selectedRows.length - 1;
+  const totalRowIdx = endDataRow + 1;
+  ws.getRow(totalRowIdx).height = 24;
+
+  const cTotEmpty = ws.getCell(totalRowIdx, 1);
+  cTotEmpty.font = { ...baseFont, bold: true };
+  cTotEmpty.border = thinBorder;
+
+  const cTotLabel = ws.getCell(totalRowIdx, 2);
+  cTotLabel.value = 'Tổng cộng';
+  cTotLabel.font = { ...baseFont, bold: true };
+  cTotLabel.alignment = { horizontal: 'center', vertical: 'middle' };
+  cTotLabel.border = thinBorder;
+
+  unitNames.forEach((_, uIdx) => {
+    const colIdx = 3 + uIdx;
+    const ltr = colLetter(colIdx);
+    const cell = ws.getCell(totalRowIdx, colIdx);
+    cell.value = { formula: `SUM(${ltr}${startDataRow}:${ltr}${endDataRow})` };
+    cell.font = { ...baseFont, bold: true };
+    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    cell.numFmt = '#,##0;(#,##0);"-"';
+    cell.border = thinBorder;
+  });
+
+  // Độ rộng cột
+  ws.getColumn(1).width = 6;
+  const maxLabelLen = selectedRows.reduce((m, r) => Math.max(m, String(r.label || '').length), 18);
+  ws.getColumn(2).width = Math.min(46, Math.max(26, maxLabelLen + 4));
+  unitNames.forEach((_, uIdx) => {
+    ws.getColumn(3 + uIdx).width = 14;
+  });
+
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Bang_Tong_Hop_Phan_Bo_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  mgr.showToast('Đã xuất file Excel Bảng tổng hợp phân bổ!', 'success');
 }
 
 async function importUtilityFromExcel(file) {

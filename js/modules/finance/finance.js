@@ -7,7 +7,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.7';
-import { normalizeUtilitiesData, renderUtilitiesArea } from './utilities.js?v=1.0';
+import { normalizeUtilitiesData, renderUtilitiesArea } from './utilities.js?v=1.1';
 
 const PERSONAL_CATEGORIES = {
   expense: ['Ăn uống', 'Di chuyển', 'Hóa đơn & Tiện ích', 'Mua sắm', 'Nhà ở', 'Sức khỏe', 'Giải trí', 'Hiếu hỉ / Quà tặng', 'Khác'],
