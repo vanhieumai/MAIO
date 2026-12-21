@@ -2204,6 +2204,11 @@ class FinanceManager {
         this.exportCampaignToExcel(activeCampaign);
       }
     });
+    bodyEl.querySelector('#btn-export-cmp-thuchi')?.addEventListener('click', () => {
+      if (activeCampaign) {
+        this.openExportCampaignThuChiModal(activeCampaign);
+      }
+    });
     bodyEl.querySelector('#btn-expand-cmp-table')?.addEventListener('click', () => {
       if (activeCampaign) {
         this.openExpandedCampaignTableModal(activeCampaign, tabContainer);
@@ -2368,6 +2373,9 @@ class FinanceManager {
           </button>
           <button type="button" id="btn-export-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất danh sách đợt thu này ra file Excel">
             <i class="fa-solid fa-file-excel"></i> Xuất danh sách
+          </button>
+          <button type="button" id="btn-export-cmp-thuchi" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Xuất báo cáo Thu - Chi riêng cho đợt thu này ra Excel">
+            <i class="fa-solid fa-scale-balanced"></i> Báo cáo Thu - Chi
           </button>
           <button type="button" id="btn-add-cmp-unit" class="button button-primary button-sm" style="background: var(--success); border-color: var(--success);">
             <i class="fa-solid fa-plus"></i> Thêm đơn vị
@@ -3693,6 +3701,306 @@ class FinanceManager {
     a.click();
     URL.revokeObjectURL(url);
     this.showToast(`Đã xuất danh sách "${campaign.name}" (${itemsCount} đơn vị)!`, 'success');
+  }
+
+  openExportCampaignThuChiModal(campaign) {
+    document.getElementById('cmp-thuchi-export-modal')?.remove();
+    const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
+    const receiptLedgerIds = new Set(receipts.map((r) => r.ledgerId).filter(Boolean));
+    const ledger = Array.isArray(this.fundData.fund_ledger) ? this.fundData.fund_ledger : [];
+    const cmpNameNorm = this.removeAccents(campaign.name || '');
+
+    const expenseTxs = ledger.filter((tx) => tx.type === 'Chi');
+    const isMatchedExpense = (tx) => {
+      if (tx.campaignId === campaign.id) return true;
+      if (!tx.campaignId && cmpNameNorm && (this.removeAccents(tx.content || '').includes(cmpNameNorm) || this.removeAccents(tx.note || '').includes(cmpNameNorm))) {
+        return true;
+      }
+      return false;
+    };
+
+    const items = this.getCampaignItemsNormalized(campaign);
+    const totalExpected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
+    const totalCollected = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+
+    const modal = document.createElement('div');
+    modal.id = 'cmp-thuchi-export-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '9996';
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 720px; width: 95vw; max-height: 88vh; display: flex; flex-direction: column; padding: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:1rem;"><i class="fa-solid fa-scale-balanced" style="color:#059669; margin-right:6px;"></i>Xuất Báo cáo Thu - Chi: ${this.escapeHtml(campaign.name)}</h3>
+          <button type="button" class="btn-close-cmp-tc" style="background:none; border:none; font-size:1.35rem; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:12px;">
+          <div style="padding:8px 10px; border-radius:8px; background:var(--bg-card-subtle); font-size:0.78rem;">
+            <div style="color:var(--text-muted);">Phải thu đợt</div>
+            <strong style="color:var(--primary); font-size:0.92rem;">${this.formatMoney(totalExpected)} đ</strong>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; background:var(--success-subtle); font-size:0.78rem;">
+            <div style="color:var(--text-muted);">Đã thu (${receipts.length} phiếu)</div>
+            <strong style="color:var(--success); font-size:0.92rem;">${this.formatMoney(totalCollected)} đ</strong>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; background:var(--danger-subtle); font-size:0.78rem;">
+            <div style="color:var(--text-muted);">Đã chi (đang chọn)</div>
+            <strong id="cmp-tc-exp-sum" style="color:var(--danger); font-size:0.92rem;">0 đ</strong>
+          </div>
+        </div>
+        <div style="font-size:0.8rem; font-weight:700; margin-bottom:6px;">Chọn các khoản Chi từ Sổ Nhật ký thuộc đợt thu này (nếu có):</div>
+        <div style="border:1px solid var(--border-color); border-radius:8px; overflow-y:auto; flex:1; max-height:280px;">
+          ${expenseTxs.length === 0 ? `
+            <div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.8rem;">Chưa có khoản Chi nào trong Sổ Nhật ký Thu - Chi.</div>
+          ` : expenseTxs.map((tx) => {
+            const checked = isMatchedExpense(tx);
+            return `
+              <label style="display:flex; align-items:center; gap:10px; padding:7px 10px; border-bottom:1px solid var(--border-color); cursor:pointer; font-size:0.8rem;">
+                <input type="checkbox" class="cmp-tc-exp-chk" value="${this.escapeHtml(tx.id)}" data-amt="${Number(tx.amount) || 0}" ${checked ? 'checked' : ''} style="cursor:pointer;">
+                <span style="min-width:78px; color:var(--text-muted);">${this.formatDateVN(tx.date)}</span>
+                <span style="min-width:76px; font-weight:700;">${this.escapeHtml(tx.voucherNo || '')}</span>
+                <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${this.escapeHtml(tx.content || '')}">${this.escapeHtml(tx.content || tx.category || '')}</span>
+                <strong style="color:var(--danger); white-space:nowrap;">${this.formatMoney(tx.amount)} đ</strong>
+              </label>
+            `;
+          }).join('')}
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border-color);">
+          <label style="display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer;">
+            <input type="checkbox" id="cmp-tc-save-link" checked style="cursor:pointer;">
+            <span>Lưu gắn các khoản Chi đã chọn vào đợt thu này</span>
+          </label>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="button button-outline button-sm btn-close-cmp-tc">Hủy</button>
+            <button type="button" id="cmp-tc-export-btn" class="button button-primary button-sm" style="background:#059669; border-color:#059669;">
+              <i class="fa-solid fa-file-excel"></i> Xuất Báo cáo Thu - Chi (.xlsx)
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const closeModal = () => modal.remove();
+    modal.querySelectorAll('.btn-close-cmp-tc').forEach((b) => b.addEventListener('click', closeModal));
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+    const updateExpSum = () => {
+      let sum = 0;
+      modal.querySelectorAll('.cmp-tc-exp-chk:checked').forEach((c) => { sum += Number(c.getAttribute('data-amt') || 0); });
+      const sumEl = modal.querySelector('#cmp-tc-exp-sum');
+      if (sumEl) sumEl.textContent = `${this.formatMoney(sum)} đ`;
+    };
+    updateExpSum();
+    modal.querySelectorAll('.cmp-tc-exp-chk').forEach((c) => c.addEventListener('change', updateExpSum));
+
+    modal.querySelector('#cmp-tc-export-btn')?.addEventListener('click', async () => {
+      const selectedExpIds = new Set(Array.from(modal.querySelectorAll('.cmp-tc-exp-chk:checked')).map((c) => c.value));
+      if (modal.querySelector('#cmp-tc-save-link')?.checked) {
+        ledger.forEach((tx) => {
+          if (tx.type !== 'Chi') return;
+          if (selectedExpIds.has(tx.id)) tx.campaignId = campaign.id;
+          else if (tx.campaignId === campaign.id) tx.campaignId = '';
+        });
+        this.saveFundLocal();
+      }
+      await this.exportCampaignThuChiReportExcel(campaign, selectedExpIds, receiptLedgerIds);
+      closeModal();
+    });
+  }
+
+  async exportCampaignThuChiReportExcel(campaign, selectedExpIds = new Set(), receiptLedgerIds = new Set()) {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const items = this.getCampaignItemsNormalized(campaign);
+    const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
+    const ledger = Array.isArray(this.fundData.fund_ledger) ? this.fundData.fund_ledger : [];
+
+    // Gom các giao dịch Thu & Chi thuộc đợt thu này
+    const txRows = [];
+    receipts.forEach((r) => {
+      const linkedTx = r.ledgerId ? ledger.find((tx) => tx.id === r.ledgerId) : null;
+      txRows.push({
+        date: r.paidDate || linkedTx?.date || '',
+        voucherNo: r.receiptNo || linkedTx?.voucherNo || '',
+        type: 'Thu',
+        category: linkedTx?.category || 'Thu quỹ theo đợt',
+        party: r.memberName || linkedTx?.party || '',
+        content: linkedTx?.content || `${campaign.name} — ${r.memberName || ''}`,
+        income: Number(r.amount) || 0,
+        expense: 0,
+        note: r.note || r.method || '',
+      });
+    });
+    ledger.forEach((tx) => {
+      if (tx.type === 'Chi' && (selectedExpIds.has(tx.id) || tx.campaignId === campaign.id)) {
+        txRows.push({
+          date: tx.date || '',
+          voucherNo: tx.voucherNo || '',
+          type: 'Chi',
+          category: tx.category || 'Chi thực hiện',
+          party: tx.party || '',
+          content: tx.content || '',
+          income: 0,
+          expense: Number(tx.amount) || 0,
+          note: tx.note || '',
+        });
+      } else if (tx.type === 'Thu' && tx.campaignId === campaign.id && !receiptLedgerIds.has(tx.id)) {
+        txRows.push({
+          date: tx.date || '',
+          voucherNo: tx.voucherNo || '',
+          type: 'Thu',
+          category: tx.category || 'Thu bổ sung',
+          party: tx.party || '',
+          content: tx.content || '',
+          income: Number(tx.amount) || 0,
+          expense: 0,
+          note: tx.note || '',
+        });
+      }
+    });
+    txRows.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    const totalExpected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
+    const totalIncome = txRows.reduce((s, t) => s + t.income, 0);
+    const totalExpense = txRows.reduce((s, t) => s + t.expense, 0);
+    const balance = totalIncome - totalExpense;
+    const remaining = Math.max(0, totalExpected - totalIncome);
+
+    // Sheet 1: TongHopThuChi
+    const wsSum = wb.addWorksheet('TongHopThuChi');
+    wsSum.columns = [{ width: 7 }, { width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 26 }];
+    this.styleExcelTitleBanner(wsSum, 7, `BÁO CÁO THU - CHI ĐỢT QUỸ: ${(campaign.name || '').toUpperCase()}`, campaign.projectName ? `Dự án: ${campaign.projectName}` : '', 'FFE0F2FE', 'FF0C4A6E');
+
+    const kpiPairs = [
+      ['Hạn hoàn thành', campaign.dueDate ? this.formatDateVN(campaign.dueDate) : '—', 'Tổng phải thu', totalExpected],
+      ['Tổng đã thu thực tế', totalIncome, 'Tổng đã chi cho đợt', totalExpense],
+      ['Tồn quỹ đợt (Thu - Chi)', balance, 'Còn phải thu', remaining],
+    ];
+    kpiPairs.forEach((pair) => {
+      const r = wsSum.addRow(['', pair[0], pair[1], '', pair[2], pair[3], '']);
+      r.height = 21;
+      [2, 5].forEach((cIdx) => { r.getCell(cIdx).font = { name: 'Calibri', size: 10, bold: true }; });
+      [3, 6].forEach((cIdx) => {
+        const c = r.getCell(cIdx);
+        c.font = { name: 'Calibri', size: 10, bold: true };
+        if (typeof c.value === 'number') {
+          c.numFmt = '#,##0';
+          c.alignment = { horizontal: 'right', vertical: 'middle' };
+        }
+      });
+      r.eachCell((c) => this.applyExcelBorder(c));
+    });
+    wsSum.addRow([]);
+
+    const hRow = wsSum.addRow(['STT', 'Đơn vị / Nhà thầu', 'Phải thu', 'Đã thu', 'Còn phải thu', 'Tỷ lệ %', 'Ghi chú']);
+    hRow.height = 24;
+    hRow.eachCell((c) => {
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      this.applyExcelBorder(c);
+    });
+
+    const paidByMember = new Map();
+    receipts.forEach((r) => {
+      const k = String(r.memberName || '').trim();
+      paidByMember.set(k, (paidByMember.get(k) || 0) + (Number(r.amount) || 0));
+    });
+
+    const dStart = hRow.number + 1;
+    items.forEach((it, idx) => {
+      const expAmt = Number(it.expectedAmount) || 0;
+      const paidAmt = paidByMember.get(String(it.unitName || '').trim()) || 0;
+      const row = wsSum.addRow([idx + 1, it.unitName || '', expAmt, paidAmt, { formula: `MAX(0,C${dStart + idx}-D${dStart + idx})` }, { formula: `IF(C${dStart + idx}>0,D${dStart + idx}/C${dStart + idx},0)` }, it.note || '']);
+      row.height = 20;
+      row.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+      [3, 4, 5].forEach((cIdx) => {
+        row.getCell(cIdx).numFmt = '#,##0';
+        row.getCell(cIdx).alignment = { horizontal: 'right', vertical: 'middle' };
+      });
+      row.getCell(6).numFmt = '0%';
+      row.getCell(6).alignment = { horizontal: 'center', vertical: 'middle' };
+      row.eachCell((c) => this.applyExcelBorder(c));
+    });
+    const dEnd = dStart + Math.max(0, items.length - 1);
+    const totRow = wsSum.addRow(['', 'TỔNG CỘNG', items.length ? { formula: `SUM(C${dStart}:C${dEnd})` } : 0, items.length ? { formula: `SUM(D${dStart}:D${dEnd})` } : 0, items.length ? { formula: `SUM(E${dStart}:E${dEnd})` } : 0, items.length ? { formula: `IF(C${dEnd + 1}>0,D${dEnd + 1}/C${dEnd + 1},0)` } : 0, '']);
+    totRow.height = 22;
+    totRow.eachCell((c, cIdx) => {
+      c.font = { name: 'Calibri', size: 10, bold: true };
+      if (cIdx >= 3 && cIdx <= 5) { c.numFmt = '#,##0'; c.alignment = { horizontal: 'right', vertical: 'middle' }; }
+      if (cIdx === 6) { c.numFmt = '0%'; c.alignment = { horizontal: 'center', vertical: 'middle' }; }
+      this.applyExcelBorder(c);
+    });
+
+    // Sheet 2: ChiTietThuChi
+    const wsDetail = wb.addWorksheet('ChiTietThuChi');
+    wsDetail.columns = [{ width: 6 }, { width: 13 }, { width: 15 }, { width: 9 }, { width: 22 }, { width: 20 }, { width: 34 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 24 }];
+    this.styleExcelTitleBanner(wsDetail, 11, `SỔ CHI TIẾT THU - CHI ĐỢT: ${(campaign.name || '').toUpperCase()}`, '', 'FFECFDF5', 'FF065F46');
+    const dh = wsDetail.addRow(['STT', 'Ngày', 'Số chứng từ', 'Loại', 'Hạng mục', 'Đơn vị / Đối tượng', 'Nội dung', 'Thu', 'Chi', 'Tồn lũy kế', 'Ghi chú']);
+    dh.height = 24;
+    dh.eachCell((c) => {
+      c.font = { name: 'Calibri', size: 10, bold: true };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      this.applyExcelBorder(c);
+    });
+
+    const txStart = dh.number + 1;
+    let running = 0;
+    txRows.forEach((tx, idx) => {
+      const rNum = txStart + idx;
+      running += tx.income - tx.expense;
+      const prevFormula = idx === 0 ? `H${rNum}-I${rNum}` : `J${rNum - 1}+H${rNum}-I${rNum}`;
+      const r = wsDetail.addRow([
+        idx + 1,
+        tx.date ? this.formatDateVN(tx.date) : '',
+        tx.voucherNo,
+        tx.type,
+        tx.category,
+        tx.party,
+        tx.content,
+        tx.income || null,
+        tx.expense || null,
+        { formula: prevFormula, result: running },
+        tx.note,
+      ]);
+      r.height = 20;
+      r.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+      r.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+      r.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
+      [8, 9, 10].forEach((cIdx) => {
+        r.getCell(cIdx).numFmt = '#,##0';
+        r.getCell(cIdx).alignment = { horizontal: 'right', vertical: 'middle' };
+      });
+      r.eachCell((c) => this.applyExcelBorder(c));
+    });
+    const txEnd = txStart + Math.max(0, txRows.length - 1);
+    const dtRow = wsDetail.addRow([
+      '', '', '', '', '', '', 'TỔNG CỘNG',
+      txRows.length ? { formula: `SUM(H${txStart}:H${txEnd})` } : 0,
+      txRows.length ? { formula: `SUM(I${txStart}:I${txEnd})` } : 0,
+      txRows.length ? { formula: `H${txEnd + 1}-I${txEnd + 1}` } : 0,
+      '',
+    ]);
+    dtRow.height = 22;
+    dtRow.eachCell((c, cIdx) => {
+      c.font = { name: 'Calibri', size: 10, bold: true };
+      if (cIdx >= 8 && cIdx <= 10) { c.numFmt = '#,##0'; c.alignment = { horizontal: 'right', vertical: 'middle' }; }
+      this.applyExcelBorder(c);
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName = this.removeAccents(campaign.name || 'Dot_Thu_Phi').replace(/[^a-z0-9]+/gi, '_').slice(0, 36);
+    a.download = `Bao_cao_ThuChi_${safeName}_${todayIso()}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất Báo cáo Thu - Chi đợt "${campaign.name}"!`, 'success');
   }
 
   async importCampaignFromExcel(file, tabContainer) {
