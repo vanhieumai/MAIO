@@ -109,6 +109,11 @@
   text-overflow: ellipsis;
 }
 
+.msp-table thead th:nth-child(8) {
+  white-space: normal;
+  line-height: 1.15;
+}
+
 .hscl-nav-badge {
   font-size: 0.68rem;
   font-weight: 700;
@@ -901,6 +906,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.msp-table thead th:nth-child(8) {
+  white-space: normal;
+  line-height: 1.15;
 }
 
 .msp-table tbody tr {

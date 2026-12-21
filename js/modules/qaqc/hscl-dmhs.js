@@ -2462,7 +2462,7 @@ export function bindVbaSchedule(mgr, root) {
       const val = inp.type === 'date' ? fmtDate(inp.value) : inp.value;
       span.textContent = val || '';
       span.style.cssText = inp.getAttribute('data-field') === 'name'
-        ? 'font-weight:400; display:block; overflow:hidden; text-overflow:ellipsis;'
+        ? 'font-weight:400; display:block; white-space:normal; word-break:break-word;'
         : 'display:block; text-align:center;';
       inp.replaceWith(span);
     });
@@ -2587,8 +2587,10 @@ export function bindVbaSchedule(mgr, root) {
       .msp-table th:nth-child(6), .msp-table td:nth-child(6),
       .msp-table th:nth-child(7), .msp-table td:nth-child(7) { width: 56px !important; min-width: 56px !important; max-width: 56px !important; text-align: center; }
       .msp-table td, .msp-table td span, .msp-table td div { font-size: ${printFontSize}px !important; line-height: 1.15; }
-      .msp-table tbody tr { height: ${PRINT_ROW_H}px !important; }
-      .msp-table tbody td { height: ${PRINT_ROW_H}px !important; min-height: ${PRINT_ROW_H}px !important; max-height: ${PRINT_ROW_H}px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .msp-table tbody tr { height: ${PRINT_ROW_H}px; }
+      .msp-table tbody td { height: ${PRINT_ROW_H}px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .msp-table tbody td:nth-child(4) { height: auto; min-height: ${PRINT_ROW_H}px; padding-top: 2px; padding-bottom: 2px; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: break-word; }
+      .msp-table tbody td:nth-child(4) * { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; word-break: break-word; }
       .msp-table thead th { background: #f1f5f9; font-weight: 700; text-transform: uppercase; font-size: 9px; height: 34px !important; }
       .msp-gantt-header { position: relative; width: 100% !important; height: 34px !important; background: #f1f5f9; }
       .msp-month-hdr { position: absolute; top: 0; height: 17px; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
@@ -2629,6 +2631,12 @@ export function bindVbaSchedule(mgr, root) {
             if (gr) {
               gr.style.top = accTop + 'px';
               gr.style.height = h + 'px';
+              var tBar = gr.querySelector('.msp-task-bar');
+              if (tBar) tBar.style.top = Math.max(2, Math.round((h - ${barH}) / 2)) + 'px';
+              var sBar = gr.querySelector('.msp-summary-bar');
+              if (sBar) sBar.style.top = Math.max(2, Math.round((h - ${sumH}) / 2)) + 'px';
+              var dBar = gr.querySelector('.msp-milestone-diamond');
+              if (dBar) dBar.style.top = Math.max(2, Math.round((h - ${diaSize}) / 2)) + 'px';
               var stt = gr.getAttribute('data-task-stt');
               if (stt) {
                 posByStt[Number(stt)] = {
