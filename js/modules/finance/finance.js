@@ -3751,15 +3751,35 @@ class FinanceManager {
     const receiptLedgerIds = new Set(receipts.map((r) => r.ledgerId).filter(Boolean));
     const ledger = Array.isArray(this.fundData.fund_ledger) ? this.fundData.fund_ledger : [];
     const cmpNameNorm = this.removeAccents(campaign.name || '');
+    const cmpKeywords = cmpNameNorm
+      .replace(/\d{1,4}[\/\-]\d{1,4}([\/\-]\d{1,4})?/g, ' ')
+      .split(/[,;&:()\-]+/)
+      .map((s) => s.trim())
+      .flatMap((seg) => {
+        const cleaned = seg
+          .replace(/\b(chi phi|phan bo|thu chi phi|thu quy|dot|chung|mua sam|lap dat|thiet bi|cua|doan|trong qua trinh|thi cong|hang tuan|ngay)\b/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return cleaned.length >= 4 ? [cleaned] : [];
+      });
 
     // Chỉ lấy các khoản Chi thuộc đợt này hoặc chưa gắn vào đợt nào; bỏ qua các phiếu đã gắn cho đợt khác
     const expenseTxs = ledger.filter((tx) => tx.type === 'Chi' && (!tx.campaignId || tx.campaignId === campaign.id));
     const isMatchedExpense = (tx) => {
       if (tx.campaignId === campaign.id) return true;
-      if (!tx.campaignId && cmpNameNorm && (this.removeAccents(tx.content || '').includes(cmpNameNorm) || this.removeAccents(tx.note || '').includes(cmpNameNorm))) {
-        return true;
-      }
-      return false;
+      if (tx.campaignId) return false;
+      const hay = this.removeAccents(`${tx.category || ''} ${tx.content || ''} ${tx.note || ''}`);
+      if (cmpNameNorm && hay.includes(cmpNameNorm)) return true;
+      return cmpKeywords.some((kw) => {
+        const words = kw.split(' ').filter((w) => w.length >= 3);
+        if (words.length >= 2) {
+          // Khớp ít nhất 2 từ liên tiếp hoặc cụm 2 từ đặc trưng (vd: "che nuoc", "gui xe", "pccc", "bao ve")
+          for (let i = 0; i < words.length - 1; i++) {
+            if (hay.includes(`${words[i]} ${words[i + 1]}`)) return true;
+          }
+        }
+        return kw.length >= 4 && hay.includes(kw);
+      });
     };
 
     const items = this.getCampaignItemsNormalized(campaign);
@@ -3803,7 +3823,7 @@ class FinanceManager {
                 <input type="checkbox" class="cmp-tc-exp-chk" value="${this.escapeHtml(tx.id)}" data-amt="${Number(tx.amount) || 0}" ${checked ? 'checked' : ''} style="cursor:pointer;">
                 <span style="min-width:78px; color:var(--text-muted);">${this.formatDateVN(tx.date)}</span>
                 <span style="min-width:76px; font-weight:700;">${this.escapeHtml(tx.voucherNo || '')}</span>
-                <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${this.escapeHtml(tx.content || '')}">${this.escapeHtml(tx.content || tx.category || '')}</span>
+                <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${this.escapeHtml(`${tx.category ? `[${tx.category}] ` : ''}${tx.content || ''}`)}">${this.escapeHtml(tx.content || tx.category || '')}${tx.category && tx.content ? ` <span style="color:var(--text-muted); font-size:0.73rem;">(${this.escapeHtml(tx.category)})</span>` : ''}</span>
                 <span style="font-size:0.7rem; padding:1px 6px; border-radius:999px; ${isLinked ? 'background:#dcfce7; color:#15803d; font-weight:700;' : 'background:var(--bg-card-subtle); color:var(--text-muted);'}">${isLinked ? 'Thuộc đợt này' : 'Chưa gắn đợt'}</span>
                 <strong style="color:var(--danger); white-space:nowrap;">${this.formatMoney(tx.amount)}</strong>
               </label>
