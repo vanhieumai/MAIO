@@ -454,6 +454,9 @@ class FinanceManager {
     }).length;
     const remaining = Math.max(0, totalExpected - totalPaid);
     const pct = totalExpected > 0 ? Math.min(100, Math.round((totalPaid / totalExpected) * 100)) : 0;
+    const cmpExpenses = (this.fundData.fund_ledger || []).filter((tx) => tx.type === 'Chi' && tx.campaignId === cmp.id);
+    const totalSpent = cmpExpenses.reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
+    const netRemaining = totalPaid - totalSpent;
     return {
       totalMembers: items.length,
       paidCount,
@@ -461,6 +464,9 @@ class FinanceManager {
       totalPaid,
       remaining,
       pct,
+      spentCount: cmpExpenses.length,
+      totalSpent,
+      netRemaining,
     };
   }
 
@@ -2173,6 +2179,7 @@ class FinanceManager {
                   <div style="display: flex; flex-direction: column; gap: 2px; font-size: 0.74rem;">
                     <div>Đã nộp đủ: <strong>${stats.paidCount}/${stats.totalMembers}</strong> đơn vị</div>
                     <div>Đã thu: <strong style="color: var(--success); white-space: nowrap;">${this.formatMoney(stats.totalPaid)}</strong> / <span style="font-weight: 600; white-space: nowrap;">${this.formatMoney(stats.totalExpected)}</span></div>
+                    <div>Đã chi: <strong style="color: var(--danger); white-space: nowrap;">${this.formatMoney(stats.totalSpent)}</strong> • Còn lại: <strong style="color: ${stats.netRemaining >= 0 ? 'var(--primary)' : 'var(--danger)'}; white-space: nowrap;">${this.formatMoney(stats.netRemaining)}</strong></div>
                   </div>
                 </div>
               `;
@@ -2378,12 +2385,13 @@ class FinanceManager {
     const items = this.getCampaignItemsNormalized(campaign);
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
 
-    const totalExpected = items.reduce((s, it) => s + (Number(it.expectedAmount) || 0), 0);
-    const totalCollected = receipts.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-    const totalRemaining = Math.max(0, totalExpected - totalCollected);
-    const signedCount = items.filter((it) => String(it.voucherStatus || '').toLowerCase().includes('đã ký')).length;
-    const missingDataCount = items.filter((it) => it.expectedAmount <= 0 || !String(it.voucherStatus || '').toLowerCase().includes('đã ký')).length;
-    const pct = totalExpected > 0 ? Math.min(100, Math.round((totalCollected / totalExpected) * 100)) : 0;
+    const cmpStats = this.computeCampaignStats(campaign);
+    const totalExpected = cmpStats.totalExpected;
+    const totalCollected = cmpStats.totalPaid;
+    const totalRemaining = cmpStats.remaining;
+    const pct = cmpStats.pct;
+    const totalSpent = cmpStats.totalSpent;
+    const netRemaining = cmpStats.netRemaining;
 
     const attCount = Array.isArray(campaign.attachments) ? campaign.attachments.length : 0;
 
@@ -2431,6 +2439,14 @@ class FinanceManager {
         <div style="background: var(--danger-subtle); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem;">
           <div style="color: var(--text-muted);">Còn phải thu</div>
           <strong style="font-size: 0.96rem; color: var(--danger);">${this.formatMoney(totalRemaining)}</strong>
+        </div>
+        <div style="background: #fff7ed; padding: 7px 10px; border-radius: 8px; font-size: 0.76rem; border: 1px solid #fed7aa;">
+          <div style="color: #9a3412;">Đã chi (${cmpStats.spentCount} phiếu)</div>
+          <strong style="font-size: 0.96rem; color: #c2410c;">${this.formatMoney(totalSpent)}</strong>
+        </div>
+        <div style="background: #eff6ff; padding: 7px 10px; border-radius: 8px; font-size: 0.76rem; border: 1px solid #bfdbfe;">
+          <div style="color: #1e40af;">Còn lại (Thu - Chi)</div>
+          <strong style="font-size: 0.96rem; color: ${netRemaining >= 0 ? '#1d4ed8' : '#dc2626'};">${this.formatMoney(netRemaining)}</strong>
         </div>
       </div>
 
