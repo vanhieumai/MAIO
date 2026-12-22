@@ -613,13 +613,44 @@ class FinanceManager {
 
   bindMoneyInput(inputEl) {
     if (!inputEl) return;
-    inputEl.addEventListener('input', () => {
-      const digits = inputEl.value.replace(/[^\d]/g, '');
+    const fmt = () => {
+      const digits = String(inputEl.value || '').replace(/[^\d]/g, '');
       if (!digits) {
         inputEl.value = '';
         return;
       }
-      inputEl.value = Number(digits).toLocaleString('vi-VN');
+      const clean = digits.replace(/^0+(?=\d)/, '');
+      inputEl.value = clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    };
+    inputEl.addEventListener('input', fmt);
+    if (inputEl.value) fmt();
+  }
+
+  bindTransferAccountSwap(srcSel, dstSel) {
+    if (!srcSel || !dstSel) return;
+    let prevSrc = srcSel.value;
+    let prevDst = dstSel.value;
+    const pickOther = (sel, avoidVal) => {
+      const opt = Array.from(sel.options).find((o) => o.value !== avoidVal);
+      return opt ? opt.value : avoidVal;
+    };
+    if (srcSel.value === dstSel.value && dstSel.options.length > 1) {
+      dstSel.value = pickOther(dstSel, srcSel.value);
+      prevDst = dstSel.value;
+    }
+    srcSel.addEventListener('change', () => {
+      if (srcSel.value === dstSel.value && dstSel.options.length > 1) {
+        dstSel.value = prevSrc && prevSrc !== srcSel.value ? prevSrc : pickOther(dstSel, srcSel.value);
+      }
+      prevSrc = srcSel.value;
+      prevDst = dstSel.value;
+    });
+    dstSel.addEventListener('change', () => {
+      if (dstSel.value === srcSel.value && srcSel.options.length > 1) {
+        srcSel.value = prevDst && prevDst !== dstSel.value ? prevDst : pickOther(srcSel, dstSel.value);
+      }
+      prevSrc = srcSel.value;
+      prevDst = dstSel.value;
     });
   }
 
@@ -2717,6 +2748,7 @@ class FinanceManager {
     `;
 
     this.bindMoneyInput(bodyEl.querySelector('#fl-amount'));
+    this.bindTransferAccountSwap(bodyEl.querySelector('#fl-account'), bodyEl.querySelector('#fl-to-account'));
     bodyEl.querySelector('#fl-cat')?.addEventListener('change', (e) => {
       if (e.target.value !== '__CUSTOM__') return;
       const custom = prompt('Nhập tên danh mục mới:');
@@ -6138,6 +6170,7 @@ class FinanceManager {
     modal.querySelectorAll('.btn-close-efl').forEach((b) => b.addEventListener('click', close));
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     this.bindMoneyInput(modal.querySelector('#efl-amount'));
+    this.bindTransferAccountSwap(modal.querySelector('#efl-account'), modal.querySelector('#efl-to-account'));
 
     let draftAttachments = Array.isArray(tx.attachments) ? [...tx.attachments] : [];
     const renderExistingAtts = () => {
