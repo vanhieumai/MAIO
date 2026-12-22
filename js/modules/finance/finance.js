@@ -1719,7 +1719,7 @@ class FinanceManager {
   }
 
   renderFundTab(container) {
-    const area = this.activeFundArea || 'overview';
+    const area = (this.activeFundArea && this.activeFundArea !== 'utilities') ? this.activeFundArea : 'overview';
     const prevWrap = container.querySelector('#cmp-members-table-wrap');
     const prevCmpId = this._lastRenderedCampaignId || '';
     const savedTableScrollTop = prevWrap ? prevWrap.scrollTop : 0;
@@ -1745,9 +1745,6 @@ class FinanceManager {
           </button>
           <button type="button" class="button ${area === 'ledger' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="ledger">
             <i class="fa-solid fa-book"></i> 3. Sổ Nhật ký Thu - Chi (${(this.fundData.fund_ledger || []).length})
-          </button>
-          <button type="button" class="button ${area === 'utilities' ? 'button-primary' : 'button-outline'} button-sm" data-fund-area="utilities">
-            <i class="fa-solid fa-table-list"></i> 4. Tiện ích & Phân bổ (${(this.fundData.fund_utilities?.sheets || []).length})
           </button>
         </div>
 
