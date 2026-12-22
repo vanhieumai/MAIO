@@ -2611,7 +2611,15 @@ class FinanceManager {
                     ${accounts.map((a, idx) => `<option value="${a.id}" ${idx === 1 ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
                   </select>
                 </div>
-              ` : ''}
+              ` : `
+                <div class="finance-form-group full">
+                  <label>Thuộc Đợt thu quỹ / Nhóm quỹ</label>
+                  <select id="fl-campaign" class="form-control">
+                    <option value="">— Quỹ chung (Không gắn đợt riêng) —</option>
+                    ${(this.fundData.fund_campaigns || []).map((c) => `<option value="${this.escapeHtml(c.id)}">${this.escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+              `}
               <div class="finance-form-group full">
                 <label>Nội dung diễn giải *</label>
                 <input type="text" id="fl-content" class="form-control" placeholder="VD: TRP, mua ghế nhựa, nộp quỹ..." required>
@@ -2785,6 +2793,7 @@ class FinanceManager {
       const amount = this.parseFormattedNumber(bodyEl.querySelector('#fl-amount')?.value);
       const accountId = bodyEl.querySelector('#fl-account')?.value || accounts[0]?.id || 'TK-QUY-01';
       const toAccountId = bodyEl.querySelector('#fl-to-account')?.value || '';
+      const campaignId = fType === 'Chuyển quỹ' ? '' : (bodyEl.querySelector('#fl-campaign')?.value || '');
       const category = bodyEl.querySelector('#fl-cat')?.value || 'Chi khác / Tạm ứng';
       const content = bodyEl.querySelector('#fl-content')?.value?.trim() || '';
       const party = bodyEl.querySelector('#fl-party')?.value?.trim() || '';
@@ -2830,6 +2839,7 @@ class FinanceManager {
         type: fType,
         accountId,
         toAccountId: fType === 'Chuyển quỹ' ? toAccountId : '',
+        campaignId,
         category,
         amount,
         content,
@@ -3742,7 +3752,8 @@ class FinanceManager {
     const ledger = Array.isArray(this.fundData.fund_ledger) ? this.fundData.fund_ledger : [];
     const cmpNameNorm = this.removeAccents(campaign.name || '');
 
-    const expenseTxs = ledger.filter((tx) => tx.type === 'Chi');
+    // Chỉ lấy các khoản Chi thuộc đợt này hoặc chưa gắn vào đợt nào; bỏ qua các phiếu đã gắn cho đợt khác
+    const expenseTxs = ledger.filter((tx) => tx.type === 'Chi' && (!tx.campaignId || tx.campaignId === campaign.id));
     const isMatchedExpense = (tx) => {
       if (tx.campaignId === campaign.id) return true;
       if (!tx.campaignId && cmpNameNorm && (this.removeAccents(tx.content || '').includes(cmpNameNorm) || this.removeAccents(tx.note || '').includes(cmpNameNorm))) {
@@ -3768,30 +3779,33 @@ class FinanceManager {
         <div style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:12px;">
           <div style="padding:8px 10px; border-radius:8px; background:var(--bg-card-subtle); font-size:0.78rem;">
             <div style="color:var(--text-muted);">Phải thu đợt</div>
-            <strong style="color:var(--primary); font-size:0.92rem;">${this.formatMoney(totalExpected)} đ</strong>
+            <strong style="color:var(--primary); font-size:0.92rem;">${this.formatMoney(totalExpected)}</strong>
           </div>
           <div style="padding:8px 10px; border-radius:8px; background:var(--success-subtle); font-size:0.78rem;">
             <div style="color:var(--text-muted);">Đã thu (${receipts.length} phiếu)</div>
-            <strong style="color:var(--success); font-size:0.92rem;">${this.formatMoney(totalCollected)} đ</strong>
+            <strong style="color:var(--success); font-size:0.92rem;">${this.formatMoney(totalCollected)}</strong>
           </div>
           <div style="padding:8px 10px; border-radius:8px; background:var(--danger-subtle); font-size:0.78rem;">
             <div style="color:var(--text-muted);">Đã chi (đang chọn)</div>
             <strong id="cmp-tc-exp-sum" style="color:var(--danger); font-size:0.92rem;">0 đ</strong>
           </div>
         </div>
-        <div style="font-size:0.8rem; font-weight:700; margin-bottom:6px;">Chọn các khoản Chi từ Sổ Nhật ký thuộc đợt thu này (nếu có):</div>
+        <div style="font-size:0.8rem; font-weight:700; margin-bottom:4px;">Các khoản Chi thuộc đợt này &amp; khoản Chi chưa phân loại đợt:</div>
+        <div style="font-size:0.73rem; color:var(--text-muted); margin-bottom:6px;">Các phiếu đã gắn cho đợt thu khác sẽ không hiển thị ở đây (nếu cần chuyển nhóm quỹ, hãy sửa riêng từng phiếu trong Sổ Nhật ký).</div>
         <div style="border:1px solid var(--border-color); border-radius:8px; overflow-y:auto; flex:1; max-height:280px;">
           ${expenseTxs.length === 0 ? `
-            <div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.8rem;">Chưa có khoản Chi nào trong Sổ Nhật ký Thu - Chi.</div>
+            <div style="padding:18px; text-align:center; color:var(--text-muted); font-size:0.8rem;">Không có khoản Chi nào thuộc đợt này hoặc chưa gắn đợt.</div>
           ` : expenseTxs.map((tx) => {
             const checked = isMatchedExpense(tx);
+            const isLinked = tx.campaignId === campaign.id;
             return `
               <label style="display:flex; align-items:center; gap:10px; padding:7px 10px; border-bottom:1px solid var(--border-color); cursor:pointer; font-size:0.8rem;">
                 <input type="checkbox" class="cmp-tc-exp-chk" value="${this.escapeHtml(tx.id)}" data-amt="${Number(tx.amount) || 0}" ${checked ? 'checked' : ''} style="cursor:pointer;">
                 <span style="min-width:78px; color:var(--text-muted);">${this.formatDateVN(tx.date)}</span>
                 <span style="min-width:76px; font-weight:700;">${this.escapeHtml(tx.voucherNo || '')}</span>
                 <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${this.escapeHtml(tx.content || '')}">${this.escapeHtml(tx.content || tx.category || '')}</span>
-                <strong style="color:var(--danger); white-space:nowrap;">${this.formatMoney(tx.amount)} đ</strong>
+                <span style="font-size:0.7rem; padding:1px 6px; border-radius:999px; ${isLinked ? 'background:#dcfce7; color:#15803d; font-weight:700;' : 'background:var(--bg-card-subtle); color:var(--text-muted);'}">${isLinked ? 'Thuộc đợt này' : 'Chưa gắn đợt'}</span>
+                <strong style="color:var(--danger); white-space:nowrap;">${this.formatMoney(tx.amount)}</strong>
               </label>
             `;
           }).join('')}
@@ -3819,7 +3833,7 @@ class FinanceManager {
       let sum = 0;
       modal.querySelectorAll('.cmp-tc-exp-chk:checked').forEach((c) => { sum += Number(c.getAttribute('data-amt') || 0); });
       const sumEl = modal.querySelector('#cmp-tc-exp-sum');
-      if (sumEl) sumEl.textContent = `${this.formatMoney(sum)} đ`;
+      if (sumEl) sumEl.textContent = this.formatMoney(sum);
     };
     updateExpSum();
     modal.querySelectorAll('.cmp-tc-exp-chk').forEach((c) => c.addEventListener('change', updateExpSum));
@@ -6133,6 +6147,13 @@ class FinanceManager {
                 ${accounts.map((a) => `<option value="${a.id}" ${a.id === tx.toAccountId ? 'selected' : ''}>${this.escapeHtml(a.name)}</option>`).join('')}
               </select>
             </div>
+            <div class="finance-form-group full" id="efl-cmp-wrap" style="display: ${tx.type === 'Chuyển quỹ' ? 'none' : 'block'};">
+              <label>Thuộc Đợt thu quỹ / Nhóm quỹ</label>
+              <select id="efl-campaign" class="form-control">
+                <option value="">— Quỹ chung (Không gắn đợt riêng) —</option>
+                ${(this.fundData.fund_campaigns || []).map((c) => `<option value="${this.escapeHtml(c.id)}" ${c.id === tx.campaignId ? 'selected' : ''}>${this.escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
             <div class="finance-form-group full">
               <label>Danh mục chuẩn</label>
               <input type="text" id="efl-cat" list="efl-cat-list" class="form-control" value="${this.escapeHtml(curCat)}" placeholder="Chọn hoặc nhập danh mục...">
@@ -6199,8 +6220,10 @@ class FinanceManager {
 
     const typeSel = modal.querySelector('#efl-type');
     const toAccWrap = modal.querySelector('#efl-to-acc-wrap');
+    const cmpWrap = modal.querySelector('#efl-cmp-wrap');
     typeSel?.addEventListener('change', () => {
       if (toAccWrap) toAccWrap.style.display = typeSel.value === 'Chuyển quỹ' ? 'block' : 'none';
+      if (cmpWrap) cmpWrap.style.display = typeSel.value === 'Chuyển quỹ' ? 'none' : 'block';
     });
 
     modal.querySelector('#form-edit-fund-ledger')?.addEventListener('submit', async (e) => {
@@ -6249,6 +6272,7 @@ class FinanceManager {
       tx.amount = amount;
       tx.accountId = accountId;
       tx.toAccountId = toAccountId;
+      tx.campaignId = type === 'Chuyển quỹ' ? '' : (modal.querySelector('#efl-campaign')?.value || '');
       tx.category = category;
       tx.content = content;
       tx.party = party;
