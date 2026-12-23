@@ -14253,6 +14253,7 @@ export class ContractsManager {
     const unselectAllCompBtn = document.getElementById('btn-overview-unselect-all-companies');
     const categorySelect = document.getElementById('overview-filter-category');
     const exportBtn = document.getElementById('btn-export-company-report');
+    const allocExportBtn = document.getElementById('btn-export-alloc-contract-val');
     const bodyEl = document.getElementById('overview-company-report-body');
 
     if (!searchInput || !selectEl || !bodyEl) return;
@@ -14393,6 +14394,11 @@ export class ContractsManager {
         this.openCpmsExportModal();
       });
     }
+    if (allocExportBtn) {
+      allocExportBtn.addEventListener('click', () => {
+        this.openContractAllocationExportModal();
+      });
+    }
 
     bodyEl.addEventListener('click', (e) => {
       const removeChipBtn = e.target.closest('.btn-remove-selected-company');
@@ -14452,6 +14458,7 @@ export class ContractsManager {
     const selectEl = document.getElementById('overview-company-select');
     const categorySelect = document.getElementById('overview-filter-category');
     const exportBtn = document.getElementById('btn-export-company-report');
+    const allocExportBtn = document.getElementById('btn-export-alloc-contract-val');
     const bodyEl = document.getElementById('overview-company-report-body');
     if (!bodyEl || !selectEl) return;
 
@@ -14542,6 +14549,7 @@ export class ContractsManager {
         `;
       bodyEl.innerHTML = html;
       if (exportBtn) exportBtn.disabled = true;
+      if (allocExportBtn) allocExportBtn.disabled = true;
       return;
     }
 
@@ -14552,6 +14560,9 @@ export class ContractsManager {
 
     if (exportBtn) {
       exportBtn.disabled = selectedContracts.length === 0;
+    }
+    if (allocExportBtn) {
+      allocExportBtn.disabled = selectedContracts.length === 0;
     }
 
     // Banner các công ty đang chọn & danh sách hợp đồng có checkbox
@@ -18360,6 +18371,322 @@ export class ContractsManager {
       await this.syncToLocalFile();
       this.showToast(`Đã cập nhật Tab Giải ngân: ${addedCount} ĐN mới, ${updatedCount} ĐN cập nhật!`, 'success');
     });
+  }
+
+  openContractAllocationExportModal() {
+    const companyContracts = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
+    const selectedContracts = companyContracts.filter((c) => this.overviewSelectedContractIds.has(c.id));
+    if (selectedContracts.length === 0) {
+      this.showToast('Vui lòng chọn ít nhất 1 đơn vị và Hợp đồng / Phụ lục để xuất.', 'warning');
+      return;
+    }
+
+    const selectedIdSet = new Set(selectedContracts.map((c) => c.id));
+    const getOwnOrFallbackContractValue = (c) => {
+      const rate = Number(c.exchange_rate) || 1.0;
+      const baseVal = Math.round((Number(c.contract_val) || 0) * rate);
+      const isProv = c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1';
+      const children = this.getDirectChildren(c.id);
+      const hasSelectedChild = children.some((ch) => selectedIdSet.has(ch.id));
+      if ((isProv || baseVal === 0) && !hasSelectedChild) {
+        return this.calculateTotals(c).totalSigned;
+      }
+      if (isProv && hasSelectedChild) return 0;
+      return baseVal;
+    };
+
+    // Gom theo từng đơn vị
+    const byCompany = new Map();
+    selectedContracts.forEach((c) => {
+      const compName = (c.group === 'A' ? (c.company_a || c.company_b) : (c.company_b || c.company_a)) || 'Khác';
+      const key = String(compName).trim();
+      if (!byCompany.has(key)) {
+        byCompany.set(key, {
+          company: key,
+          contracts: [],
+          totalVal: 0,
+        });
+      }
+      const entry = byCompany.get(key);
+      const val = getOwnOrFallbackContractValue(c);
+      entry.contracts.push({
+        id: c.id,
+        no: c.contract_no || c.id,
+        isSub: Boolean(c.parent_id),
+        val,
+      });
+      entry.totalVal += val;
+    });
+
+    const rows = Array.from(byCompany.values());
+    document.getElementById('cpms-alloc-export-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'cpms-alloc-export-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '9998';
+    const fmtNum = (n) => (Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const parseNum = (s) => Number(String(s || '').replace(/[^\d\-]/g, '')) || 0;
+
+    modal.innerHTML = `
+      <div class="modal-container" style="max-width: 960px; width: 96vw; max-height: 90vh; display: flex; flex-direction: column; padding: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:1.02rem;"><i class="fa-solid fa-table" style="color:#059669; margin-right:6px;"></i>Xuất Bảng phân bổ chi phí theo Giá trị HĐ &amp; Phụ lục</h3>
+          <button type="button" class="btn-close-cpms-alloc" style="background:none; border:none; font-size:1.35rem; cursor:pointer; color:var(--text-muted);">&times;</button>
+        </div>
+        <div style="display:grid; grid-template-columns: 1.5fr 1fr 1fr; gap:10px; margin-bottom:12px;">
+          <div>
+            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tiêu đề bảng Excel</label>
+            <input type="text" id="cae-title" class="form-control" value="BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH" style="font-weight:700;">
+          </div>
+          <div>
+            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tổng chi phí cần phân bổ (VNĐ)</label>
+            <input type="text" id="cae-total-cost" class="form-control" placeholder="VD: 7.087.502.640 (có thể để trống)" style="font-weight:700;">
+          </div>
+          <div>
+            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Người lập</label>
+            <input type="text" id="cae-creator" class="form-control" value="Mai Văn Hiếu" placeholder="Họ tên người lập...">
+          </div>
+        </div>
+        <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
+          Đã tổng hợp <strong>${rows.length} đơn vị</strong> từ <strong>${selectedContracts.length} Hợp đồng / Phụ lục</strong> đã chọn. Bạn có thể sửa tên hiển thị, Giá trị HĐ (nếu theo tờ trình), Thời gian (tháng), Số lượng CN hoặc Ghi chú trước khi xuất:
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:8px; overflow:auto; flex:1;">
+          <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+            <thead style="position:sticky; top:0; background:var(--bg-card-subtle); z-index:2;">
+              <tr>
+                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:40px; text-align:center;">STT</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:150px;">Đơn vị thi công</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:170px;">HĐ / Phụ lục đã chọn</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); width:145px; text-align:right;">Giá trị HĐ (VNĐ)</th>
+                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:82px; text-align:center;">TG (tháng)</th>
+                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:82px; text-align:center;">Số lượng CN</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:130px;">Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((r, idx) => `
+                <tr style="border-bottom:1px solid var(--border-color);">
+                  <td style="padding:5px 6px; text-align:center; font-weight:700;">${idx + 1}</td>
+                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-company" data-idx="${idx}" value="${String(r.company).replace(/"/g, '&quot;')}" style="padding:4px 7px; font-size:0.8rem; font-weight:600;"></td>
+                  <td style="padding:5px 8px; font-size:0.74rem; color:var(--text-muted);" title="${r.contracts.map((x) => `${x.no}: ${fmtNum(x.val)}`).join('\n')}">
+                    ${r.contracts.map((x) => `<span style="display:inline-block; background:var(--bg-card-subtle); border:1px solid var(--border-color); border-radius:4px; padding:1px 5px; margin:1px 2px 1px 0;">${x.isSub ? 'PL: ' : ''}${String(x.no).replace(/</g, '&lt;')}</span>`).join('')}
+                  </td>
+                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-val" data-idx="${idx}" value="${fmtNum(r.totalVal)}" style="padding:4px 7px; font-size:0.8rem; text-align:right; font-weight:700;"></td>
+                  <td style="padding:5px 6px;"><input type="number" min="0" step="0.5" class="form-control cae-months" data-idx="${idx}" value="" placeholder="VD: 6" style="padding:4px 6px; font-size:0.8rem; text-align:center;"></td>
+                  <td style="padding:5px 6px;"><input type="number" min="0" step="1" class="form-control cae-workers" data-idx="${idx}" value="" placeholder="" style="padding:4px 6px; font-size:0.8rem; text-align:center;"></td>
+                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-note" data-idx="${idx}" value="" placeholder="Ghi chú..." style="padding:4px 7px; font-size:0.8rem;"></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border-color);">
+          <div style="font-size:0.82rem;">Tổng Giá trị HĐ đã chọn: <strong id="cae-sum-val" style="color:var(--primary);">${fmtNum(rows.reduce((s, r) => s + r.totalVal, 0))} đ</strong></div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="button button-outline button-sm btn-close-cpms-alloc">Hủy</button>
+            <button type="button" id="cae-btn-export" class="button button-primary button-sm" style="background:#059669; border-color:#059669;">
+              <i class="fa-solid fa-file-excel"></i> Xuất Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelectorAll('.btn-close-cpms-alloc').forEach((b) => b.addEventListener('click', close));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+
+    const bindFmt = (inp) => {
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        const d = inp.value.replace(/[^\d]/g, '');
+        inp.value = d ? fmtNum(d) : '';
+      });
+    };
+    bindFmt(modal.querySelector('#cae-total-cost'));
+    const updateSum = () => {
+      let s = 0;
+      modal.querySelectorAll('.cae-val').forEach((el) => { s += parseNum(el.value); });
+      const sumEl = modal.querySelector('#cae-sum-val');
+      if (sumEl) sumEl.textContent = `${fmtNum(s)} đ`;
+    };
+    modal.querySelectorAll('.cae-val').forEach((el) => {
+      bindFmt(el);
+      el.addEventListener('input', updateSum);
+    });
+
+    modal.querySelector('#cae-btn-export')?.addEventListener('click', async () => {
+      const title = modal.querySelector('#cae-title')?.value?.trim() || 'BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH';
+      const totalCost = parseNum(modal.querySelector('#cae-total-cost')?.value);
+      const creator = modal.querySelector('#cae-creator')?.value?.trim() || '';
+      const items = rows.map((_, idx) => ({
+        company: modal.querySelector(`.cae-company[data-idx="${idx}"]`)?.value?.trim() || '',
+        contractVal: parseNum(modal.querySelector(`.cae-val[data-idx="${idx}"]`)?.value),
+        months: modal.querySelector(`.cae-months[data-idx="${idx}"]`)?.value?.trim() || '',
+        workers: modal.querySelector(`.cae-workers[data-idx="${idx}"]`)?.value?.trim() || '',
+        note: modal.querySelector(`.cae-note[data-idx="${idx}"]`)?.value?.trim() || '',
+      })).filter((it) => it.company);
+      await this.exportContractAllocationExcel({ title, totalCost, creator, items });
+      close();
+    });
+  }
+
+  async exportContractAllocationExcel({ title, totalCost = 0, creator = '', items = [] }) {
+    if (!window.ExcelJS) {
+      this.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Phân bổ tiện ích');
+    const baseFont = { name: 'Times New Roman', size: 10 };
+    const thinSide = { style: 'thin', color: { argb: 'FF000000' } };
+    const dottedSide = { style: 'dotted', color: { argb: 'FF475569' } };
+    const headerBorder = { top: thinSide, left: thinSide, bottom: thinSide, right: thinSide };
+    const dataBorder = { top: dottedSide, left: thinSide, bottom: dottedSide, right: thinSide };
+
+    ws.getRow(1).height = 10;
+    ws.mergeCells('A2:L2');
+    ws.getRow(2).height = 24;
+    const cTitle = ws.getCell('A2');
+    cTitle.value = title;
+    cTitle.font = { name: 'Times New Roman', size: 13, bold: true };
+    cTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.getRow(3).height = 8;
+
+    // Header 2 tầng (rows 4-5)
+    ws.getRow(4).height = 22;
+    ws.getRow(5).height = 34;
+    ws.mergeCells('A4:A5');
+    ws.mergeCells('B4:B5');
+    ws.mergeCells('C4:D4');
+    ws.mergeCells('E4:G4');
+    ws.mergeCells('H4:I4');
+    ws.mergeCells('J4:J5');
+    ws.mergeCells('K4:K5');
+    ws.mergeCells('L4:L5');
+
+    ws.getCell('A4').value = 'STT';
+    ws.getCell('B4').value = 'Đơn vị thi công';
+    ws.getCell('C4').value = 'Theo tỷ lệ Hợp đồng';
+    ws.getCell('C5').value = 'Giá trị HĐ';
+    ws.getCell('D5').value = 'Tỷ lệ';
+    ws.getCell('E4').value = 'Theo tỷ lệ thời gian sử dụng';
+    ws.getCell('E5').value = 'TG thi công dự kiến của các đv (tháng)';
+    ws.getCell('F5').value = 'Hệ số theo tháng';
+    ws.getCell('G5').value = 'Tỷ lệ';
+    ws.getCell('H4').value = 'Số lượng công nhân';
+    ws.getCell('H5').value = 'Số lượng';
+    ws.getCell('I5').value = 'Tỷ lệ';
+    ws.getCell('J4').value = 'Tỷ lệ phân bổ trung bình';
+    ws.getCell('K4').value = 'Thành tiền';
+    ws.getCell('L4').value = 'Ghi chú';
+
+    for (let r = 4; r <= 5; r++) {
+      for (let c = 1; c <= 12; c++) {
+        const cell = ws.getCell(r, c);
+        cell.font = { ...baseFont, bold: true };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = headerBorder;
+      }
+    }
+
+    const startRow = 6;
+    const endRow = startRow + items.length - 1;
+    const totRow = endRow + 1;
+
+    items.forEach((it, idx) => {
+      const r = startRow + idx;
+      ws.getRow(r).height = 20;
+      const mVal = it.months !== '' && !Number.isNaN(Number(it.months)) ? Number(it.months) : null;
+      const wVal = it.workers !== '' && !Number.isNaN(Number(it.workers)) ? Number(it.workers) : null;
+
+      ws.getCell(r, 1).value = idx + 1;
+      ws.getCell(r, 2).value = it.company;
+      ws.getCell(r, 3).value = it.contractVal || 0;
+      ws.getCell(r, 4).value = { formula: `IF($C$${totRow}>0,C${r}/$C$${totRow},0)` };
+      ws.getCell(r, 5).value = mVal;
+      ws.getCell(r, 6).value = { formula: `IF(E${r}="","",IF($E$${totRow}>0,E${r}/$E$${totRow},0))` };
+      ws.getCell(r, 7).value = { formula: `IF(F${r}="","",IF($F$${totRow}>0,F${r}/$F$${totRow},0))` };
+      ws.getCell(r, 8).value = wVal;
+      ws.getCell(r, 9).value = { formula: `IF(H${r}="","",IF($H$${totRow}>0,H${r}/$H$${totRow},0))` };
+      ws.getCell(r, 10).value = { formula: `(D${r}+N(G${r})+N(I${r}))/(1+COUNT(G${r})+COUNT(I${r}))` };
+      ws.getCell(r, 11).value = { formula: `J${r}*$K$${totRow}` };
+      ws.getCell(r, 12).value = it.note || '';
+
+      for (let c = 1; c <= 12; c++) {
+        const cell = ws.getCell(r, c);
+        cell.font = c === 11 ? { ...baseFont, bold: true } : baseFont;
+        cell.border = dataBorder;
+        if (c === 1 || c === 2 || c === 4 || c === 5 || c === 6 || c === 7 || c === 8 || c === 9 || c === 10) {
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        } else if (c === 3 || c === 11) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          cell.numFmt = '#,##0';
+        } else {
+          cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        }
+        if (c === 4 || c === 6 || c === 7 || c === 9 || c === 10) {
+          cell.numFmt = '0.000';
+        }
+      }
+    });
+
+    // Dòng Tổng cộng
+    ws.getRow(totRow).height = 22;
+    ws.getCell(totRow, 2).value = 'Tổng cộng';
+    ws.getCell(totRow, 3).value = { formula: `SUM(C${startRow}:C${endRow})` };
+    ws.getCell(totRow, 4).value = { formula: `SUM(D${startRow}:D${endRow})` };
+    ws.getCell(totRow, 5).value = { formula: `MAX(E${startRow}:E${endRow})` };
+    ws.getCell(totRow, 6).value = { formula: `SUM(F${startRow}:F${endRow})` };
+    ws.getCell(totRow, 7).value = { formula: `SUM(G${startRow}:G${endRow})` };
+    ws.getCell(totRow, 8).value = { formula: `SUM(H${startRow}:H${endRow})` };
+    ws.getCell(totRow, 9).value = { formula: `SUM(I${startRow}:I${endRow})` };
+    ws.getCell(totRow, 10).value = { formula: `SUM(J${startRow}:J${endRow})` };
+    ws.getCell(totRow, 11).value = totalCost > 0 ? totalCost : { formula: `SUM(K${startRow}:K${endRow})` };
+
+    for (let c = 1; c <= 12; c++) {
+      const cell = ws.getCell(totRow, c);
+      cell.font = { ...baseFont, bold: true };
+      cell.border = headerBorder;
+      if (c === 3 || c === 11) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        cell.numFmt = '#,##0';
+      } else if (c === 4 || c === 6 || c === 7 || c === 9 || c === 10) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.numFmt = '0.000';
+      } else {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+    }
+
+    // Phần ký cuối bảng
+    if (creator) {
+      const sigRow = totRow + 2;
+      ws.mergeCells(`H${sigRow}:J${sigRow}`);
+      ws.getCell(`H${sigRow}`).value = 'Người lập';
+      ws.getCell(`H${sigRow}`).font = { ...baseFont, bold: true };
+      ws.getCell(`H${sigRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+
+      const nameRow = sigRow + 5;
+      ws.mergeCells(`H${nameRow}:J${nameRow}`);
+      ws.getCell(`H${nameRow}`).value = creator;
+      ws.getCell(`H${nameRow}`).font = { ...baseFont, bold: true };
+      ws.getCell(`H${nameRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+
+    const widths = [5, 18, 17, 9, 16, 12, 9, 11, 9, 14, 16, 22];
+    widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Bang_Phan_Bo_Chi_Phi_HD_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast(`Đã xuất Bảng phân bổ chi phí cho ${items.length} đơn vị!`, 'success');
   }
 }
 
