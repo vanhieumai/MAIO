@@ -2284,6 +2284,31 @@ class FinanceManager {
       });
     });
 
+    bodyEl.querySelectorAll('.cmp-unit-row').forEach((row) => {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        const uName = row.getAttribute('data-unit-name') || '';
+        this.selectedCampaignUnitName = uName;
+        bodyEl.querySelectorAll('.cmp-unit-row').forEach((r) => {
+          const active = r.getAttribute('data-unit-name') === uName;
+          r.style.backgroundColor = active ? 'rgba(59, 130, 246, 0.14)' : '';
+          r.style.outline = active ? '1.5px solid var(--primary)' : '';
+          r.style.outlineOffset = active ? '-1px' : '';
+        });
+      });
+    });
+
+    bodyEl.querySelector('#btn-cmp-manage-expenses')?.addEventListener('click', () => {
+      if (activeCampaign) this.openExportCampaignThuChiModal(activeCampaign, { linkOnly: true, tabContainer });
+    });
+
+    bodyEl.querySelectorAll('.btn-cmp-edit-expense').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const txId = btn.getAttribute('data-tx-id') || '';
+        if (txId) this.openEditFundLedgerModal(txId, tabContainer);
+      });
+    });
+
     let noteTooltip = document.getElementById('maio-fin-note-tooltip');
     if (!noteTooltip) {
       noteTooltip = document.createElement('div');
@@ -2486,9 +2511,10 @@ class FinanceManager {
               const dateRange = it.fromDate || it.toDate ? `${this.formatDateVN(it.fromDate)} → ${this.formatDateVN(it.toDate)}` : '';
 
               const hasNote = Boolean(it.note && String(it.note).trim());
+              const isUnitSelected = Boolean(this.selectedCampaignUnitName && this.selectedCampaignUnitName === it.unitName);
 
               return `
-                <tr class="cmp-unit-row ${hasNote ? 'has-cmp-note' : ''}" data-unit-name="${this.escapeHtml(it.unitName)}" ${hasNote ? `data-cmp-note="${this.escapeHtml(it.note)}"` : ''}>
+                <tr class="cmp-unit-row ${hasNote ? 'has-cmp-note' : ''}" data-unit-name="${this.escapeHtml(it.unitName)}" ${hasNote ? `data-cmp-note="${this.escapeHtml(it.note)}"` : ''} style="${isUnitSelected ? 'background-color: rgba(59, 130, 246, 0.14); outline: 1.5px solid var(--primary); outline-offset: -1px;' : ''}">
                   <td style="text-align: center; color: var(--text-muted);">${idx + 1}</td>
                   <td>
                     <strong>${this.escapeHtml(it.unitName)}</strong>${hasNote ? '<i class="fa-regular fa-comment-dots" style="color: var(--primary); font-size: 0.72rem; margin-left: 5px;" title="Di chuột vào dòng để xem ghi chú"></i>' : ''}
@@ -2522,6 +2548,65 @@ class FinanceManager {
           </tbody>
         </table>
       </div>
+
+      ${(() => {
+        const cmpExpenses = (this.fundData.fund_ledger || [])
+          .filter((tx) => tx.type === 'Chi' && tx.campaignId === campaign.id)
+          .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        return `
+          <div style="margin-top: 12px; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: #fff7ed; border-bottom: 1px solid #fed7aa;">
+              <div style="font-size: 0.82rem; font-weight: 700; color: #9a3412;">
+                <i class="fa-solid fa-file-invoice-dollar"></i> Các phiếu Chi thuộc đợt này (${cmpExpenses.length} phiếu • Tổng: <span style="color: #c2410c;">${this.formatMoney(totalSpent)}</span>)
+              </div>
+              <button type="button" id="btn-cmp-manage-expenses" class="button button-outline button-sm" style="color: #c2410c; border-color: #fdba74; background: #fff; font-size: 0.74rem; padding: 3px 9px;">
+                <i class="fa-solid fa-link"></i> Gắn / Chọn phiếu chi
+              </button>
+            </div>
+            ${cmpExpenses.length === 0 ? `
+              <div style="padding: 12px; text-align: center; font-size: 0.78rem; color: var(--text-muted);">
+                Chưa có phiếu chi nào gắn với đợt này. Bấm <strong>Gắn / Chọn phiếu chi</strong> để liên kết các khoản chi từ Sổ Nhật ký.
+              </div>
+            ` : `
+              <div style="max-height: 200px; overflow: auto;">
+                <table class="finance-table" style="font-size: 0.78rem;">
+                  <thead style="position: sticky; top: 0; background: var(--bg-card-subtle); z-index: 2;">
+                    <tr>
+                      <th style="width: 38px; text-align: center;">STT</th>
+                      <th style="width: 86px;">Ngày</th>
+                      <th style="width: 84px;">Số CT</th>
+                      <th>Danh mục / Nội dung</th>
+                      <th>Đối tượng</th>
+                      <th style="text-align: right;">Số chi</th>
+                      <th style="width: 54px; text-align: center;">Sửa</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${cmpExpenses.map((tx, eIdx) => `
+                      <tr>
+                        <td style="text-align: center; color: var(--text-muted);">${eIdx + 1}</td>
+                        <td style="white-space: nowrap;">${this.formatDateVN(tx.date)}</td>
+                        <td style="font-weight: 700; white-space: nowrap;">${this.escapeHtml(tx.voucherNo || '')}</td>
+                        <td>
+                          <strong>${this.escapeHtml(tx.content || tx.category || '')}</strong>
+                          ${tx.category && tx.content ? `<div style="font-size: 0.7rem; color: var(--text-muted);">${this.escapeHtml(tx.category)}</div>` : ''}
+                        </td>
+                        <td>${this.escapeHtml(tx.party || '—')}</td>
+                        <td style="text-align: right; font-weight: 700; color: var(--danger); white-space: nowrap;">-${this.formatMoney(tx.amount)}</td>
+                        <td style="text-align: center;">
+                          <button type="button" class="button button-outline button-sm btn-cmp-edit-expense" data-tx-id="${this.escapeHtml(tx.id)}" style="padding: 2px 6px;" title="Sửa phiếu chi này">
+                            <i class="fa-solid fa-pen"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        `;
+      })()}
     `;
   }
 
@@ -3758,7 +3843,9 @@ class FinanceManager {
     this.showToast(`Đã xuất danh sách "${campaign.name}" (${itemsCount} đơn vị)!`, 'success');
   }
 
-  openExportCampaignThuChiModal(campaign) {
+  openExportCampaignThuChiModal(campaign, opts = {}) {
+    const linkOnly = Boolean(opts.linkOnly);
+    const tabContainer = opts.tabContainer || null;
     document.getElementById('cmp-thuchi-export-modal')?.remove();
     const receipts = (this.fundData.fund_receipts || []).filter((r) => r.campaignId === campaign.id);
     const receiptLedgerIds = new Set(receipts.map((r) => r.ledgerId).filter(Boolean));
@@ -3851,7 +3938,7 @@ class FinanceManager {
           <div style="display:flex; gap:8px;">
             <button type="button" class="button button-outline button-sm btn-close-cmp-tc">Hủy</button>
             <button type="button" id="cmp-tc-export-btn" class="button button-primary button-sm" style="background:#059669; border-color:#059669;">
-              <i class="fa-solid fa-file-excel"></i> Xuất Báo cáo Thu - Chi (.xlsx)
+              <i class="fa-solid ${linkOnly ? 'fa-floppy-disk' : 'fa-file-excel'}"></i> ${linkOnly ? 'Lưu gắn phiếu chi' : 'Xuất Báo cáo Thu - Chi (.xlsx)'}
             </button>
           </div>
         </div>
@@ -3873,7 +3960,7 @@ class FinanceManager {
 
     modal.querySelector('#cmp-tc-export-btn')?.addEventListener('click', async () => {
       const selectedExpIds = new Set(Array.from(modal.querySelectorAll('.cmp-tc-exp-chk:checked')).map((c) => c.value));
-      if (modal.querySelector('#cmp-tc-save-link')?.checked) {
+      if (linkOnly || modal.querySelector('#cmp-tc-save-link')?.checked) {
         ledger.forEach((tx) => {
           if (tx.type !== 'Chi') return;
           if (selectedExpIds.has(tx.id)) tx.campaignId = campaign.id;
@@ -3881,8 +3968,13 @@ class FinanceManager {
         });
         this.saveFundLocal();
       }
-      await this.exportCampaignThuChiReportExcel(campaign, selectedExpIds, receiptLedgerIds);
+      if (!linkOnly) {
+        await this.exportCampaignThuChiReportExcel(campaign, selectedExpIds, receiptLedgerIds);
+      } else {
+        this.showToast(`Đã cập nhật ${selectedExpIds.size} phiếu chi cho đợt "${campaign.name}"!`, 'success');
+      }
       closeModal();
+      if (linkOnly && tabContainer) this.renderFundTab(tabContainer);
     });
   }
 
@@ -5474,6 +5566,7 @@ class FinanceManager {
           const cmpId = btn.getAttribute('data-cmp-id') || '';
           const unitName = btn.getAttribute('data-unit-name') || '';
           this.selectedCampaignId = cmpId;
+          this.selectedCampaignUnitName = unitName;
           this.highlightedCampaignUnit = unitName;
           const entry = this.getSortedCampaignEntries().find((e) => e.cmp.id === cmpId);
           if (entry?.isDone) this.showAllCampaigns = true;
