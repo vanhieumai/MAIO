@@ -18685,13 +18685,18 @@ export class ContractsManager {
             if (raw && String(raw).trim()) { code = String(raw).trim().toUpperCase(); break; }
           }
           if (!code) code = this.getCompanyCodeByName(entry.company, grp) || '';
+          const noteLines = chosenCts.map((ct) => {
+            const label = `${ct.parent_id ? 'PL: ' : ''}${ct.contract_no || ct.id}`;
+            const val = getSingleContractDisplayVal(ct);
+            return `${label}: ${fmtNum(val)}`;
+          });
           return {
             company: entry.company,
             companyCode: code,
             contractVal: computeRowContractValue(entry.contracts),
             months: '',
             workers: '',
-            note: '',
+            note: noteLines.join('\n'),
           };
         });
       if (exportItems.length === 0) {
@@ -18771,7 +18776,8 @@ export class ContractsManager {
 
     items.forEach((it, idx) => {
       const r = startRow + idx;
-      ws.getRow(r).height = 20;
+      const lineCount = it.note ? String(it.note).split(/\r?\n/).length : 1;
+      ws.getRow(r).height = Math.max(20, lineCount * 14 + 6);
       const mVal = it.months !== '' && !Number.isNaN(Number(it.months)) ? Number(it.months) : null;
       const wVal = it.workers !== '' && !Number.isNaN(Number(it.workers)) ? Number(it.workers) : null;
 
@@ -18850,7 +18856,7 @@ export class ContractsManager {
       ws.getCell(`I${nameRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
     }
 
-    const widths = [5, 36, 12, 17, 9, 16, 12, 9, 11, 9, 14, 16, 22];
+    const widths = [5, 36, 12, 17, 9, 16, 12, 9, 11, 9, 14, 16, 46];
     widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
 
     const buf = await wb.xlsx.writeBuffer();
