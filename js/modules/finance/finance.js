@@ -1749,6 +1749,9 @@ class FinanceManager {
         </div>
 
         <div class="finance-fund-actions">
+          <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
+            <i class="fa-solid fa-magnifying-glass-dollar"></i>
+          </button>
           <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
             <i class="fa-solid fa-gear"></i> Cài đặt chung
           </button>
@@ -1771,6 +1774,7 @@ class FinanceManager {
       });
     });
 
+    container.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(container));
     container.querySelector('#btn-fund-settings')?.addEventListener('click', () => this.openFundSettingsModal(container));
     container.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
     container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.openExportFundModal());
@@ -2129,10 +2133,7 @@ class FinanceManager {
                 <span>Tất cả</span>
               </label>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%;">
-              <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
-                <i class="fa-solid fa-magnifying-glass-dollar"></i>
-              </button>
+            <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%;">
               <button type="button" id="btn-export-cmp-summary" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Xuất Bảng tổng hợp các đợt thu quỹ theo mẫu">
                 <i class="fa-solid fa-table"></i>
               </button>
@@ -2204,7 +2205,6 @@ class FinanceManager {
       this.campaignsShowAll = Boolean(e.target.checked);
       this.renderFundTab(tabContainer);
     });
-    bodyEl.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(tabContainer));
     bodyEl.querySelector('#btn-export-cmp-summary')?.addEventListener('click', () => openExportAllocationSummaryModal(this, { selectAllCampaigns: true }));
     bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
     const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
