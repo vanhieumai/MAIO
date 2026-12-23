@@ -18444,22 +18444,8 @@ export class ContractsManager {
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 960px; width: 96vw; max-height: 90vh; display: flex; flex-direction: column; padding: 18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h3 style="margin:0; font-size:1.02rem;"><i class="fa-solid fa-table" style="color:#059669; margin-right:6px;"></i>Xuất Bảng phân bổ chi phí theo Giá trị HĐ &amp; Phụ lục</h3>
+          <h3 style="margin:0; font-size:1.02rem;"><i class="fa-solid fa-table" style="color:#059669; margin-right:6px;"></i>Xuất Giá trị Hợp đồng</h3>
           <button type="button" class="btn-close-cpms-alloc" style="background:none; border:none; font-size:1.35rem; cursor:pointer; color:var(--text-muted);">&times;</button>
-        </div>
-        <div style="display:grid; grid-template-columns: 1.5fr 1fr 1fr; gap:10px; margin-bottom:10px;">
-          <div>
-            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tiêu đề bảng Excel</label>
-            <input type="text" id="cae-title" class="form-control" value="BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH" style="font-weight:700;">
-          </div>
-          <div>
-            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tổng chi phí cần phân bổ (VNĐ)</label>
-            <input type="text" id="cae-total-cost" class="form-control" placeholder="Có thể để trống..." style="font-weight:700;">
-          </div>
-          <div>
-            <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Người lập</label>
-            <input type="text" id="cae-creator" class="form-control" value="Mai Văn Hiếu" placeholder="Họ tên người lập...">
-          </div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:1;">
@@ -18688,9 +18674,6 @@ export class ContractsManager {
     });
 
     modal.querySelector('#cae-btn-export')?.addEventListener('click', async () => {
-      const title = modal.querySelector('#cae-title')?.value?.trim() || 'BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH';
-      const totalCost = parseNum(modal.querySelector('#cae-total-cost')?.value);
-      const creator = modal.querySelector('#cae-creator')?.value?.trim() || '';
       const exportItems = companyEntries
         .filter((entry) => visibleCompanies.has(entry.company) && entry.contracts.some((c) => modalSelectedIds.has(c.id)))
         .map((entry) => ({
@@ -18704,7 +18687,7 @@ export class ContractsManager {
         this.showToast('Vui lòng chọn ít nhất 1 đơn vị và Hợp đồng / Phụ lục.', 'warning');
         return;
       }
-      await this.exportContractAllocationExcel({ title, totalCost, creator, items: exportItems });
+      await this.exportContractAllocationExcel({ title: 'BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH', totalCost: 0, creator: '', items: exportItems });
       close();
     });
   }
