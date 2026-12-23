@@ -2488,7 +2488,7 @@ class FinanceManager {
               const hasNote = Boolean(it.note && String(it.note).trim());
 
               return `
-                <tr class="cmp-unit-row ${hasNote ? 'has-cmp-note' : ''}" ${hasNote ? `data-cmp-note="${this.escapeHtml(it.note)}"` : ''}>
+                <tr class="cmp-unit-row ${hasNote ? 'has-cmp-note' : ''}" data-unit-name="${this.escapeHtml(it.unitName)}" ${hasNote ? `data-cmp-note="${this.escapeHtml(it.note)}"` : ''}>
                   <td style="text-align: center; color: var(--text-muted);">${idx + 1}</td>
                   <td>
                     <strong>${this.escapeHtml(it.unitName)}</strong>${hasNote ? '<i class="fa-regular fa-comment-dots" style="color: var(--primary); font-size: 0.72rem; margin-left: 5px;" title="Di chuột vào dòng để xem ghi chú"></i>' : ''}
@@ -5459,7 +5459,7 @@ class FinanceManager {
                     <td style="text-align: center; white-space: nowrap;">${stBadge}</td>
                     <td style="font-size: 0.74rem; color: var(--text-muted); white-space: nowrap;">${this.escapeHtml(r.paidDates || '—')}${r.receiptNos ? ` (${this.escapeHtml(r.receiptNos)})` : ''}</td>
                     <td style="text-align: center;">
-                      <button type="button" class="button button-outline button-sm btn-goto-unit-cmp" data-cmp-id="${this.escapeHtml(r.campaignId)}" style="padding: 4px 8px; font-size: 0.78rem; display: inline-flex; align-items: center; justify-content: center;" title="Mở đợt thu này" aria-label="Mở đợt thu này"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+                      <button type="button" class="button button-outline button-sm btn-goto-unit-cmp" data-cmp-id="${this.escapeHtml(r.campaignId)}" data-unit-name="${this.escapeHtml(r.unitName)}" style="padding: 4px 8px; font-size: 0.78rem; display: inline-flex; align-items: center; justify-content: center;" title="Mở đợt thu này &amp; chọn đơn vị ${this.escapeHtml(r.unitName)}" aria-label="Mở đợt thu này"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
                     </td>
                   </tr>
                 `;
@@ -5471,9 +5471,37 @@ class FinanceManager {
 
       bodyEl.querySelectorAll('.btn-goto-unit-cmp').forEach((btn) => {
         btn.addEventListener('click', () => {
-          this.selectedCampaignId = btn.getAttribute('data-cmp-id') || '';
+          const cmpId = btn.getAttribute('data-cmp-id') || '';
+          const unitName = btn.getAttribute('data-unit-name') || '';
+          this.selectedCampaignId = cmpId;
+          this.highlightedCampaignUnit = unitName;
+          const entry = this.getSortedCampaignEntries().find((e) => e.cmp.id === cmpId);
+          if (entry?.isDone) this.showAllCampaigns = true;
           close();
-          if (tabContainer) this.renderFundTab(tabContainer);
+          if (tabContainer) {
+            this.renderFundTab(tabContainer);
+            requestAnimationFrame(() => {
+              const activeCard = tabContainer.querySelector('.fund-campaign-card.active');
+              activeCard?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+              if (unitName) {
+                const targetRow = Array.from(tabContainer.querySelectorAll('.cmp-unit-row')).find(
+                  (tr) => tr.getAttribute('data-unit-name') === unitName
+                );
+                if (targetRow) {
+                  targetRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                  targetRow.style.transition = 'background-color 0.3s ease';
+                  targetRow.style.backgroundColor = 'rgba(59, 130, 246, 0.18)';
+                  targetRow.style.outline = '2px solid var(--primary)';
+                  targetRow.style.outlineOffset = '-2px';
+                  setTimeout(() => {
+                    targetRow.style.outline = '';
+                    targetRow.style.backgroundColor = 'rgba(59, 130, 246, 0.08)';
+                  }, 2400);
+                }
+              }
+              this.highlightedCampaignUnit = '';
+            });
+          }
         });
       });
     };
