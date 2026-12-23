@@ -6614,24 +6614,24 @@ class FinanceManager {
               <input type="text" id="cmp-name" class="form-control" placeholder="VD: Thu phí vệ sinh / gửi xe tháng 12" required>
             </div>
             <div class="finance-form-group">
-              <label>Dự án / Phạm vi</label>
+              <label>Dự án / Đơn vị</label>
               <input type="text" id="cmp-project" class="form-control" value="${this.escapeHtml(fSettings.projectName)}" placeholder="VD: Westlake Residential">
             </div>
             <div class="finance-form-group">
-              <label>Hạn nộp *</label>
+              <label>Hạn hoàn thành *</label>
               <input type="date" id="cmp-due" class="form-control" value="${addMonthsIso(todayIso(), 1)}" required>
             </div>
             <div class="finance-form-group">
-              <label>Định mức mặc định (VNĐ) *</label>
+              <label>Thành tiền phải thu mặc định (VNĐ) *</label>
               <input type="text" id="cmp-amount" class="form-control" placeholder="500.000" required>
             </div>
             <div class="finance-form-group">
-              <label>Số tháng / Hệ số</label>
-              <input type="number" id="cmp-months" class="form-control" value="1" min="1">
+              <label>Mô tả / Ghi chú đợt thu</label>
+              <input type="text" id="cmp-desc" class="form-control" placeholder="Ghi chú phạm vi, đơn vị quản lý...">
             </div>
             <div class="finance-form-group full">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                <label style="margin: 0;">Danh sách đơn vị / thành viên (gợi ý ${knownUnits.length} đơn vị mới nhất, mỗi dòng 1 tên) *</label>
+                <label style="margin: 0;">Danh sách đơn vị thi công (gợi ý ${knownUnits.length} đơn vị mới nhất, mỗi dòng 1 tên) *</label>
                 <button type="button" id="btn-clear-cmp-members" class="button button-outline button-sm" style="padding: 1px 8px; font-size: 0.72rem;">Xóa trống</button>
               </div>
               <textarea id="cmp-members" class="form-control" rows="7" style="height: auto; padding: 8px;" required>${this.escapeHtml(knownUnits.join('\n'))}</textarea>
@@ -6677,14 +6677,14 @@ class FinanceManager {
       e.preventDefault();
       const name = modal.querySelector('#cmp-name')?.value?.trim() || '';
       const projectName = modal.querySelector('#cmp-project')?.value?.trim() || '';
-      const monthlyFee = this.parseFormattedNumber(modal.querySelector('#cmp-amount')?.value);
-      const months = Number(modal.querySelector('#cmp-months')?.value) || 1;
+      const expectedDefault = this.parseFormattedNumber(modal.querySelector('#cmp-amount')?.value);
+      const description = modal.querySelector('#cmp-desc')?.value?.trim() || '';
       const dueDate = modal.querySelector('#cmp-due')?.value || todayIso();
       const rawMembers = modal.querySelector('#cmp-members')?.value || '';
       const members = Array.from(new Set(rawMembers.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean)));
 
-      if (!name || monthlyFee <= 0 || members.length === 0) {
-        this.showToast('Vui lòng nhập đầy đủ Tên đợt thu, Định mức và Danh sách đơn vị.', 'error');
+      if (!name || expectedDefault <= 0 || members.length === 0) {
+        this.showToast('Vui lòng nhập đầy đủ Tên đợt thu, Thành tiền phải thu mặc định và Danh sách đơn vị.', 'error');
         return;
       }
 
@@ -6692,13 +6692,14 @@ class FinanceManager {
         id: `CMP-${Date.now()}`,
         name,
         projectName,
-        amountPerPerson: monthlyFee * months,
+        description,
+        amountPerPerson: expectedDefault,
         dueDate,
         items: members.map((u) => ({
           unitName: u,
-          monthlyFee,
-          months,
-          expectedAmount: monthlyFee * months,
+          monthlyFee: expectedDefault,
+          months: 1,
+          expectedAmount: expectedDefault,
           fromDate: '',
           toDate: dueDate,
           signer: '',
