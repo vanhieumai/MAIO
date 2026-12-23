@@ -18374,7 +18374,7 @@ export class ContractsManager {
   }
 
   openContractAllocationExportModal() {
-    const allContracts = this.getFilteredOverviewContracts(null);
+    const allContracts = (this.contracts || []).filter((c) => !c.is_cpb && !this.isContractCanceled(c));
     const activeSelectedIds = new Set(
       this.getFilteredOverviewContracts(this.overviewSelectedCompanies)
         .filter((c) => this.overviewSelectedContractIds.has(c.id))
@@ -18461,15 +18461,17 @@ export class ContractsManager {
             <input type="text" id="cae-creator" class="form-control" value="Mai Văn Hiếu" placeholder="Họ tên người lập...">
           </div>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:1;">
-            <select id="cae-add-company" class="form-control" style="max-width:320px; padding:5px 8px; font-size:0.8rem;">
+            <input type="text" id="cae-search-company" class="form-control" placeholder="Tìm đơn vị / số HĐ khác để thêm..." style="max-width:230px; padding:5px 9px; font-size:0.8rem;">
+            <select id="cae-add-company" class="form-control" style="max-width:270px; padding:5px 8px; font-size:0.8rem;">
               <option value="">+ Thêm đơn vị vào bảng phân bổ...</option>
             </select>
-            <button type="button" id="cae-btn-show-all" class="button button-outline button-sm">Hiện tất cả đơn vị</button>
+            <button type="button" id="cae-btn-show-all" class="button button-outline button-sm">Hiện tất cả</button>
           </div>
           <div id="cae-summary-info" style="font-size:0.78rem; color:var(--text-muted);"></div>
         </div>
+        <div id="cae-search-results" style="display:none; flex-wrap:wrap; gap:5px; margin-bottom:8px; padding:6px 8px; border-radius:6px; background:var(--bg-card-subtle); border:1px dashed var(--border-color);"></div>
         <div style="border:1px solid var(--border-color); border-radius:8px; overflow:auto; flex:1;">
           <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
             <thead style="position:sticky; top:0; background:var(--bg-card-subtle); z-index:2;">
@@ -18508,19 +18510,47 @@ export class ContractsManager {
       totalCostInp.value = d ? fmtNum(d) : '';
     });
 
+    const searchInp = modal.querySelector('#cae-search-company');
+    const searchResEl = modal.querySelector('#cae-search-results');
     const addSel = modal.querySelector('#cae-add-company');
     const tbody = modal.querySelector('#cae-tbody');
     const sumValEl = modal.querySelector('#cae-sum-val');
     const infoEl = modal.querySelector('#cae-summary-info');
     const checkAllEl = modal.querySelector('#cae-check-all');
+    const normSearch = (s) => (typeof this.removeAccents === 'function' ? this.removeAccents(String(s || '')) : String(s || '').toLowerCase());
+
+    const renderAddControls = () => {
+      const q = normSearch(searchInp?.value || '').trim();
+      const hiddenEntries = companyEntries.filter((e) => !visibleCompanies.has(e.company));
+      const matchedHidden = q
+        ? hiddenEntries.filter((e) => {
+          if (normSearch(e.company).includes(q)) return true;
+          return e.contracts.some((c) => normSearch(c.contract_no || c.id || '').includes(q));
+        })
+        : hiddenEntries;
+
+      if (addSel) {
+        addSel.innerHTML = `<option value="">+ Thêm đơn vị (${matchedHidden.length} đơn vị chưa hiện)...</option>` +
+          matchedHidden.map((e) => `<option value="${escAttr(e.company)}">${escAttr(e.company)} (${e.contracts.length} HĐ/PL)</option>`).join('');
+      }
+      if (searchResEl) {
+        if (q && matchedHidden.length > 0) {
+          searchResEl.style.display = 'flex';
+          searchResEl.innerHTML = '<span style="font-size:0.74rem; color:var(--text-muted); align-self:center;">Bấm để thêm nhanh:</span>' +
+            matchedHidden.slice(0, 12).map((e) => `<button type="button" class="button button-outline button-sm cae-quick-add" data-company="${escAttr(e.company)}" style="padding:2px 8px; font-size:0.74rem; color:#059669; border-color:#6ee7b7;"><i class="fa-solid fa-plus"></i> ${escAttr(e.company)} (${e.contracts.length})</button>`).join('');
+        } else if (q && matchedHidden.length === 0) {
+          searchResEl.style.display = 'flex';
+          searchResEl.innerHTML = '<span style="font-size:0.74rem; color:var(--text-muted);">Không tìm thấy đơn vị nào khác khớp từ khóa (hoặc đã có trong bảng).</span>';
+        } else {
+          searchResEl.style.display = 'none';
+          searchResEl.innerHTML = '';
+        }
+      }
+    };
 
     const renderTable = () => {
       const shownEntries = companyEntries.filter((e) => visibleCompanies.has(e.company));
-      const hiddenEntries = companyEntries.filter((e) => !visibleCompanies.has(e.company));
-      if (addSel) {
-        addSel.innerHTML = `<option value="">+ Thêm đơn vị vào bảng (${hiddenEntries.length} đơn vị chưa hiện)...</option>` +
-          hiddenEntries.map((e) => `<option value="${escAttr(e.company)}">${escAttr(e.company)} (${e.contracts.length} HĐ/PL)</option>`).join('');
-      }
+      renderAddControls();
 
       let grandTotal = 0;
       let activeCompCount = 0;
@@ -18584,6 +18614,20 @@ export class ContractsManager {
     };
 
     renderTable();
+
+    searchInp?.addEventListener('input', renderAddControls);
+
+    searchResEl?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.cae-quick-add');
+      if (!btn) return;
+      const comp = btn.getAttribute('data-company');
+      if (!comp) return;
+      visibleCompanies.add(comp);
+      const entry = companyEntries.find((x) => x.company === comp);
+      if (entry) entry.contracts.forEach((c) => modalSelectedIds.add(c.id));
+      if (searchInp) searchInp.value = '';
+      renderTable();
+    });
 
     addSel?.addEventListener('change', () => {
       const comp = addSel.value;
