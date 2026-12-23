@@ -1755,9 +1755,6 @@ class FinanceManager {
           <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
             <i class="fa-solid fa-gear"></i> Cài đặt chung
           </button>
-          <button type="button" id="btn-dl-campaign-tpl" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7;" title="Tải file Excel mẫu chuẩn để gửi điền hoặc nhập đợt thu phí mới">
-            <i class="fa-solid fa-file-arrow-down"></i> Tải mẫu Đợt thu (.xlsx)
-          </button>
           <button type="button" id="btn-export-fund-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất toàn bộ Sổ Quỹ & Nhật ký Thu-Chi ra Excel">
             <i class="fa-solid fa-file-excel"></i> Xuất Sổ Quỹ (.xlsx)
           </button>
@@ -1776,7 +1773,6 @@ class FinanceManager {
 
     container.querySelector('#btn-unit-lookup')?.addEventListener('click', () => this.openUnitLookupModal(container));
     container.querySelector('#btn-fund-settings')?.addEventListener('click', () => this.openFundSettingsModal(container));
-    container.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
     container.querySelector('#btn-export-fund-excel')?.addEventListener('click', () => this.openExportFundModal());
 
     const bodyEl = container.querySelector('#fund-area-body');
@@ -2137,11 +2133,10 @@ class FinanceManager {
               <button type="button" id="btn-export-cmp-summary" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Xuất Bảng tổng hợp các đợt thu quỹ theo mẫu">
                 <i class="fa-solid fa-table"></i>
               </button>
-              <input type="file" id="fin-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
-              <button type="button" id="btn-import-cmp-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Nhập đợt thu phí mới từ file Excel">
-                <i class="fa-solid fa-file-import"></i>
+              <button type="button" id="btn-dl-campaign-tpl" class="button button-outline button-sm" style="color: #059669; border-color: #6ee7b7; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tải file Excel mẫu chuẩn để gửi điền hoặc nhập đợt thu phí mới">
+                <i class="fa-solid fa-file-arrow-down"></i>
               </button>
-              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm" style="justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tạo đợt thu phí / quỹ mới">
+              <button type="button" id="btn-open-new-campaign" class="button button-primary button-sm" style="justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Tạo đợt thu phí / quỹ mới (nhập tay hoặc tải lên từ Excel)">
                 <i class="fa-solid fa-plus"></i>
               </button>
               <button type="button" id="btn-edit-cmp" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1; justify-content: center; padding: 6px 0; font-size: 0.85rem;" title="Sửa đợt thu đang chọn" ${activeCampaign ? '' : 'disabled'}>
@@ -2206,13 +2201,8 @@ class FinanceManager {
       this.renderFundTab(tabContainer);
     });
     bodyEl.querySelector('#btn-export-cmp-summary')?.addEventListener('click', () => openExportAllocationSummaryModal(this, { selectAllCampaigns: true }));
+    bodyEl.querySelector('#btn-dl-campaign-tpl')?.addEventListener('click', () => this.downloadCampaignTemplateExcel());
     bodyEl.querySelector('#btn-open-new-campaign')?.addEventListener('click', () => this.openCreateCampaignModal(tabContainer));
-    const cmpFileInput = bodyEl.querySelector('#fin-import-cmp-input');
-    bodyEl.querySelector('#btn-import-cmp-excel')?.addEventListener('click', () => cmpFileInput?.click());
-    cmpFileInput?.addEventListener('change', async (e) => {
-      const f = e.target.files?.[0];
-      if (f) await this.importCampaignFromExcel(f, tabContainer);
-    });
 
     bodyEl.querySelectorAll('.btn-record-receipt').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -6647,9 +6637,17 @@ class FinanceManager {
               <textarea id="cmp-members" class="form-control" rows="7" style="height: auto; padding: 8px;" required>${this.escapeHtml(knownUnits.join('\n'))}</textarea>
             </div>
           </div>
-          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
-            <button type="button" class="button button-outline btn-close-cmp">Hủy</button>
-            <button type="submit" class="button button-primary">Tạo đợt thu</button>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap;">
+            <div>
+              <input type="file" id="modal-import-cmp-input" accept=".xlsx,.xls,.csv" style="display: none;">
+              <button type="button" id="btn-modal-import-cmp-excel" class="button button-outline" style="color: #0284c7; border-color: #7dd3fc;" title="Tạo đợt thu nhanh bằng cách tải lên file Excel theo mẫu">
+                <i class="fa-solid fa-file-import"></i> Nhập từ Excel (.xlsx)
+              </button>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+              <button type="button" class="button button-outline btn-close-cmp">Hủy</button>
+              <button type="submit" class="button button-primary">Tạo đợt thu</button>
+            </div>
           </div>
         </form>
       </div>
@@ -6657,6 +6655,15 @@ class FinanceManager {
     document.body.appendChild(modal);
     const close = () => modal.remove();
     modal.querySelectorAll('.btn-close-cmp').forEach((b) => b.addEventListener('click', close));
+    const modalImportInput = modal.querySelector('#modal-import-cmp-input');
+    modal.querySelector('#btn-modal-import-cmp-excel')?.addEventListener('click', () => modalImportInput?.click());
+    modalImportInput?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (f) {
+        close();
+        await this.importCampaignFromExcel(f, tabContainer);
+      }
+    });
     modal.querySelector('#btn-clear-cmp-members')?.addEventListener('click', () => {
       const ta = modal.querySelector('#cmp-members');
       if (ta) {
