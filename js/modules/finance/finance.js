@@ -5555,11 +5555,12 @@ class FinanceManager {
         btn.addEventListener('click', () => {
           const cmpId = btn.getAttribute('data-cmp-id') || '';
           const unitName = btn.getAttribute('data-unit-name') || '';
+          this.activeFundArea = 'campaigns';
           this.selectedCampaignId = cmpId;
           this.selectedCampaignUnitName = unitName;
           this.highlightedCampaignUnit = unitName;
           const entry = this.getSortedCampaignEntries().find((e) => e.cmp.id === cmpId);
-          if (entry?.isDone) this.showAllCampaigns = true;
+          if (entry?.isDone) this.campaignsShowAll = true;
           close();
           if (tabContainer) {
             this.renderFundTab(tabContainer);
