@@ -1749,14 +1749,14 @@ class FinanceManager {
         </div>
 
         <div class="finance-fund-actions">
-          <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
+          <button type="button" id="btn-unit-lookup" class="button button-outline button-sm" style="color: #7c3aed; border-color: #ddd6fe; min-width: 46px; padding: 6px 14px; font-size: 0.95rem; justify-content: center;" title="Tra cứu đơn vị (đã nộp, còn nợ & xuất Excel)">
             <i class="fa-solid fa-magnifying-glass-dollar"></i>
           </button>
-          <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
-            <i class="fa-solid fa-gear"></i> Cài đặt chung
+          <button type="button" id="btn-fund-settings" class="button button-outline button-sm" style="color: #475569; border-color: #cbd5e1; min-width: 46px; padding: 6px 14px; font-size: 0.95rem; justify-content: center;" title="Cài đặt thông tin chung: Tên dự án, đơn vị, người lập phiếu, thủ quỹ...">
+            <i class="fa-solid fa-gear"></i>
           </button>
-          <button type="button" id="btn-export-fund-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Xuất toàn bộ Sổ Quỹ & Nhật ký Thu-Chi ra Excel">
-            <i class="fa-solid fa-file-excel"></i> Xuất Sổ Quỹ (.xlsx)
+          <button type="button" id="btn-export-fund-excel" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc; min-width: 46px; padding: 6px 14px; font-size: 0.95rem; justify-content: center;" title="Xuất toàn bộ Sổ Quỹ & Nhật ký Thu-Chi ra Excel">
+            <i class="fa-solid fa-file-excel"></i>
           </button>
         </div>
       </div>
