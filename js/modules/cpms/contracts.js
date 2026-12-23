@@ -18676,13 +18676,24 @@ export class ContractsManager {
     modal.querySelector('#cae-btn-export')?.addEventListener('click', async () => {
       const exportItems = companyEntries
         .filter((entry) => visibleCompanies.has(entry.company) && entry.contracts.some((c) => modalSelectedIds.has(c.id)))
-        .map((entry) => ({
-          company: entry.company,
-          contractVal: computeRowContractValue(entry.contracts),
-          months: '',
-          workers: '',
-          note: '',
-        }));
+        .map((entry) => {
+          const chosenCts = entry.contracts.filter((c) => modalSelectedIds.has(c.id));
+          const grp = chosenCts[0]?.group || 'B';
+          let code = '';
+          for (const ct of chosenCts) {
+            const raw = grp === 'A' ? ct.code_a : (ct.code_b || ct.company_code);
+            if (raw && String(raw).trim()) { code = String(raw).trim().toUpperCase(); break; }
+          }
+          if (!code) code = this.getCompanyCodeByName(entry.company, grp) || '';
+          return {
+            company: entry.company,
+            companyCode: code,
+            contractVal: computeRowContractValue(entry.contracts),
+            months: '',
+            workers: '',
+            note: '',
+          };
+        });
       if (exportItems.length === 0) {
         this.showToast('Vui lòng chọn ít nhất 1 đơn vị và Hợp đồng / Phụ lục.', 'warning');
         return;
@@ -18706,7 +18717,7 @@ export class ContractsManager {
     const dataBorder = { top: dottedSide, left: thinSide, bottom: dottedSide, right: thinSide };
 
     ws.getRow(1).height = 10;
-    ws.mergeCells('A2:L2');
+    ws.mergeCells('A2:M2');
     ws.getRow(2).height = 24;
     const cTitle = ws.getCell('A2');
     cTitle.value = title;
@@ -18720,31 +18731,33 @@ export class ContractsManager {
     ws.getRow(5).height = 34;
     ws.mergeCells('A4:A5');
     ws.mergeCells('B4:B5');
-    ws.mergeCells('C4:D4');
-    ws.mergeCells('E4:G4');
-    ws.mergeCells('H4:I4');
-    ws.mergeCells('J4:J5');
+    ws.mergeCells('C4:C5');
+    ws.mergeCells('D4:E4');
+    ws.mergeCells('F4:H4');
+    ws.mergeCells('I4:J4');
     ws.mergeCells('K4:K5');
     ws.mergeCells('L4:L5');
+    ws.mergeCells('M4:M5');
 
     ws.getCell('A4').value = 'STT';
     ws.getCell('B4').value = 'Đơn vị thi công';
-    ws.getCell('C4').value = 'Theo tỷ lệ Hợp đồng';
-    ws.getCell('C5').value = 'Giá trị HĐ';
-    ws.getCell('D5').value = 'Tỷ lệ';
-    ws.getCell('E4').value = 'Theo tỷ lệ thời gian sử dụng';
-    ws.getCell('E5').value = 'TG thi công dự kiến của các đv (tháng)';
-    ws.getCell('F5').value = 'Hệ số theo tháng';
-    ws.getCell('G5').value = 'Tỷ lệ';
-    ws.getCell('H4').value = 'Số lượng công nhân';
-    ws.getCell('H5').value = 'Số lượng';
-    ws.getCell('I5').value = 'Tỷ lệ';
-    ws.getCell('J4').value = 'Tỷ lệ phân bổ trung bình';
-    ws.getCell('K4').value = 'Thành tiền';
-    ws.getCell('L4').value = 'Ghi chú';
+    ws.getCell('C4').value = 'Mã công ty';
+    ws.getCell('D4').value = 'Theo tỷ lệ Hợp đồng';
+    ws.getCell('D5').value = 'Giá trị HĐ';
+    ws.getCell('E5').value = 'Tỷ lệ';
+    ws.getCell('F4').value = 'Theo tỷ lệ thời gian sử dụng';
+    ws.getCell('F5').value = 'TG thi công dự kiến của các đv (tháng)';
+    ws.getCell('G5').value = 'Hệ số theo tháng';
+    ws.getCell('H5').value = 'Tỷ lệ';
+    ws.getCell('I4').value = 'Số lượng công nhân';
+    ws.getCell('I5').value = 'Số lượng';
+    ws.getCell('J5').value = 'Tỷ lệ';
+    ws.getCell('K4').value = 'Tỷ lệ phân bổ trung bình';
+    ws.getCell('L4').value = 'Thành tiền';
+    ws.getCell('M4').value = 'Ghi chú';
 
     for (let r = 4; r <= 5; r++) {
-      for (let c = 1; c <= 12; c++) {
+      for (let c = 1; c <= 13; c++) {
         const cell = ws.getCell(r, c);
         cell.font = { ...baseFont, bold: true };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -18764,30 +18777,31 @@ export class ContractsManager {
 
       ws.getCell(r, 1).value = idx + 1;
       ws.getCell(r, 2).value = it.company;
-      ws.getCell(r, 3).value = it.contractVal || 0;
-      ws.getCell(r, 4).value = { formula: `IF($C$${totRow}>0,C${r}/$C$${totRow},0)` };
-      ws.getCell(r, 5).value = mVal;
-      ws.getCell(r, 6).value = { formula: `IF(E${r}="","",IF($E$${totRow}>0,E${r}/$E$${totRow},0))` };
+      ws.getCell(r, 3).value = it.companyCode || '';
+      ws.getCell(r, 4).value = it.contractVal || 0;
+      ws.getCell(r, 5).value = { formula: `IF($D$${totRow}>0,D${r}/$D$${totRow},0)` };
+      ws.getCell(r, 6).value = mVal;
       ws.getCell(r, 7).value = { formula: `IF(F${r}="","",IF($F$${totRow}>0,F${r}/$F$${totRow},0))` };
-      ws.getCell(r, 8).value = wVal;
-      ws.getCell(r, 9).value = { formula: `IF(H${r}="","",IF($H$${totRow}>0,H${r}/$H$${totRow},0))` };
-      ws.getCell(r, 10).value = { formula: `(D${r}+N(G${r})+N(I${r}))/(1+COUNT(G${r})+COUNT(I${r}))` };
-      ws.getCell(r, 11).value = { formula: `J${r}*$K$${totRow}` };
-      ws.getCell(r, 12).value = it.note || '';
+      ws.getCell(r, 8).value = { formula: `IF(G${r}="","",IF($G$${totRow}>0,G${r}/$G$${totRow},0))` };
+      ws.getCell(r, 9).value = wVal;
+      ws.getCell(r, 10).value = { formula: `IF(I${r}="","",IF($I$${totRow}>0,I${r}/$I$${totRow},0))` };
+      ws.getCell(r, 11).value = { formula: `(E${r}+N(H${r})+N(J${r}))/(1+COUNT(H${r})+COUNT(J${r}))` };
+      ws.getCell(r, 12).value = { formula: `K${r}*$L$${totRow}` };
+      ws.getCell(r, 13).value = it.note || '';
 
-      for (let c = 1; c <= 12; c++) {
+      for (let c = 1; c <= 13; c++) {
         const cell = ws.getCell(r, c);
-        cell.font = c === 11 ? { ...baseFont, bold: true } : baseFont;
+        cell.font = c === 12 ? { ...baseFont, bold: true } : baseFont;
         cell.border = dataBorder;
-        if (c === 1 || c === 2 || c === 4 || c === 5 || c === 6 || c === 7 || c === 8 || c === 9 || c === 10) {
-          cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        } else if (c === 3 || c === 11) {
+        if (c === 2 || c === 13) {
+          cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        } else if (c === 4 || c === 12) {
           cell.alignment = { horizontal: 'right', vertical: 'middle' };
           cell.numFmt = '#,##0';
         } else {
-          cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
         }
-        if (c === 4 || c === 6 || c === 7 || c === 9 || c === 10) {
+        if (c === 5 || c === 7 || c === 8 || c === 10 || c === 11) {
           cell.numFmt = '0.000';
         }
       }
@@ -18796,24 +18810,24 @@ export class ContractsManager {
     // Dòng Tổng cộng
     ws.getRow(totRow).height = 22;
     ws.getCell(totRow, 2).value = 'Tổng cộng';
-    ws.getCell(totRow, 3).value = { formula: `SUM(C${startRow}:C${endRow})` };
     ws.getCell(totRow, 4).value = { formula: `SUM(D${startRow}:D${endRow})` };
-    ws.getCell(totRow, 5).value = { formula: `MAX(E${startRow}:E${endRow})` };
-    ws.getCell(totRow, 6).value = { formula: `SUM(F${startRow}:F${endRow})` };
+    ws.getCell(totRow, 5).value = { formula: `SUM(E${startRow}:E${endRow})` };
+    ws.getCell(totRow, 6).value = { formula: `MAX(F${startRow}:F${endRow})` };
     ws.getCell(totRow, 7).value = { formula: `SUM(G${startRow}:G${endRow})` };
     ws.getCell(totRow, 8).value = { formula: `SUM(H${startRow}:H${endRow})` };
     ws.getCell(totRow, 9).value = { formula: `SUM(I${startRow}:I${endRow})` };
     ws.getCell(totRow, 10).value = { formula: `SUM(J${startRow}:J${endRow})` };
-    ws.getCell(totRow, 11).value = totalCost > 0 ? totalCost : { formula: `SUM(K${startRow}:K${endRow})` };
+    ws.getCell(totRow, 11).value = { formula: `SUM(K${startRow}:K${endRow})` };
+    ws.getCell(totRow, 12).value = totalCost > 0 ? totalCost : { formula: `SUM(L${startRow}:L${endRow})` };
 
-    for (let c = 1; c <= 12; c++) {
+    for (let c = 1; c <= 13; c++) {
       const cell = ws.getCell(totRow, c);
       cell.font = { ...baseFont, bold: true };
       cell.border = headerBorder;
-      if (c === 3 || c === 11) {
+      if (c === 4 || c === 12) {
         cell.alignment = { horizontal: 'right', vertical: 'middle' };
         cell.numFmt = '#,##0';
-      } else if (c === 4 || c === 6 || c === 7 || c === 9 || c === 10) {
+      } else if (c === 5 || c === 7 || c === 8 || c === 10 || c === 11) {
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.numFmt = '0.000';
       } else {
@@ -18824,19 +18838,19 @@ export class ContractsManager {
     // Phần ký cuối bảng
     if (creator) {
       const sigRow = totRow + 2;
-      ws.mergeCells(`H${sigRow}:J${sigRow}`);
-      ws.getCell(`H${sigRow}`).value = 'Người lập';
-      ws.getCell(`H${sigRow}`).font = { ...baseFont, bold: true };
-      ws.getCell(`H${sigRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.mergeCells(`I${sigRow}:K${sigRow}`);
+      ws.getCell(`I${sigRow}`).value = 'Người lập';
+      ws.getCell(`I${sigRow}`).font = { ...baseFont, bold: true };
+      ws.getCell(`I${sigRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
 
       const nameRow = sigRow + 5;
-      ws.mergeCells(`H${nameRow}:J${nameRow}`);
-      ws.getCell(`H${nameRow}`).value = creator;
-      ws.getCell(`H${nameRow}`).font = { ...baseFont, bold: true };
-      ws.getCell(`H${nameRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.mergeCells(`I${nameRow}:K${nameRow}`);
+      ws.getCell(`I${nameRow}`).value = creator;
+      ws.getCell(`I${nameRow}`).font = { ...baseFont, bold: true };
+      ws.getCell(`I${nameRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
     }
 
-    const widths = [5, 18, 17, 9, 16, 12, 9, 11, 9, 14, 16, 22];
+    const widths = [5, 36, 12, 17, 9, 16, 12, 9, 11, 9, 14, 16, 22];
     widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
 
     const buf = await wb.xlsx.writeBuffer();
