@@ -18374,51 +18374,64 @@ export class ContractsManager {
   }
 
   openContractAllocationExportModal() {
-    const companyContracts = this.getFilteredOverviewContracts(this.overviewSelectedCompanies);
-    const selectedContracts = companyContracts.filter((c) => this.overviewSelectedContractIds.has(c.id));
-    if (selectedContracts.length === 0) {
-      this.showToast('Vui lòng chọn ít nhất 1 đơn vị và Hợp đồng / Phụ lục để xuất.', 'warning');
+    const allContracts = this.getFilteredOverviewContracts(null);
+    const activeSelectedIds = new Set(
+      this.getFilteredOverviewContracts(this.overviewSelectedCompanies)
+        .filter((c) => this.overviewSelectedContractIds.has(c.id))
+        .map((c) => c.id)
+    );
+    if (allContracts.length === 0) {
+      this.showToast('Chưa có Hợp đồng / Phụ lục nào trong dự án.', 'warning');
       return;
     }
 
-    const selectedIdSet = new Set(selectedContracts.map((c) => c.id));
-    const getOwnOrFallbackContractValue = (c) => {
-      const rate = Number(c.exchange_rate) || 1.0;
-      const baseVal = Math.round((Number(c.contract_val) || 0) * rate);
-      const isProv = c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1';
-      const children = this.getDirectChildren(c.id);
-      const hasSelectedChild = children.some((ch) => selectedIdSet.has(ch.id));
-      if ((isProv || baseVal === 0) && !hasSelectedChild) {
-        return this.calculateTotals(c).totalSigned;
-      }
-      if (isProv && hasSelectedChild) return 0;
-      return baseVal;
-    };
-
-    // Gom theo từng đơn vị
+    // Gom toàn bộ đơn vị & HĐ/Phụ lục theo bộ lọc hiện tại
     const byCompany = new Map();
-    selectedContracts.forEach((c) => {
+    allContracts.forEach((c) => {
       const compName = (c.group === 'A' ? (c.company_a || c.company_b) : (c.company_b || c.company_a)) || 'Khác';
       const key = String(compName).trim();
       if (!byCompany.has(key)) {
-        byCompany.set(key, {
-          company: key,
-          contracts: [],
-          totalVal: 0,
-        });
+        byCompany.set(key, { company: key, contracts: [] });
       }
-      const entry = byCompany.get(key);
-      const val = getOwnOrFallbackContractValue(c);
-      entry.contracts.push({
-        id: c.id,
-        no: c.contract_no || c.id,
-        isSub: Boolean(c.parent_id),
-        val,
-      });
-      entry.totalVal += val;
+      byCompany.get(key).contracts.push(c);
     });
 
-    const rows = Array.from(byCompany.values());
+    const companyEntries = Array.from(byCompany.values());
+    // Trạng thái đang chọn trong modal (mặc định khớp lựa chọn hiện tại; nếu chưa chọn gì thì không chọn)
+    const modalSelectedIds = new Set(activeSelectedIds);
+    const visibleCompanies = new Set();
+    companyEntries.forEach((entry) => {
+      if (entry.contracts.some((c) => modalSelectedIds.has(c.id))) {
+        visibleCompanies.add(entry.company);
+      }
+    });
+    if (visibleCompanies.size === 0) {
+      companyEntries.forEach((e) => visibleCompanies.add(e.company));
+    }
+
+    const computeRowContractValue = (contractsOfCompany) => {
+      const chosen = contractsOfCompany.filter((c) => modalSelectedIds.has(c.id));
+      const chosenSet = new Set(chosen.map((c) => c.id));
+      return chosen.reduce((sum, c) => {
+        const rate = Number(c.exchange_rate) || 1.0;
+        const baseVal = Math.round((Number(c.contract_val) || 0) * rate);
+        const isProv = c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1';
+        const children = this.getDirectChildren(c.id);
+        const hasSelectedChild = children.some((ch) => chosenSet.has(ch.id));
+        if ((isProv || baseVal === 0) && !hasSelectedChild) {
+          return sum + this.calculateTotals(c).totalSigned;
+        }
+        if (isProv && hasSelectedChild) return sum;
+        return sum + baseVal;
+      }, 0);
+    };
+
+    const getSingleContractDisplayVal = (c) => {
+      const rate = Number(c.exchange_rate) || 1.0;
+      const baseVal = Math.round((Number(c.contract_val) || 0) * rate);
+      return baseVal > 0 ? baseVal : this.calculateTotals(c).totalSigned;
+    };
+
     document.getElementById('cpms-alloc-export-modal')?.remove();
     const modal = document.createElement('div');
     modal.id = 'cpms-alloc-export-modal';
@@ -18426,6 +18439,7 @@ export class ContractsManager {
     modal.style.zIndex = '9998';
     const fmtNum = (n) => (Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const parseNum = (s) => Number(String(s || '').replace(/[^\d\-]/g, '')) || 0;
+    const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
     modal.innerHTML = `
       <div class="modal-container" style="max-width: 960px; width: 96vw; max-height: 90vh; display: flex; flex-direction: column; padding: 18px;">
@@ -18433,55 +18447,47 @@ export class ContractsManager {
           <h3 style="margin:0; font-size:1.02rem;"><i class="fa-solid fa-table" style="color:#059669; margin-right:6px;"></i>Xuất Bảng phân bổ chi phí theo Giá trị HĐ &amp; Phụ lục</h3>
           <button type="button" class="btn-close-cpms-alloc" style="background:none; border:none; font-size:1.35rem; cursor:pointer; color:var(--text-muted);">&times;</button>
         </div>
-        <div style="display:grid; grid-template-columns: 1.5fr 1fr 1fr; gap:10px; margin-bottom:12px;">
+        <div style="display:grid; grid-template-columns: 1.5fr 1fr 1fr; gap:10px; margin-bottom:10px;">
           <div>
             <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tiêu đề bảng Excel</label>
             <input type="text" id="cae-title" class="form-control" value="BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH" style="font-weight:700;">
           </div>
           <div>
             <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Tổng chi phí cần phân bổ (VNĐ)</label>
-            <input type="text" id="cae-total-cost" class="form-control" placeholder="VD: 7.087.502.640 (có thể để trống)" style="font-weight:700;">
+            <input type="text" id="cae-total-cost" class="form-control" placeholder="Có thể để trống..." style="font-weight:700;">
           </div>
           <div>
             <label style="display:block; font-size:0.76rem; font-weight:700; margin-bottom:4px;">Người lập</label>
             <input type="text" id="cae-creator" class="form-control" value="Mai Văn Hiếu" placeholder="Họ tên người lập...">
           </div>
         </div>
-        <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:8px;">
-          Đã tổng hợp <strong>${rows.length} đơn vị</strong> từ <strong>${selectedContracts.length} Hợp đồng / Phụ lục</strong> đã chọn. Bạn có thể sửa tên hiển thị, Giá trị HĐ (nếu theo tờ trình), Thời gian (tháng), Số lượng CN hoặc Ghi chú trước khi xuất:
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; flex:1;">
+            <select id="cae-add-company" class="form-control" style="max-width:320px; padding:5px 8px; font-size:0.8rem;">
+              <option value="">+ Thêm đơn vị vào bảng phân bổ...</option>
+            </select>
+            <button type="button" id="cae-btn-show-all" class="button button-outline button-sm">Hiện tất cả đơn vị</button>
+          </div>
+          <div id="cae-summary-info" style="font-size:0.78rem; color:var(--text-muted);"></div>
         </div>
         <div style="border:1px solid var(--border-color); border-radius:8px; overflow:auto; flex:1;">
           <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
             <thead style="position:sticky; top:0; background:var(--bg-card-subtle); z-index:2;">
               <tr>
+                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:36px; text-align:center;">
+                  <input type="checkbox" id="cae-check-all" style="cursor:pointer;" title="Chọn / bỏ chọn tất cả">
+                </th>
                 <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:40px; text-align:center;">STT</th>
-                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:150px;">Đơn vị thi công</th>
-                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:170px;">HĐ / Phụ lục đã chọn</th>
-                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); width:145px; text-align:right;">Giá trị HĐ (VNĐ)</th>
-                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:82px; text-align:center;">TG (tháng)</th>
-                <th style="padding:7px 6px; border-bottom:1px solid var(--border-color); width:82px; text-align:center;">Số lượng CN</th>
-                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:130px;">Ghi chú</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); min-width:190px; text-align:left;">Đơn vị thi công</th>
+                <th style="padding:7px 8px; border-bottom:1px solid var(--border-color); text-align:left;">Chọn Hợp đồng / Phụ lục tính Giá trị HĐ</th>
+                <th style="padding:7px 10px; border-bottom:1px solid var(--border-color); width:155px; text-align:right;">Giá trị HĐ (VNĐ)</th>
               </tr>
             </thead>
-            <tbody>
-              ${rows.map((r, idx) => `
-                <tr style="border-bottom:1px solid var(--border-color);">
-                  <td style="padding:5px 6px; text-align:center; font-weight:700;">${idx + 1}</td>
-                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-company" data-idx="${idx}" value="${String(r.company).replace(/"/g, '&quot;')}" style="padding:4px 7px; font-size:0.8rem; font-weight:600;"></td>
-                  <td style="padding:5px 8px; font-size:0.74rem; color:var(--text-muted);" title="${r.contracts.map((x) => `${x.no}: ${fmtNum(x.val)}`).join('\n')}">
-                    ${r.contracts.map((x) => `<span style="display:inline-block; background:var(--bg-card-subtle); border:1px solid var(--border-color); border-radius:4px; padding:1px 5px; margin:1px 2px 1px 0;">${x.isSub ? 'PL: ' : ''}${String(x.no).replace(/</g, '&lt;')}</span>`).join('')}
-                  </td>
-                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-val" data-idx="${idx}" value="${fmtNum(r.totalVal)}" style="padding:4px 7px; font-size:0.8rem; text-align:right; font-weight:700;"></td>
-                  <td style="padding:5px 6px;"><input type="number" min="0" step="0.5" class="form-control cae-months" data-idx="${idx}" value="" placeholder="VD: 6" style="padding:4px 6px; font-size:0.8rem; text-align:center;"></td>
-                  <td style="padding:5px 6px;"><input type="number" min="0" step="1" class="form-control cae-workers" data-idx="${idx}" value="" placeholder="" style="padding:4px 6px; font-size:0.8rem; text-align:center;"></td>
-                  <td style="padding:5px 6px;"><input type="text" class="form-control cae-note" data-idx="${idx}" value="" placeholder="Ghi chú..." style="padding:4px 7px; font-size:0.8rem;"></td>
-                </tr>
-              `).join('')}
-            </tbody>
+            <tbody id="cae-tbody"></tbody>
           </table>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--border-color);">
-          <div style="font-size:0.82rem;">Tổng Giá trị HĐ đã chọn: <strong id="cae-sum-val" style="color:var(--primary);">${fmtNum(rows.reduce((s, r) => s + r.totalVal, 0))} đ</strong></div>
+          <div style="font-size:0.84rem;">Tổng Giá trị HĐ đã chọn: <strong id="cae-sum-val" style="color:var(--primary);">0 đ</strong></div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="button button-outline button-sm btn-close-cpms-alloc">Hủy</button>
             <button type="button" id="cae-btn-export" class="button button-primary button-sm" style="background:#059669; border-color:#059669;">
@@ -18496,37 +18502,165 @@ export class ContractsManager {
     modal.querySelectorAll('.btn-close-cpms-alloc').forEach((b) => b.addEventListener('click', close));
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 
-    const bindFmt = (inp) => {
-      if (!inp) return;
-      inp.addEventListener('input', () => {
-        const d = inp.value.replace(/[^\d]/g, '');
-        inp.value = d ? fmtNum(d) : '';
+    const totalCostInp = modal.querySelector('#cae-total-cost');
+    totalCostInp?.addEventListener('input', () => {
+      const d = totalCostInp.value.replace(/[^\d]/g, '');
+      totalCostInp.value = d ? fmtNum(d) : '';
+    });
+
+    const addSel = modal.querySelector('#cae-add-company');
+    const tbody = modal.querySelector('#cae-tbody');
+    const sumValEl = modal.querySelector('#cae-sum-val');
+    const infoEl = modal.querySelector('#cae-summary-info');
+    const checkAllEl = modal.querySelector('#cae-check-all');
+
+    const renderTable = () => {
+      const shownEntries = companyEntries.filter((e) => visibleCompanies.has(e.company));
+      const hiddenEntries = companyEntries.filter((e) => !visibleCompanies.has(e.company));
+      if (addSel) {
+        addSel.innerHTML = `<option value="">+ Thêm đơn vị vào bảng (${hiddenEntries.length} đơn vị chưa hiện)...</option>` +
+          hiddenEntries.map((e) => `<option value="${escAttr(e.company)}">${escAttr(e.company)} (${e.contracts.length} HĐ/PL)</option>`).join('');
+      }
+
+      let grandTotal = 0;
+      let activeCompCount = 0;
+      let activeContractCount = 0;
+      let allShownChecked = shownEntries.length > 0;
+
+      tbody.innerHTML = shownEntries.map((entry, idx) => {
+        const chosenCount = entry.contracts.filter((c) => modalSelectedIds.has(c.id)).length;
+        const compChecked = chosenCount > 0 && chosenCount === entry.contracts.length;
+        const compIndet = chosenCount > 0 && chosenCount < entry.contracts.length;
+        if (!compChecked) allShownChecked = false;
+        const rowVal = computeRowContractValue(entry.contracts);
+        if (chosenCount > 0) {
+          grandTotal += rowVal;
+          activeCompCount += 1;
+          activeContractCount += chosenCount;
+        }
+        return `
+          <tr style="border-bottom:1px solid var(--border-color); ${chosenCount === 0 ? 'opacity:0.55;' : ''}">
+            <td style="padding:6px; text-align:center;">
+              <input type="checkbox" class="cae-comp-chk" data-company="${escAttr(entry.company)}" ${compChecked ? 'checked' : ''} data-indet="${compIndet ? '1' : '0'}" style="cursor:pointer;">
+            </td>
+            <td style="padding:6px; text-align:center; font-weight:700;">${idx + 1}</td>
+            <td style="padding:6px 8px; font-weight:700; color:var(--text-main);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <span>${escAttr(entry.company)}</span>
+                <button type="button" class="cae-remove-comp" data-company="${escAttr(entry.company)}" title="Bỏ đơn vị này khỏi danh sách" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.9rem; padding:0 2px;">&times;</button>
+              </div>
+            </td>
+            <td style="padding:6px 8px;">
+              <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                ${entry.contracts.map((c) => {
+                  const isChk = modalSelectedIds.has(c.id);
+                  const singleVal = getSingleContractDisplayVal(c);
+                  return `
+                    <label style="display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border-radius:5px; border:1px solid ${isChk ? 'var(--primary)' : 'var(--border-color)'}; background:${isChk ? 'rgba(59,130,246,0.08)' : 'var(--bg-card-subtle)'}; cursor:pointer; font-size:0.74rem;" title="${escAttr(c.scope_of_work || '')} (${fmtNum(singleVal)} đ)">
+                      <input type="checkbox" class="cae-ct-chk" data-id="${escAttr(c.id)}" ${isChk ? 'checked' : ''} style="cursor:pointer;">
+                      <span>${c.parent_id ? 'PL: ' : ''}${escAttr(c.contract_no || c.id)}</span>
+                      <span style="color:var(--text-muted);">(${fmtNum(singleVal)})</span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </td>
+            <td style="padding:6px 10px; text-align:right; font-weight:700; color:${chosenCount > 0 ? 'var(--primary)' : 'var(--text-muted)'}; white-space:nowrap;">
+              ${fmtNum(rowVal)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.cae-comp-chk').forEach((chk) => {
+        chk.indeterminate = chk.getAttribute('data-indet') === '1';
       });
+      if (checkAllEl) {
+        checkAllEl.checked = allShownChecked;
+        checkAllEl.indeterminate = !allShownChecked && activeCompCount > 0;
+      }
+      if (sumValEl) sumValEl.textContent = `${fmtNum(grandTotal)} đ`;
+      if (infoEl) infoEl.innerHTML = `Đang chọn <strong>${activeCompCount}</strong> đơn vị • <strong>${activeContractCount}</strong> HĐ/Phụ lục`;
     };
-    bindFmt(modal.querySelector('#cae-total-cost'));
-    const updateSum = () => {
-      let s = 0;
-      modal.querySelectorAll('.cae-val').forEach((el) => { s += parseNum(el.value); });
-      const sumEl = modal.querySelector('#cae-sum-val');
-      if (sumEl) sumEl.textContent = `${fmtNum(s)} đ`;
-    };
-    modal.querySelectorAll('.cae-val').forEach((el) => {
-      bindFmt(el);
-      el.addEventListener('input', updateSum);
+
+    renderTable();
+
+    addSel?.addEventListener('change', () => {
+      const comp = addSel.value;
+      if (!comp) return;
+      visibleCompanies.add(comp);
+      const entry = companyEntries.find((e) => e.company === comp);
+      if (entry) entry.contracts.forEach((c) => modalSelectedIds.add(c.id));
+      renderTable();
+    });
+
+    modal.querySelector('#cae-btn-show-all')?.addEventListener('click', () => {
+      companyEntries.forEach((e) => visibleCompanies.add(e.company));
+      renderTable();
+    });
+
+    checkAllEl?.addEventListener('change', () => {
+      const shown = companyEntries.filter((e) => visibleCompanies.has(e.company));
+      shown.forEach((entry) => {
+        entry.contracts.forEach((c) => {
+          if (checkAllEl.checked) modalSelectedIds.add(c.id);
+          else modalSelectedIds.delete(c.id);
+        });
+      });
+      renderTable();
+    });
+
+    tbody?.addEventListener('change', (e) => {
+      const compChk = e.target.closest('.cae-comp-chk');
+      if (compChk) {
+        const comp = compChk.getAttribute('data-company');
+        const entry = companyEntries.find((x) => x.company === comp);
+        if (entry) {
+          entry.contracts.forEach((c) => {
+            if (compChk.checked) modalSelectedIds.add(c.id);
+            else modalSelectedIds.delete(c.id);
+          });
+        }
+        renderTable();
+        return;
+      }
+      const ctChk = e.target.closest('.cae-ct-chk');
+      if (ctChk) {
+        const cid = ctChk.getAttribute('data-id');
+        if (ctChk.checked) modalSelectedIds.add(cid);
+        else modalSelectedIds.delete(cid);
+        renderTable();
+      }
+    });
+
+    tbody?.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('.cae-remove-comp');
+      if (!rmBtn) return;
+      const comp = rmBtn.getAttribute('data-company');
+      visibleCompanies.delete(comp);
+      const entry = companyEntries.find((x) => x.company === comp);
+      if (entry) entry.contracts.forEach((c) => modalSelectedIds.delete(c.id));
+      renderTable();
     });
 
     modal.querySelector('#cae-btn-export')?.addEventListener('click', async () => {
       const title = modal.querySelector('#cae-title')?.value?.trim() || 'BẢNG PHÂN BỔ CHI PHÍ TIỆN ÍCH';
       const totalCost = parseNum(modal.querySelector('#cae-total-cost')?.value);
       const creator = modal.querySelector('#cae-creator')?.value?.trim() || '';
-      const items = rows.map((_, idx) => ({
-        company: modal.querySelector(`.cae-company[data-idx="${idx}"]`)?.value?.trim() || '',
-        contractVal: parseNum(modal.querySelector(`.cae-val[data-idx="${idx}"]`)?.value),
-        months: modal.querySelector(`.cae-months[data-idx="${idx}"]`)?.value?.trim() || '',
-        workers: modal.querySelector(`.cae-workers[data-idx="${idx}"]`)?.value?.trim() || '',
-        note: modal.querySelector(`.cae-note[data-idx="${idx}"]`)?.value?.trim() || '',
-      })).filter((it) => it.company);
-      await this.exportContractAllocationExcel({ title, totalCost, creator, items });
+      const exportItems = companyEntries
+        .filter((entry) => visibleCompanies.has(entry.company) && entry.contracts.some((c) => modalSelectedIds.has(c.id)))
+        .map((entry) => ({
+          company: entry.company,
+          contractVal: computeRowContractValue(entry.contracts),
+          months: '',
+          workers: '',
+          note: '',
+        }));
+      if (exportItems.length === 0) {
+        this.showToast('Vui lòng chọn ít nhất 1 đơn vị và Hợp đồng / Phụ lục.', 'warning');
+        return;
+      }
+      await this.exportContractAllocationExcel({ title, totalCost, creator, items: exportItems });
       close();
     });
   }
