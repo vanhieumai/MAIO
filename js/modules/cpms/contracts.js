@@ -8606,8 +8606,14 @@ export class ContractsManager {
     const mainconCode = rawMaincon || (/^[A-Z0-9_-]{2,12}$/.test(contractorText) ? contractorText : 'EC');
     const clientCode = String(curPrj?.client_code || 'CLI').trim().toUpperCase();
     const group = String(contract?.group || 'B').toUpperCase();
-    const rawA = String(contract?.code_a || '').trim().toUpperCase();
-    const rawB = String(contract?.code_b || contract?.company_code || '').trim().toUpperCase();
+    const rawA = (
+      String(contract?.code_a || '').trim().toUpperCase() ||
+      String(this.getCompanyCodeByName(contract?.company_a, 'A') || '').trim().toUpperCase()
+    );
+    const rawB = (
+      String(contract?.code_b || contract?.company_code || '').trim().toUpperCase() ||
+      String(this.getCompanyCodeByName(contract?.company_b, 'B') || '').trim().toUpperCase()
+    );
 
     if (group === 'A') {
       return {
@@ -8680,6 +8686,30 @@ export class ContractsManager {
       activeContract.code_b2,
       'EC', 'CLI', 'VEC', 'VNCN', 'CTC', 'KD', 'NSH', 'TID', 'HHG', 'HD', 'EC-KD', 'PMU'
     ].filter(Boolean)));
+
+    let initialIssuer = String(editDoc?.issuer || '').trim().toUpperCase();
+    let initialRecipients = String(editDoc?.recipients || '').trim().toUpperCase();
+    if (!isEdit) {
+      initialIssuer = partyCodes.codeB || '';
+      initialRecipients = partyCodes.codeA || '';
+    } else {
+      if (!initialIssuer) initialIssuer = partyCodes.codeB || '';
+      if (!initialRecipients) initialRecipients = partyCodes.codeA || '';
+      if (
+        initialIssuer &&
+        initialRecipients &&
+        initialIssuer === initialRecipients &&
+        partyCodes.codeA &&
+        partyCodes.codeB &&
+        partyCodes.codeA !== partyCodes.codeB
+      ) {
+        if (initialIssuer === partyCodes.codeA) {
+          initialIssuer = partyCodes.codeB;
+        } else {
+          initialRecipients = partyCodes.codeA;
+        }
+      }
+    }
 
     // Parse supporting docs nếu là chế độ chỉnh sửa (dạng GTTT:10|THKL:10|NTVL:1|HSK:1|NOTE:Bộ CO CQ gốc x1)
     const supportingObj = {};
@@ -8884,7 +8914,7 @@ export class ContractsManager {
                 <div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: flex-end; margin-bottom: 14px;">
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label">Issuer (Bên gửi / Ban hành)</label>
-                    <input type="text" class="form-control" name="issuer" id="input-doc-issuer" list="list-doc-issuers" value="${editDoc?.issuer || partyCodes.codeB || ''}" placeholder="Vd: VNCN, CTC..." style="text-transform: uppercase; font-family: monospace; font-weight: 600;">
+                    <input type="text" class="form-control" name="issuer" id="input-doc-issuer" list="list-doc-issuers" value="${initialIssuer}" placeholder="Vd: VNCN, CTC..." style="text-transform: uppercase; font-family: monospace; font-weight: 600;">
                     <datalist id="list-doc-issuers">
                       ${companyCodes.map(c => `<option value="${c}"></option>`).join('')}
                     </datalist>
@@ -8898,7 +8928,7 @@ export class ContractsManager {
 
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label">Recipient (Bên nhận)</label>
-                    <input type="text" class="form-control" name="recipients" id="input-doc-recipients" list="list-doc-recipients" value="${editDoc?.recipients || partyCodes.codeA || ''}" placeholder="Vd: EC, VEC, CLI..." style="text-transform: uppercase; font-family: monospace; font-weight: 600;">
+                    <input type="text" class="form-control" name="recipients" id="input-doc-recipients" list="list-doc-recipients" value="${initialRecipients}" placeholder="Vd: EC, VEC, CLI..." style="text-transform: uppercase; font-family: monospace; font-weight: 600;">
                     <datalist id="list-doc-recipients">
                       ${companyCodes.map(c => `<option value="${c}"></option>`).join('')}
                     </datalist>
@@ -9538,8 +9568,28 @@ export class ContractsManager {
 
       const issuerInput = modal.querySelector('#input-doc-issuer');
       const recipInput = modal.querySelector('#input-doc-recipients');
-      const issuer = (issuerInput?.value || '').trim().toUpperCase();
-      const recip = (recipInput?.value || '').trim().toUpperCase();
+      let issuer = (issuerInput?.value || '').trim().toUpperCase();
+      let recip = (recipInput?.value || '').trim().toUpperCase();
+      if (isManualClick) {
+        const curParty = this.getContractPartyCodes(activeContract);
+        if (!issuer && curParty.codeB) {
+          issuer = curParty.codeB;
+          if (issuerInput) issuerInput.value = issuer;
+        }
+        if (!recip && curParty.codeA) {
+          recip = curParty.codeA;
+          if (recipInput) recipInput.value = recip;
+        }
+        if (issuer && recip && issuer === recip && curParty.codeA && curParty.codeB && curParty.codeA !== curParty.codeB) {
+          if (issuer === curParty.codeA) {
+            issuer = curParty.codeB;
+            if (issuerInput) issuerInput.value = issuer;
+          } else {
+            recip = curParty.codeA;
+            if (recipInput) recipInput.value = recip;
+          }
+        }
+      }
       if (!issuer || !recip) return;
 
       let docTypeCode = '';
