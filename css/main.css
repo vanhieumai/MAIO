@@ -1280,6 +1280,14 @@ body {
   }
 }
 
+.modal-nav-wrap .tab-nav::-webkit-scrollbar {
+  display: none;
+}
+.modal-nav-wrap .tab-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ==========================================================================
    AUTH GATE (MÀN HÌNH YÊU CẦU ĐĂNG NHẬP GOOGLE DRIVE)
    ========================================================================== */

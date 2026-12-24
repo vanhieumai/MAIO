@@ -5390,8 +5390,8 @@ export class ContractsManager {
     modal.innerHTML = `
       <div class="modal-container contract-detail-dialog" style="height: 88vh; max-height: 88vh; display: flex; flex-direction: column;">
         <!-- Modal Header kèm Breadcrumb -->
-        <div class="modal-header" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; gap: 16px; padding: 14px 20px;">
-          <div style="flex: 1 1 auto; min-width: 0;">
+        <div class="modal-header" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px;">
+          <div style="flex: 1 1 280px; min-width: 0;">
             ${
               !isMain && parentContract
                 ? `
@@ -5416,7 +5416,7 @@ export class ContractsManager {
             </div>
             ${contract.scope_of_work ? `<p style="font-size: 0.94rem; font-weight: 700; color: var(--primary); background: rgba(37, 99, 235, 0.08); border-left: 3px solid var(--primary); padding: 5px 10px; border-radius: 6px; margin: 6px 0 0 0; line-height: 1.45; word-break: break-word;">${contract.scope_of_work}</p>` : ''}
           </div>
-          <div style="flex: 0 0 auto; flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+          <div style="flex: 0 1 auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; margin-top: 2px;">
             <button id="btn-move-current-contract" class="button button-outline" style="font-size: 0.85rem; padding: 6px 10px; display: inline-flex; align-items: center; gap: 5px;" title="Di chuyển thành Hợp đồng gốc hoặc Phụ lục / Gói con">
               <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i> Di chuyển
             </button>
@@ -5434,8 +5434,8 @@ export class ContractsManager {
         </div>
 
         <!-- 4 TABS NGHIỆP VỤ & BỘ LỌC PHÂN LOẠI HỒ SƠ -->
-        <div class="modal-nav-wrap" style="flex-shrink: 0; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-          <div class="tab-nav" style="margin-bottom: 0;">
+        <div class="modal-nav-wrap" style="flex-shrink: 0; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px;">
+          <div class="tab-nav" style="margin-bottom: 0; display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; flex: 1 1 auto; min-width: 0;">
             <button class="tab-btn active modal-tab-btn" data-target="m-tab-info">
               <i class="fa-solid fa-circle-info"></i> 1. Thông tin ${isMain ? 'Hợp đồng' : 'Phụ lục'}
             </button>
@@ -5450,7 +5450,7 @@ export class ContractsManager {
             </button>
           </div>
           <!-- Bộ lọc phân loại hồ sơ (Hiển thị ngay vị trí user yêu cầu khi vào tab Hồ sơ) -->
-          <div id="docs-category-filter-wrap" style="display: none; align-items: center; gap: 6px; flex-shrink: 0;">
+          <div id="docs-category-filter-wrap" style="display: none; align-items: center; gap: 6px; flex-shrink: 0; padding: 4px 0;">
             <label for="select-doc-category-filter" style="font-size: 0.78rem; font-weight: 600; color: #64748b; margin: 0; white-space: nowrap; display: flex; align-items: center; gap: 4px;">
               <i class="fa-solid fa-filter" style="color: var(--primary);"></i> Phân loại:
             </label>
@@ -5650,8 +5650,8 @@ export class ContractsManager {
               </div>
             </div>
 
-            <div class="data-table-wrap modal-sticky-table-wrap" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow-x: hidden; overflow-y: auto; max-height: calc(88vh - 175px); position: relative; background: #ffffff;">
-              <table class="data-table" style="width: 100%; table-layout: fixed; margin: 0; font-size: 0.78rem;">
+            <div class="data-table-wrap modal-sticky-table-wrap" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow-x: auto; overflow-y: auto; max-height: calc(88vh - 175px); position: relative; background: #ffffff;">
+              <table class="data-table" style="width: 100%; min-width: 880px; table-layout: fixed; margin: 0; font-size: 0.78rem;">
                 <thead>
                   <tr>
                     <th style="width: 60px; padding: 7px 4px; text-align: center; white-space: nowrap; position: sticky; top: 0; z-index: 10; background: #f8fafc; box-shadow: 0 1px 2px rgba(0,0,0,0.06);">Loại</th>
