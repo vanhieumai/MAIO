@@ -515,7 +515,7 @@ export class OfficeManager {
     let total = 0;
     for (let d = 1; d <= daysCount; d++) {
       const code = String(daysObj[pad2(d)] || '').trim().toUpperCase();
-      if (code === 'X') total += 1;
+      if (code === 'X' || code === 'P') total += 1;
       else if (code === '/') total += 0.5;
     }
     return total;
@@ -2075,7 +2075,7 @@ export class OfficeManager {
 
         if (isMeal) {
           ws.getCell(rowIdx, countColIdx).value = {
-            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
+            formula: `COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"X")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"x")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"P")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"p")+COUNTIF(C${rowIdx}:${lastDayCol}${rowIdx},"/")*0.5`,
             result: totalDays,
           };
           const mCell = ws.getCell(rowIdx, moneyColIdx);
