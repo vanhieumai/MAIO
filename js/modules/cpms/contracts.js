@@ -5390,8 +5390,8 @@ export class ContractsManager {
     modal.innerHTML = `
       <div class="modal-container contract-detail-dialog" style="height: 88vh; max-height: 88vh; display: flex; flex-direction: column;">
         <!-- Modal Header kèm Breadcrumb -->
-        <div class="modal-header" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px;">
-          <div style="flex: 1 1 280px; min-width: 0;">
+        <div class="modal-header contract-detail-header" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 16px; padding: 12px 16px;">
+          <div class="contract-detail-header-info" style="flex: 1 1 0%; min-width: 0;">
             ${
               !isMain && parentContract
                 ? `
@@ -5416,7 +5416,7 @@ export class ContractsManager {
             </div>
             ${contract.scope_of_work ? `<p style="font-size: 0.94rem; font-weight: 700; color: var(--primary); background: rgba(37, 99, 235, 0.08); border-left: 3px solid var(--primary); padding: 5px 10px; border-radius: 6px; margin: 6px 0 0 0; line-height: 1.45; word-break: break-word;">${contract.scope_of_work}</p>` : ''}
           </div>
-          <div style="flex: 0 1 auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; margin-top: 2px;">
+          <div class="contract-detail-header-actions" style="flex: 0 0 auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; margin-top: 2px;">
             <button id="btn-move-current-contract" class="button button-outline" style="font-size: 0.85rem; padding: 6px 10px; display: inline-flex; align-items: center; gap: 5px;" title="Di chuyển thành Hợp đồng gốc hoặc Phụ lục / Gói con">
               <i class="fa-solid fa-folder-tree" style="color: #0ea5e9;"></i> Di chuyển
             </button>

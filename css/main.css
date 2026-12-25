@@ -1287,6 +1287,32 @@ body {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.contract-detail-header .modal-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  word-break: break-word;
+}
+@media (max-width: 900px) {
+  .contract-detail-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .contract-detail-header-info {
+    width: 100% !important;
+    flex: none !important;
+  }
+  .contract-detail-header-actions {
+    width: 100% !important;
+    flex: none !important;
+    margin-left: 0 !important;
+    margin-top: 0 !important;
+    justify-content: flex-end !important;
+    flex-wrap: wrap !important;
+  }
+}
 
 /* ==========================================================================
    AUTH GATE (MÀN HÌNH YÊU CẦU ĐĂNG NHẬP GOOGLE DRIVE)
