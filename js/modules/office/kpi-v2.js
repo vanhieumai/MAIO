@@ -1133,7 +1133,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       c.border = borderAll;
       c.font = { name: 'Times New Roman', size: 10 };
       c.alignment = { horizontal: [2, 3, 9].includes(col) ? 'left' : 'center', vertical: 'middle', wrapText: true };
-      if (col === 6) c.numFmt = '0.0';
+      if (col === 6) c.numFmt = '0.00';
     });
   });
   const sumEndRow = sumStartRow + Math.max(0, employees.length - 1);
@@ -1164,7 +1164,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   [
     ['Tổng số nhân sự trong Bộ phận được đánh giá:', employees.length > 0 ? { formula: `COUNTA(B${sumStartRow}:B${sumEndRow})`, result: employees.length } : 0, '0'],
     ['Số người chưa nộp:', employees.length > 0 ? { formula: `COUNTIF(G${sumStartRow}:G${sumEndRow},"Chưa nộp")`, result: notSubCount } : 0, '0'],
-    ['Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):', employees.length > 0 ? { formula: `IF(COUNTA(F${sumStartRow}:F${sumEndRow})>0,AVERAGE(F${sumStartRow}:F${sumEndRow}),"")`, result: submittedCount > 0 ? avgDept : '' } : '', '0.0'],
+    ['Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):', employees.length > 0 ? { formula: `IF(COUNTA(F${sumStartRow}:F${sumEndRow})>0,AVERAGE(F${sumStartRow}:F${sumEndRow}),"")`, result: submittedCount > 0 ? avgDept : '' } : '', '0.00'],
     ['Xếp loại chung của Bộ phận:', { formula: `IF(E${avgRowNo}="","Chưa nộp",LOOKUP(E${avgRowNo},{0,50,70,80,95},{"D","C","B","A","AA"}))`, result: deptGrade }, null],
     ['Tổng số lượt công việc tồn / chậm tiến độ:', employees.length > 0 ? { formula: `SUM(H${sumStartRow}:H${sumEndRow})`, result: totalLate } : 0, '0'],
   ].forEach(([lbl, val, fmt]) => {
@@ -1262,13 +1262,13 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
     const summaryRows = [
       ['Tổng trọng số', { formula: `SUM(G${itemStartRow}:G${itemEndRow})`, result: st.totalWeight / 100 }, { formula: 'IF(ROUND(C8,4)=1,"Đủ 100%","Phải đảm bảo 100%")', result: st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%' }, '0%'],
-      ['Điểm hoàn thành (Σ trọng số × % hoàn thành)', { formula: `SUM(I${itemStartRow}:I${itemEndRow})`, result: st.completionScore }, '', '0.0'],
+      ['Điểm hoàn thành (Σ trọng số × % hoàn thành)', { formula: `SUM(I${itemStartRow}:I${itemEndRow})`, result: st.completionScore }, '', '0.00'],
       ['Số việc trễ hạn (−2 điểm/việc, chọn "Có" ở cột Trễ hạn)', { formula: `COUNTIF(J${itemStartRow}:J${itemEndRow},"Có")`, result: st.lateCount }, '', '0'],
       ['Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)', st.errorsCount, 'Nhập tay', '0'],
       ['Số lần vắng giao ban không lý do (−2 điểm/lần)', st.absentCount, 'Nhập tay', '0'],
-      ['Điểm theo công thức', { formula: 'MAX(0,MIN(100,C9-2*C10-5*C11-2*C12))', result: st.formulaScore }, '', '0.0'],
-      ['Quản lý điều chỉnh (tối đa ±10 điểm)', st.managerAdj, form.managerAdjReason || '(lý do)', '0.0'],
-      ['ĐIỂM CHÍNH THỨC / XẾP LOẠI', { formula: 'MAX(0,MIN(100,C13+MAX(-10,MIN(10,C14))))', result: st.officialScore }, { formula: 'LOOKUP(C15,{0,50,70,80,95},{"D","C","B","A","AA"})', result: st.grade }, '0.0'],
+      ['Điểm theo công thức', { formula: 'MAX(0,MIN(100,C9-2*C10-5*C11-2*C12))', result: st.formulaScore }, '', '0.00'],
+      ['Quản lý điều chỉnh (tối đa ±10 điểm)', st.managerAdj, form.managerAdjReason || '(lý do)', '0.00'],
+      ['ĐIỂM CHÍNH THỨC / XẾP LOẠI', { formula: 'MAX(0,MIN(100,C13+MAX(-10,MIN(10,C14))))', result: st.officialScore }, { formula: 'LOOKUP(C15,{0,50,70,80,95},{"D","C","B","A","AA"})', result: st.grade }, '0.00'],
     ];
     summaryRows.forEach((sr, idx) => {
       const rNo = 8 + idx;
@@ -1328,15 +1328,15 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       r.getCell(3).value = row.category || 'Chính';
       r.getCell(4).value = row.unit || '';
       r.getCell(5).value = Number(row.plan) || 0;
-      r.getCell(5).numFmt = '#,##0.##';
+      r.getCell(5).numFmt = '#,##0.00';
       r.getCell(6).value = Number(row.actual) || 0;
-      r.getCell(6).numFmt = '#,##0.##';
+      r.getCell(6).numFmt = '#,##0.00';
       r.getCell(7).value = (Number(row.weight) || 0) / 100;
       r.getCell(7).numFmt = '0%';
       r.getCell(8).value = { formula: `IF(OR(B${rNo}="",E${rNo}="",E${rNo}=0),"",MIN(N(F${rNo})/E${rNo},1))`, result: (row.pct || 0) / 100 };
       r.getCell(8).numFmt = '0.0%';
       r.getCell(9).value = { formula: `IF(H${rNo}="","",G${rNo}*H${rNo}*100)`, result: row.score || 0 };
-      r.getCell(9).numFmt = '0.0';
+      r.getCell(9).numFmt = '0.00';
       r.getCell(10).value = row.late || 'Không';
       r.getCell(11).value = row.attachment || '';
       r.getCell(12).value = row.note || '';
@@ -1355,7 +1355,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     rCong.getCell(7).value = { formula: `SUM(G${itemStartRow}:G${itemEndRow})`, result: st.totalWeight / 100 };
     rCong.getCell(7).numFmt = '0%';
     rCong.getCell(9).value = { formula: `SUM(I${itemStartRow}:I${itemEndRow})`, result: st.completionScore };
-    rCong.getCell(9).numFmt = '0.0';
+    rCong.getCell(9).numFmt = '0.00';
     rCong.getCell(10).value = { formula: `COUNTIF(J${itemStartRow}:J${itemEndRow},"Có")`, result: st.lateCount };
     for (let c = 1; c <= 12; c++) {
       const cell = rCong.getCell(c);
@@ -1452,7 +1452,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       r.getCell(3).value = np.category || 'Chính';
       r.getCell(4).value = np.unit || '';
       r.getCell(5).value = Number(np.plan) || 0;
-      r.getCell(5).numFmt = '#,##0.##';
+      r.getCell(5).numFmt = '#,##0.00';
       r.getCell(6).value = (Number(np.weight) || 0) / 100;
       r.getCell(6).numFmt = '0%';
       ws.mergeCells(curRow, 7, curRow, 8);
