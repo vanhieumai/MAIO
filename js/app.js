@@ -4315,8 +4315,14 @@ class App {
         module: 'cpms',
         moduleLabel: 'Dự án',
         title: d.doc_no || d.title || 'Hồ sơ chưa xử lý',
-        subtitle: [c?.contract_no, d.title || c?.company_b].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
+        subtitle: [c?.contract_no, c?.company_b || c?.company_a, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
         statusText: d.status || 'Pending',
+        searchText: [
+          d.doc_no, d.title, d.name, d.category, d.other_doctype, d.sub_type1, d.sub_type2,
+          d.issuer, d.recipients, d.note, d.status, d.start_date,
+          c?.contract_no, c?.company_a, c?.company_b, c?.company_b2,
+          c?.code_a, c?.code_b, c?.code_b2, c?.scope_of_work,
+        ].filter(Boolean).join(' '),
         action: { type: 'cpms-doc', docId: d.id, contractId: d.contract_id },
       });
     });
@@ -4346,6 +4352,7 @@ class App {
           title: t.name || t.title || 'Công việc tiến độ',
           subtitle: `${sch.name}${t.end ? ` • Hạn ${t.end.split('-').reverse().join('/')}` : ''}`,
           statusText: isOverdue ? `Quá hạn (${prog}%)` : `Đang làm (${prog}%)`,
+          searchText: [t.name, t.title, t.code, t.note, t.start, t.end, sch.name].filter(Boolean).join(' '),
           action: { type: 'qaqc-schedule', scheduleId: sch.id },
         });
       });
@@ -4407,6 +4414,10 @@ class App {
           title: cmp.name || 'Đợt thu phí / Quỹ',
           subtitle: `Còn phải thu: ${remTxt}${cmp.dueDate ? ` • Hạn ${cmp.dueDate.split('-').reverse().join('/')}` : ''}`,
           statusText: `${stats.pct}%`,
+          searchText: [
+            cmp.name, cmp.projectName, cmp.description, cmp.dueDate,
+            ...((cmp.items || []).map((x) => `${x.unitName || ''} ${x.signer || ''} ${x.note || ''}`)),
+          ].filter(Boolean).join(' '),
           action: { type: 'finance-campaign', campaignId: cmp.id },
         });
       });
@@ -4479,7 +4490,11 @@ class App {
       const byMod = activeFilter === 'all' ? allItems : allItems.filter((x) => x.module === activeFilter);
       const qNorm = normTxt(this.globalTodoSearch || '').trim();
       if (!qNorm) return byMod;
-      return byMod.filter((it) => normTxt(`${it.title} ${it.subtitle} ${it.moduleLabel} ${it.statusText}`).includes(qNorm));
+      const tokens = qNorm.split(/\s+/).filter(Boolean);
+      return byMod.filter((it) => {
+        const hay = normTxt(`${it.title} ${it.subtitle} ${it.moduleLabel} ${it.statusText} ${it.searchText || ''}`);
+        return tokens.every((tk) => hay.includes(tk));
+      });
     };
 
     const filters = [
