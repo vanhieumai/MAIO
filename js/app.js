@@ -4451,6 +4451,10 @@ class App {
     const sidebar = document.getElementById('global-todo-sidebar');
     if (!sidebar) return;
 
+    const wasSearchFocused = document.activeElement?.id === 'global-todo-search';
+    const selStart = wasSearchFocused ? document.activeElement.selectionStart : null;
+    const selEnd = wasSearchFocused ? document.activeElement.selectionEnd : null;
+
     const allItems = this.collectGlobalPendingItems();
     const counts = {
       all: allItems.length,
@@ -4467,8 +4471,16 @@ class App {
     }
 
     const activeFilter = this.globalTodoFilter || 'all';
-    const visibleItems = activeFilter === 'all' ? allItems : allItems.filter((x) => x.module === activeFilter);
+    const searchQuery = String(this.globalTodoSearch || '').trim();
+    const normTxt = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const getVisibleItems = () => {
+      const byMod = activeFilter === 'all' ? allItems : allItems.filter((x) => x.module === activeFilter);
+      const qNorm = normTxt(this.globalTodoSearch || '').trim();
+      if (!qNorm) return byMod;
+      return byMod.filter((it) => normTxt(`${it.title} ${it.subtitle} ${it.moduleLabel} ${it.statusText}`).includes(qNorm));
+    };
 
     const filters = [
       { key: 'all', label: 'Tất cả', count: counts.all },
@@ -4480,12 +4492,13 @@ class App {
 
     sidebar.innerHTML = `
       <div class="global-todo-header">
-        <h3 class="global-todo-title">
+        <h3 class="global-todo-title" style="flex-shrink: 0; white-space: nowrap;">
           <i class="fa-solid fa-bell" style="color: var(--primary);"></i>
           <span>Việc tồn đọng</span>
           <span class="global-todo-count-badge">${counts.all}</span>
         </h3>
-        <div style="display: flex; align-items: center; gap: 6px;">
+        <input type="text" id="global-todo-search" class="form-control" value="${esc(searchQuery)}" placeholder="Tìm..." title="Tìm nhanh công việc tồn đọng" style="flex: 1 1 70px; min-width: 60px; height: 26px; font-size: 0.74rem; padding: 2px 7px; border-radius: 6px;">
+        <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
           <button type="button" id="btn-refresh-global-todo" class="button button-outline button-sm" style="padding: 3px 7px; font-size: 0.72rem;" title="Làm mới danh sách">
             <i class="fa-solid fa-rotate"></i>
           </button>
@@ -4504,24 +4517,50 @@ class App {
         `).join('')}
       </div>
 
-      <div class="global-todo-list">
-        ${visibleItems.length === 0 ? `
-          <div class="global-todo-empty">
-            <i class="fa-regular fa-circle-check" style="font-size: 1.8rem; color: #10b981; display: block; margin-bottom: 8px;"></i>
-            Không có công việc tồn đọng nào trong mục này.
-          </div>
-        ` : visibleItems.map((it, idx) => `
-          <button type="button" class="global-todo-item" data-mod="${it.module}" data-todo-idx="${idx}" title="Bấm để đi đến nơi làm việc">
-            <div class="global-todo-item-top">
-              <span class="global-todo-mod-tag mod-${it.module}">${esc(it.moduleLabel)}</span>
-              <span class="global-todo-status">${esc(it.statusText)}</span>
-            </div>
-            <div class="global-todo-item-title">${esc(it.title)}</div>
-            <div class="global-todo-item-sub">${esc(it.subtitle)}</div>
-          </button>
-        `).join('')}
-      </div>
+      <div class="global-todo-list" id="global-todo-list-body"></div>
     `;
+
+    const renderListBody = () => {
+      const listEl = sidebar.querySelector('#global-todo-list-body');
+      if (!listEl) return;
+      const visibleItems = getVisibleItems();
+      listEl.innerHTML = visibleItems.length === 0 ? `
+        <div class="global-todo-empty">
+          <i class="fa-regular fa-circle-check" style="font-size: 1.8rem; color: #10b981; display: block; margin-bottom: 8px;"></i>
+          Không tìm thấy công việc tồn đọng nào phù hợp.
+        </div>
+      ` : visibleItems.map((it, idx) => `
+        <button type="button" class="global-todo-item" data-mod="${it.module}" data-todo-idx="${idx}" title="Bấm để đi đến nơi làm việc">
+          <div class="global-todo-item-top">
+            <span class="global-todo-mod-tag mod-${it.module}">${esc(it.moduleLabel)}</span>
+            <span class="global-todo-status">${esc(it.statusText)}</span>
+          </div>
+          <div class="global-todo-item-title">${esc(it.title)}</div>
+          <div class="global-todo-item-sub">${esc(it.subtitle)}</div>
+        </button>
+      `).join('');
+
+      listEl.querySelectorAll('.global-todo-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-todo-idx'));
+          if (visibleItems[idx]) this.navigateToGlobalPendingItem(visibleItems[idx]);
+        });
+      });
+    };
+
+    renderListBody();
+
+    const searchInput = sidebar.querySelector('#global-todo-search');
+    searchInput?.addEventListener('input', (e) => {
+      this.globalTodoSearch = e.target.value;
+      renderListBody();
+    });
+    if (wasSearchFocused && searchInput) {
+      searchInput.focus();
+      if (selStart !== null && selEnd !== null) {
+        try { searchInput.setSelectionRange(selStart, selEnd); } catch (_) {}
+      }
+    }
 
     sidebar.querySelector('#btn-refresh-global-todo')?.addEventListener('click', () => this.renderGlobalTodoPanel());
     sidebar.querySelector('#btn-close-global-todo')?.addEventListener('click', () => this._closeGlobalTodoDrawer?.());
@@ -4529,12 +4568,6 @@ class App {
       btn.addEventListener('click', () => {
         this.globalTodoFilter = btn.getAttribute('data-todo-filter') || 'all';
         this.renderGlobalTodoPanel();
-      });
-    });
-    sidebar.querySelectorAll('.global-todo-item').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.getAttribute('data-todo-idx'));
-        if (visibleItems[idx]) this.navigateToGlobalPendingItem(visibleItems[idx]);
       });
     });
   }
