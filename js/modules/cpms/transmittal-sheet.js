@@ -352,26 +352,70 @@ export function openTransmittalModal({
   const existing = doc.transmittalSheet || null;
   const assets = loadSavedAssets();
 
-  const partyACode = existing?.partyACode || extractShortCode(contract, 'a') || 'EC';
-  const partyBCode = existing?.partyBCode || extractShortCode(contract, 'b') || 'NT';
+  const isGroupA = String(contract?.group || 'B').toUpperCase() === 'A';
+  const rawCodeA = extractShortCode(contract, 'a') || 'CLI';
+  const rawCodeB = extractShortCode(contract, 'b') || 'NT';
+  // Tổng thầu (Maincon) là Bên B ở HĐ Nhóm A và Bên A ở HĐ Nhóm B
+  const mainconCode = isGroupA
+    ? (String(project?.maincon_code || rawCodeB || 'EC').trim().toUpperCase())
+    : (String(rawCodeA || project?.maincon_code || 'EC').trim().toUpperCase());
+  const partnerCode = isGroupA ? rawCodeA : rawCodeB;
+
+  const partyACode = existing?.partyACode || mainconCode;
+  const partyBCode = existing?.partyBCode || partnerCode;
   const projectCode = existing?.projectCode || String(project?.code || 'CHC1').trim().toUpperCase() || 'CHC1';
   const todayIso = new Date().toISOString().slice(0, 10);
   const issueDate = toIsoDate(existing?.issueDate) || todayIso;
   const seqNo = existing?.seqNo || computeNextSeqForPartyB(partyBCode, doc.id, allDocs, contracts);
   const autoRefNo = formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode, seqNo });
 
-  const tvgsContract = (contracts || []).find(
+  const projectContracts = (contracts || []).filter((c) => !c.project_id || !project?.id || c.project_id === project.id);
+  const tvgsCandidates = projectContracts.filter(
     (c) =>
-      (!c.project_id || !project?.id || c.project_id === project.id) &&
-      (c.category === 'Consultancy' || /artelia|tvgs|tư vấn giám sát/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`))
-  ) || null;
+      c.category === 'Consultancy' ||
+      /tư vấn giám sát|tvgs|artelia/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`)
+  );
+  const tvgsContract =
+    tvgsCandidates.find((c) => /tư vấn giám sát|tvgs|artelia/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`)) ||
+    tvgsCandidates[0] ||
+    null;
+
+  const tvgsMapByCode = new Map();
+  tvgsCandidates.forEach((c) => {
+    const code = String(c.code_b || c.company_code || extractShortCode(c, 'b') || '').trim().toUpperCase();
+    if (code && !tvgsMapByCode.has(code)) {
+      tvgsMapByCode.set(code, {
+        code,
+        name: c.company_b || code,
+        address: /artelia/i.test(c.company_b || '') ? 'VP tư vấn Artelia' : '',
+        rep: c.rep_b || '',
+      });
+    }
+  });
+
   const defaultTvgsCode =
-    String(project?.tvgs_code || (tvgsContract ? (tvgsContract.code_b || extractShortCode(tvgsContract, 'b')) : '') || 'ARTELIA')
-      .trim()
-      .toUpperCase() || 'ARTELIA';
+    String(
+      project?.tvgs_code ||
+      (tvgsContract ? (tvgsContract.code_b || tvgsContract.company_code || extractShortCode(tvgsContract, 'b')) : '') ||
+      'ARTELIA'
+    ).trim().toUpperCase() || 'ARTELIA';
   const defaultTvgsName = tvgsContract?.company_b || 'ARTELIA';
   const defaultTvgsAddress = /artelia/i.test(defaultTvgsName) ? 'VP tư vấn Artelia' : '';
   const defaultTvgsRep = tvgsContract?.rep_b || '';
+
+  // Thông tin đối tác của Tổng thầu (không chọn TVGS)
+  const defaultIssuedBy = isGroupA
+    ? (contract?.company_b || 'Công ty Cổ phần Đầu tư Xây dựng và Kỹ thuật VNCN E&C')
+    : (contract?.company_a || 'Công ty Cổ phần Đầu tư Xây dựng và Kỹ thuật VNCN E&C');
+  const defaultPartnerCompany = isGroupA
+    ? (contract?.company_a || '')
+    : (contract?.company_b || '');
+  const defaultPartnerAddress = isGroupA
+    ? (contract?.address_a || project?.location || '')
+    : (contract?.address_b || '');
+  const defaultPartnerRep = isGroupA
+    ? (contract?.rep_a || '')
+    : (contract?.rep_b || '');
 
   const state = {
     projectTitle: existing?.projectTitle || String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
@@ -382,13 +426,13 @@ export function openTransmittalModal({
     seqNo,
     sendToTvgs: Boolean(existing?.sendToTvgs),
     tvgsCode: existing?.tvgsCode || defaultTvgsCode,
-    issuedBy: existing?.issuedBy || contract?.company_a || 'VNCN E&C',
+    issuedBy: existing?.issuedBy || defaultIssuedBy,
     preparedBy: existing?.preparedBy || 'Mai Văn Hiếu',
     issueDate,
     refNo: existing?.refNo || autoRefNo,
-    toCompany: existing?.toCompany || (contract?.group === 'A' ? 'ARTELIA' : (contract?.company_b || 'ARTELIA')),
-    toAddress: existing?.toAddress || (contract?.group === 'A' ? 'VP tư vấn Artelia' : ''),
-    recipientName: existing?.recipientName || '',
+    toCompany: existing?.toCompany || (existing?.sendToTvgs ? defaultTvgsName : defaultPartnerCompany),
+    toAddress: existing?.toAddress ?? (existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
+    recipientName: existing?.recipientName ?? (existing?.sendToTvgs ? defaultTvgsRep : defaultPartnerRep),
     ccText: existing?.ccText ?? 'C/C',
     mergeSameRef: existing?.mergeSameRef !== false,
     items: Array.isArray(existing?.items) && existing.items.length > 0
@@ -440,8 +484,11 @@ export function openTransmittalModal({
                 <span>Giao nhận với Tư vấn giám sát (TVGS)</span>
               </label>
               <div id="tr-tvgs-code-wrap" style="display:${state.sendToTvgs ? 'inline-flex' : 'none'}; align-items:center; gap:6px;">
-                <span style="font-size:0.74rem; color:#0369a1; font-weight:600;">Mã TVGS:</span>
-                <input type="text" id="tr-tvgs-code" class="form-control font-mono" value="${esc(state.tvgsCode)}" style="width:110px; height:26px; padding:2px 7px; font-size:0.76rem; font-weight:700; text-transform:uppercase;">
+                <span style="font-size:0.74rem; color:#0369a1; font-weight:600; white-space:nowrap;">Mã TVGS:</span>
+                <input type="text" id="tr-tvgs-code" list="tr-tvgs-list" class="form-control font-mono" value="${esc(state.tvgsCode)}" style="width:120px; height:26px; padding:2px 7px; font-size:0.76rem; font-weight:700; text-transform:uppercase;">
+                <datalist id="tr-tvgs-list">
+                  ${Array.from(tvgsMapByCode.values()).map((tv) => `<option value="${esc(tv.code)}">${esc(tv.name)}</option>`).join('')}
+                </datalist>
               </div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.8rem;">
@@ -611,10 +658,10 @@ export function openTransmittalModal({
   bindField('#tr-remarks', 'remarks');
 
   let contractorSnapshot = {
-    partyBCode,
-    toCompany: contract?.group === 'A' ? 'ARTELIA' : (contract?.company_b || 'ARTELIA'),
-    toAddress: contract?.group === 'A' ? 'VP tư vấn Artelia' : '',
-    recipientName: '',
+    partyBCode: partnerCode,
+    toCompany: defaultPartnerCompany,
+    toAddress: defaultPartnerAddress,
+    recipientName: defaultPartnerRep,
     refNo: autoRefNo,
   };
 
@@ -679,6 +726,18 @@ export function openTransmittalModal({
     state.tvgsCode = nextCode;
     if (state.sendToTvgs) {
       state.partyBCode = nextCode || defaultTvgsCode;
+      const matchedTv = tvgsMapByCode.get(nextCode);
+      if (matchedTv) {
+        state.toCompany = matchedTv.name;
+        state.toAddress = matchedTv.address;
+        if (matchedTv.rep) state.recipientName = matchedTv.rep;
+        const cEl = modal.querySelector('#tr-to-company');
+        const aEl = modal.querySelector('#tr-to-address');
+        const rEl = modal.querySelector('#tr-recipient-name');
+        if (cEl) cEl.value = state.toCompany;
+        if (aEl) aEl.value = state.toAddress;
+        if (rEl && matchedTv.rep) rEl.value = state.recipientName;
+      }
       const curRef = String(state.refNo || '');
       const m = curRef.match(/^(\d{6}\.[^.]+\.[^.]+\.TRM\.)([^.]*)(\..*)$/);
       if (m) {
