@@ -444,11 +444,12 @@ export function renderKpiV2Tab(mgr, container) {
     return { idx: idx + 1, emp, form, st };
   });
   const totalCount = empSummaries.length;
-  const notSubmittedCount = empSummaries.filter((x) => !x.st.isSubmitted).length;
-  const avgDeptScore = totalCount > 0
-    ? Math.round((empSummaries.reduce((s, x) => s + (x.st.isSubmitted ? x.st.officialScore : 0), 0) / totalCount) * 10) / 10
+  const submittedSummaries = empSummaries.filter((x) => x.st.isSubmitted);
+  const notSubmittedCount = totalCount - submittedSummaries.length;
+  const avgDeptScore = submittedSummaries.length > 0
+    ? Math.round((submittedSummaries.reduce((s, x) => s + x.st.officialScore, 0) / submittedSummaries.length) * 10) / 10
     : 0;
-  const deptGrade = totalCount > 0 ? getKpiV2Grade(avgDeptScore, true) : '—';
+  const deptGrade = submittedSummaries.length > 0 ? getKpiV2Grade(avgDeptScore, true) : '—';
   const totalLateTasks = empSummaries.reduce((s, x) => s + x.st.lateCount, 0);
   const dist = { AA: 0, A: 0, B: 0, C: 0, D: 0, 'Chưa nộp': 0 };
   empSummaries.forEach((x) => { dist[x.st.grade] = (dist[x.st.grade] || 0) + 1; });
@@ -584,8 +585,8 @@ export function renderKpiV2Tab(mgr, container) {
           <div style="font-size: 0.96rem; font-weight: 800;">${totalCount} người <span style="color:#dc2626; font-size:0.8rem;">(${notSubmittedCount} chưa nộp)</span></div>
         </div>
         <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
-          <div style="font-size: 0.72rem; color: var(--text-muted);">Điểm BQ Bộ phận</div>
-          <div style="font-size: 0.96rem; font-weight: 800; color: var(--primary);">${avgDeptScore.toFixed(1)} <span class="badge" style="${getKpiV2GradeBadgeStyle(deptGrade)}">${deptGrade}</span></div>
+          <div style="font-size: 0.72rem; color: var(--text-muted);">Điểm BQ Bộ phận (${submittedSummaries.length} đã nộp)</div>
+          <div style="font-size: 0.96rem; font-weight: 800; color: var(--primary);">${submittedSummaries.length > 0 ? avgDeptScore.toFixed(1) : '—'} <span class="badge" style="${getKpiV2GradeBadgeStyle(deptGrade)}">${deptGrade}</span></div>
         </div>
         <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
           <div style="font-size: 0.72rem; color: var(--text-muted);">Tổng việc tồn / trễ hạn</div>
