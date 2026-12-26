@@ -169,6 +169,30 @@ export function computeKpiV2FormStats(form) {
   };
 }
 
+function getCompanyLogoDataUrl(mgr) {
+  const sLogo = String(mgr?.data?.settings?.companyLogo || '').trim();
+  if (sLogo.startsWith('data:image/')) return sLogo;
+  try {
+    const qCfg = window.qaqcManager?.data?.projectSettings;
+    if (qCfg?.generalContractorLogo && String(qCfg.generalContractorLogo).startsWith('data:image/')) {
+      return qCfg.generalContractorLogo;
+    }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('maio_qaqc_data_')) {
+        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+        const gcLogo = parsed?.projectSettings?.generalContractorLogo;
+        if (gcLogo && String(gcLogo).startsWith('data:image/')) return gcLogo;
+        const firstProjLogo = Object.values(parsed?.projectsById || {}).find((p) => p?.generalContractorLogo && String(p.generalContractorLogo).startsWith('data:image/'))?.generalContractorLogo;
+        if (firstProjLogo) return firstProjLogo;
+      }
+    }
+    const csAssets = JSON.parse(localStorage.getItem('maio_cpms_comment_assets_v1') || 'null');
+    if (csAssets?.rightLogo && String(csAssets.rightLogo).startsWith('data:image/')) return csAssets.rightLogo;
+  } catch (_) {}
+  return '';
+}
+
 function resolveKpiV2DirectManager(emp, form, periodObj, signers = {}) {
   const isCmd = isCommanderEmp(emp);
   const deptHead = periodObj?.directManager || signers?.deptHeadName || 'Trịnh Thái Toàn';
@@ -1237,6 +1261,14 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
   // Các sheet cá nhân (theo đúng mẫu PHIẾU KPI CÁ NHÂN)
   const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
+  const companyLogo = getCompanyLogoDataUrl(mgr);
+  let companyLogoImgId = null;
+  if (companyLogo && companyLogo.startsWith('data:image/')) {
+    try {
+      const ext = companyLogo.includes('image/png') ? 'png' : 'jpeg';
+      companyLogoImgId = wb.addImage({ base64: companyLogo, extension: ext });
+    } catch (_) {}
+  }
 
   employees.forEach((emp) => {
     const form = periodObj.personalForms[emp.id];
@@ -1259,9 +1291,18 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       { width: 22 }, // L: Ghi chú
     ];
 
+    ws.getRow(1).height = 22;
+    ws.getRow(2).height = 20;
     ws.mergeCells('A1:D1');
     ws.getCell('A1').value = 'CÔNG TY CP VNCN E&C';
     ws.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+    ws.getCell('A1').alignment = { vertical: 'middle' };
+    if (companyLogoImgId !== null) {
+      ws.addImage(companyLogoImgId, {
+        tl: { col: 11.15, row: 0.1 },
+        ext: { width: 140, height: 46 },
+      });
+    }
 
     ws.mergeCells('A3:L3');
     ws.getCell('A3').value = 'PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (NGÀY / TUẦN / THÁNG)';
@@ -1654,13 +1695,17 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     const noteDir = stickyBadge(modal.querySelector('#kv2-note-dir')?.checked, 'Ký CHT');
     const noteEmp = stickyBadge(modal.querySelector('#kv2-note-emp')?.checked, 'Ký NL');
 
+    const companyLogo = getCompanyLogoDataUrl(mgr);
     const empPagesHtml = employees.map((emp) => {
       const form = periodObj.personalForms[emp.id];
       const st = computeKpiV2FormStats(form);
       const empSig = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
       return `
         <div style="page-break-before: always; font-family:'Times New Roman',serif; font-size:11pt; color:#111;">
-          <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
+            ${companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:42px; max-width:140px; object-fit:contain;">` : ''}
+          </div>
           <h3 style="text-align:center; margin:8px 0 4px 0;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml(periodObj.periodType.toUpperCase())})</h3>
           <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:10.5pt;">
             <div>
