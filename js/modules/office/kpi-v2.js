@@ -169,6 +169,66 @@ export function computeKpiV2FormStats(form) {
   };
 }
 
+async function prepareTightSignatureImage(dataUrl, maxW, maxH) {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return { dataUrl, width: maxW, height: maxH, ext: 'png' };
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const nw = img.naturalWidth || maxW;
+      const nh = img.naturalHeight || maxH;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = nw;
+        canvas.height = nh;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const { data } = ctx.getImageData(0, 0, nw, nh);
+        let minX = nw, minY = nh, maxX = -1, maxY = -1;
+        for (let y = 0; y < nh; y++) {
+          for (let x = 0; x < nw; x++) {
+            const idx = (y * nw + x) * 4;
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2], a = data[idx + 3];
+            if (a > 15 && (r < 245 || g < 245 || b < 245)) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX >= minX && maxY >= minY) {
+          const pad = 2;
+          const sx = Math.max(0, minX - pad);
+          const sy = Math.max(0, minY - pad);
+          const sw = Math.min(nw - sx, (maxX - minX + 1) + pad * 2);
+          const sh = Math.min(nh - sy, (maxY - minY + 1) + pad * 2);
+          const outCanvas = document.createElement('canvas');
+          outCanvas.width = sw;
+          outCanvas.height = sh;
+          outCanvas.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+          const scale = Math.min(maxW / sw, maxH / sh);
+          resolve({
+            dataUrl: outCanvas.toDataURL('image/png'),
+            width: Math.max(10, Math.round(sw * scale)),
+            height: Math.max(10, Math.round(sh * scale)),
+            ext: 'png',
+          });
+          return;
+        }
+      } catch (_) {}
+      const scale = Math.min(maxW / nw, maxH / nh);
+      resolve({
+        dataUrl,
+        width: Math.max(10, Math.round(nw * scale)),
+        height: Math.max(10, Math.round(nh * scale)),
+        ext: dataUrl.includes('image/png') ? 'png' : 'jpeg',
+      });
+    };
+    img.onerror = () => resolve({ dataUrl, width: maxW, height: maxH, ext: 'png' });
+    img.src = dataUrl;
+  });
+}
+
 async function fitImageSizeFromDataUrl(dataUrl, maxW, maxH) {
   if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return { width: maxW, height: maxH };
   return new Promise((resolve) => {
@@ -1366,11 +1426,10 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   sigSum.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
   if (sig.directorSig && String(sig.directorSig).startsWith('data:image/')) {
     try {
-      const ext = sig.directorSig.includes('image/png') ? 'png' : 'jpeg';
-      const imgId = wb.addImage({ base64: sig.directorSig, extension: ext });
-      const sumSigDim = await fitImageSizeFromDataUrl(sig.directorSig, 120, 56);
-      const sumSigCol = calcCenterCol(sumColWidths, 7, 9, sumSigDim.width);
-      wsSum.addImage(imgId, { tl: { col: sumSigCol, row: sigSum.number + 0.35 }, ext: sumSigDim });
+      const tightSumSig = await prepareTightSignatureImage(sig.directorSig, 120, 56);
+      const imgId = wb.addImage({ base64: tightSumSig.dataUrl, extension: tightSumSig.ext });
+      const sumSigCol = calcCenterCol(sumColWidths, 7, 9, tightSumSig.width);
+      wsSum.addImage(imgId, { tl: { col: sumSigCol, row: sigSum.number + 0.35 }, ext: { width: tightSumSig.width, height: tightSumSig.height } });
     } catch (_) {}
   }
   wsSum.addRow([]);
@@ -1388,7 +1447,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     if (typeof mgr.getEmployeeSignature === 'function') uniqueSigs.add(mgr.getEmployeeSignature(emp));
   });
   await Promise.all([...uniqueSigs].filter((s) => s && String(s).startsWith('data:image/')).map(async (s) => {
-    sigSizeCache.set(s, await fitImageSizeFromDataUrl(s, 120, 56));
+    sigSizeCache.set(s, await prepareTightSignatureImage(s, 120, 56));
   }));
 
   employees.forEach((emp) => {
@@ -1713,14 +1772,13 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
       if (sc.img && String(sc.img).startsWith('data:image/')) {
         try {
-          const ext = sc.img.includes('image/png') ? 'png' : 'jpeg';
-          const imgId = wb.addImage({ base64: sc.img, extension: ext });
-          const dim = sigSizeCache.get(sc.img) || { width: 110, height: 52 };
-          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, dim.width);
-          const rowOff = Math.max(0.1, ((4 * rowHpx - dim.height) / 2) / rowHpx);
+          const tight = sigSizeCache.get(sc.img) || { dataUrl: sc.img, width: 110, height: 52, ext: sc.img.includes('image/png') ? 'png' : 'jpeg' };
+          const imgId = wb.addImage({ base64: tight.dataUrl, extension: tight.ext });
+          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, tight.width);
+          const rowOff = Math.max(0.1, ((4 * rowHpx - tight.height) / 2) / rowHpx);
           ws.addImage(imgId, {
             tl: { col: tlCol, row: curRow + rowOff },
-            ext: dim,
+            ext: { width: tight.width, height: tight.height },
           });
         } catch (_) {}
       }
