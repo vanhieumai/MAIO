@@ -4398,9 +4398,43 @@ class App {
           module: 'office',
           moduleLabel: 'Văn phòng',
           title: `KPI Tháng ${m}/${y}`,
-          subtitle: 'Đánh giá KPI tháng chưa hoàn thành',
+          subtitle: 'Đánh giá KPI Mẫu 1 chưa hoàn thành',
           statusText: 'Đang làm',
           action: { type: 'office-kpi-month', ym },
+        });
+      }
+    });
+    const kv2 = oData.kpiV2 || {};
+    Object.entries(kv2.monthPeriods || {}).forEach(([ym, pRec]) => {
+      if (pRec?.status === 'draft') {
+        const [y, m] = ym.split('-');
+        const forms = Object.values(pRec.personalForms || {});
+        const doneCount = forms.filter((f) => Boolean(f?.submitted) || (f?.items || []).some((x) => String(x?.title || '').trim() !== '')).length;
+        items.push({
+          id: `office-kv2m-${ym}`,
+          module: 'office',
+          moduleLabel: 'Văn phòng',
+          title: `KPI Tháng ${m}/${y} (Mẫu 2)`,
+          subtitle: `Đã nộp ${doneCount}/${forms.length || 0} cán bộ • ${pRec.deptName || 'Ban ĐHDA'}`,
+          statusText: 'Đang nhập',
+          searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Thang ${m}/${y} Mau 2`,
+          action: { type: 'office-kpiv2-month', ym },
+        });
+      }
+    });
+    Object.entries(kv2.weekPeriods || {}).forEach(([wk, pRec]) => {
+      if (pRec?.status === 'draft') {
+        const fromVn = pRec.fromDate ? pRec.fromDate.split('-').reverse().join('/') : wk;
+        const toVn = pRec.toDate ? pRec.toDate.split('-').reverse().join('/') : '';
+        items.push({
+          id: `office-kv2w-${wk}`,
+          module: 'office',
+          moduleLabel: 'Văn phòng',
+          title: `KPI Tuần ${fromVn}${toVn ? ` - ${toVn}` : ''} (Mẫu 2)`,
+          subtitle: `Chỉ huy trưởng • ${pRec.deptLead || pRec.deptName || ''}`,
+          statusText: 'Đang nhập',
+          searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Tuan ${fromVn} ${toVn} Mau 2`,
+          action: { type: 'office-kpiv2-week', weekStart: wk },
         });
       }
     });
@@ -4457,12 +4491,28 @@ class App {
       officeManager.selectedMonth = act.ym;
       this.switchView('office');
     } else if (act.type === 'office-kpi-week') {
-      officeManager.currentTab = 'kpi-week';
+      officeManager.currentTab = 'kpi';
+      officeManager.kpiTemplate = 'v1';
+      officeManager.kpiV1Mode = 'week';
       officeManager.selectedWeekId = act.weekId;
       this.switchView('office');
     } else if (act.type === 'office-kpi-month') {
-      officeManager.currentTab = 'kpi-month';
+      officeManager.currentTab = 'kpi';
+      officeManager.kpiTemplate = 'v1';
+      officeManager.kpiV1Mode = 'month';
       officeManager.selectedKpiMonth = act.ym;
+      this.switchView('office');
+    } else if (act.type === 'office-kpiv2-month') {
+      officeManager.currentTab = 'kpi';
+      officeManager.kpiTemplate = 'v2';
+      officeManager.kpiV2Mode = 'month';
+      officeManager.selectedKpiV2Month = act.ym;
+      this.switchView('office');
+    } else if (act.type === 'office-kpiv2-week') {
+      officeManager.currentTab = 'kpi';
+      officeManager.kpiTemplate = 'v2';
+      officeManager.kpiV2Mode = 'week';
+      officeManager.selectedKpiV2WeekStart = act.weekStart;
       this.switchView('office');
     } else if (act.type === 'finance-campaign') {
       financeManager.activeMainTab = 'fund';
