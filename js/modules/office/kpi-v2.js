@@ -1,0 +1,1357 @@
+/**
+ * MAIO Office — KPI Mẫu 2
+ * - Kỳ Tháng: Cán bộ Ban + Chỉ huy trưởng (Phiếu KPI cá nhân + Tổng hợp bộ phận)
+ * - Kỳ Tuần: Chỉ huy trưởng (Phiếu KPI cá nhân + Tổng hợp bộ phận)
+ * - Hỗ trợ nhập file KPI thô (.xlsx) chỉ gồm Mục I, II, III để gán vào cán bộ đang chọn
+ * - Hỗ trợ xuất Excel (.xlsx) và Xuất PDF kèm Thành phần ký + Sticky Note giống KPI Mẫu 1
+ */
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function currentMonthIso() {
+  return todayIso().slice(0, 7);
+}
+
+function getDaysInMonth(ym) {
+  const [y, m] = String(ym || currentMonthIso()).split('-').map(Number);
+  if (!y || !m) return 30;
+  return new Date(y, m, 0).getDate();
+}
+
+function fmtDateVN(iso) {
+  if (!iso) return '';
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}
+
+function getWeekMondayIso(refIso = todayIso()) {
+  const d = new Date(`${refIso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return refIso;
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function addDaysIso(iso, days) {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  d.setDate(d.getDate() + Number(days || 0));
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function normStr(s) {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+export function isCommanderEmp(emp) {
+  if (!emp) return false;
+  if (emp.id === 'EMP-01') return true;
+  const r = normStr(emp.role || '');
+  return r.includes('chi huy truong') || r.includes('truong ban') || r.includes('cht');
+}
+
+export function getKpiV2Grade(score, isSubmitted = true) {
+  if (!isSubmitted) return 'Chưa nộp';
+  const s = Number(score || 0);
+  if (s >= 95) return 'AA';
+  if (s >= 80) return 'A';
+  if (s >= 70) return 'B';
+  if (s >= 50) return 'C';
+  return 'D';
+}
+
+export function getKpiV2GradeBadgeStyle(grade) {
+  if (grade === 'AA') return 'background:#dcfce7; color:#15803d; border:1px solid #86efac;';
+  if (grade === 'A') return 'background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd;';
+  if (grade === 'B') return 'background:#fef3c7; color:#b45309; border:1px solid #fcd34d;';
+  if (grade === 'C') return 'background:#ffedd5; color:#c2410c; border:1px solid #fdba74;';
+  if (grade === 'D') return 'background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5;';
+  return 'background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;';
+}
+
+export function computeKpiV2FormStats(form) {
+  const items = Array.isArray(form?.items) ? form.items : [];
+  let totalWeight = 0;
+  let completionScore = 0;
+  let lateCount = 0;
+
+  const computedRows = items.map((it) => {
+    const plan = Number(it.plan) || 0;
+    const actual = Number(it.actual) || 0;
+    const weight = Number(it.weight) || 0;
+    const hasTask = Boolean(String(it.title || '').trim()) && plan > 0;
+    const pct = hasTask ? Math.min(actual / plan, 1) : 0;
+    const score = hasTask ? (weight / 100) * pct * 100 : 0;
+    totalWeight += weight;
+    completionScore += score;
+    if (String(it.late || '').trim().toLowerCase() === 'có') lateCount += 1;
+    return {
+      ...it,
+      pct: Math.round(pct * 10000) / 100,
+      score: Math.round(score * 10) / 10,
+    };
+  });
+
+  const errorsCount = Math.max(0, Number(form?.errorsCount) || 0);
+  const absentCount = Math.max(0, Number(form?.absentCount) || 0);
+  const rawAdj = Number(form?.managerAdj) || 0;
+  const managerAdj = Math.max(-10, Math.min(10, rawAdj));
+
+  const completionRounded = Math.round(completionScore * 10) / 10;
+  const formulaScore = Math.max(0, Math.min(100, Math.round((completionRounded - 2 * lateCount - 5 * errorsCount - 2 * absentCount) * 10) / 10));
+  const officialScore = Math.max(0, Math.min(100, Math.round((formulaScore + managerAdj) * 10) / 10));
+  const isWeightValid = Math.abs(totalWeight - 100) < 0.05;
+  const isSubmitted = Boolean(form?.submitted) || items.some((x) => String(x.title || '').trim() !== '');
+  const grade = getKpiV2Grade(officialScore, isSubmitted);
+
+  const nextPlan = Array.isArray(form?.nextPlan) ? form.nextPlan : [];
+  const nextPlanWeight = nextPlan.reduce((s, r) => s + (Number(r.weight) || 0), 0);
+
+  return {
+    computedRows,
+    totalWeight: Math.round(totalWeight * 10) / 10,
+    isWeightValid,
+    completionScore: completionRounded,
+    lateCount,
+    errorsCount,
+    absentCount,
+    formulaScore,
+    managerAdj,
+    officialScore,
+    isSubmitted,
+    grade,
+    nextPlanWeight: Math.round(nextPlanWeight * 10) / 10,
+  };
+}
+
+function createEmptyPersonalForm(emp, period) {
+  return {
+    submitted: false,
+    reportDate: period.toDate || todayIso(),
+    fromDate: period.fromDate || todayIso(),
+    toDate: period.toDate || todayIso(),
+    projectCode: period.projectCode || 'CHC1',
+    directManager: period.directManager || 'Trịnh Thái Toàn',
+    errorsCount: 0,
+    absentCount: 0,
+    managerAdj: 0,
+    managerAdjReason: '',
+    deptHeadNote: '',
+    items: [
+      {
+        title: '',
+        category: 'Chính',
+        unit: '',
+        plan: 1,
+        actual: 1,
+        weight: 100,
+        late: 'Không',
+        attachment: '',
+        note: '',
+      },
+    ],
+    issues: [{ issue: '', cause: '', proposal: '' }],
+    nextPlan: [
+      {
+        title: '',
+        category: 'Chính',
+        unit: '',
+        plan: 1,
+        weight: 100,
+        deadline: '',
+        assigner: '',
+        note: '',
+      },
+    ],
+  };
+}
+
+function parseExcelNumber(val, isPercent = false) {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return 0;
+    if (isPercent && val > 0 && val <= 1.0001) return Math.round(val * 1000) / 10;
+    return val;
+  }
+  const s = String(val ?? '').trim();
+  if (!s) return 0;
+  const hasPct = s.includes('%');
+  const cleaned = s.replace(/%/g, '').replace(/\s+/g, '').replace(/,/g, '.');
+  const n = parseFloat(cleaned);
+  if (!Number.isFinite(n)) return 0;
+  if (isPercent && !hasPct && n > 0 && n <= 1.0001) return Math.round(n * 1000) / 10;
+  return n;
+}
+
+/**
+ * Đọc file KPI thô (.xlsx / .xls) chỉ gồm Mục I, II, III (hoặc cả phiếu mẫu)
+ * và trả về { items, issues, nextPlan }
+ */
+export async function parseRawKpiV2Excel(file) {
+  if (!window.XLSX) throw new Error('Thư viện SheetJS (XLSX) chưa sẵn sàng.');
+  const buf = await file.arrayBuffer();
+  const wb = window.XLSX.read(buf, { type: 'array' });
+  const sheetName =
+    wb.SheetNames.find((n) => normStr(n).includes('phieu kpi')) ||
+    wb.SheetNames[0];
+  const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+
+  let section = ''; // 'I' | 'II' | 'III'
+  let colMap = {};
+  const items = [];
+  const issues = [];
+  const nextPlan = [];
+
+  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+    const r = rows[rIdx] || [];
+    const nonEmpty = r.map((c) => String(c ?? '').trim()).filter(Boolean);
+    if (nonEmpty.length === 0) continue;
+    const joined = normStr(nonEmpty.join(' '));
+
+    // Phát hiện tiêu đề mục
+    if (/^i\.\s*cong viec/.test(joined) || joined.includes('i. cong viec, nhiem vu')) {
+      section = 'I';
+      colMap = {};
+      continue;
+    }
+    if (/^ii\.\s*kho khan/.test(joined) || joined.includes('ii. kho khan, vuong mac')) {
+      section = 'II';
+      colMap = {};
+      continue;
+    }
+    if (/^iii\.\s*ke hoach/.test(joined) || joined.includes('iii. ke hoach cong viec')) {
+      section = 'III';
+      colMap = {};
+      continue;
+    }
+    if (joined.includes('phong nhan su') || joined.includes('nguoi lap') || joined.includes('truong ban dau tu')) {
+      break;
+    }
+
+    // Nếu file thô không có dòng "I. ...", tự nhận diện header bảng
+    if (!section && joined.includes('cong viec') && (joined.includes('trong so') || joined.includes('ke hoach'))) {
+      section = 'I';
+    }
+
+    // Nhận diện dòng tiêu đề cột của từng mục
+    if (section === 'I' && !colMap.detected && joined.includes('cong viec') && (joined.includes('ke hoach') || joined.includes('trong so'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('cong viec') || h.includes('chi tieu')) colMap.title = cIdx;
+        else if (h === 'loai' || h.includes('loai')) colMap.category = cIdx;
+        else if (h.includes('don vi') || h === 'dvt') colMap.unit = cIdx;
+        else if (h.includes('ke hoach')) colMap.plan = cIdx;
+        else if (h.includes('thuc hien')) colMap.actual = cIdx;
+        else if (h.includes('trong so')) colMap.weight = cIdx;
+        else if (h.includes('tre han')) colMap.late = cIdx;
+        else if (h.includes('dinh kem') || h.includes('file')) colMap.attachment = cIdx;
+        else if (h.includes('ghi chu') || h.includes('nguyen nhan')) colMap.note = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    if (section === 'II' && !colMap.detected && (joined.includes('kho khan') || joined.includes('kien nghi'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('kho khan') || h.includes('vuong mac')) colMap.issue = cIdx;
+        else if (h.includes('nguyen nhan')) colMap.cause = cIdx;
+        else if (h.includes('kien nghi') || h.includes('de xuat')) colMap.proposal = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    if (section === 'III' && !colMap.detected && joined.includes('cong viec') && (joined.includes('ke hoach') || joined.includes('trong so'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('cong viec') || h.includes('chi tieu')) colMap.title = cIdx;
+        else if (h === 'loai' || h.includes('loai')) colMap.category = cIdx;
+        else if (h === 'dvt' || h.includes('don vi')) colMap.unit = cIdx;
+        else if (h.includes('ke hoach')) colMap.plan = cIdx;
+        else if (h.includes('trong so')) colMap.weight = cIdx;
+        else if (h.includes('thoi han')) colMap.deadline = cIdx;
+        else if (h.includes('nguoi giao') || h.includes('phoi hop')) colMap.assigner = cIdx;
+        else if (h.includes('ghi chu')) colMap.note = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    // Dừng đọc section khi gặp dòng Cộng
+    if (joined.startsWith('cong') || joined.includes('cong trong so')) {
+      section = '';
+      colMap = {};
+      continue;
+    }
+
+    if (section === 'I' && colMap.detected) {
+      const title = String(r[colMap.title ?? 1] ?? '').trim();
+      if (!title || normStr(title) === 'cong') continue;
+      const catRaw = String(r[colMap.category] ?? 'Chính').trim();
+      const catNorm = normStr(catRaw);
+      const category = catNorm.includes('phat sinh') ? 'Phát sinh' : (catNorm.includes('phu') ? 'Phụ' : 'Chính');
+      const lateRaw = normStr(r[colMap.late]);
+      items.push({
+        title,
+        category,
+        unit: String(r[colMap.unit] ?? '').trim(),
+        plan: parseExcelNumber(r[colMap.plan]),
+        actual: parseExcelNumber(r[colMap.actual]),
+        weight: parseExcelNumber(r[colMap.weight], true),
+        late: lateRaw === 'co' ? 'Có' : 'Không',
+        attachment: String(r[colMap.attachment] ?? '').trim(),
+        note: String(r[colMap.note] ?? '').trim(),
+      });
+    } else if (section === 'II' && colMap.detected) {
+      const issue = String(r[colMap.issue ?? 1] ?? '').trim();
+      const cause = String(r[colMap.cause ?? 3] ?? '').trim();
+      const proposal = String(r[colMap.proposal ?? 9] ?? '').trim();
+      if (issue || cause || proposal) {
+        issues.push({ issue, cause, proposal });
+      }
+    } else if (section === 'III' && colMap.detected) {
+      const title = String(r[colMap.title ?? 1] ?? '').trim();
+      if (!title || normStr(title).startsWith('cong')) continue;
+      const catRaw = String(r[colMap.category] ?? 'Chính').trim();
+      const catNorm = normStr(catRaw);
+      const category = catNorm.includes('phat sinh') ? 'Phát sinh' : (catNorm.includes('phu') ? 'Phụ' : 'Chính');
+      nextPlan.push({
+        title,
+        category,
+        unit: String(r[colMap.unit] ?? '').trim(),
+        plan: parseExcelNumber(r[colMap.plan]),
+        weight: parseExcelNumber(r[colMap.weight], true),
+        deadline: String(r[colMap.deadline] ?? '').trim(),
+        assigner: String(r[colMap.assigner] ?? '').trim(),
+        note: String(r[colMap.note] ?? '').trim(),
+      });
+    }
+  }
+
+  return { items, issues, nextPlan };
+}
+
+export function renderKpiV2Tab(mgr, container) {
+  if (!mgr.data.kpiV2) mgr.data.kpiV2 = { monthPeriods: {}, weekPeriods: {} };
+  if (!mgr.data.kpiV2.monthPeriods) mgr.data.kpiV2.monthPeriods = {};
+  if (!mgr.data.kpiV2.weekPeriods) mgr.data.kpiV2.weekPeriods = {};
+
+  const mode = mgr.kpiV2Mode === 'week' ? 'week' : 'month'; // 'month' (Cán bộ Ban + CHT) | 'week' (Chỉ huy trưởng)
+  const fSettings = mgr.data.settings || {};
+
+  let periodKey = '';
+  let periodObj = null;
+  let allEmployees = [];
+  let targetEmployees = [];
+
+  if (mode === 'month') {
+    const ym = mgr.selectedKpiV2Month || mgr.selectedKpiMonth || currentMonthIso();
+    mgr.selectedKpiV2Month = ym;
+    periodKey = ym;
+    const daysCount = getDaysInMonth(ym);
+    allEmployees = mgr.getEmployeesForMonth(ym);
+    targetEmployees = allEmployees;
+    if (!mgr.data.kpiV2.monthPeriods[ym]) {
+      mgr.data.kpiV2.monthPeriods[ym] = {
+        periodType: 'Tháng',
+        reportDate: `${ym}-${pad2(daysCount)}`,
+        fromDate: `${ym}-01`,
+        toDate: `${ym}-${pad2(daysCount)}`,
+        projectCode: 'CHC1',
+        deptName: fSettings.department || 'Ban ĐHDA Westlake Residential',
+        deptLead: fSettings.signers?.directorName || 'Nguyễn Hiếu Thảo',
+        directManager: fSettings.signers?.deptHeadName || 'Trịnh Thái Toàn',
+        status: 'draft',
+        deptIssues: [{ issue: '', proposal: '' }],
+        personalForms: {},
+      };
+    }
+    periodObj = mgr.data.kpiV2.monthPeriods[ym];
+  } else {
+    const weekStart = mgr.selectedKpiV2WeekStart || getWeekMondayIso(todayIso());
+    mgr.selectedKpiV2WeekStart = weekStart;
+    periodKey = weekStart;
+    const weekEnd = addDaysIso(weekStart, 6);
+    const ym = weekStart.slice(0, 7);
+    allEmployees = mgr.getEmployeesForMonth(ym);
+    const commanders = allEmployees.filter((e) => isCommanderEmp(e));
+    targetEmployees = commanders.length > 0 ? commanders : allEmployees.slice(0, 1);
+    if (!mgr.data.kpiV2.weekPeriods[weekStart]) {
+      mgr.data.kpiV2.weekPeriods[weekStart] = {
+        periodType: 'Tuần',
+        reportDate: weekEnd,
+        fromDate: weekStart,
+        toDate: weekEnd,
+        projectCode: 'CHC1',
+        deptName: fSettings.department || 'Ban ĐHDA Westlake Residential',
+        deptLead: fSettings.signers?.directorName || 'Nguyễn Hiếu Thảo',
+        directManager: fSettings.signers?.deptHeadName || 'Trịnh Thái Toàn',
+        status: 'draft',
+        deptIssues: [{ issue: '', proposal: '' }],
+        personalForms: {},
+      };
+    }
+    periodObj = mgr.data.kpiV2.weekPeriods[weekStart];
+  }
+
+  if (!periodObj.personalForms) periodObj.personalForms = {};
+  if (!Array.isArray(periodObj.deptIssues) || periodObj.deptIssues.length === 0) {
+    periodObj.deptIssues = [{ issue: '', proposal: '' }];
+  }
+  targetEmployees.forEach((emp) => {
+    if (!periodObj.personalForms[emp.id]) {
+      periodObj.personalForms[emp.id] = createEmptyPersonalForm(emp, periodObj);
+    }
+  });
+
+  const activeEmp = targetEmployees.find((e) => e.id === mgr.selectedKpiV2EmpId) || targetEmployees[0] || null;
+  if (activeEmp) mgr.selectedKpiV2EmpId = activeEmp.id;
+  const activeForm = activeEmp ? periodObj.personalForms[activeEmp.id] : null;
+  const activeStats = activeForm ? computeKpiV2FormStats(activeForm) : null;
+
+  const savedMonthKeys = Object.keys(mgr.data.kpiV2.monthPeriods).sort().reverse();
+  const savedWeekKeys = Object.keys(mgr.data.kpiV2.weekPeriods).sort().reverse();
+
+  // Tổng hợp bộ phận
+  const empSummaries = targetEmployees.map((emp, idx) => {
+    const form = periodObj.personalForms[emp.id];
+    const st = computeKpiV2FormStats(form);
+    return { idx: idx + 1, emp, form, st };
+  });
+  const totalCount = empSummaries.length;
+  const notSubmittedCount = empSummaries.filter((x) => !x.st.isSubmitted).length;
+  const avgDeptScore = totalCount > 0
+    ? Math.round((empSummaries.reduce((s, x) => s + (x.st.isSubmitted ? x.st.officialScore : 0), 0) / totalCount) * 10) / 10
+    : 0;
+  const deptGrade = totalCount > 0 ? getKpiV2Grade(avgDeptScore, true) : '—';
+  const totalLateTasks = empSummaries.reduce((s, x) => s + x.st.lateCount, 0);
+  const dist = { AA: 0, A: 0, B: 0, C: 0, D: 0, 'Chưa nộp': 0 };
+  empSummaries.forEach((x) => { dist[x.st.grade] = (dist[x.st.grade] || 0) + 1; });
+
+  const isSaved = periodObj.status === 'saved';
+
+  container.innerHTML = `
+    <div class="office-card">
+      <!-- Toolbar chọn loại kỳ (Tháng: Cán bộ Ban | Tuần: Chỉ huy trưởng) -->
+      <div class="office-toolbar" style="border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 12px;">
+        <div class="office-toolbar-group">
+          <div style="display: inline-flex; background: var(--bg-card-subtle); padding: 3px; border-radius: 8px; border: 1px solid var(--border-color); gap: 4px;">
+            <button type="button" class="button button-sm ${mode === 'month' ? 'button-primary' : 'button-outline'}" id="btn-kpiv2-mode-month" style="border:none;">
+              <i class="fa-solid fa-users"></i> KPI Tháng (Cán bộ Ban)
+            </button>
+            <button type="button" class="button button-sm ${mode === 'week' ? 'button-primary' : 'button-outline'}" id="btn-kpiv2-mode-week" style="border:none;">
+              <i class="fa-solid fa-user-tie"></i> KPI Tuần (Chỉ huy trưởng)
+            </button>
+          </div>
+          ${mode === 'month'
+            ? mgr.renderMonthPickerHtml('kpiv2-month-picker', periodKey, savedMonthKeys)
+            : `
+              <div style="display: inline-flex; align-items: center; gap: 6px;">
+                <label style="font-size:0.78rem; font-weight:700;">Tuần từ:</label>
+                <input type="date" id="inp-kpiv2-week-start" value="${escapeHtml(periodObj.fromDate)}" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px;">
+                <span style="font-size:0.78rem;">→ ${escapeHtml(fmtDateVN(periodObj.toDate))}</span>
+              </div>
+            `}
+          <span class="badge ${isSaved ? 'badge-success' : 'badge-warning'}" style="font-size:0.74rem;">
+            ${isSaved ? 'Đã lưu kỳ' : 'Đang nhập'}
+          </span>
+        </div>
+
+        <div class="office-toolbar-group">
+          <button type="button" id="btn-kpiv2-save-period" class="button button-primary button-sm">
+            <i class="fa-solid fa-floppy-disk"></i> Lưu kỳ KPI
+          </button>
+          <button type="button" id="btn-kpiv2-export-excel" class="button button-sm" style="background:#059669; color:#fff;">
+            <i class="fa-solid fa-file-excel"></i> Xuất Excel Mẫu 2
+          </button>
+          <button type="button" id="btn-kpiv2-export-pdf" class="button button-sm" style="background:#dc2626; color:#fff;">
+            <i class="fa-solid fa-file-pdf"></i> Xuất PDF (${totalCount})
+          </button>
+        </div>
+      </div>
+
+      <!-- Lịch sử kỳ nhanh -->
+      ${(mode === 'month' ? savedMonthKeys : savedWeekKeys).length > 0 ? `
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+          <span style="font-size:0.76rem; color:var(--text-muted); font-weight:600;">Các kỳ đã tạo:</span>
+          ${(mode === 'month' ? savedMonthKeys : savedWeekKeys).slice(0, 8).map((k) => {
+            const p = mode === 'month' ? mgr.data.kpiV2.monthPeriods[k] : mgr.data.kpiV2.weekPeriods[k];
+            const label = mode === 'month' ? `Tháng ${k.split('-')[1]}/${k.split('-')[0]}` : `${fmtDateVN(p?.fromDate)} - ${fmtDateVN(p?.toDate)}`;
+            const active = k === periodKey;
+            return `<button type="button" class="button button-sm ${active ? 'button-primary' : 'button-outline'} btn-kpiv2-pick-period" data-pkey="${escapeHtml(k)}" style="padding:2px 9px; font-size:0.74rem;">${escapeHtml(label)}</button>`;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      <!-- PHẦN 1: BẢNG TỔNG HỢP BỘ PHẬN -->
+      <div style="text-align: center; margin-bottom: 10px;">
+        <div style="font-weight: 800; font-size: 0.98rem; color: var(--text-main);">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI (MẪU 2)</div>
+        <div style="font-size: 0.8rem; color: var(--text-muted);">
+          Loại kỳ: <strong>${escapeHtml(periodObj.periodType)}</strong> • Kỳ đánh giá: Từ ngày <strong>${escapeHtml(fmtDateVN(periodObj.fromDate))}</strong> đến ngày <strong>${escapeHtml(fmtDateVN(periodObj.toDate))}</strong>
+        </div>
+      </div>
+
+      <div class="office-grid-2" style="margin-bottom: 12px; padding: 10px 12px; background: var(--bg-card-subtle); border-radius: 8px;">
+        <div class="office-field-group">
+          <label>Tên Bộ phận / Khối</label>
+          <input type="text" id="inp-kpiv2-dept-name" value="${escapeHtml(periodObj.deptName || '')}">
+        </div>
+        <div class="office-field-group">
+          <label>Lãnh đạo phụ trách / Chỉ huy trưởng</label>
+          <input type="text" id="inp-kpiv2-dept-lead" value="${escapeHtml(periodObj.deptLead || '')}">
+        </div>
+        <div class="office-field-group">
+          <label>Kỳ đánh giá (Từ ngày – Đến ngày)</label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+            <input type="date" id="inp-kpiv2-from" value="${escapeHtml(periodObj.fromDate)}">
+            <input type="date" id="inp-kpiv2-to" value="${escapeHtml(periodObj.toDate)}">
+          </div>
+        </div>
+        <div class="office-field-group">
+          <label>Mã Dự án / Quản lý trực tiếp</label>
+          <div style="display:grid; grid-template-columns:110px 1fr; gap:6px;">
+            <input type="text" id="inp-kpiv2-prj" value="${escapeHtml(periodObj.projectCode || 'CHC1')}" placeholder="CHC1">
+            <input type="text" id="inp-kpiv2-mgr" value="${escapeHtml(periodObj.directManager || '')}" placeholder="Quản lý trực tiếp">
+          </div>
+        </div>
+      </div>
+
+      <div class="att-table-wrap" style="margin-bottom: 12px;">
+        <table class="kpi-table">
+          <thead>
+            <tr>
+              <th style="width: 44px;">STT</th>
+              <th>Họ và tên</th>
+              <th>Chức danh</th>
+              <th style="width: 90px;">Mã NV</th>
+              <th style="width: 110px;">Dự án</th>
+              <th style="width: 110px;">Điểm CT</th>
+              <th style="width: 96px;">Xếp loại</th>
+              <th style="width: 90px;">Trễ hạn</th>
+              <th>Nhận xét của Trưởng bộ phận</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${empSummaries.map(({ idx, emp, form, st }) => {
+              const isSel = emp.id === activeEmp?.id;
+              return `
+                <tr class="kpiv2-emp-row" data-emp-id="${escapeHtml(emp.id)}" style="cursor: pointer; ${isSel ? 'background: rgba(37,99,235,0.09);' : ''}">
+                  <td style="text-align: center; font-weight: 700;">${idx}</td>
+                  <td><strong>${escapeHtml(emp.name)}</strong></td>
+                  <td>${escapeHtml(emp.role || '')}</td>
+                  <td style="text-align: center;">${escapeHtml(emp.id)}</td>
+                  <td style="text-align: center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
+                  <td style="text-align: center; font-weight: 800; color: var(--primary);">${st.isSubmitted ? st.officialScore.toFixed(1) : '—'}</td>
+                  <td style="text-align: center;"><span class="badge" style="${getKpiV2GradeBadgeStyle(st.grade)}">${escapeHtml(st.grade)}</span></td>
+                  <td style="text-align: center; color:${st.lateCount > 0 ? '#dc2626' : 'inherit'}; font-weight:700;">${st.lateCount}</td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-dept-note" data-emp-id="${escapeHtml(emp.id)}" value="${escapeHtml(form.deptHeadNote || '')}" placeholder="Nhận xét..."></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Thống kê cấp Bộ phận (Mục II Tổng hợp) -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px;">
+        <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+          <div style="font-size: 0.72rem; color: var(--text-muted);">Tổng nhân sự / Chưa nộp</div>
+          <div style="font-size: 0.96rem; font-weight: 800;">${totalCount} người <span style="color:#dc2626; font-size:0.8rem;">(${notSubmittedCount} chưa nộp)</span></div>
+        </div>
+        <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+          <div style="font-size: 0.72rem; color: var(--text-muted);">Điểm BQ Bộ phận</div>
+          <div style="font-size: 0.96rem; font-weight: 800; color: var(--primary);">${avgDeptScore.toFixed(1)} <span class="badge" style="${getKpiV2GradeBadgeStyle(deptGrade)}">${deptGrade}</span></div>
+        </div>
+        <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+          <div style="font-size: 0.72rem; color: var(--text-muted);">Tổng việc tồn / trễ hạn</div>
+          <div style="font-size: 0.96rem; font-weight: 800; color: ${totalLateTasks > 0 ? '#dc2626' : '#059669'};">${totalLateTasks} việc</div>
+        </div>
+        <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
+          <div style="font-size: 0.72rem; color: var(--text-muted);">Phân bổ xếp loại</div>
+          <div style="font-size: 0.76rem; font-weight: 700;">AA:${dist.AA} | A:${dist.A} | B:${dist.B} | C:${dist.C} | D:${dist.D} | CN:${dist['Chưa nộp']}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHẦN 2: PHIẾU KPI CÁ NHÂN -->
+    ${activeEmp && activeForm && activeStats ? `
+      <div class="office-card" style="margin-top: 14px;">
+        <div class="office-toolbar" style="border-bottom: 1px solid var(--border-color); padding-bottom: 10px; margin-bottom: 12px;">
+          <div>
+            <h3 style="margin: 0; font-size: 0.98rem;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml(periodObj.periodType.toUpperCase())})</h3>
+            <div style="font-size: 0.78rem; color: var(--text-muted);">
+              Cán bộ: <strong>${escapeHtml(activeEmp.name)}</strong> (${escapeHtml(activeEmp.role || '')}) • Kỳ: <strong>${escapeHtml(fmtDateVN(activeForm.fromDate))} – ${escapeHtml(fmtDateVN(activeForm.toDate))}</strong>
+            </div>
+          </div>
+          <div class="office-toolbar-group">
+            <label style="font-size: 0.78rem; font-weight: 600;">Cán bộ:</label>
+            <select id="sel-kpiv2-emp" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
+              ${targetEmployees.map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === activeEmp.id ? 'selected' : ''}>${escapeHtml(e.name)} (${escapeHtml(e.role || '')})</option>`).join('')}
+            </select>
+            <input type="file" id="inp-kpiv2-raw-excel" accept=".xlsx,.xls" style="display: none;">
+            <button type="button" id="btn-kpiv2-import-raw" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Upload file Excel KPI thô (chỉ gồm Mục I, II, III) để gán cho cán bộ đang chọn">
+              <i class="fa-solid fa-file-import"></i> Nhập KPI thô (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        <!-- Thông tin đầu phiếu & Bảng tính điểm chuẩn Mẫu 2 -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 12px;">
+          <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; font-size: 0.8rem; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Ngày báo cáo</label>
+              <input type="date" class="form-control kpiv2-pfield" data-pfield="reportDate" value="${escapeHtml(activeForm.reportDate)}">
+            </div>
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">QL trực tiếp</label>
+              <input type="text" class="form-control kpiv2-pfield" data-pfield="directManager" value="${escapeHtml(activeForm.directManager)}">
+            </div>
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Từ ngày</label>
+              <input type="date" class="form-control kpiv2-pfield" data-pfield="fromDate" value="${escapeHtml(activeForm.fromDate)}">
+            </div>
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Đến ngày</label>
+              <input type="date" class="form-control kpiv2-pfield" data-pfield="toDate" value="${escapeHtml(activeForm.toDate)}">
+            </div>
+            <div style="grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; padding-top:4px;">
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
+                <input type="checkbox" id="chk-kpiv2-submitted" ${activeStats.isSubmitted ? 'checked' : ''}> Đã nộp phiếu KPI
+              </label>
+              <span style="font-weight:700; color:${activeStats.isWeightValid ? '#059669' : '#dc2626'};">
+                Tổng trọng số: ${activeStats.totalWeight}% (${activeStats.isWeightValid ? 'Đủ 100%' : 'Phải đủ 100%'})
+              </span>
+            </div>
+          </div>
+
+          <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; font-size: 0.79rem; display: grid; grid-template-columns: 1fr 90px; gap: 5px 10px; align-items: center;">
+            <span>Điểm hoàn thành (Σ trọng số × % TH):</span>
+            <strong style="text-align:right;">${activeStats.completionScore.toFixed(1)}</strong>
+            <span>Số việc trễ hạn (−2đ/việc):</span>
+            <strong style="text-align:right; color:${activeStats.lateCount > 0 ? '#dc2626' : 'inherit'};">${activeStats.lateCount} (−${activeStats.lateCount * 2}đ)</strong>
+            <span>Số lỗi chưa đạt (−5đ/lỗi):</span>
+            <input type="number" min="0" class="form-control kpiv2-pnum" data-pfield="errorsCount" value="${activeStats.errorsCount}" style="height:26px; text-align:right;">
+            <span>Vắng giao ban (−2đ/lần):</span>
+            <input type="number" min="0" class="form-control kpiv2-pnum" data-pfield="absentCount" value="${activeStats.absentCount}" style="height:26px; text-align:right;">
+            <span>Quản lý điều chỉnh (±10đ):</span>
+            <input type="number" min="-10" max="10" step="0.5" class="form-control kpiv2-pnum" data-pfield="managerAdj" value="${activeStats.managerAdj}" style="height:26px; text-align:right;">
+            <strong style="color:var(--primary);">ĐIỂM CHÍNH THỨC / XẾP LOẠI:</strong>
+            <div style="text-align:right; font-weight:800; font-size:0.92rem; color:var(--primary);">
+              ${activeStats.officialScore.toFixed(1)} <span class="badge" style="${getKpiV2GradeBadgeStyle(activeStats.grade)}">${activeStats.grade}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- MỤC I -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0;">
+          <strong style="font-size:0.86rem; color:var(--primary);">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</strong>
+          <button type="button" id="btn-kpiv2-add-item" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+        </div>
+        <div class="att-table-wrap" style="margin-bottom: 12px;">
+          <table class="kpi-table" style="min-width: 960px;">
+            <thead>
+              <tr>
+                <th style="width:38px;">STT</th>
+                <th>Công việc / chỉ tiêu</th>
+                <th style="width:92px;">Loại</th>
+                <th style="width:82px;">ĐVT</th>
+                <th style="width:78px;">Kế hoạch</th>
+                <th style="width:78px;">Thực hiện</th>
+                <th style="width:78px;">Trọng số %</th>
+                <th style="width:72px;">% TH</th>
+                <th style="width:64px;">Điểm</th>
+                <th style="width:78px;">Trễ hạn</th>
+                <th style="width:140px;">Ghi chú</th>
+                <th style="width:42px;">Xóa</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${activeStats.computedRows.map((row, idx) => `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="title" value="${escapeHtml(row.title || '')}" placeholder="Nhập tên công việc..."></td>
+                  <td>
+                    <select class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="category">
+                      <option value="Chính" ${row.category === 'Chính' ? 'selected' : ''}>Chính</option>
+                      <option value="Phụ" ${row.category === 'Phụ' ? 'selected' : ''}>Phụ</option>
+                      <option value="Phát sinh" ${row.category === 'Phát sinh' ? 'selected' : ''}>Phát sinh</option>
+                    </select>
+                  </td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(row.unit || '')}"></td>
+                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="plan" value="${Number(row.plan) || 0}"></td>
+                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="actual" value="${Number(row.actual) || 0}"></td>
+                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}"></td>
+                  <td style="text-align:center; font-weight:600;">${row.pct.toFixed(1)}%</td>
+                  <td style="text-align:center; font-weight:700; color:var(--primary);">${row.score.toFixed(1)}</td>
+                  <td>
+                    <select class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="late">
+                      <option value="Không" ${row.late !== 'Có' ? 'selected' : ''}>Không</option>
+                      <option value="Có" ${row.late === 'Có' ? 'selected' : ''}>Có</option>
+                    </select>
+                  </td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(row.note || '')}"></td>
+                  <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-item" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- MỤC II -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0;">
+          <strong style="font-size:0.86rem; color:var(--primary);">II. KHÓ KHĂN, VƯỚNG MẮC; ĐỀ XUẤT KIẾN NGHỊ</strong>
+          <button type="button" id="btn-kpiv2-add-issue" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+        </div>
+        <div class="att-table-wrap" style="margin-bottom: 12px;">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width:42px;">STT</th>
+                <th>Khó khăn, vướng mắc phát sinh</th>
+                <th>Nguyên nhân tồn tại vướng mắc</th>
+                <th>Kiến nghị</th>
+                <th style="width:42px;">Xóa</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(activeForm.issues || []).map((iss, idx) => `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-issue-inp" data-idx="${idx}" data-field="issue" value="${escapeHtml(iss.issue || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-issue-inp" data-idx="${idx}" data-field="cause" value="${escapeHtml(iss.cause || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-issue-inp" data-idx="${idx}" data-field="proposal" value="${escapeHtml(iss.proposal || '')}"></td>
+                  <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-issue" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- MỤC III -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0;">
+          <strong style="font-size:0.86rem; color:var(--primary);">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (Tổng trọng số dự kiến: ${activeStats.nextPlanWeight}%)</strong>
+          <button type="button" id="btn-kpiv2-add-next" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+        </div>
+        <div class="att-table-wrap">
+          <table class="kpi-table" style="min-width: 860px;">
+            <thead>
+              <tr>
+                <th style="width:38px;">STT</th>
+                <th>Công việc / chỉ tiêu</th>
+                <th style="width:92px;">Loại</th>
+                <th style="width:82px;">ĐVT</th>
+                <th style="width:78px;">Kế hoạch</th>
+                <th style="width:86px;">Trọng số %</th>
+                <th style="width:110px;">Thời hạn</th>
+                <th style="width:120px;">Người giao / PH</th>
+                <th>Ghi chú</th>
+                <th style="width:42px;">Xóa</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(activeForm.nextPlan || []).map((np, idx) => `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="title" value="${escapeHtml(np.title || '')}"></td>
+                  <td>
+                    <select class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="category">
+                      <option value="Chính" ${np.category === 'Chính' ? 'selected' : ''}>Chính</option>
+                      <option value="Phụ" ${np.category === 'Phụ' ? 'selected' : ''}>Phụ</option>
+                      <option value="Phát sinh" ${np.category === 'Phát sinh' ? 'selected' : ''}>Phát sinh</option>
+                    </select>
+                  </td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(np.unit || '')}"></td>
+                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="plan" value="${Number(np.plan) || 0}"></td>
+                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(np.deadline || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="assigner" value="${escapeHtml(np.assigner || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(np.note || '')}"></td>
+                  <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-next" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    ` : ''}
+  `;
+
+  // Bind events
+  const rerender = () => renderKpiV2Tab(mgr, container);
+  container.querySelector('#btn-kpiv2-mode-month')?.addEventListener('click', () => {
+    mgr.kpiV2Mode = 'month';
+    rerender();
+  });
+  container.querySelector('#btn-kpiv2-mode-week')?.addEventListener('click', () => {
+    mgr.kpiV2Mode = 'week';
+    rerender();
+  });
+  if (mode === 'month') {
+    mgr.bindMonthPickerEvents(container, 'kpiv2-month-picker', savedMonthKeys, (newYm) => {
+      mgr.selectedKpiV2Month = newYm;
+      rerender();
+    });
+  } else {
+    container.querySelector('#inp-kpiv2-week-start')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val) {
+        mgr.selectedKpiV2WeekStart = val;
+        rerender();
+      }
+    });
+  }
+
+  container.querySelectorAll('.btn-kpiv2-pick-period').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pk = btn.getAttribute('data-pkey');
+      if (mode === 'month') mgr.selectedKpiV2Month = pk;
+      else mgr.selectedKpiV2WeekStart = pk;
+      rerender();
+    });
+  });
+
+  const bindPeriodField = (sel, field) => {
+    container.querySelector(sel)?.addEventListener('change', (e) => {
+      periodObj[field] = e.target.value;
+      mgr.saveLocal();
+      rerender();
+    });
+  };
+  bindPeriodField('#inp-kpiv2-dept-name', 'deptName');
+  bindPeriodField('#inp-kpiv2-dept-lead', 'deptLead');
+  bindPeriodField('#inp-kpiv2-from', 'fromDate');
+  bindPeriodField('#inp-kpiv2-to', 'toDate');
+  bindPeriodField('#inp-kpiv2-prj', 'projectCode');
+  bindPeriodField('#inp-kpiv2-mgr', 'directManager');
+
+  container.querySelectorAll('.kpiv2-dept-note').forEach((inp) => {
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('change', (e) => {
+      const eid = inp.getAttribute('data-emp-id');
+      if (eid && periodObj.personalForms[eid]) {
+        periodObj.personalForms[eid].deptHeadNote = e.target.value;
+        mgr.saveLocal();
+      }
+    });
+  });
+
+  container.querySelectorAll('.kpiv2-emp-row').forEach((tr) => {
+    tr.addEventListener('click', () => {
+      mgr.selectedKpiV2EmpId = tr.getAttribute('data-emp-id');
+      rerender();
+    });
+  });
+
+  container.querySelector('#sel-kpiv2-emp')?.addEventListener('change', (e) => {
+    mgr.selectedKpiV2EmpId = e.target.value;
+    rerender();
+  });
+
+  container.querySelector('#btn-kpiv2-save-period')?.addEventListener('click', () => {
+    periodObj.status = 'saved';
+    mgr.saveLocal();
+    mgr.showToast('Đã lưu kỳ KPI Mẫu 2!', 'success');
+    rerender();
+  });
+
+  // Upload file KPI thô (.xlsx)
+  const rawInput = container.querySelector('#inp-kpiv2-raw-excel');
+  container.querySelector('#btn-kpiv2-import-raw')?.addEventListener('click', () => rawInput?.click());
+  rawInput?.addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f || !activeForm) return;
+    try {
+      const parsed = await parseRawKpiV2Excel(f);
+      if (parsed.items.length === 0 && parsed.issues.length === 0 && parsed.nextPlan.length === 0) {
+        mgr.showToast('Không tìm thấy dữ liệu Mục I, II, III trong file Excel.', 'warning');
+        return;
+      }
+      if (parsed.items.length > 0) activeForm.items = parsed.items;
+      if (parsed.issues.length > 0) activeForm.issues = parsed.issues;
+      if (parsed.nextPlan.length > 0) activeForm.nextPlan = parsed.nextPlan;
+      activeForm.submitted = true;
+      mgr.saveLocal();
+      mgr.showToast(`Đã nạp KPI thô cho ${activeEmp.name} (${parsed.items.length} việc Mục I, ${parsed.nextPlan.length} việc Mục III)!`, 'success');
+      rerender();
+    } catch (err) {
+      mgr.showToast(`Lỗi đọc file KPI thô: ${err.message}`, 'error');
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  if (activeForm) {
+    container.querySelector('#chk-kpiv2-submitted')?.addEventListener('change', (e) => {
+      activeForm.submitted = Boolean(e.target.checked);
+      mgr.saveLocal();
+      rerender();
+    });
+    container.querySelectorAll('.kpiv2-pfield').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const f = inp.getAttribute('data-pfield');
+        if (f) {
+          activeForm[f] = e.target.value;
+          mgr.saveLocal();
+          rerender();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-pnum').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const f = inp.getAttribute('data-pfield');
+        if (f) {
+          activeForm[f] = Number(e.target.value) || 0;
+          mgr.saveLocal();
+          rerender();
+        }
+      });
+    });
+
+    container.querySelector('#btn-kpiv2-add-item')?.addEventListener('click', () => {
+      activeForm.items.push({ title: '', category: 'Chính', unit: '', plan: 1, actual: 1, weight: 0, late: 'Không', attachment: '', note: '' });
+      activeForm.submitted = true;
+      mgr.saveLocal();
+      rerender();
+    });
+    container.querySelectorAll('.kpiv2-item-inp').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const f = inp.getAttribute('data-field');
+        if (activeForm.items[idx] && f) {
+          activeForm.items[idx][f] = e.target.value;
+          activeForm.submitted = true;
+          mgr.saveLocal();
+          if (f === 'late') rerender();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-item-num').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const f = inp.getAttribute('data-field');
+        if (activeForm.items[idx] && f) {
+          activeForm.items[idx][f] = Number(e.target.value) || 0;
+          activeForm.submitted = true;
+          mgr.saveLocal();
+          rerender();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-del-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        activeForm.items.splice(idx, 1);
+        mgr.saveLocal();
+        rerender();
+      });
+    });
+
+    container.querySelector('#btn-kpiv2-add-issue')?.addEventListener('click', () => {
+      if (!Array.isArray(activeForm.issues)) activeForm.issues = [];
+      activeForm.issues.push({ issue: '', cause: '', proposal: '' });
+      mgr.saveLocal();
+      rerender();
+    });
+    container.querySelectorAll('.kpiv2-issue-inp').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const f = inp.getAttribute('data-field');
+        if (activeForm.issues[idx] && f) {
+          activeForm.issues[idx][f] = e.target.value;
+          mgr.saveLocal();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-del-issue').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        activeForm.issues.splice(idx, 1);
+        mgr.saveLocal();
+        rerender();
+      });
+    });
+
+    container.querySelector('#btn-kpiv2-add-next')?.addEventListener('click', () => {
+      if (!Array.isArray(activeForm.nextPlan)) activeForm.nextPlan = [];
+      activeForm.nextPlan.push({ title: '', category: 'Chính', unit: '', plan: 1, weight: 0, deadline: '', assigner: '', note: '' });
+      mgr.saveLocal();
+      rerender();
+    });
+    container.querySelectorAll('.kpiv2-next-inp').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const f = inp.getAttribute('data-field');
+        if (activeForm.nextPlan[idx] && f) {
+          activeForm.nextPlan[idx][f] = e.target.value;
+          mgr.saveLocal();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-next-num').forEach((inp) => {
+      inp.addEventListener('change', (e) => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const f = inp.getAttribute('data-field');
+        if (activeForm.nextPlan[idx] && f) {
+          activeForm.nextPlan[idx][f] = Number(e.target.value) || 0;
+          mgr.saveLocal();
+          rerender();
+        }
+      });
+    });
+    container.querySelectorAll('.kpiv2-del-next').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        activeForm.nextPlan.splice(idx, 1);
+        mgr.saveLocal();
+        rerender();
+      });
+    });
+  }
+
+  container.querySelector('#btn-kpiv2-export-excel')?.addEventListener('click', () => {
+    exportKpiV2Excel(mgr, periodObj, targetEmployees);
+  });
+  container.querySelector('#btn-kpiv2-export-pdf')?.addEventListener('click', () => {
+    openKpiV2PdfModal(mgr, periodObj, targetEmployees);
+  });
+}
+
+export async function exportKpiV2Excel(mgr, periodObj, employees) {
+  if (!window.ExcelJS) {
+    mgr.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+    return;
+  }
+  const wb = new window.ExcelJS.Workbook();
+  const thin = { style: 'thin', color: { argb: 'FF334155' } };
+  const borderAll = { top: thin, left: thin, bottom: thin, right: thin };
+  const fillHdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDEEBF7' } };
+  const fillSec = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDD7EE' } };
+
+  // Sheet 1: TỔNG HỢP BỘ PHẬN
+  const wsSum = wb.addWorksheet('TỔNG HỢP BỘ PHẬN');
+  wsSum.columns = [
+    { width: 6 }, { width: 24 }, { width: 20 }, { width: 12 }, { width: 14 },
+    { width: 14 }, { width: 12 }, { width: 14 }, { width: 30 },
+  ];
+  wsSum.mergeCells('A1:D1');
+  wsSum.getCell('A1').value = 'CÔNG TY CP VNCN E&C';
+  wsSum.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+  wsSum.mergeCells('A3:I3');
+  wsSum.getCell('A3').value = 'BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI';
+  wsSum.getCell('A3').font = { name: 'Times New Roman', size: 13, bold: true };
+  wsSum.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
+
+  wsSum.getCell('B5').value = `Tên Bộ phận / Khối: ${periodObj.deptName || ''}`;
+  wsSum.getCell('F5').value = `Loại kỳ: ${periodObj.periodType || 'Tháng'}`;
+  wsSum.getCell('B6').value = `Lãnh đạo phụ trách: ${periodObj.deptLead || ''}`;
+  wsSum.getCell('F6').value = `Tổng số nhân sự: ${employees.length}`;
+  wsSum.getCell('B7').value = `Kỳ đánh giá: ${fmtDateVN(periodObj.fromDate)} - ${fmtDateVN(periodObj.toDate)}`;
+
+  wsSum.mergeCells('A9:I9');
+  wsSum.getCell('A9').value = 'I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN';
+  wsSum.getCell('A9').fill = fillSec;
+  wsSum.getCell('A9').font = { name: 'Times New Roman', size: 11, bold: true };
+
+  const sumHeaders = ['STT', 'Họ và tên', 'Chức danh', 'Mã NV', 'Phụ trách / Dự án', 'Điểm chính thức', 'Xếp loại', 'Số việc tồn / chậm', 'Nhận xét của Trưởng bộ phận'];
+  const rHdr = wsSum.addRow(sumHeaders);
+  rHdr.eachCell((c) => {
+    c.fill = fillHdr;
+    c.border = borderAll;
+    c.font = { name: 'Times New Roman', size: 10, bold: true };
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+
+  employees.forEach((emp, i) => {
+    const form = periodObj.personalForms[emp.id];
+    const st = computeKpiV2FormStats(form);
+    const r = wsSum.addRow([
+      i + 1,
+      emp.name,
+      emp.role || '',
+      emp.id,
+      form.projectCode || periodObj.projectCode || 'CHC1',
+      st.isSubmitted ? st.officialScore : '',
+      st.grade,
+      st.lateCount,
+      form.deptHeadNote || '',
+    ]);
+    r.eachCell((c, col) => {
+      c.border = borderAll;
+      c.font = { name: 'Times New Roman', size: 10 };
+      c.alignment = { horizontal: [2, 3, 9].includes(col) ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      if (col === 6 && typeof c.value === 'number') c.numFmt = '0.0';
+    });
+  });
+
+  // Các sheet cá nhân
+  employees.forEach((emp) => {
+    const form = periodObj.personalForms[emp.id];
+    const st = computeKpiV2FormStats(form);
+    const safeName = String(emp.name || emp.id).replace(/[\\/*?:[\]]/g, '').slice(0, 30);
+    const ws = wb.addWorksheet(safeName);
+    ws.columns = [
+      { width: 6 }, { width: 34 }, { width: 10 }, { width: 12 }, { width: 10 },
+      { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 22 },
+    ];
+    ws.mergeCells('A1:C1');
+    ws.getCell('A1').value = 'CÔNG TY CP VNCN E&C';
+    ws.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+    ws.mergeCells('A3:K3');
+    ws.getCell('A3').value = `PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${String(periodObj.periodType || 'Tháng').toUpperCase()})`;
+    ws.getCell('A3').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
+
+    ws.getCell('A5').value = `Họ và tên: ${emp.name}`;
+    ws.getCell('E5').value = `Dự án: ${form.projectCode || periodObj.projectCode || 'CHC1'}`;
+    ws.getCell('A6').value = `Chức danh: ${emp.role || ''}`;
+    ws.getCell('E6').value = `QL trực tiếp: ${form.directManager || periodObj.directManager || ''}`;
+    ws.getCell('A7').value = `Kỳ đánh giá: ${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}`;
+    ws.getCell('E7').value = `Điểm chính thức: ${st.officialScore.toFixed(1)} (${st.grade})`;
+
+    const sec1 = ws.addRow(['I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ']);
+    ws.mergeCells(sec1.number, 1, sec1.number, 11);
+    sec1.getCell(1).fill = fillSec;
+    sec1.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+
+    const h1 = ws.addRow(['STT', 'Công việc / chỉ tiêu', 'Loại', 'ĐVT', 'Kế hoạch', 'Thực hiện', 'Trọng số', '% TH', 'Điểm', 'Trễ hạn', 'Ghi chú']);
+    h1.eachCell((c) => {
+      c.fill = fillHdr;
+      c.border = borderAll;
+      c.font = { name: 'Times New Roman', size: 10, bold: true };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    st.computedRows.forEach((row, idx) => {
+      const r = ws.addRow([
+        idx + 1, row.title || '', row.category || 'Chính', row.unit || '',
+        Number(row.plan) || 0, Number(row.actual) || 0, `${Number(row.weight) || 0}%`,
+        `${row.pct.toFixed(1)}%`, row.score, row.late || 'Không', row.note || '',
+      ]);
+      r.eachCell((c, col) => {
+        c.border = borderAll;
+        c.font = { name: 'Times New Roman', size: 10 };
+        c.alignment = { horizontal: col === 2 || col === 11 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      });
+    });
+
+    const sig = mgr.data.settings?.signers || {};
+    ws.addRow([]);
+    const sigR = ws.addRow(['', 'Phòng Nhân sự và Quan hệ công chúng', '', '', 'Trưởng ban Đầu tư và Quản lý dự án', '', '', '', 'Người lập']);
+    sigR.font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.addRow([]);
+    ws.addRow([]);
+    const nameR = ws.addRow(['', sig.hrName || 'Đoàn Thu Thủy', '', '', sig.deptHeadName || 'Trịnh Thái Toàn', '', '', '', emp.name]);
+    nameR.font = { name: 'Times New Roman', size: 10, bold: true };
+  });
+
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `KPI_Mau2_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function openKpiV2PdfModal(mgr, periodObj, employees) {
+  const sig = mgr.data.settings?.signers || {};
+  const hasHrSig = Boolean(sig.hrSig);
+  const hasDeptHeadSig = Boolean(sig.deptHeadSig);
+  const hasDirectorSig = Boolean(sig.directorSig);
+
+  document.getElementById('kpiv2-pdf-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.id = 'kpiv2-pdf-modal';
+  modal.className = 'modal-overlay';
+  modal.style.zIndex = '11500';
+  modal.innerHTML = `
+    <div class="modal-content" style="max-width:580px; width:95%; padding:0; overflow:hidden; background:#fff; color:#0f172a; border-radius:12px;">
+      <div style="padding:14px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0; font-size:1rem; font-weight:700;"><i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Xuất PDF KPI Mẫu 2 (${employees.length} cán bộ)</h3>
+        <button type="button" class="btn-close-kv2pdf" style="background:none; border:none; font-size:1.3rem; cursor:pointer;">&times;</button>
+      </div>
+      <div style="padding:16px 18px; font-size:0.84rem; display:flex; flex-direction:column; gap:12px;">
+        <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;">
+          <div style="font-weight:700; margin-bottom:6px;">Thành phần ký &amp; Sticky Note (giống KPI Mẫu 1)</div>
+          <label style="display:flex; align-items:center; gap:6px; margin-bottom:6px; cursor:pointer;">
+            <input type="checkbox" id="kv2-pdf-include-sig" checked> Chèn chữ ký ảnh đã cài đặt (NS, Trưởng ban ĐT&QLDA, Cán bộ)
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="kv2-note-hr" ${!hasHrSig ? 'checked' : ''}> Sticky Note NS &amp; QHCC
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="kv2-note-dept" ${!hasDeptHeadSig ? 'checked' : ''}> Sticky Note Trưởng ban ĐT&amp;QLDA
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="kv2-note-dir" ${!hasDirectorSig ? 'checked' : ''}> Sticky Note Trưởng ban ĐHDA
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="kv2-note-emp"> Sticky Note Người lập
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="button button-outline btn-close-kv2pdf">Hủy</button>
+          <button type="button" id="kv2-btn-print-now" class="button button-primary"><i class="fa-solid fa-print"></i> Mở bản in PDF</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  modal.querySelectorAll('.btn-close-kv2pdf').forEach((b) => b.addEventListener('click', () => modal.remove()));
+
+  modal.querySelector('#kv2-btn-print-now')?.addEventListener('click', () => {
+    const useImgSig = modal.querySelector('#kv2-pdf-include-sig')?.checked;
+    const stickyBadge = (on, txt) => on ? `<span style="display:inline-block; background:#fef08a; border:1px solid #eab308; padding:1px 6px; font-size:9px; font-weight:700; margin-left:4px;">${txt}</span>` : '';
+    const noteHr = stickyBadge(modal.querySelector('#kv2-note-hr')?.checked, 'Ký NS');
+    const noteDept = stickyBadge(modal.querySelector('#kv2-note-dept')?.checked, 'Ký TB');
+    const noteDir = stickyBadge(modal.querySelector('#kv2-note-dir')?.checked, 'Ký CHT');
+    const noteEmp = stickyBadge(modal.querySelector('#kv2-note-emp')?.checked, 'Ký NL');
+
+    const empPagesHtml = employees.map((emp) => {
+      const form = periodObj.personalForms[emp.id];
+      const st = computeKpiV2FormStats(form);
+      const empSig = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
+      return `
+        <div style="page-break-before: always; font-family:'Times New Roman',serif; font-size:11pt; color:#111;">
+          <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
+          <h3 style="text-align:center; margin:8px 0 4px 0;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml(periodObj.periodType.toUpperCase())})</h3>
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:10.5pt;">
+            <div>
+              <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
+              <div>Chức danh: ${escapeHtml(emp.role || '')}</div>
+              <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(form.fromDate))} – ${escapeHtml(fmtDateVN(form.toDate))}</div>
+            </div>
+            <div>
+              <div>Dự án: ${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</div>
+              <div>QL trực tiếp: ${escapeHtml(form.directManager || periodObj.directManager || '')}</div>
+              <div>Điểm chính thức: <strong>${st.officialScore.toFixed(1)} (${escapeHtml(st.grade)})</strong></div>
+            </div>
+          </div>
+          <table style="width:100%; border-collapse:collapse; font-size:10pt; margin-bottom:10px;">
+            <thead>
+              <tr style="background:#deebf7;">
+                <th style="border:1px solid #333; padding:4px;">STT</th>
+                <th style="border:1px solid #333; padding:4px;">Công việc / chỉ tiêu</th>
+                <th style="border:1px solid #333; padding:4px;">ĐVT</th>
+                <th style="border:1px solid #333; padding:4px;">KH</th>
+                <th style="border:1px solid #333; padding:4px;">TH</th>
+                <th style="border:1px solid #333; padding:4px;">Trọng số</th>
+                <th style="border:1px solid #333; padding:4px;">% TH</th>
+                <th style="border:1px solid #333; padding:4px;">Điểm</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${st.computedRows.map((r, i) => `
+                <tr>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${i + 1}</td>
+                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(r.title || '')}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${escapeHtml(r.unit || '')}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.plan) || 0}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.actual) || 0}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.weight) || 0}%</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${r.pct.toFixed(1)}%</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${r.score.toFixed(1)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; text-align:center; margin-top:18px; font-size:10.5pt;">
+            <div>
+              <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC ${noteHr}</div>
+              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:50px;">` : ''}</div>
+              <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+            </div>
+            <div>
+              <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA ${noteDept}</div>
+              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:50px;">` : ''}</div>
+              <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+            </div>
+            <div>
+              <div style="font-weight:bold;">Người lập ${noteEmp}</div>
+              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && empSig ? `<img src="${empSig}" style="max-height:50px;">` : ''}</div>
+              <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const sumHtml = `
+      <div style="font-family:'Times New Roman',serif; font-size:11pt; color:#111;">
+        <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
+        <h3 style="text-align:center; margin:8px 0 4px 0;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+        <div style="text-align:center; margin-bottom:10px;">Kỳ (${escapeHtml(periodObj.periodType)}): ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
+        <table style="width:100%; border-collapse:collapse; font-size:10pt;">
+          <thead>
+            <tr style="background:#deebf7;">
+              <th style="border:1px solid #333; padding:4px;">STT</th>
+              <th style="border:1px solid #333; padding:4px;">Họ và tên</th>
+              <th style="border:1px solid #333; padding:4px;">Chức danh</th>
+              <th style="border:1px solid #333; padding:4px;">Điểm CT</th>
+              <th style="border:1px solid #333; padding:4px;">Xếp loại</th>
+              <th style="border:1px solid #333; padding:4px;">Trễ hạn</th>
+              <th style="border:1px solid #333; padding:4px;">Nhận xét</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${employees.map((emp, idx) => {
+              const form = periodObj.personalForms[emp.id];
+              const st = computeKpiV2FormStats(form);
+              return `
+                <tr>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${idx + 1}</td>
+                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(emp.name)}</td>
+                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(emp.role || '')}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(1) : 'Chưa nộp'}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${escapeHtml(st.grade)}</td>
+                  <td style="border:1px solid #333; padding:4px; text-align:center;">${st.lateCount}</td>
+                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(form.deptHeadNote || '')}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+        <div style="text-align:right; margin-top:20px;">
+          <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO ${noteDir}</div>
+          <div style="height:56px;"></div>
+          <div style="font-weight:bold;">${escapeHtml(periodObj.deptLead || sig.directorName || '')}</div>
+        </div>
+      </div>
+    `;
+
+    const w = window.open('', '_blank', 'width=1000,height=800');
+    if (!w) { mgr.showToast('Trình duyệt đã chặn popup in.', 'warning'); return; }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>KPI Mau 2</title><style>@page{size:A4 portrait;margin:12mm;}</style></head><body>${sumHtml}${empPagesHtml}</body></html>`);
+    w.document.close();
+    modal.remove();
+    setTimeout(() => { w.focus(); w.print(); }, 300);
+  });
+}

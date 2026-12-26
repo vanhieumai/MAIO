@@ -9,6 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
+import { renderKpiV2Tab } from './kpi-v2.js?v=1.0';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -104,7 +105,9 @@ const DEFAULT_KPI_TASKS = [
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
-    this.currentTab = 'attendance'; // attendance | kpi-week | kpi-month | setup
+    this.currentTab = 'attendance'; // attendance | kpi-v1 | kpi-v2 | kpi-week | kpi-month | setup
+    this.kpiV1Mode = 'month';
+    this.kpiV2Mode = 'month';
     this.attMode = 'work'; // work | meal
     this.selectedMonth = currentMonthIso();
     this.selectedKpiMonth = currentMonthIso();
@@ -271,6 +274,7 @@ export class OfficeManager {
       attendanceByMonth: {},
       weeklyKpis: [],
       monthlyKpis: {},
+      kpiV2: { monthPeriods: {}, weekPeriods: {} },
       empSignatures: {},
     };
   }
@@ -300,6 +304,7 @@ export class OfficeManager {
       attendanceByMonth: raw.attendanceByMonth && typeof raw.attendanceByMonth === 'object' ? raw.attendanceByMonth : {},
       weeklyKpis: Array.isArray(raw.weeklyKpis) ? raw.weeklyKpis : [],
       monthlyKpis: raw.monthlyKpis && typeof raw.monthlyKpis === 'object' ? raw.monthlyKpis : {},
+      kpiV2: raw.kpiV2 && typeof raw.kpiV2 === 'object' ? raw.kpiV2 : { monthPeriods: {}, weekPeriods: {} },
       jul2026SeedApplied: Boolean(raw.jul2026SeedApplied),
       aug2026SeedApplied: Boolean(raw.aug2026SeedApplied),
       sep2026SeedApplied: Boolean(raw.sep2026SeedApplied),
@@ -710,6 +715,11 @@ export class OfficeManager {
     if (!root) return;
     if (!this.data) this.loadFromLocal();
 
+    if (this.currentTab === 'kpi-week' || this.currentTab === 'kpi-month') {
+      this.kpiV1Mode = this.currentTab === 'kpi-week' ? 'week' : 'month';
+      this.currentTab = 'kpi-v1';
+    }
+
     document.querySelectorAll('#office-subnav-bar [data-otab]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-otab') === this.currentTab);
     });
@@ -747,10 +757,40 @@ export class OfficeManager {
     `;
 
     const body = root.querySelector('#office-tab-body');
-    if (this.currentTab === 'attendance') this.renderAttendanceTab(body);
-    else if (this.currentTab === 'kpi-week') this.renderKpiWeekTab(body);
-    else if (this.currentTab === 'kpi-month') this.renderKpiMonthTab(body);
-    else if (this.currentTab === 'setup') this.renderSetupTab(body);
+    if (this.currentTab === 'attendance') {
+      this.renderAttendanceTab(body);
+    } else if (this.currentTab === 'kpi-v1') {
+      const mode = this.kpiV1Mode === 'week' ? 'week' : 'month';
+      body.innerHTML = `
+        <div class="office-card" style="padding: 8px 14px; margin-bottom: 10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div style="display:inline-flex; gap:6px; align-items:center;">
+            <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-right:4px;">KPI Mẫu 1:</span>
+            <button type="button" class="button button-sm ${mode === 'week' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-week">
+              <i class="fa-solid fa-chart-line"></i> KPI Tuần
+            </button>
+            <button type="button" class="button button-sm ${mode === 'month' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-month">
+              <i class="fa-solid fa-award"></i> KPI Tháng
+            </button>
+          </div>
+        </div>
+        <div id="office-kpiv1-body"></div>
+      `;
+      const v1Body = body.querySelector('#office-kpiv1-body');
+      if (mode === 'week') this.renderKpiWeekTab(v1Body);
+      else this.renderKpiMonthTab(v1Body);
+      body.querySelector('#btn-kpiv1-week')?.addEventListener('click', () => {
+        this.kpiV1Mode = 'week';
+        this.render();
+      });
+      body.querySelector('#btn-kpiv1-month')?.addEventListener('click', () => {
+        this.kpiV1Mode = 'month';
+        this.render();
+      });
+    } else if (this.currentTab === 'kpi-v2') {
+      renderKpiV2Tab(this, body);
+    } else if (this.currentTab === 'setup') {
+      this.renderSetupTab(body);
+    }
   }
 
   // ==================== TAB 1: CHẤM CÔNG & ĂN CA ====================
