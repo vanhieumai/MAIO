@@ -660,7 +660,7 @@ export function renderKpiV2Tab(mgr, container) {
           <input type="text" id="inp-kpiv2-dept-name" value="${escapeHtml(periodObj.deptName || '')}">
         </div>
         <div class="office-field-group">
-          <label>Lãnh đạo phụ trách / Chỉ huy trưởng</label>
+          <label>Chỉ huy trưởng</label>
           <input type="text" id="inp-kpiv2-dept-lead" value="${escapeHtml(periodObj.deptLead || '')}">
         </div>
         <div class="office-field-group">
@@ -670,11 +670,14 @@ export function renderKpiV2Tab(mgr, container) {
             <input type="date" id="inp-kpiv2-to" value="${escapeHtml(periodObj.toDate)}">
           </div>
         </div>
-        <div class="office-field-group">
-          <label>Mã Dự án / Quản lý trực tiếp</label>
-          <div style="display:grid; grid-template-columns:110px 1fr; gap:6px;">
+        <div style="display:grid; grid-template-columns:110px 1fr; gap:8px;">
+          <div class="office-field-group">
+            <label>Mã Dự án</label>
             <input type="text" id="inp-kpiv2-prj" value="${escapeHtml(periodObj.projectCode || 'CHC1')}" placeholder="CHC1">
-            <input type="text" id="inp-kpiv2-mgr" value="${escapeHtml(periodObj.directManager || '')}" placeholder="Quản lý trực tiếp">
+          </div>
+          <div class="office-field-group">
+            <label>Trưởng Ban đầu tư và QLDA</label>
+            <input type="text" id="inp-kpiv2-mgr" value="${escapeHtml(periodObj.directManager || '')}" placeholder="Trưởng Ban đầu tư và QLDA">
           </div>
         </div>
       </div>
