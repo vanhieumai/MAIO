@@ -147,13 +147,16 @@ export function computeKpiV2FormStats(form) {
 }
 
 function createEmptyPersonalForm(emp, period) {
+  const isCmd = isCommanderEmp(emp);
   return {
     submitted: false,
     reportDate: period.toDate || todayIso(),
     fromDate: period.fromDate || todayIso(),
     toDate: period.toDate || todayIso(),
     projectCode: period.projectCode || 'CHC1',
-    directManager: period.directManager || 'Trịnh Thái Toàn',
+    directManager: isCmd
+      ? (period.directManager || 'Trịnh Thái Toàn')
+      : (period.deptLead || 'Nguyễn Hiếu Thảo'),
     errorsCount: 0,
     absentCount: 0,
     managerAdj: 0,
@@ -1109,65 +1112,345 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     });
   });
 
-  // Các sheet cá nhân
+  // Bổ sung Mục II & III vào Sheet TỔNG HỢP BỘ PHẬN
+  const submittedCount = employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).isSubmitted).length;
+  const notSubCount = employees.length - submittedCount;
+  const avgDept = submittedCount > 0
+    ? Math.round((employees.reduce((s, e) => {
+        const st = computeKpiV2FormStats(periodObj.personalForms[e.id]);
+        return s + (st.isSubmitted ? st.officialScore : 0);
+      }, 0) / submittedCount) * 10) / 10
+    : 0;
+  const deptGrade = submittedCount > 0 ? getKpiV2Grade(avgDept, true) : 'Chưa nộp';
+  const totalLate = employees.reduce((s, e) => s + computeKpiV2FormStats(periodObj.personalForms[e.id]).lateCount, 0);
+
+  wsSum.addRow([]);
+  const sec2Sum = wsSum.addRow(['II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN']);
+  wsSum.mergeCells(sec2Sum.number, 1, sec2Sum.number, 9);
+  sec2Sum.getCell(1).fill = fillSec;
+  sec2Sum.getCell(1).font = { name: 'Times New Roman', size: 11, bold: true };
+
+  [
+    ['Tổng số nhân sự trong Bộ phận được đánh giá:', employees.length],
+    ['Số người chưa nộp:', notSubCount],
+    ['Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):', submittedCount > 0 ? avgDept : ''],
+    ['Xếp loại chung của Bộ phận:', deptGrade],
+    ['Tổng số lượt công việc tồn / chậm tiến độ:', totalLate],
+  ].forEach(([lbl, val]) => {
+    const r = wsSum.addRow([lbl, '', '', '', val]);
+    wsSum.mergeCells(r.number, 1, r.number, 4);
+    r.getCell(1).font = { name: 'Times New Roman', size: 10 };
+    r.getCell(5).font = { name: 'Times New Roman', size: 10, bold: true };
+    r.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
+  });
+
+  wsSum.addRow([]);
+  const sigSum = wsSum.addRow(['', '', '', '', '', '', 'TRƯỞNG BỘ PHẬN LẬP BÁO CÁO']);
+  wsSum.mergeCells(sigSum.number, 7, sigSum.number, 9);
+  sigSum.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
+  sigSum.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+  wsSum.addRow([]);
+  wsSum.addRow([]);
+  const sigSumName = wsSum.addRow(['', '', '', '', '', '', periodObj.deptLead || mgr.data.settings?.signers?.directorName || 'Nguyễn Hiếu Thảo']);
+  wsSum.mergeCells(sigSumName.number, 7, sigSumName.number, 9);
+  sigSumName.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
+  sigSumName.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+
+  // Các sheet cá nhân (theo đúng mẫu PHIẾU KPI CÁ NHÂN)
+  const sig = mgr.data.settings?.signers || {};
+  const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
+
   employees.forEach((emp) => {
     const form = periodObj.personalForms[emp.id];
     const st = computeKpiV2FormStats(form);
+    const isCmd = isCommanderEmp(emp);
     const safeName = String(emp.name || emp.id).replace(/[\\/*?:[\]]/g, '').slice(0, 30);
     const ws = wb.addWorksheet(safeName);
     ws.columns = [
-      { width: 6 }, { width: 34 }, { width: 10 }, { width: 12 }, { width: 10 },
-      { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 22 },
+      { width: 5 },  // A: STT
+      { width: 32 }, // B: Công việc / chỉ tiêu
+      { width: 10 }, // C: Loại
+      { width: 11 }, // D: ĐVT
+      { width: 10 }, // E: Kế hoạch
+      { width: 10 }, // F: Thực hiện
+      { width: 10 }, // G: Trọng số
+      { width: 11 }, // H: % hoàn thành
+      { width: 9 },  // I: Điểm
+      { width: 10 }, // J: Trễ hạn
+      { width: 14 }, // K: File đính kèm
+      { width: 22 }, // L: Ghi chú
     ];
-    ws.mergeCells('A1:C1');
+
+    ws.mergeCells('A1:D1');
     ws.getCell('A1').value = 'CÔNG TY CP VNCN E&C';
     ws.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
-    ws.mergeCells('A3:K3');
-    ws.getCell('A3').value = `PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${String(periodObj.periodType || 'Tháng').toUpperCase()})`;
-    ws.getCell('A3').font = { name: 'Times New Roman', size: 12, bold: true };
+
+    ws.mergeCells('A3:L3');
+    ws.getCell('A3').value = 'PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (NGÀY / TUẦN / THÁNG)';
+    ws.getCell('A3').font = { name: 'Times New Roman', size: 13, bold: true };
     ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
-    ws.getCell('A5').value = `Họ và tên: ${emp.name}`;
-    ws.getCell('E5').value = `Dự án: ${form.projectCode || periodObj.projectCode || 'CHC1'}`;
-    ws.getCell('A6').value = `Chức danh: ${emp.role || ''}`;
-    ws.getCell('E6').value = `QL trực tiếp: ${form.directManager || periodObj.directManager || ''}`;
-    ws.getCell('A7').value = `Kỳ đánh giá: ${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}`;
-    ws.getCell('E7').value = `Điểm chính thức: ${st.officialScore.toFixed(1)} (${st.grade})`;
-
-    const sec1 = ws.addRow(['I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ']);
-    ws.mergeCells(sec1.number, 1, sec1.number, 11);
-    sec1.getCell(1).fill = fillSec;
-    sec1.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
-
-    const h1 = ws.addRow(['STT', 'Công việc / chỉ tiêu', 'Loại', 'ĐVT', 'Kế hoạch', 'Thực hiện', 'Trọng số', '% TH', 'Điểm', 'Trễ hạn', 'Ghi chú']);
-    h1.eachCell((c) => {
-      c.fill = fillHdr;
-      c.border = borderAll;
-      c.font = { name: 'Times New Roman', size: 10, bold: true };
-      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    const infoRows = [
+      ['Ngày báo cáo:', fmtDateVN(form.reportDate), 'Loại kỳ:', periodObj.periodType || 'Tháng'],
+      ['Họ và tên:', emp.name, 'Dự án:', form.projectCode || periodObj.projectCode || 'CHC1'],
+      ['Chức danh:', emp.role || '', 'QL trực tiếp:', form.directManager || (isCmd ? (periodObj.directManager || 'Trịnh Thái Toàn') : (periodObj.deptLead || 'Nguyễn Hiếu Thảo'))],
+      ['Kỳ đánh giá (từ ngày – đến ngày):', `${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}`, '', ''],
+    ];
+    infoRows.forEach((ir, idx) => {
+      const rNo = 4 + idx;
+      ws.mergeCells(rNo, 1, rNo, 2);
+      ws.getCell(rNo, 1).value = ir[0];
+      ws.getCell(rNo, 1).font = { name: 'Times New Roman', size: 10, bold: true };
+      ws.mergeCells(rNo, 3, rNo, 5);
+      ws.getCell(rNo, 3).value = ir[1];
+      ws.getCell(rNo, 3).font = { name: 'Times New Roman', size: 10 };
+      if (ir[2]) {
+        ws.getCell(rNo, 6).value = ir[2];
+        ws.getCell(rNo, 6).font = { name: 'Times New Roman', size: 10, bold: true };
+        ws.mergeCells(rNo, 7, rNo, 9);
+        ws.getCell(rNo, 7).value = ir[3];
+        ws.getCell(rNo, 7).font = { name: 'Times New Roman', size: 10 };
+      }
     });
 
-    st.computedRows.forEach((row, idx) => {
-      const r = ws.addRow([
-        idx + 1, row.title || '', row.category || 'Chính', row.unit || '',
-        Number(row.plan) || 0, Number(row.actual) || 0, `${Number(row.weight) || 0}%`,
-        `${row.pct.toFixed(1)}%`, row.score, row.late || 'Không', row.note || '',
-      ]);
-      r.eachCell((c, col) => {
-        c.border = borderAll;
-        c.font = { name: 'Times New Roman', size: 10 };
-        c.alignment = { horizontal: col === 2 || col === 11 ? 'left' : 'center', vertical: 'middle', wrapText: true };
-      });
+    const itemStartRow = 19;
+    const itemCount = Math.max(1, st.computedRows.length);
+    const itemEndRow = itemStartRow + itemCount - 1;
+
+    const summaryRows = [
+      ['Tổng trọng số', { formula: `SUM(G${itemStartRow}:G${itemEndRow})`, result: st.totalWeight / 100 }, st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%', '0%'],
+      ['Điểm hoàn thành (Σ trọng số × % hoàn thành)', { formula: `SUM(I${itemStartRow}:I${itemEndRow})`, result: st.completionScore }, '', '0.0'],
+      ['Số việc trễ hạn (−2 điểm/việc, chọn "Có" ở cột Trễ hạn)', { formula: `COUNTIF(J${itemStartRow}:J${itemEndRow},"Có")`, result: st.lateCount }, '', '0'],
+      ['Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)', st.errorsCount, 'Nhập tay', '0'],
+      ['Số lần vắng giao ban không lý do (−2 điểm/lần)', st.absentCount, 'Nhập tay', '0'],
+      ['Điểm theo công thức', { formula: 'MAX(0,MIN(100,C9-2*C10-5*C11-2*C12))', result: st.formulaScore }, '', '0.0'],
+      ['Quản lý điều chỉnh (tối đa ±10 điểm)', st.managerAdj, form.managerAdjReason || '(lý do)', '0.0'],
+      ['ĐIỂM CHÍNH THỨC / XẾP LOẠI', { formula: 'MAX(0,MIN(100,C13+MAX(-10,MIN(10,C14))))', result: st.officialScore }, st.grade, '0.0'],
+    ];
+    summaryRows.forEach((sr, idx) => {
+      const rNo = 8 + idx;
+      ws.mergeCells(rNo, 1, rNo, 2);
+      ws.getCell(rNo, 1).value = sr[0];
+      ws.getCell(rNo, 1).font = { name: 'Times New Roman', size: 10, bold: idx === 7 };
+      ws.getCell(rNo, 3).value = sr[1];
+      ws.getCell(rNo, 3).numFmt = sr[3];
+      ws.getCell(rNo, 3).font = { name: 'Times New Roman', size: 10, bold: idx === 7 || idx === 0 };
+      ws.getCell(rNo, 3).alignment = { horizontal: 'center', vertical: 'middle' };
+      if (sr[2]) {
+        ws.mergeCells(rNo, 4, rNo, 5);
+        ws.getCell(rNo, 4).value = sr[2];
+        ws.getCell(rNo, 4).font = { name: 'Times New Roman', size: 10, bold: idx === 7 };
+      }
+      if (idx >= 3 && idx <= 4 || idx === 6) ws.getCell(rNo, 3).fill = fillLightWarn;
+      if (idx === 7) {
+        for (let c = 1; c <= 5; c++) ws.getCell(rNo, c).fill = fillSec;
+      }
     });
 
-    const sig = mgr.data.settings?.signers || {};
-    ws.addRow([]);
-    const sigR = ws.addRow(['', 'Phòng Nhân sự và Quan hệ công chúng', '', '', 'Trưởng ban Đầu tư và Quản lý dự án', '', '', '', 'Người lập']);
-    sigR.font = { name: 'Times New Roman', size: 10, bold: true };
-    ws.addRow([]);
-    ws.addRow([]);
-    const nameR = ws.addRow(['', sig.hrName || 'Đoàn Thu Thủy', '', '', sig.deptHeadName || 'Trịnh Thái Toàn', '', '', '', emp.name]);
-    nameR.font = { name: 'Times New Roman', size: 10, bold: true };
+    // MỤC I
+    const sec1Row = 17;
+    ws.mergeCells(sec1Row, 1, sec1Row, 12);
+    ws.getCell(sec1Row, 1).value = 'I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)';
+    ws.getCell(sec1Row, 1).fill = fillSec;
+    ws.getCell(sec1Row, 1).font = { name: 'Times New Roman', size: 10, bold: true };
+
+    const h1Row = ws.getRow(18);
+    ['STT', 'Công việc / chỉ tiêu', 'Loại', 'ĐVT', 'Kế hoạch', 'Thực hiện', 'Trọng số', '% hoàn thành', 'Điểm', 'Trễ hạn', 'File đính kèm (nếu có)', 'Ghi chú / nguyên nhân chưa đạt'].forEach((h, i) => {
+      const cell = h1Row.getCell(i + 1);
+      cell.value = h;
+      cell.fill = fillHdr;
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
+
+    const rowsToWrite = st.computedRows.length > 0 ? st.computedRows : [{ title: '', category: 'Chính', unit: '', plan: 0, actual: 0, weight: 0, pct: 0, score: 0, late: 'Không', attachment: '', note: '' }];
+    rowsToWrite.forEach((row, idx) => {
+      const rNo = itemStartRow + idx;
+      const r = ws.getRow(rNo);
+      r.getCell(1).value = idx + 1;
+      r.getCell(2).value = row.title || '';
+      r.getCell(3).value = row.category || 'Chính';
+      r.getCell(4).value = row.unit || '';
+      r.getCell(5).value = Number(row.plan) || 0;
+      r.getCell(5).numFmt = '#,##0.##';
+      r.getCell(6).value = Number(row.actual) || 0;
+      r.getCell(6).numFmt = '#,##0.##';
+      r.getCell(7).value = (Number(row.weight) || 0) / 100;
+      r.getCell(7).numFmt = '0%';
+      r.getCell(8).value = { formula: `IF(OR(B${rNo}="",E${rNo}="",E${rNo}=0),"",MIN(N(F${rNo})/E${rNo},1))`, result: (row.pct || 0) / 100 };
+      r.getCell(8).numFmt = '0.0%';
+      r.getCell(9).value = { formula: `IF(H${rNo}="","",G${rNo}*H${rNo}*100)`, result: row.score || 0 };
+      r.getCell(9).numFmt = '0.0';
+      r.getCell(10).value = row.late || 'Không';
+      r.getCell(11).value = row.attachment || '';
+      r.getCell(12).value = row.note || '';
+      for (let c = 1; c <= 12; c++) {
+        const cell = r.getCell(c);
+        cell.border = borderAll;
+        cell.font = { name: 'Times New Roman', size: 10 };
+        cell.alignment = { horizontal: [2, 11, 12].includes(c) ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      }
+    });
+
+    const sumRowNo = itemEndRow + 1;
+    const rCong = ws.getRow(sumRowNo);
+    ws.mergeCells(sumRowNo, 1, sumRowNo, 6);
+    rCong.getCell(1).value = 'Cộng';
+    rCong.getCell(7).value = { formula: `SUM(G${itemStartRow}:G${itemEndRow})`, result: st.totalWeight / 100 };
+    rCong.getCell(7).numFmt = '0%';
+    rCong.getCell(9).value = { formula: `SUM(I${itemStartRow}:I${itemEndRow})`, result: st.completionScore };
+    rCong.getCell(9).numFmt = '0.0';
+    rCong.getCell(10).value = { formula: `COUNTIF(J${itemStartRow}:J${itemEndRow},"Có")`, result: st.lateCount };
+    for (let c = 1; c <= 12; c++) {
+      const cell = rCong.getCell(c);
+      cell.fill = fillHdr;
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+
+    // MỤC II
+    let curRow = sumRowNo + 2;
+    ws.mergeCells(curRow, 1, curRow, 12);
+    ws.getCell(curRow, 1).value = 'II. KHÓ KHĂN, VƯỚNG MẮC; ĐỀ XUẤT KIẾN NGHỊ';
+    ws.getCell(curRow, 1).fill = fillSec;
+    ws.getCell(curRow, 1).font = { name: 'Times New Roman', size: 10, bold: true };
+    curRow += 1;
+
+    ws.mergeCells(curRow, 1, curRow, 3);
+    ws.getCell(curRow, 1).value = 'Khó khăn, vướng mắc phát sinh';
+    ws.mergeCells(curRow, 4, curRow, 9);
+    ws.getCell(curRow, 4).value = 'Nguyên nhân tồn tại vướng mắc';
+    ws.mergeCells(curRow, 10, curRow, 12);
+    ws.getCell(curRow, 10).value = 'Kiến nghị';
+    for (let c = 1; c <= 12; c++) {
+      const cell = ws.getCell(curRow, c);
+      cell.fill = fillHdr;
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    }
+    curRow += 1;
+
+    const issueRows = Array.isArray(form.issues) && form.issues.length > 0 ? form.issues : [{ issue: '', cause: '', proposal: '' }];
+    issueRows.forEach((iss) => {
+      ws.mergeCells(curRow, 1, curRow, 3);
+      ws.getCell(curRow, 1).value = iss.issue || '';
+      ws.mergeCells(curRow, 4, curRow, 9);
+      ws.getCell(curRow, 4).value = iss.cause || '';
+      ws.mergeCells(curRow, 10, curRow, 12);
+      ws.getCell(curRow, 10).value = iss.proposal || '';
+      for (let c = 1; c <= 12; c++) {
+        const cell = ws.getCell(curRow, c);
+        cell.border = borderAll;
+        cell.font = { name: 'Times New Roman', size: 10 };
+        cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+      }
+      curRow += 1;
+    });
+
+    // MỤC III
+    curRow += 1;
+    ws.mergeCells(curRow, 1, curRow, 12);
+    ws.getCell(curRow, 1).value = 'III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)';
+    ws.getCell(curRow, 1).fill = fillSec;
+    ws.getCell(curRow, 1).font = { name: 'Times New Roman', size: 10, bold: true };
+    curRow += 1;
+
+    const h3Row = ws.getRow(curRow);
+    h3Row.getCell(1).value = 'STT';
+    h3Row.getCell(2).value = 'Công việc / chỉ tiêu';
+    h3Row.getCell(3).value = 'Loại';
+    h3Row.getCell(4).value = 'ĐVT';
+    h3Row.getCell(5).value = 'Kế hoạch';
+    h3Row.getCell(6).value = 'Trọng số dự kiến';
+    ws.mergeCells(curRow, 7, curRow, 8);
+    h3Row.getCell(7).value = 'Thời hạn hoàn thành';
+    ws.mergeCells(curRow, 9, curRow, 10);
+    h3Row.getCell(9).value = 'Người giao / phối hợp';
+    ws.mergeCells(curRow, 11, curRow, 12);
+    h3Row.getCell(11).value = 'Ghi chú';
+    for (let c = 1; c <= 12; c++) {
+      const cell = h3Row.getCell(c);
+      cell.fill = fillHdr;
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    }
+    curRow += 1;
+
+    const nextRows = Array.isArray(form.nextPlan) && form.nextPlan.length > 0 ? form.nextPlan : [{ title: '', category: 'Chính', unit: '', plan: 0, weight: 0, deadline: '', assigner: '', note: '' }];
+    const nextStart = curRow;
+    nextRows.forEach((np, idx) => {
+      const r = ws.getRow(curRow);
+      r.getCell(1).value = idx + 1;
+      r.getCell(2).value = np.title || '';
+      r.getCell(3).value = np.category || 'Chính';
+      r.getCell(4).value = np.unit || '';
+      r.getCell(5).value = Number(np.plan) || 0;
+      r.getCell(5).numFmt = '#,##0.##';
+      r.getCell(6).value = (Number(np.weight) || 0) / 100;
+      r.getCell(6).numFmt = '0%';
+      ws.mergeCells(curRow, 7, curRow, 8);
+      r.getCell(7).value = np.deadline || '';
+      ws.mergeCells(curRow, 9, curRow, 10);
+      r.getCell(9).value = np.assigner || '';
+      ws.mergeCells(curRow, 11, curRow, 12);
+      r.getCell(11).value = np.note || '';
+      for (let c = 1; c <= 12; c++) {
+        const cell = r.getCell(c);
+        cell.border = borderAll;
+        cell.font = { name: 'Times New Roman', size: 10 };
+        cell.alignment = { horizontal: [2, 11].includes(c) ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      }
+      curRow += 1;
+    });
+    const nextEnd = curRow - 1;
+    ws.mergeCells(curRow, 1, curRow, 5);
+    ws.getCell(curRow, 1).value = 'Cộng trọng số dự kiến';
+    ws.getCell(curRow, 6).value = { formula: `SUM(F${nextStart}:F${nextEnd})`, result: st.nextPlanWeight / 100 };
+    ws.getCell(6);
+    ws.getCell(curRow, 6).numFmt = '0%';
+    for (let c = 1; c <= 12; c++) {
+      const cell = ws.getCell(curRow, c);
+      cell.fill = fillHdr;
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+
+    // THÀNH PHẦN KÝ (merge rộng để không bị cắt tên; cán bộ Ban có thêm Chỉ huy trưởng / QL trực tiếp)
+    curRow += 2;
+    const cmdName = periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo';
+    const signerCols = isCmd
+      ? [
+          { from: 1, to: 4, role: 'Phòng Nhân sự và Quan hệ công chúng', name: sig.hrName || 'Đoàn Thu Thủy' },
+          { from: 5, to: 8, role: 'Trưởng ban Đầu tư và Quản lý dự án', name: sig.deptHeadName || 'Trịnh Thái Toàn' },
+          { from: 9, to: 12, role: 'Người lập', name: emp.name },
+        ]
+      : [
+          { from: 1, to: 3, role: 'Phòng Nhân sự và Quan hệ công chúng', name: sig.hrName || 'Đoàn Thu Thủy' },
+          { from: 4, to: 6, role: 'Trưởng ban Đầu tư và Quản lý dự án', name: sig.deptHeadName || 'Trịnh Thái Toàn' },
+          { from: 7, to: 9, role: 'Chỉ huy trưởng (QL trực tiếp)', name: form.directManager || cmdName },
+          { from: 10, to: 12, role: 'Người lập', name: emp.name },
+        ];
+
+    ws.getRow(curRow).height = 28;
+    ws.getRow(curRow + 4).height = 22;
+    signerCols.forEach((sc) => {
+      ws.mergeCells(curRow, sc.from, curRow, sc.to);
+      const rCell = ws.getCell(curRow, sc.from);
+      rCell.value = sc.role;
+      rCell.font = { name: 'Times New Roman', size: 10, bold: true };
+      rCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+      ws.mergeCells(curRow + 4, sc.from, curRow + 4, sc.to);
+      const nCell = ws.getCell(curRow + 4, sc.from);
+      nCell.value = sc.name;
+      nCell.font = { name: 'Times New Roman', size: 10, bold: true };
+      nCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    });
   });
 
   const buf = await wb.xlsx.writeBuffer();
@@ -1284,7 +1567,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               `).join('')}
             </tbody>
           </table>
-          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; text-align:center; margin-top:18px; font-size:10.5pt;">
+          <div style="display:grid; grid-template-columns:${isCommanderEmp(emp) ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:18px; font-size:10pt;">
             <div>
               <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC ${noteHr}</div>
               <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:50px;">` : ''}</div>
@@ -1295,6 +1578,13 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:50px;">` : ''}</div>
               <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
             </div>
+            ${!isCommanderEmp(emp) ? `
+              <div>
+                <div style="font-weight:bold;">Chỉ huy trưởng (QLTT) ${noteDir}</div>
+                <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:50px;">` : ''}</div>
+                <div style="font-weight:bold;">${escapeHtml(form.directManager || periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+              </div>
+            ` : ''}
             <div>
               <div style="font-weight:bold;">Người lập ${noteEmp}</div>
               <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && empSig ? `<img src="${empSig}" style="max-height:50px;">` : ''}</div>
