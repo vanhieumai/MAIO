@@ -779,9 +779,18 @@ export class CPMSImporterExporter {
     const prjClient = project.client || '';
 
     // Thu thập danh sách mã công ty trong dự án để lưu vào PROJECT_SETTINGS chuẩn CPMS Plus
-    const allCompanyCodesSet = new Set(['CLI', 'VEC', 'VNCN', 'CTC', 'NSH', 'KD', 'TID', 'HHG', 'HD', 'ART']);
-    let prjClientCode = 'CLI';
-    let prjMainConCode = 'VEC';
+    const tvgsContract = allContracts.find(
+      (c) =>
+        c.category === 'Consultancy' ||
+        /tư vấn giám sát|tvgs|artelia/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`)
+    );
+    let prjClientCode = String(project.client_code || 'CLI').trim().toUpperCase() || 'CLI';
+    let prjMainConCode = String(project.maincon_code || 'VEC').trim().toUpperCase() || 'VEC';
+    const prjSupConCode = String(
+      project.supcon_code || tvgsContract?.code_b || tvgsContract?.company_code || 'ART'
+    ).trim().toUpperCase() || 'ART';
+
+    const allCompanyCodesSet = new Set(['CLI', 'VEC', 'VNCN', 'CTC', 'NSH', 'KD', 'TID', 'HHG', 'HD', prjSupConCode]);
 
     allContracts.forEach((c) => {
       this.extractCleanCompanyCodes(c.code_a).forEach((cd) => allCompanyCodesSet.add(cd));
@@ -789,8 +798,8 @@ export class CPMSImporterExporter {
       this.extractCleanCompanyCodes(c.code_b2).forEach((cd) => allCompanyCodesSet.add(cd));
       const cleanA = this.extractCleanCompanyCodes(c.code_a)[0];
       const cleanB = this.extractCleanCompanyCodes(c.code_b)[0];
-      if (c.group === 'A' && cleanA) prjClientCode = cleanA;
-      if (c.group === 'A' && cleanB) prjMainConCode = cleanB;
+      if (c.group === 'A' && cleanA && !project.client_code) prjClientCode = cleanA;
+      if (c.group === 'A' && cleanB && !project.maincon_code) prjMainConCode = cleanB;
     });
 
     const prjSettingsData = [
@@ -800,7 +809,7 @@ export class CPMSImporterExporter {
       ['PROJECT_NAME', prjName],
       ['CLIENT', prjClientCode],
       ['MAINCON', prjMainConCode],
-      ['SUPCON', 'ART'],
+      ['SUPCON', prjSupConCode],
       ['COMPANY_CODES', Array.from(allCompanyCodesSet).join(';')],
       ['ProjectID', prjId],
       ['ProjectName', prjName],

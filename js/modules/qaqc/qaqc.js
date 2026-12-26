@@ -499,6 +499,7 @@ export class QaqcManager {
       endDate,
       investor,
       supervisionConsultant: String(tvgsContract?.company_b || tvgsContract?.party_b || '').trim(),
+      tvgsCode: String(project.supcon_code || tvgsContract?.code_b || tvgsContract?.company_code || 'ART').trim().toUpperCase(),
       generalContractor,
       managementBoard: this.draftConfig?.managementBoard || '',
       qaqcLead: this.draftConfig?.qaqcLead || '',

@@ -347,6 +347,7 @@ export function openTransmittalModal({
   contracts = [],
   onSave,
   onUploadToDrive,
+  onSyncTvgsCode,
 }) {
   if (!doc) return;
   const existing = doc.transmittalSheet || null;
@@ -395,10 +396,11 @@ export function openTransmittalModal({
 
   const defaultTvgsCode =
     String(
+      project?.supcon_code ||
       project?.tvgs_code ||
       (tvgsContract ? (tvgsContract.code_b || tvgsContract.company_code || extractShortCode(tvgsContract, 'b')) : '') ||
-      'ARTELIA'
-    ).trim().toUpperCase() || 'ARTELIA';
+      'ART'
+    ).trim().toUpperCase() || 'ART';
   const defaultTvgsName = tvgsContract?.company_b || 'ARTELIA';
   const defaultTvgsAddress = /artelia/i.test(defaultTvgsName) ? 'VP tư vấn Artelia' : '';
   const defaultTvgsRep = tvgsContract?.rep_b || '';
@@ -668,7 +670,7 @@ export function openTransmittalModal({
   const buildTvgsPrefix = (code) => {
     const d = toIsoDate(state.issueDate) || todayIso;
     const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
-    const cCode = String(code || defaultTvgsCode || 'ARTELIA').trim().toUpperCase();
+    const cCode = String(code || defaultTvgsCode || 'ART').trim().toUpperCase();
     return `${yymmdd}.${state.projectCode}.${state.partyACode}.TRM.${cCode}.`;
   };
 
@@ -826,6 +828,9 @@ export function openTransmittalModal({
   const persistSave = async () => {
     const saved = { ...state, updatedAt: new Date().toISOString() };
     doc.transmittalSheet = saved;
+    if (saved.sendToTvgs && saved.tvgsCode && typeof onSyncTvgsCode === 'function') {
+      await onSyncTvgsCode(String(saved.tvgsCode).trim().toUpperCase());
+    }
     if (typeof onSave === 'function') await onSave(saved, doc);
     showNotify('Đã lưu Biên bản chuyển giao hồ sơ!', 'success');
   };
@@ -874,6 +879,7 @@ export function openTransmittalManagerModal({
   onDeleteTransmittal,
   onEnsureHsclFolders,
   onUploadToDrive,
+  onSyncTvgsCode,
 }) {
   document.getElementById('tr-manager-modal')?.remove();
   const modal = document.createElement('div');
@@ -1027,6 +1033,7 @@ export function openTransmittalManagerModal({
           renderManager();
         },
         onUploadToDrive,
+        onSyncTvgsCode,
       });
     };
 

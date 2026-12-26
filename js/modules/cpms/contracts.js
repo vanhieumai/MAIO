@@ -12,9 +12,9 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.2';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.6';
-import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=1.2';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=1.3';
 
 export class ContractsManager {
   constructor() {
@@ -8681,11 +8681,13 @@ export class ContractsManager {
     const partyCodes = this.getContractPartyCodes(activeContract);
 
     // Thu thập danh sách mã đối tác trong dự án để gợi ý Issuer / Recipient
+    const curPrjForCodes = (this.projects || []).find((p) => p.id === (activeContract.project_id || this.currentProjectId));
     const companyCodes = Array.from(new Set([
       partyCodes.codeA,
       partyCodes.codeB,
       activeContract.code_b2,
-      'EC', 'CLI', 'VEC', 'VNCN', 'CTC', 'KD', 'NSH', 'TID', 'HHG', 'HD', 'EC-KD', 'PMU'
+      curPrjForCodes?.supcon_code,
+      'EC', 'CLI', 'VEC', 'VNCN', 'ART', 'CTC', 'KD', 'NSH', 'TID', 'HHG', 'HD', 'EC-KD', 'PMU'
     ].filter(Boolean)));
 
     let initialIssuer = String(editDoc?.issuer || '').trim().toUpperCase();
@@ -13576,6 +13578,13 @@ export class ContractsManager {
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
+        onSyncTvgsCode: async (newCode) => {
+          if (project && newCode && String(project.supcon_code || '').toUpperCase() !== newCode) {
+            project.supcon_code = newCode;
+            await db.put('projects', project);
+            await this.syncToLocalFile(false);
+          }
+        },
       });
     });
 
@@ -13604,6 +13613,13 @@ export class ContractsManager {
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
+        onSyncTvgsCode: async (newCode) => {
+          if (project && newCode && String(project.supcon_code || '').toUpperCase() !== newCode) {
+            project.supcon_code = newCode;
+            await db.put('projects', project);
+            await this.syncToLocalFile(false);
+          }
+        },
       });
     });
 
