@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { renderKpiV2Tab } from './kpi-v2.js?v=1.2';
+import { renderKpiV2Tab } from './kpi-v2.js?v=1.3';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -106,7 +106,11 @@ export class OfficeManager {
   constructor() {
     this.isInitialized = false;
     this.currentTab = 'attendance'; // attendance | kpi | setup
-    this.kpiTemplate = 'v1'; // v1 | v2
+    try {
+      this.kpiTemplate = localStorage.getItem('maio_office_kpi_tpl') === 'v2' ? 'v2' : 'v1';
+    } catch (_) {
+      this.kpiTemplate = 'v1';
+    }
     this.kpiV1Mode = 'month';
     this.kpiV2Mode = 'month';
     this.attMode = 'work'; // work | meal
@@ -804,10 +808,12 @@ export class OfficeManager {
       }
       body.querySelector('#btn-kpi-tpl-v1')?.addEventListener('click', () => {
         this.kpiTemplate = 'v1';
+        try { localStorage.setItem('maio_office_kpi_tpl', 'v1'); } catch (_) {}
         this.render();
       });
       body.querySelector('#btn-kpi-tpl-v2')?.addEventListener('click', () => {
         this.kpiTemplate = 'v2';
+        try { localStorage.setItem('maio_office_kpi_tpl', 'v2'); } catch (_) {}
         this.render();
       });
       body.querySelector('#btn-kpiv1-week')?.addEventListener('click', () => {

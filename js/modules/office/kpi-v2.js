@@ -491,7 +491,7 @@ export function renderKpiV2Tab(mgr, container) {
             <i class="fa-solid fa-floppy-disk"></i> Lưu kỳ KPI
           </button>
           <button type="button" id="btn-kpiv2-export-excel" class="button button-sm" style="background:#059669; color:#fff;">
-            <i class="fa-solid fa-file-excel"></i> Xuất Excel Mẫu 2
+            <i class="fa-solid fa-file-excel"></i> Xuất file Excel
           </button>
           <button type="button" id="btn-kpiv2-export-pdf" class="button button-sm" style="background:#dc2626; color:#fff;">
             <i class="fa-solid fa-file-pdf"></i> Xuất PDF (${totalCount})
@@ -1050,6 +1050,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     mgr.showToast('Thư viện ExcelJS chưa sẵn sàng.', 'error');
     return;
   }
+  try {
   const wb = new window.ExcelJS.Workbook();
   const thin = { style: 'thin', color: { argb: 'FF334155' } };
   const borderAll = { top: thin, left: thin, bottom: thin, right: thin };
@@ -1410,7 +1411,6 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     ws.mergeCells(curRow, 1, curRow, 5);
     ws.getCell(curRow, 1).value = 'Cộng trọng số dự kiến';
     ws.getCell(curRow, 6).value = { formula: `SUM(F${nextStart}:F${nextEnd})`, result: st.nextPlanWeight / 100 };
-    ws.getCell(6);
     ws.getCell(curRow, 6).numFmt = '0%';
     for (let c = 1; c <= 12; c++) {
       const cell = ws.getCell(curRow, c);
@@ -1461,6 +1461,10 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   a.download = `KPI_Mau2_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    console.error('exportKpiV2Excel error:', err);
+    mgr.showToast(`Lỗi xuất Excel: ${err.message}`, 'error');
+  }
 }
 
 export function openKpiV2PdfModal(mgr, periodObj, employees) {
