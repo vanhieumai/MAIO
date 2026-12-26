@@ -4592,7 +4592,10 @@ class App {
       }
     }
 
-    sidebar.querySelector('#btn-refresh-global-todo')?.addEventListener('click', () => this.renderGlobalTodoPanel());
+    sidebar.querySelector('#btn-refresh-global-todo')?.addEventListener('click', () => {
+      this.globalTodoSearch = '';
+      this.renderGlobalTodoPanel();
+    });
     sidebar.querySelector('#btn-close-global-todo')?.addEventListener('click', () => this._closeGlobalTodoDrawer?.());
     sidebar.querySelectorAll('[data-todo-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
