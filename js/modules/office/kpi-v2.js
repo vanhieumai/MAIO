@@ -169,6 +169,18 @@ export function computeKpiV2FormStats(form) {
   };
 }
 
+function resolveKpiV2DirectManager(emp, form, periodObj, signers = {}) {
+  const isCmd = isCommanderEmp(emp);
+  const deptHead = periodObj?.directManager || signers?.deptHeadName || 'Trịnh Thái Toàn';
+  const commander = periodObj?.deptLead || signers?.directorName || 'Nguyễn Hiếu Thảo';
+  const raw = String(form?.directManager || '').trim();
+  if (isCmd) return raw || deptHead;
+  if (!raw || raw === deptHead || raw === (signers?.deptHeadName || 'Trịnh Thái Toàn')) {
+    return commander;
+  }
+  return raw;
+}
+
 function createEmptyPersonalForm(emp, period) {
   const isCmd = isCommanderEmp(emp);
   return {
@@ -656,7 +668,7 @@ export function renderKpiV2Tab(mgr, container) {
             </div>
             <div>
               <label style="font-size:0.72rem; color:var(--text-muted);">QL trực tiếp</label>
-              <input type="text" class="form-control kpiv2-pfield" data-pfield="directManager" value="${escapeHtml(activeForm.directManager)}">
+              <input type="text" class="form-control kpiv2-pfield" data-pfield="directManager" value="${escapeHtml(resolveKpiV2DirectManager(activeEmp, activeForm, periodObj, mgr.data.settings?.signers))}">
             </div>
             <div>
               <label style="font-size:0.72rem; color:var(--text-muted);">Từ ngày</label>
@@ -1259,7 +1271,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     const infoRows = [
       ['Ngày báo cáo:', fmtDateVN(form.reportDate), 'Loại kỳ:', periodObj.periodType || 'Tháng'],
       ['Họ và tên:', emp.name, 'Dự án:', form.projectCode || periodObj.projectCode || 'CHC1'],
-      ['Chức danh:', emp.role || '', 'QL trực tiếp:', form.directManager || (isCmd ? (periodObj.directManager || 'Trịnh Thái Toàn') : (periodObj.deptLead || 'Nguyễn Hiếu Thảo'))],
+      ['Chức danh:', emp.role || '', 'QL trực tiếp:', resolveKpiV2DirectManager(emp, form, periodObj, sig)],
       ['Kỳ đánh giá (từ ngày – đến ngày):', `${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}`, '', ''],
     ];
     infoRows.forEach((ir, idx) => {
@@ -1536,7 +1548,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       : [
           { from: 1, to: 3, role: 'Phòng Nhân sự và Quan hệ công chúng', name: sig.hrName || 'Đoàn Thu Thủy', img: sig.hrSig || '' },
           { from: 4, to: 6, role: 'Trưởng ban Đầu tư và Quản lý dự án', name: sig.deptHeadName || 'Trịnh Thái Toàn', img: sig.deptHeadSig || '' },
-          { from: 7, to: 9, role: 'Quản lý trực tiếp', name: form.directManager || cmdName, img: sig.directorSig || '' },
+          { from: 7, to: 9, role: 'Quản lý trực tiếp', name: resolveKpiV2DirectManager(emp, form, periodObj, sig), img: sig.directorSig || '' },
           { from: 10, to: 12, role: 'Người lập', name: emp.name, img: empSigImg || '' },
         ];
 
@@ -1658,7 +1670,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             </div>
             <div>
               <div>Dự án: ${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</div>
-              <div>QL trực tiếp: ${escapeHtml(form.directManager || periodObj.directManager || '')}</div>
+              <div>QL trực tiếp: ${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
               <div>Điểm chính thức: <strong>${st.officialScore.toFixed(1)} (${escapeHtml(st.grade)})</strong></div>
             </div>
           </div>
@@ -1705,7 +1717,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               <div>
                 <div style="font-weight:bold;">Quản lý trực tiếp ${noteDir}</div>
                 <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:50px;">` : ''}</div>
-                <div style="font-weight:bold;">${escapeHtml(form.directManager || periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
+                <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
               </div>
             ` : ''}
             <div>
