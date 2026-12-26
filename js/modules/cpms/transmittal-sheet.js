@@ -53,6 +53,60 @@ function loadSavedAssets() {
   }
 }
 
+function loadQaqcSyncData(projectId = '', contract = null, toCompany = '') {
+  const result = {
+    projectName: '',
+    location: '',
+    investorLogo: '',
+    tvgsLogo: '',
+    generalContractorLogo: '',
+    partnerLogo: '',
+  };
+  try {
+    let qData = null;
+    if (window.qaqcManager?.data?.projectSettings) {
+      qData = window.qaqcManager.data;
+    } else {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('maio_qaqc_data_')) {
+          const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+          if (parsed && (parsed.projectSettings || parsed.projectsById)) {
+            qData = parsed;
+            if (parsed.projectSettings?.projectName || parsed.projectSettings?.investorLogo || parsed.projectSettings?.generalContractorLogo) break;
+          }
+        }
+      }
+    }
+    if (!qData) return result;
+    const cfg = (projectId && qData.projectsById?.[projectId]) || qData.projectSettings || {};
+    result.projectName = String(cfg.projectName || '').trim();
+    result.location = String(cfg.location || '').trim();
+    result.investorLogo = String(cfg.investorLogo || '').trim();
+    result.tvgsLogo = String(cfg.tvgsLogo || '').trim();
+    result.generalContractorLogo = String(cfg.generalContractorLogo || '').trim();
+
+    const isGroupA = String(contract?.group || 'B').toUpperCase() === 'A';
+    if (isGroupA && result.investorLogo) {
+      result.partnerLogo = result.investorLogo;
+    } else {
+      const norm = (s) => String(s || '').trim().toLowerCase();
+      const targetNames = [toCompany, contract?.company_b].map(norm).filter(Boolean);
+      const targetCno = norm(contract?.contract_no);
+      const matched = (cfg.contractors || []).find((ct) => {
+        if (!ct?.logo) return false;
+        const cName = norm(ct.name);
+        const cNo = norm(ct.contractNo);
+        if (cName && targetNames.some((t) => cName === t || cName.includes(t) || t.includes(cName))) return true;
+        if (targetCno && cNo && cNo.includes(targetCno)) return true;
+        return false;
+      });
+      if (matched?.logo) result.partnerLogo = String(matched.logo).trim();
+    }
+  } catch (_) {}
+  return result;
+}
+
 function saveAssets(assets) {
   try {
     localStorage.setItem(STORAGE_ASSETS_KEY, JSON.stringify(assets || {}));
@@ -209,20 +263,31 @@ const PURPOSES = [
   { key: 'forStamp', label: 'ĐỂ ĐÓNG DẤU' },
 ];
 
-export function buildTransmittalPrintableHtml(tr, assets = {}) {
+export function buildTransmittalPrintableHtml(tr, assets = {}, qaqcSync = null) {
   const groups = normalizeTransmittalItems(tr.items);
+  const qSync = qaqcSync || loadQaqcSyncData(tr.projectCode, null, tr.toCompany);
 
-  const leftTopHtml = assets.leftLogo
-    ? `<img src="${assets.leftLogo}" style="max-height:42px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+  const leftTopLogo = qSync.investorLogo || assets.leftLogo || '';
+  const leftBotLogo = qSync.tvgsLogo || assets.consultantLogo || '';
+  const rightTopLogo = qSync.generalContractorLogo || assets.rightLogo || '';
+  const partnerLogo = tr.partnerLogo || qSync.partnerLogo || '';
+
+  const leftTopHtml = leftTopLogo
+    ? `<img src="${leftTopLogo}" style="max-height:42px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="font-weight:800; font-size:15px; color:#0284c7; letter-spacing:0.5px;">VINAENCO</div>`;
 
-  const leftBotHtml = assets.consultantLogo
-    ? `<img src="${assets.consultantLogo}" style="max-height:38px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+  const leftBotHtml = leftBotLogo
+    ? `<img src="${leftBotLogo}" style="max-height:38px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="font-weight:700; font-size:13px; color:#0f172a; letter-spacing:0.6px;">ARTELIA<div style="font-size:8.5px; font-weight:400; color:#475569; font-style:italic;">Passion &amp; Solutions</div></div>`;
 
-  const rightLogoHtml = assets.rightLogo
-    ? `<img src="${assets.rightLogo}" style="max-height:54px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+  const showPartnerLogoSlot = !tr.sendToTvgs;
+  const rightLogoHtml = rightTopLogo
+    ? `<img src="${rightTopLogo}" style="max-height:${showPartnerLogoSlot ? '42px' : '54px'}; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="display:inline-flex; font-weight:800; font-size:14px; border:1px solid #94a3b8;"><span style="background:#7f8c8d; color:#fff; padding:6px 8px;">VNCN</span><span style="background:#e67e22; color:#fff; padding:6px 8px;">E&amp;C</span></div>`;
+
+  const partnerLogoHtml = partnerLogo
+    ? `<img src="${partnerLogo}" style="max-height:38px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+    : `<div style="font-weight:700; font-size:11px; color:#334155;">${esc(tr.partyBCode || tr.toCompany || '')}</div>`;
 
   const purposesObj = tr.purposes || {};
   const renderCb = (p) => {
@@ -240,16 +305,17 @@ export function buildTransmittalPrintableHtml(tr, assets = {}) {
         <tr>
           <td style="width:23%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px;">${leftTopHtml}</td>
           <td style="width:54%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px 8px; font-weight:700; font-size:12px;">
-            <div>${esc(tr.projectTitle || 'WESTLAKE RESIDENTIAL PROJECT')}</div>
-            <div style="font-size:11.5px; margin-top:2px;">${esc(tr.projectAddress || 'Phu Thuong , Xuan La, Tay Ho, Hanoi')}</div>
+            <div>${esc(tr.projectTitle || qSync.projectName || 'WESTLAKE RESIDENTIAL PROJECT')}</div>
+            <div style="font-size:11.5px; margin-top:2px;">${esc(tr.projectAddress || qSync.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi')}</div>
           </td>
-          <td rowspan="2" style="width:23%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px;">${rightLogoHtml}</td>
+          <td ${showPartnerLogoSlot ? '' : 'rowspan="2"'} style="width:23%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:${showPartnerLogoSlot ? '6px' : '8px'};">${rightLogoHtml}</td>
         </tr>
         <tr>
           <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px;">${leftBotHtml}</td>
           <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px; font-weight:700; font-size:14px; color:#0284c7; letter-spacing:0.4px;">
             BIÊN BẢN CHUYỂN GIAO HỒ SƠ
           </td>
+          ${showPartnerLogoSlot ? `<td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px;">${partnerLogoHtml}</td>` : ''}
         </tr>
       </table>
 
@@ -453,15 +519,18 @@ export function openTransmittalModal({
     ? (contract?.rep_a || '')
     : (contract?.rep_b || '');
 
+  const qaqcInitSync = loadQaqcSyncData(project?.id || projectCode, contract, existing?.toCompany || defaultPartnerCompany);
+
   const state = {
-    projectTitle: existing?.projectTitle || String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
-    projectAddress: existing?.projectAddress || project?.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi',
+    projectTitle: existing?.projectTitle || (qaqcInitSync.projectName || project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
+    projectAddress: existing?.projectAddress || qaqcInitSync.location || project?.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi',
     projectCode,
     partyACode,
     partyBCode,
     seqNo,
     sendToTvgs: Boolean(existing?.sendToTvgs),
     tvgsCode: existing?.tvgsCode || defaultTvgsCode,
+    partnerLogo: existing?.partnerLogo || qaqcInitSync.partnerLogo || '',
     issuedBy: existing?.issuedBy || defaultIssuedBy,
     preparedBy: existing?.preparedBy || 'Mai Văn Hiếu',
     issueDate,
@@ -611,7 +680,9 @@ export function openTransmittalModal({
   const itemsEditor = modal.querySelector('#tr-items-editor');
 
   const refreshPreview = () => {
-    if (previewEl) previewEl.innerHTML = buildTransmittalPrintableHtml(state, loadSavedAssets());
+    const qSync = loadQaqcSyncData(project?.id || state.projectCode, contract, state.toCompany);
+    if (!state.sendToTvgs && qSync.partnerLogo) state.partnerLogo = qSync.partnerLogo;
+    if (previewEl) previewEl.innerHTML = buildTransmittalPrintableHtml(state, loadSavedAssets(), qSync);
     const badge = modal.querySelector('#tr-header-ref-badge');
     if (badge) badge.textContent = state.refNo || '—';
   };
@@ -886,7 +957,8 @@ export function openTransmittalModal({
   });
 
   const buildWordHtml = () => {
-    const body = buildTransmittalPrintableHtml(state, loadSavedAssets());
+    const qSync = loadQaqcSyncData(project?.id || state.projectCode, contract, state.toCompany);
+    const body = buildTransmittalPrintableHtml(state, loadSavedAssets(), qSync);
     return `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
   };
 
@@ -903,9 +975,10 @@ export function openTransmittalModal({
   modal.querySelector('#tr-btn-save')?.addEventListener('click', persistSave);
 
   modal.querySelector('#tr-btn-print')?.addEventListener('click', () => {
+    const qSync = loadQaqcSyncData(project?.id || state.projectCode, contract, state.toCompany);
     const w = window.open('', '_blank', 'width=960,height=780');
     if (!w) { showNotify('Trình duyệt đã chặn popup in.', 'warning'); return; }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(state.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(state, loadSavedAssets())}</body></html>`);
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(state.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(state, loadSavedAssets(), qSync)}</body></html>`);
     w.document.close();
     setTimeout(() => { w.focus(); w.print(); }, 280);
   });
@@ -1138,9 +1211,11 @@ export function openTransmittalManagerModal({
         const did = btn.getAttribute('data-doc-id');
         const d = (allDocs || []).find((x) => x.id === did);
         if (!d?.transmittalSheet) return;
+        const c = ctrMap.get(d.contract_id) || null;
+        const qSync = loadQaqcSyncData(project?.id || d.transmittalSheet.projectCode, c, d.transmittalSheet.toCompany);
         const w = window.open('', '_blank', 'width=960,height=780');
         if (!w) return;
-        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(d.transmittalSheet.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets())}</body></html>`);
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(d.transmittalSheet.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets(), qSync)}</body></html>`);
         w.document.close();
         setTimeout(() => { w.focus(); w.print(); }, 280);
       });
@@ -1151,7 +1226,9 @@ export function openTransmittalManagerModal({
         const did = btn.getAttribute('data-doc-id');
         const d = (allDocs || []).find((x) => x.id === did);
         if (!d?.transmittalSheet) return;
-        const body = buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets());
+        const c = ctrMap.get(d.contract_id) || null;
+        const qSync = loadQaqcSyncData(project?.id || d.transmittalSheet.projectCode, c, d.transmittalSheet.toCompany);
+        const body = buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets(), qSync);
         const html = `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
         const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
         const url = URL.createObjectURL(blob);
