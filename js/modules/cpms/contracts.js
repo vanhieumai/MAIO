@@ -12961,29 +12961,26 @@ export class ContractsManager {
               </div>
 
               <!-- FOOTER THAO TÁC (ACTIONS) -->
-              <div class="reminder-detail-actions ${isOrphanDoc ? 'is-orphan-actions' : ''}">
-                <button type="button" id="btn-reminder-create-doc" class="button button-outline" title="Tạo mới hồ sơ cho hợp đồng trong dự án">
-                  <i class="fa-solid fa-plus"></i> Tạo mới HS
-                </button>
-                <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
+              <div class="reminder-detail-actions ${isOrphanDoc ? 'is-orphan-actions' : ''}" style="display: grid; grid-template-columns: repeat(${isOrphanDoc ? 3 : 4}, minmax(0, 1fr)); gap: 8px; width: 100%;">
+                <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed; justify-content: center; white-space: nowrap; padding: 7px 6px;"' : 'style="justify-content: center; white-space: nowrap; padding: 7px 6px;"'} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
                   <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở HS
                 </button>
-                <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
+                <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Sửa trực tiếp thông tin hồ sơ này">
                   <i class="fa-solid fa-pen-to-square"></i> Sửa HS
                 </button>
-                <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
-                  <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
+                <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
+                  <i class="fa-solid fa-file-circle-check"></i> P. KTra HS
                 </button>
-                <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
-                  <i class="fa-solid fa-paper-plane"></i> Phiếu giao nhận
+                <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
+                  <i class="fa-solid fa-paper-plane"></i> P. Giao Nhận
                 </button>
                 ${
                   isOrphanDoc
                     ? `
-                  <button type="button" id="btn-reminder-assign-contract" class="button button-outline btn-reminder-assign-contract" title="Gán tài liệu này vào một Hợp đồng hoặc Phụ lục hiện có">
+                  <button type="button" id="btn-reminder-assign-contract" class="button button-outline btn-reminder-assign-contract" style="justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Gán tài liệu này vào một Hợp đồng hoặc Phụ lục hiện có">
                     <i class="fa-solid fa-link"></i> Gán HĐ
                   </button>
-                  <button type="button" id="btn-reminder-delete-orphan" class="button button-outline btn-reminder-delete-orphan" title="Xóa vĩnh viễn tài liệu chưa gắn hợp đồng này">
+                  <button type="button" id="btn-reminder-delete-orphan" class="button button-outline btn-reminder-delete-orphan" style="justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Xóa vĩnh viễn tài liệu chưa gắn hợp đồng này">
                     <i class="fa-solid fa-trash-can"></i> Xóa
                   </button>
                 `
@@ -13141,29 +13138,26 @@ export class ContractsManager {
               <div class="reminder-field-value reminder-field-link">${driveLinkHtml}</div>
             </div>
           </div>
-          <div class="reminder-detail-actions ${isOrphanDoc ? 'is-orphan-actions' : ''}">
-            <button type="button" id="btn-reminder-create-doc" class="button button-outline" title="Tạo mới hồ sơ cho hợp đồng trong dự án">
-              <i class="fa-solid fa-plus"></i> Tạo mới HS
-            </button>
-            <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
+          <div class="reminder-detail-actions ${isOrphanDoc ? 'is-orphan-actions' : ''}" style="display: grid; grid-template-columns: repeat(${isOrphanDoc ? 3 : 4}, minmax(0, 1fr)); gap: 8px; width: 100%;">
+            <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed; justify-content: center; white-space: nowrap; padding: 7px 6px;"' : 'style="justify-content: center; white-space: nowrap; padding: 7px 6px;"'} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> Mở HS
             </button>
-            <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff;" title="Sửa trực tiếp thông tin hồ sơ này">
+            <button type="button" id="btn-reminder-edit-doc" class="button button-outline" style="color: #4f46e5; border-color: #c7d2fe; background: #eef2ff; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Sửa trực tiếp thông tin hồ sơ này">
               <i class="fa-solid fa-pen-to-square"></i> Sửa HS
             </button>
-            <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
-              <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
+            <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
+              <i class="fa-solid fa-file-circle-check"></i> P. KTra HS
             </button>
-            <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
-              <i class="fa-solid fa-paper-plane"></i> Phiếu giao nhận
+            <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff; justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
+              <i class="fa-solid fa-paper-plane"></i> P. Giao Nhận
             </button>
             ${
               isOrphanDoc
                 ? `
-              <button type="button" id="btn-reminder-assign-contract" class="button button-outline btn-reminder-assign-contract" title="Gán tài liệu này vào một Hợp đồng hoặc Phụ lục hiện có">
+              <button type="button" id="btn-reminder-assign-contract" class="button button-outline btn-reminder-assign-contract" style="justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Gán tài liệu này vào một Hợp đồng hoặc Phụ lục hiện có">
                 <i class="fa-solid fa-link"></i> Gán HĐ
               </button>
-              <button type="button" id="btn-reminder-delete-orphan" class="button button-outline btn-reminder-delete-orphan" title="Xóa vĩnh viễn tài liệu chưa gắn hợp đồng này">
+              <button type="button" id="btn-reminder-delete-orphan" class="button button-outline btn-reminder-delete-orphan" style="justify-content: center; white-space: nowrap; padding: 7px 6px;" title="Xóa vĩnh viễn tài liệu chưa gắn hợp đồng này">
                 <i class="fa-solid fa-trash-can"></i> Xóa
               </button>
             `
