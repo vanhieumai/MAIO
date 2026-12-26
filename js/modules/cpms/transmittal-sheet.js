@@ -149,14 +149,55 @@ function parseSupportingItems(doc, contract) {
 
   if (rows.length === 0) {
     rows.push({
-      refNo: refLabel,
       description: doc?.title || doc?.name || 'Hồ sơ đệ trình',
       status: 'Gốc',
       copies: '1',
       note: '',
     });
   }
-  return rows;
+  return [{
+    refNo: refLabel,
+    subRows: rows.map((r) => ({
+      description: r.description || '',
+      status: r.status || 'Gốc',
+      copies: r.copies || '1',
+      note: r.note || '',
+    })),
+  }];
+}
+
+function normalizeTransmittalItems(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+  const groups = [];
+  rawItems.forEach((it) => {
+    if (!it) return;
+    if (Array.isArray(it.subRows) && it.subRows.length > 0) {
+      groups.push({
+        refNo: String(it.refNo || ''),
+        subRows: it.subRows.map((sr) => ({
+          description: String(sr?.description || ''),
+          status: String(sr?.status || 'Gốc'),
+          copies: String(sr?.copies || '1'),
+          note: String(sr?.note || ''),
+        })),
+      });
+    } else {
+      const refVal = String(it.refNo || '');
+      const sub = {
+        description: String(it.description || ''),
+        status: String(it.status || 'Gốc'),
+        copies: String(it.copies || '1'),
+        note: String(it.note || ''),
+      };
+      const prev = groups[groups.length - 1];
+      if (prev && refVal && prev.refNo === refVal) {
+        prev.subRows.push(sub);
+      } else {
+        groups.push({ refNo: refVal, subRows: [sub] });
+      }
+    }
+  });
+  return groups;
 }
 
 const PURPOSES = [
@@ -169,7 +210,7 @@ const PURPOSES = [
 ];
 
 export function buildTransmittalPrintableHtml(tr, assets = {}) {
-  const items = Array.isArray(tr.items) ? tr.items : [];
+  const groups = normalizeTransmittalItems(tr.items);
 
   const leftTopHtml = assets.leftLogo
     ? `<img src="${assets.leftLogo}" style="max-height:42px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
@@ -182,22 +223,6 @@ export function buildTransmittalPrintableHtml(tr, assets = {}) {
   const rightLogoHtml = assets.rightLogo
     ? `<img src="${assets.rightLogo}" style="max-height:54px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
     : `<div style="display:inline-flex; font-weight:800; font-size:14px; border:1px solid #94a3b8;"><span style="background:#7f8c8d; color:#fff; padding:6px 8px;">VNCN</span><span style="background:#e67e22; color:#fff; padding:6px 8px;">E&amp;C</span></div>`;
-
-  // Gộp các ô Số tham chiếu liên tiếp giống hệt nhau
-  const rowSpans = items.map(() => 1);
-  if (tr.mergeSameRef !== false && items.length > 1) {
-    let i = 0;
-    while (i < items.length) {
-      const val = String(items[i].refNo || '').trim();
-      let j = i + 1;
-      while (j < items.length && String(items[j].refNo || '').trim() === val && val !== '') {
-        rowSpans[i] += 1;
-        rowSpans[j] = 0;
-        j++;
-      }
-      i = j;
-    }
-  }
 
   const purposesObj = tr.purposes || {};
   const renderCb = (p) => {
@@ -271,7 +296,7 @@ export function buildTransmittalPrintableHtml(tr, assets = {}) {
           </tr>
         </thead>
         <tbody>
-          ${items.length === 0 ? `
+          ${groups.length === 0 ? `
             <tr>
               <td style="border:1px solid #334155; padding:8px; text-align:center;">1</td>
               <td style="border:1px solid #334155; padding:8px;">—</td>
@@ -280,16 +305,25 @@ export function buildTransmittalPrintableHtml(tr, assets = {}) {
               <td style="border:1px solid #334155; padding:8px; text-align:center;">1</td>
               <td style="border:1px solid #334155; padding:8px;"></td>
             </tr>
-          ` : items.map((it, idx) => `
-            <tr>
-              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${idx + 1}</td>
-              ${rowSpans[idx] > 0 ? `<td ${rowSpans[idx] > 1 ? `rowspan="${rowSpans[idx]}"` : ''} style="border:1px solid #334155; padding:6px 8px; text-align:center; vertical-align:middle;">${esc(it.refNo || '')}</td>` : ''}
-              <td style="border:1px solid #334155; padding:6px 8px; vertical-align:middle; white-space:pre-line;">${esc(it.description || '')}</td>
-              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(it.status || 'Gốc')}</td>
-              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(it.copies || '1')}</td>
-              <td style="border:1px solid #334155; padding:6px 6px; vertical-align:middle;">${esc(it.note || '')}</td>
-            </tr>
-          `).join('')}
+          ` : (() => {
+            let stt = 0;
+            return groups.map((grp) => {
+              const span = grp.subRows.length;
+              return grp.subRows.map((sr, subIdx) => {
+                stt += 1;
+                return `
+                  <tr>
+                    <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${stt}</td>
+                    ${subIdx === 0 ? `<td ${span > 1 ? `rowspan="${span}"` : ''} style="border:1px solid #334155; padding:6px 8px; text-align:center; vertical-align:middle;">${esc(grp.refNo || '')}</td>` : ''}
+                    <td style="border:1px solid #334155; padding:6px 8px; vertical-align:middle; white-space:pre-line;">${esc(sr.description || '')}</td>
+                    <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(sr.status || 'Gốc')}</td>
+                    <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(sr.copies || '1')}</td>
+                    <td style="border:1px solid #334155; padding:6px 6px; vertical-align:middle;">${esc(sr.note || '')}</td>
+                  </tr>
+                `;
+              }).join('');
+            }).join('');
+          })()}
         </tbody>
       </table>
 
@@ -436,9 +470,8 @@ export function openTransmittalModal({
     toAddress: existing?.toAddress ?? (existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
     recipientName: existing?.recipientName ?? (existing?.sendToTvgs ? defaultTvgsRep : defaultPartnerRep),
     ccText: existing?.ccText ?? 'C/C',
-    mergeSameRef: existing?.mergeSameRef !== false,
     items: Array.isArray(existing?.items) && existing.items.length > 0
-      ? existing.items.map((x) => ({ ...x }))
+      ? normalizeTransmittalItems(existing.items)
       : parseSupportingItems(doc, contract),
     purposes: {
       forInfo: Boolean(existing?.purposes?.forInfo),
@@ -532,12 +565,7 @@ export function openTransmittalModal({
           <div class="card" style="padding:12px 14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
               <div style="font-weight:700; font-size:0.84rem; color:var(--primary);">2. Danh sách hồ sơ chuyển giao</div>
-              <div style="display:flex; align-items:center; gap:8px;">
-                <label style="font-size:0.74rem; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-                  <input type="checkbox" id="tr-merge-ref" ${state.mergeSameRef ? 'checked' : ''}> Gộp ô Số TC giống nhau
-                </label>
-                <button type="button" id="tr-add-row" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
-              </div>
+              <button type="button" id="tr-add-row" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
             </div>
             <div id="tr-items-editor" style="display:flex; flex-direction:column; gap:8px;"></div>
           </div>
@@ -591,42 +619,86 @@ export function openTransmittalModal({
   const renderItemsEditor = () => {
     if (!itemsEditor) return;
     itemsEditor.innerHTML = state.items.map((it, idx) => `
-      <div style="border:1px solid var(--border-color); border-radius:8px; padding:8px; background:var(--bg-card-subtle); display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:0.78rem;">
-        <div style="grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center;">
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:8px 10px; background:var(--bg-card-subtle); display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <strong>Dòng #${idx + 1}</strong>
-          <button type="button" class="button button-outline button-sm tr-del-row" data-idx="${idx}" style="padding:1px 7px; color:var(--danger);"><i class="fa-solid fa-trash"></i></button>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="button button-outline button-sm tr-add-desc" data-idx="${idx}" style="padding:2px 8px; font-size:0.72rem; color:#0284c7; border-color:#bae6fd;"><i class="fa-solid fa-plus"></i> Thêm mô tả</button>
+            <button type="button" class="button button-outline button-sm tr-del-row" data-idx="${idx}" style="padding:2px 7px; color:var(--danger);" title="Xóa dòng tham chiếu này"><i class="fa-solid fa-trash"></i></button>
+          </div>
         </div>
         <div>
           <label style="font-size:0.7rem; color:var(--text-muted);">Số tham chiếu</label>
-          <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="refNo" value="${esc(it.refNo)}">
+          <input type="text" class="form-control tr-group-ref" data-idx="${idx}" value="${esc(it.refNo)}">
         </div>
-        <div>
-          <label style="font-size:0.7rem; color:var(--text-muted);">Mô tả hồ sơ</label>
-          <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="description" value="${esc(it.description)}">
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 70px 1fr; gap:6px; grid-column:1 / -1;">
-          <div>
-            <label style="font-size:0.7rem; color:var(--text-muted);">Tình trạng</label>
-            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="status" value="${esc(it.status)}">
-          </div>
-          <div>
-            <label style="font-size:0.7rem; color:var(--text-muted);">Số bản</label>
-            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="copies" value="${esc(it.copies)}">
-          </div>
-          <div>
-            <label style="font-size:0.7rem; color:var(--text-muted);">Ghi chú</label>
-            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="note" value="${esc(it.note)}">
-          </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${(it.subRows || []).map((sr, subIdx) => `
+            <div style="border:1px dashed var(--border-color); border-radius:6px; padding:6px 8px; background:var(--bg-card); display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.71rem; font-weight:600; color:var(--text-secondary);">Mô tả #${subIdx + 1}</span>
+                ${(it.subRows || []).length > 1 ? `<button type="button" class="button button-outline button-sm tr-del-desc" data-idx="${idx}" data-sub="${subIdx}" style="padding:0 6px; font-size:0.68rem; color:var(--danger);" title="Xóa mô tả này">&times;</button>` : ''}
+              </div>
+              <div>
+                <input type="text" class="form-control tr-sub-field" data-idx="${idx}" data-sub="${subIdx}" data-field="description" value="${esc(sr.description)}" placeholder="Nhập mô tả hồ sơ...">
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 70px 1fr; gap:6px;">
+                <div>
+                  <label style="font-size:0.68rem; color:var(--text-muted);">Tình trạng</label>
+                  <input type="text" class="form-control tr-sub-field" data-idx="${idx}" data-sub="${subIdx}" data-field="status" value="${esc(sr.status)}">
+                </div>
+                <div>
+                  <label style="font-size:0.68rem; color:var(--text-muted);">Số bản</label>
+                  <input type="text" class="form-control tr-sub-field" data-idx="${idx}" data-sub="${subIdx}" data-field="copies" value="${esc(sr.copies)}">
+                </div>
+                <div>
+                  <label style="font-size:0.68rem; color:var(--text-muted);">Ghi chú</label>
+                  <input type="text" class="form-control tr-sub-field" data-idx="${idx}" data-sub="${subIdx}" data-field="note" value="${esc(sr.note)}">
+                </div>
+              </div>
+            </div>
+          `).join('')}
         </div>
       </div>
     `).join('');
 
-    itemsEditor.querySelectorAll('.tr-it-field').forEach((inp) => {
+    itemsEditor.querySelectorAll('.tr-group-ref').forEach((inp) => {
       inp.addEventListener('input', () => {
         const idx = Number(inp.getAttribute('data-idx'));
+        if (state.items[idx]) {
+          state.items[idx].refNo = inp.value;
+          refreshPreview();
+        }
+      });
+    });
+    itemsEditor.querySelectorAll('.tr-sub-field').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const sub = Number(inp.getAttribute('data-sub'));
         const field = inp.getAttribute('data-field');
-        if (state.items[idx] && field) {
-          state.items[idx][field] = inp.value;
+        if (state.items[idx]?.subRows?.[sub] && field) {
+          state.items[idx].subRows[sub][field] = inp.value;
+          refreshPreview();
+        }
+      });
+    });
+    itemsEditor.querySelectorAll('.tr-add-desc').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (state.items[idx]) {
+          if (!Array.isArray(state.items[idx].subRows)) state.items[idx].subRows = [];
+          state.items[idx].subRows.push({ description: '', status: 'Gốc', copies: '1', note: '' });
+          renderItemsEditor();
+          refreshPreview();
+        }
+      });
+    });
+    itemsEditor.querySelectorAll('.tr-del-desc').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        const sub = Number(btn.getAttribute('data-sub'));
+        if (state.items[idx]?.subRows && state.items[idx].subRows.length > 1) {
+          state.items[idx].subRows.splice(sub, 1);
+          renderItemsEditor();
           refreshPreview();
         }
       });
@@ -751,10 +823,6 @@ export function openTransmittalModal({
     }
   });
 
-  modal.querySelector('#tr-merge-ref')?.addEventListener('change', (e) => {
-    state.mergeSameRef = Boolean(e.target.checked);
-    refreshPreview();
-  });
   modal.querySelectorAll('.tr-purpose-cb').forEach((cb) => {
     cb.addEventListener('change', () => {
       const k = cb.getAttribute('data-key');
@@ -765,10 +833,7 @@ export function openTransmittalModal({
   modal.querySelector('#tr-add-row')?.addEventListener('click', () => {
     state.items.push({
       refNo: state.items[0]?.refNo || state.refNo,
-      description: '',
-      status: 'Gốc',
-      copies: '1',
-      note: '',
+      subRows: [{ description: '', status: 'Gốc', copies: '1', note: '' }],
     });
     renderItemsEditor();
     refreshPreview();
@@ -977,8 +1042,8 @@ export function openTransmittalManagerModal({
                     <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.contract?.contract_no || '')}</div>
                   </td>
                   <td>
-                    <div style="font-weight:600;">${esc(e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—')}</div>
-                    <div style="font-size:0.72rem; color:var(--text-muted);">${(e.tr.items || []).length} mục hồ sơ</div>
+                    <div style="font-weight:600;">${esc(e.tr.items?.[0]?.subRows?.[0]?.description || e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—')}</div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${normalizeTransmittalItems(e.tr.items).reduce((s, g) => s + g.subRows.length, 0)} mục hồ sơ</div>
                   </td>
                   <td>
                     <div style="font-weight:600;">${esc(e.tr.toCompany || '—')}</div>
