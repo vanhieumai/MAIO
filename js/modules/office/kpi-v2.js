@@ -1474,6 +1474,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     ws.getCell(curRow, 1).value = 'Cộng trọng số dự kiến';
     ws.getCell(curRow, 6).value = { formula: `SUM(F${nextStart}:F${nextEnd})`, result: st.nextPlanWeight / 100 };
     ws.getCell(curRow, 6).numFmt = '0%';
+    ws.mergeCells(curRow, 7, curRow, 12);
     for (let c = 1; c <= 12; c++) {
       const cell = ws.getCell(curRow, c);
       cell.fill = fillHdr;
