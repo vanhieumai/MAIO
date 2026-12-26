@@ -39,6 +39,29 @@ function fmtDateVN(iso) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
 }
 
+function formatExcelDateVN(val) {
+  if (val == null || val === '') return '';
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return `${pad2(val.getDate())}/${pad2(val.getMonth() + 1)}/${val.getFullYear()}`;
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${pad2(iso[3])}/${pad2(iso[2])}/${iso[1]}`;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) return `${pad2(dmy[1])}/${pad2(dmy[2])}/${dmy[3]}`;
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const num = Number(s);
+    if (num >= 30000 && num <= 70000) {
+      const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+      if (!Number.isNaN(d.getTime())) {
+        return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+      }
+    }
+  }
+  return s;
+}
+
 function getWeekMondayIso(refIso = todayIso()) {
   const d = new Date(`${refIso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return refIso;
@@ -349,7 +372,7 @@ export async function parseRawKpiV2Excel(file) {
         unit: String(r[colMap.unit] ?? '').trim(),
         plan: parseExcelNumber(r[colMap.plan]),
         weight: parseExcelNumber(r[colMap.weight], true),
-        deadline: String(r[colMap.deadline] ?? '').trim(),
+        deadline: formatExcelDateVN(r[colMap.deadline]),
         assigner: String(r[colMap.assigner] ?? '').trim(),
         note: String(r[colMap.note] ?? '').trim(),
       });
@@ -792,7 +815,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(np.unit || '')}"></td>
                   <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="plan" value="${Number(np.plan) || 0}"></td>
                   <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}"></td>
-                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(np.deadline || '')}"></td>
+                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(formatExcelDateVN(np.deadline))}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="assigner" value="${escapeHtml(np.assigner || '')}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(np.note || '')}"></td>
                   <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-next" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
@@ -1456,7 +1479,8 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       r.getCell(6).value = (Number(np.weight) || 0) / 100;
       r.getCell(6).numFmt = '0%';
       ws.mergeCells(curRow, 7, curRow, 8);
-      r.getCell(7).value = np.deadline || '';
+      r.getCell(7).value = formatExcelDateVN(np.deadline);
+      r.getCell(7).numFmt = '@';
       ws.mergeCells(curRow, 9, curRow, 10);
       r.getCell(9).value = np.assigner || '';
       ws.mergeCells(curRow, 11, curRow, 12);
