@@ -14,6 +14,7 @@ import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.1';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.6';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=1.0';
 
 export class ContractsManager {
   constructor() {
@@ -12973,6 +12974,9 @@ export class ContractsManager {
                 <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
                   <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
                 </button>
+                <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
+                  <i class="fa-solid fa-paper-plane"></i> Phiếu giao nhận
+                </button>
                 ${
                   isOrphanDoc
                     ? `
@@ -13149,6 +13153,9 @@ export class ContractsManager {
             </button>
             <button type="button" id="btn-reminder-comment-sheet" class="button button-outline" style="color: #059669; border-color: #a7f3d0; background: #ecfdf5;" title="Lập Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)">
               <i class="fa-solid fa-file-circle-check"></i> Phiếu Ktra HS
+            </button>
+            <button type="button" id="btn-reminder-transmittal" class="button button-outline" style="color: #0284c7; border-color: #bae6fd; background: #f0f9ff;" title="Lập & quản lý Phiếu giao nhận (Biên bản chuyển giao hồ sơ)">
+              <i class="fa-solid fa-paper-plane"></i> Phiếu giao nhận
             </button>
             ${
               isOrphanDoc
@@ -13572,6 +13579,34 @@ export class ContractsManager {
           await db.put('documents', docObj);
           await this.syncToLocalFile(false);
           this.showToast('Đã xóa Phiếu kiểm tra HS và đồng bộ dữ liệu.', 'info');
+        },
+        onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
+        onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
+      });
+    });
+
+    document.getElementById('btn-reminder-transmittal')?.addEventListener('click', () => {
+      const project = (this.projects || []).find((p) => p.id === this.currentProjectId) || null;
+      openTransmittalManagerModal({
+        selectedDoc,
+        selectedContract: targetContract,
+        project,
+        allDocs: this.documents || [],
+        contracts: this.contracts || [],
+        onSaveDoc: async (docObj, isNewDoc) => {
+          if (isNewDoc) {
+            await db.put('documents', docObj);
+            if (!this.documents.some((x) => x.id === docObj.id)) this.documents.unshift(docObj);
+          } else {
+            await db.put('documents', docObj);
+          }
+          await this.syncToLocalFile(false);
+        },
+        onDeleteTransmittal: async (docObj) => {
+          delete docObj.transmittalSheet;
+          await db.put('documents', docObj);
+          await this.syncToLocalFile(false);
+          this.showToast('Đã xóa Phiếu giao nhận và đồng bộ dữ liệu.', 'info');
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),

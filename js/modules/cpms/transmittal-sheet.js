@@ -1,0 +1,940 @@
+/**
+ * MAIO CPMS — Biên bản chuyển giao hồ sơ (Phiếu giao nhận / Transmittal)
+ * Tự động nạp dữ liệu từ hồ sơ, hợp đồng và sinh Số tham chiếu chuẩn:
+ *   YYMMDD.MaDuAn.MaBenA.TRM.MaBenB.STT (STT tăng dần theo từng Bên B)
+ */
+
+const STORAGE_ASSETS_KEY = 'maio_comment_sheet_assets_v1';
+
+function showNotify(msg, type = 'info') {
+  if (typeof window.showToast === 'function') {
+    window.showToast(msg, type);
+    return;
+  }
+  const old = document.getElementById('maio-tr-toast');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'maio-tr-toast';
+  const bg = type === 'success' ? '#059669' : type === 'error' ? '#dc2626' : type === 'warning' ? '#d97706' : '#2563eb';
+  el.style.cssText = `position:fixed;top:20px;right:20px;z-index:99999;background:${bg};color:#fff;padding:10px 16px;border-radius:8px;font-size:0.84rem;font-weight:600;box-shadow:0 10px 24px rgba(0,0,0,0.25);`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtDateVN(isoOrVn) {
+  if (!isoOrVn) return '';
+  const m = String(isoOrVn).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(isoOrVn);
+}
+
+function toIsoDate(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+}
+
+function loadSavedAssets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_ASSETS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveAssets(assets) {
+  try {
+    localStorage.setItem(STORAGE_ASSETS_KEY, JSON.stringify(assets || {}));
+  } catch (_) {}
+}
+
+function extractShortCode(contract, side = 'b') {
+  if (!contract) return side === 'a' ? 'EC' : 'NT';
+  const explicit = side === 'a' ? contract.code_a : (contract.code_b || contract.company_code);
+  if (explicit && String(explicit).trim()) return String(explicit).trim().toUpperCase();
+
+  const cno = String(contract.contract_no || '');
+  const dashMatch = cno.match(/\/([A-Za-z0-9]+)-([A-Za-z0-9]+)$/);
+  if (dashMatch) {
+    return (side === 'a' ? dashMatch[1] : dashMatch[2]).toUpperCase();
+  }
+
+  const companyName = String(side === 'a' ? (contract.company_a || '') : (contract.company_b || '')).trim();
+  if (/vncn\s*e&c/i.test(companyName)) return 'EC';
+  if (/vinaenco|vec/i.test(companyName)) return 'VEC';
+  const upperToken = companyName.split(/\s+/).find((w) => /^[A-Z0-9&]{2,6}$/.test(w) && !/^(CP|TNHH|TM|DV|XD|KT)$/i.test(w));
+  if (upperToken) return upperToken.toUpperCase();
+
+  const words = companyName.replace(/công ty|cổ phần|tnhh|xây dựng|kỹ thuật|thương mại|dịch vụ|việt nam/gi, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return words.map((w) => w[0]).join('').toUpperCase().slice(0, 5);
+  return side === 'a' ? 'EC' : (words[0]?.slice(0, 4).toUpperCase() || 'NT');
+}
+
+function computeNextSeqForPartyB(partyBCode, currentDocId, allDocs = [], contracts = []) {
+  const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
+  let maxSeq = 0;
+  (allDocs || []).forEach((d) => {
+    if (!d || d.id === currentDocId || !d.transmittalSheet) return;
+    const tr = d.transmittalSheet;
+    const c = ctrMap.get(d.contract_id);
+    const dPartyB = tr.partyBCode || extractShortCode(c, 'b');
+    if (String(dPartyB).toUpperCase() === String(partyBCode).toUpperCase()) {
+      const m = String(tr.refNo || '').match(/\.(\d{3})$/);
+      const num = Number(tr.seqNo || (m ? m[1] : 0)) || 0;
+      if (num > maxSeq) maxSeq = num;
+    }
+  });
+  return maxSeq + 1;
+}
+
+function formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode, seqNo }) {
+  const d = toIsoDate(issueDate) || new Date().toISOString().slice(0, 10);
+  const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
+  const seqStr = String(Math.max(1, Number(seqNo || 1))).padStart(3, '0');
+  return `${yymmdd}.${(projectCode || 'CHC1').toUpperCase()}.${(partyACode || 'EC').toUpperCase()}.TRM.${(partyBCode || 'NT').toUpperCase()}.${seqStr}`;
+}
+
+function parseSupportingItems(doc, contract) {
+  const refLabel = doc?.title || doc?.doc_no || `Hồ sơ hợp đồng số: ${contract?.contract_no || ''}`.trim();
+  const raw = String(doc?.supporting_docs || '').trim();
+  if (!raw) {
+    return [{
+      refNo: refLabel,
+      description: doc?.title || doc?.name || 'Hồ sơ đệ trình',
+      status: 'Gốc',
+      copies: '1',
+      note: '',
+    }];
+  }
+
+  const labelMap = {
+    GTTT: 'Bảng thanh toán / Giấy đề nghị thanh toán',
+    THKL: 'Bảng tổng hợp khối lượng',
+    DGKL: 'Bảng diễn giải khối lượng',
+    NTCL: 'Hồ sơ nghiệm thu chất lượng / Biên bản nghiệm thu',
+    NTVL: 'Hồ sơ nghiệm thu vật liệu đầu vào',
+    HC: 'Bản vẽ hoàn công',
+    ASB: 'Bản vẽ hoàn công',
+    HSK: 'Hồ sơ đính kèm khác',
+  };
+
+  const rows = [];
+  raw.split(/[|;]+/).forEach((part) => {
+    if (!part) return;
+    const sep = part.indexOf(':') > 0 ? part.indexOf(':') : part.indexOf('=');
+    if (sep <= 0) return;
+    const code = part.slice(0, sep).trim().toUpperCase();
+    const val = part.slice(sep + 1).trim();
+    if (code === 'NOTE' || !val || val === '0') return;
+    const qty = parseInt(val, 10);
+    rows.push({
+      refNo: refLabel,
+      description: labelMap[code] || code,
+      status: 'Gốc',
+      copies: Number.isFinite(qty) && qty > 0 ? String(qty) : '1',
+      note: '',
+    });
+  });
+
+  if (rows.length === 0) {
+    rows.push({
+      refNo: refLabel,
+      description: doc?.title || doc?.name || 'Hồ sơ đệ trình',
+      status: 'Gốc',
+      copies: '1',
+      note: '',
+    });
+  }
+  return rows;
+}
+
+const PURPOSES = [
+  { key: 'forInfo', label: 'ĐỂ CUNG CẤP THÔNG TIN' },
+  { key: 'forAction', label: 'ĐỂ THỰC HIỆN' },
+  { key: 'forPayment', label: 'ĐỂ THANH TOÁN' },
+  { key: 'forApproval', label: 'ĐỂ PHÊ DUYỆT' },
+  { key: 'forSign', label: 'ĐỂ KÝ' },
+  { key: 'forStamp', label: 'ĐỂ ĐÓNG DẤU' },
+];
+
+export function buildTransmittalPrintableHtml(tr, assets = {}) {
+  const items = Array.isArray(tr.items) ? tr.items : [];
+
+  const leftTopHtml = assets.leftLogo
+    ? `<img src="${assets.leftLogo}" style="max-height:42px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+    : `<div style="font-weight:800; font-size:15px; color:#0284c7; letter-spacing:0.5px;">VINAENCO</div>`;
+
+  const leftBotHtml = assets.consultantLogo
+    ? `<img src="${assets.consultantLogo}" style="max-height:38px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+    : `<div style="font-weight:700; font-size:13px; color:#0f172a; letter-spacing:0.6px;">ARTELIA<div style="font-size:8.5px; font-weight:400; color:#475569; font-style:italic;">Passion &amp; Solutions</div></div>`;
+
+  const rightLogoHtml = assets.rightLogo
+    ? `<img src="${assets.rightLogo}" style="max-height:54px; max-width:136px; width:auto; height:auto; object-fit:contain; display:block; margin:0 auto;">`
+    : `<div style="display:inline-flex; font-weight:800; font-size:14px; border:1px solid #94a3b8;"><span style="background:#7f8c8d; color:#fff; padding:6px 8px;">VNCN</span><span style="background:#e67e22; color:#fff; padding:6px 8px;">E&amp;C</span></div>`;
+
+  // Gộp các ô Số tham chiếu liên tiếp giống hệt nhau
+  const rowSpans = items.map(() => 1);
+  if (tr.mergeSameRef !== false && items.length > 1) {
+    let i = 0;
+    while (i < items.length) {
+      const val = String(items[i].refNo || '').trim();
+      let j = i + 1;
+      while (j < items.length && String(items[j].refNo || '').trim() === val && val !== '') {
+        rowSpans[i] += 1;
+        rowSpans[j] = 0;
+        j++;
+      }
+      i = j;
+    }
+  }
+
+  const purposesObj = tr.purposes || {};
+  const renderCb = (p) => {
+    const checked = Boolean(purposesObj[p.key]);
+    return `<span style="display:inline-flex; align-items:center; gap:6px;">
+      <span style="display:inline-block; width:11px; height:11px; border:1.2px solid #1e293b; text-align:center; line-height:10px; font-size:9.5px; font-weight:700;">${checked ? '✓' : '&nbsp;'}</span>
+      <span style="color:#0284c7; font-size:11px; font-weight:500;">${esc(p.label)}</span>
+    </span>`;
+  };
+
+  return `
+    <div style="font-family: Arial, 'Segoe UI', Tahoma, sans-serif; color:#111827; font-size:11.5px; line-height:1.4; position:relative;">
+      <!-- Header 3 cột -->
+      <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
+        <tr>
+          <td style="width:23%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px;">${leftTopHtml}</td>
+          <td style="width:54%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px 8px; font-weight:700; font-size:12px;">
+            <div>${esc(tr.projectTitle || 'WESTLAKE RESIDENTIAL PROJECT')}</div>
+            <div style="font-size:11.5px; margin-top:2px;">${esc(tr.projectAddress || 'Phu Thuong , Xuan La, Tay Ho, Hanoi')}</div>
+          </td>
+          <td rowspan="2" style="width:23%; border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px;">${rightLogoHtml}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:6px;">${leftBotHtml}</td>
+          <td style="border:1px solid #334155; text-align:center; vertical-align:middle; padding:8px; font-weight:700; font-size:14px; color:#0284c7; letter-spacing:0.4px;">
+            BIÊN BẢN CHUYỂN GIAO HỒ SƠ
+          </td>
+        </tr>
+      </table>
+
+      <!-- Bảng thông tin 4x4 -->
+      <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+        <tr>
+          <td style="width:17%; border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Ban hành bởi:</td>
+          <td style="width:36%; border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.issuedBy || 'VNCN E&C')}</td>
+          <td style="width:15%; border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Gửi tới</td>
+          <td style="width:32%; border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.toCompany || '')}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Người lập</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.preparedBy || '')}</td>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Địa chỉ</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.toAddress || '')}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Ngày ban hành</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center; color:#dc2626; font-weight:600;">${esc(fmtDateVN(tr.issueDate))}</td>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Người nhận</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.recipientName || '')}</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">Số tham chiếu:</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center; color:#dc2626; font-weight:600;">${esc(tr.refNo || '')}</td>
+          <td style="border:1px solid #334155; padding:5px 8px; color:#0284c7; font-style:italic;">C/C</td>
+          <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${esc(tr.ccText || '')}</td>
+        </tr>
+      </table>
+
+      <div style="color:#0284c7; font-style:italic; font-size:11.5px; margin:8px 0 6px 6px;">CHÚNG TÔI MUỐN CHUYỂN GIAO CÁC HỒ SƠ SAU:</div>
+
+      <!-- Bảng danh sách hồ sơ chuyển giao -->
+      <table style="width:100%; border-collapse:collapse; margin-bottom:14px;">
+        <thead>
+          <tr>
+            <th style="width:6%; border:1px solid #334155; padding:6px 4px; text-align:center; color:#0284c7; font-weight:700;">Stt</th>
+            <th style="width:27%; border:1px solid #334155; padding:6px 6px; text-align:center; color:#0284c7; font-weight:700;">Số tham chiếu</th>
+            <th style="width:37%; border:1px solid #334155; padding:6px 8px; text-align:center; color:#0284c7; font-weight:700;">Mô tả</th>
+            <th style="width:10%; border:1px solid #334155; padding:6px 4px; text-align:center; color:#0284c7; font-weight:700;">Tình<br>trạng</th>
+            <th style="width:8%; border:1px solid #334155; padding:6px 4px; text-align:center; color:#0284c7; font-weight:700;">Số<br>bản</th>
+            <th style="width:12%; border:1px solid #334155; padding:6px 6px; text-align:center; color:#0284c7; font-weight:700;">Ghi chú</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.length === 0 ? `
+            <tr>
+              <td style="border:1px solid #334155; padding:8px; text-align:center;">1</td>
+              <td style="border:1px solid #334155; padding:8px;">—</td>
+              <td style="border:1px solid #334155; padding:8px;">—</td>
+              <td style="border:1px solid #334155; padding:8px; text-align:center;">Gốc</td>
+              <td style="border:1px solid #334155; padding:8px; text-align:center;">1</td>
+              <td style="border:1px solid #334155; padding:8px;"></td>
+            </tr>
+          ` : items.map((it, idx) => `
+            <tr>
+              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${idx + 1}</td>
+              ${rowSpans[idx] > 0 ? `<td ${rowSpans[idx] > 1 ? `rowspan="${rowSpans[idx]}"` : ''} style="border:1px solid #334155; padding:6px 8px; text-align:center; vertical-align:middle;">${esc(it.refNo || '')}</td>` : ''}
+              <td style="border:1px solid #334155; padding:6px 8px; vertical-align:middle; white-space:pre-line;">${esc(it.description || '')}</td>
+              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(it.status || 'Gốc')}</td>
+              <td style="border:1px solid #334155; padding:6px 4px; text-align:center; vertical-align:middle;">${esc(it.copies || '1')}</td>
+              <td style="border:1px solid #334155; padding:6px 6px; vertical-align:middle;">${esc(it.note || '')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+
+      <!-- Mục đích chuyển giao -->
+      <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
+        <tr>
+          <td style="width:33%; padding:4px 8px; border:none;">${renderCb(PURPOSES[0])}</td>
+          <td style="width:34%; padding:4px 8px; border:none;">${renderCb(PURPOSES[1])}</td>
+          <td style="width:33%; padding:4px 8px; border:none;">${renderCb(PURPOSES[2])}</td>
+        </tr>
+        <tr>
+          <td style="padding:4px 8px; border:none;">${renderCb(PURPOSES[3])}</td>
+          <td style="padding:4px 8px; border:none;">${renderCb(PURPOSES[4])}</td>
+          <td style="padding:4px 8px; border:none;">${renderCb(PURPOSES[5])}</td>
+        </tr>
+      </table>
+
+      <div style="color:#0284c7; font-style:italic; font-size:11.5px; margin:6px 0 8px 6px;">Ý KIẾN ĐÁNH GIÁ BỔ SUNG:</div>
+      ${tr.remarks ? `<div style="border:1px solid #cbd5e1; padding:6px 10px; margin-bottom:14px; min-height:28px; white-space:pre-line;">${esc(tr.remarks)}</div>` : '<div style="height:18px;"></div>'}
+
+      <!-- Khung chữ ký 2 cột -->
+      <table style="width:100%; border-collapse:collapse; margin-top:6px;">
+        <tr>
+          <td style="width:50%; border:1px solid #334155; text-align:center; padding:6px; font-weight:700; color:#0284c7; font-size:12px;">NGƯỜI GỬI</td>
+          <td style="width:50%; border:1px solid #334155; text-align:center; padding:6px; font-weight:700; color:#0284c7; font-size:12px;">NGƯỜI NHẬN</td>
+        </tr>
+        <tr>
+          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:104px;">
+            <div style="color:#0284c7; font-style:italic; margin-bottom:24px;">Chữ ký :</div>
+            <div style="text-align:center; font-weight:600; font-size:12px; margin-bottom:24px;">${esc(tr.senderSignName || tr.preparedBy || '')}</div>
+            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${esc(fmtDateVN(tr.issueDate))}</span></div>
+          </td>
+          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:104px;">
+            <div style="color:#0284c7; font-style:italic; margin-bottom:24px;">Chữ ký :</div>
+            <div style="text-align:center; font-weight:600; font-size:12px; margin-bottom:24px;">${esc(tr.receiverSignName || tr.recipientName || '')}</div>
+            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${esc(fmtDateVN(tr.receiveDate || tr.issueDate))}</span></div>
+          </td>
+        </tr>
+      </table>
+
+      <div style="display:flex; justify-content:space-between; font-size:10px; color:#334155; margin-top:26px; padding-top:6px;">
+        <span>${esc(tr.footerLeft || `${tr.projectCode || 'CHC1'} – Transmittal`)}</span>
+        <span>Ref: ${esc(tr.refNo || '')}</span>
+        <span>1/1</span>
+      </div>
+    </div>
+  `;
+}
+
+export function openTransmittalModal({
+  doc,
+  contract,
+  project,
+  allDocs = [],
+  contracts = [],
+  onSave,
+  onUploadToDrive,
+}) {
+  if (!doc) return;
+  const existing = doc.transmittalSheet || null;
+  const assets = loadSavedAssets();
+
+  const partyACode = existing?.partyACode || extractShortCode(contract, 'a') || 'EC';
+  const partyBCode = existing?.partyBCode || extractShortCode(contract, 'b') || 'NT';
+  const projectCode = existing?.projectCode || String(project?.code || 'CHC1').trim().toUpperCase() || 'CHC1';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const issueDate = toIsoDate(existing?.issueDate) || todayIso;
+  const seqNo = existing?.seqNo || computeNextSeqForPartyB(partyBCode, doc.id, allDocs, contracts);
+  const autoRefNo = formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode, seqNo });
+
+  const state = {
+    projectTitle: existing?.projectTitle || String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
+    projectAddress: existing?.projectAddress || project?.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi',
+    projectCode,
+    partyACode,
+    partyBCode,
+    seqNo,
+    issuedBy: existing?.issuedBy || contract?.company_a || 'VNCN E&C',
+    preparedBy: existing?.preparedBy || 'Mai Văn Hiếu',
+    issueDate,
+    refNo: existing?.refNo || autoRefNo,
+    toCompany: existing?.toCompany || (contract?.group === 'A' ? 'ARTELIA' : (contract?.company_b || 'ARTELIA')),
+    toAddress: existing?.toAddress || (contract?.group === 'A' ? 'VP tư vấn Artelia' : ''),
+    recipientName: existing?.recipientName || '',
+    ccText: existing?.ccText ?? 'C/C',
+    mergeSameRef: existing?.mergeSameRef !== false,
+    items: Array.isArray(existing?.items) && existing.items.length > 0
+      ? existing.items.map((x) => ({ ...x }))
+      : parseSupportingItems(doc, contract),
+    purposes: {
+      forInfo: Boolean(existing?.purposes?.forInfo),
+      forAction: Boolean(existing?.purposes?.forAction),
+      forPayment: Boolean(existing?.purposes?.forPayment ?? (doc.category === 'IPC')),
+      forApproval: Boolean(existing?.purposes?.forApproval),
+      forSign: Boolean(existing?.purposes?.forSign),
+      forStamp: Boolean(existing?.purposes?.forStamp),
+    },
+    remarks: existing?.remarks || '',
+    senderSignName: existing?.senderSignName || existing?.preparedBy || 'Mai Văn Hiếu',
+    receiverSignName: existing?.receiverSignName || existing?.recipientName || '',
+    receiveDate: toIsoDate(existing?.receiveDate) || issueDate,
+  };
+
+  document.getElementById('tr-sheet-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.id = 'tr-sheet-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-container" style="width:96vw; max-width:1280px; max-height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
+      <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:var(--bg-card);">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h3 style="margin:0; font-size:1rem;"><i class="fa-solid fa-paper-plane" style="color:#0284c7;"></i> Biên bản chuyển giao hồ sơ (Phiếu giao nhận)</h3>
+          <span class="badge" style="background:#e0f2fe; color:#0369a1; font-family:monospace;">${esc(state.refNo)}</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="tr-btn-assets" class="button button-outline button-sm" title="Cài đặt Logo Dự án / Tư vấn / Nhà thầu"><i class="fa-solid fa-images"></i> Logo</button>
+          <button type="button" id="tr-btn-save" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu phiếu</button>
+          <button type="button" id="tr-btn-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fecaca;"><i class="fa-solid fa-file-pdf"></i> Xuất PDF / In</button>
+          <button type="button" id="tr-btn-word" class="button button-outline button-sm" style="color:#0284c7; border-color:#bae6fd;"><i class="fa-solid fa-file-word"></i> Tải Word</button>
+          <button type="button" id="tr-btn-drive" class="button button-outline button-sm" style="color:#059669; border-color:#a7f3d0;"><i class="fa-brands fa-google-drive"></i> Lưu lên Drive</button>
+          <button type="button" id="tr-btn-close" class="button button-outline button-sm">Đóng</button>
+        </div>
+      </div>
+
+      <div style="flex:1; overflow:auto; display:grid; grid-template-columns:minmax(360px, 1.05fr) minmax(420px, 1.15fr); gap:14px; padding:14px 18px; background:var(--bg-body);">
+        <!-- Cột trái: Nhập liệu -->
+        <div style="display:flex; flex-direction:column; gap:10px; min-width:0;">
+          <div class="card" style="padding:12px 14px;">
+            <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px; color:var(--primary);">1. Thông tin chung &amp; Đối tác</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.8rem;">
+              <div>
+                <label class="form-label">Ban hành bởi</label>
+                <input type="text" id="tr-issued-by" class="form-control" value="${esc(state.issuedBy)}">
+              </div>
+              <div>
+                <label class="form-label">Gửi tới</label>
+                <input type="text" id="tr-to-company" class="form-control" value="${esc(state.toCompany)}">
+              </div>
+              <div>
+                <label class="form-label">Người lập / Người gửi</label>
+                <input type="text" id="tr-prepared-by" class="form-control" value="${esc(state.preparedBy)}">
+              </div>
+              <div>
+                <label class="form-label">Địa chỉ</label>
+                <input type="text" id="tr-to-address" class="form-control" value="${esc(state.toAddress)}">
+              </div>
+              <div>
+                <label class="form-label">Ngày ban hành</label>
+                <input type="date" id="tr-issue-date" class="form-control" value="${esc(state.issueDate)}">
+              </div>
+              <div>
+                <label class="form-label">Người nhận</label>
+                <input type="text" id="tr-recipient-name" class="form-control" value="${esc(state.recipientName)}" placeholder="VD: Đỗ Khánh Vân">
+              </div>
+              <div>
+                <label class="form-label">Số tham chiếu</label>
+                <input type="text" id="tr-ref-no" class="form-control font-mono" value="${esc(state.refNo)}">
+              </div>
+              <div>
+                <label class="form-label">C/C</label>
+                <input type="text" id="tr-cc" class="form-control" value="${esc(state.ccText)}">
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
+              <div style="font-weight:700; font-size:0.84rem; color:var(--primary);">2. Danh sách hồ sơ chuyển giao</div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <label style="font-size:0.74rem; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+                  <input type="checkbox" id="tr-merge-ref" ${state.mergeSameRef ? 'checked' : ''}> Gộp ô Số TC giống nhau
+                </label>
+                <button type="button" id="tr-add-row" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+              </div>
+            </div>
+            <div id="tr-items-editor" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <div class="card" style="padding:12px 14px;">
+            <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px; color:var(--primary);">3. Mục đích chuyển giao &amp; Ghi chú</div>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; font-size:0.76rem; margin-bottom:10px;">
+              ${PURPOSES.map((p) => `
+                <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" class="tr-purpose-cb" data-key="${p.key}" ${state.purposes[p.key] ? 'checked' : ''}>
+                  <span>${esc(p.label)}</span>
+                </label>
+              `).join('')}
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.8rem; margin-bottom:8px;">
+              <div>
+                <label class="form-label">Tên ký Người gửi</label>
+                <input type="text" id="tr-sender-sign" class="form-control" value="${esc(state.senderSignName)}">
+              </div>
+              <div>
+                <label class="form-label">Tên ký Người nhận</label>
+                <input type="text" id="tr-receiver-sign" class="form-control" value="${esc(state.receiverSignName)}">
+              </div>
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.78rem;">Ý kiến đánh giá bổ sung</label>
+              <textarea id="tr-remarks" class="form-control" rows="2" style="height:auto; padding:6px 8px;">${esc(state.remarks)}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải: Xem trước bản in -->
+        <div class="card" style="padding:14px; overflow:auto; background:#ffffff; color:#111827;">
+          <div style="font-size:0.76rem; font-weight:700; color:#64748b; margin-bottom:8px; text-transform:uppercase;">Xem trước bản in (A4)</div>
+          <div id="tr-preview-box"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const previewEl = modal.querySelector('#tr-preview-box');
+  const itemsEditor = modal.querySelector('#tr-items-editor');
+
+  const refreshPreview = () => {
+    if (previewEl) previewEl.innerHTML = buildTransmittalPrintableHtml(state, loadSavedAssets());
+  };
+
+  const renderItemsEditor = () => {
+    if (!itemsEditor) return;
+    itemsEditor.innerHTML = state.items.map((it, idx) => `
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:8px; background:var(--bg-card-subtle); display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:0.78rem;">
+        <div style="grid-column:1 / -1; display:flex; justify-content:space-between; align-items:center;">
+          <strong>Dòng #${idx + 1}</strong>
+          <button type="button" class="button button-outline button-sm tr-del-row" data-idx="${idx}" style="padding:1px 7px; color:var(--danger);"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        <div>
+          <label style="font-size:0.7rem; color:var(--text-muted);">Số tham chiếu</label>
+          <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="refNo" value="${esc(it.refNo)}">
+        </div>
+        <div>
+          <label style="font-size:0.7rem; color:var(--text-muted);">Mô tả hồ sơ</label>
+          <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="description" value="${esc(it.description)}">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 70px 1fr; gap:6px; grid-column:1 / -1;">
+          <div>
+            <label style="font-size:0.7rem; color:var(--text-muted);">Tình trạng</label>
+            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="status" value="${esc(it.status)}">
+          </div>
+          <div>
+            <label style="font-size:0.7rem; color:var(--text-muted);">Số bản</label>
+            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="copies" value="${esc(it.copies)}">
+          </div>
+          <div>
+            <label style="font-size:0.7rem; color:var(--text-muted);">Ghi chú</label>
+            <input type="text" class="form-control tr-it-field" data-idx="${idx}" data-field="note" value="${esc(it.note)}">
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    itemsEditor.querySelectorAll('.tr-it-field').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const idx = Number(inp.getAttribute('data-idx'));
+        const field = inp.getAttribute('data-field');
+        if (state.items[idx] && field) {
+          state.items[idx][field] = inp.value;
+          refreshPreview();
+        }
+      });
+    });
+    itemsEditor.querySelectorAll('.tr-del-row').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        state.items.splice(idx, 1);
+        renderItemsEditor();
+        refreshPreview();
+      });
+    });
+  };
+
+  const bindField = (sel, key) => {
+    modal.querySelector(sel)?.addEventListener('input', (e) => {
+      state[key] = e.target.value;
+      refreshPreview();
+    });
+  };
+  bindField('#tr-issued-by', 'issuedBy');
+  bindField('#tr-to-company', 'toCompany');
+  bindField('#tr-prepared-by', 'preparedBy');
+  bindField('#tr-to-address', 'toAddress');
+  bindField('#tr-issue-date', 'issueDate');
+  bindField('#tr-recipient-name', 'recipientName');
+  bindField('#tr-ref-no', 'refNo');
+  bindField('#tr-cc', 'ccText');
+  bindField('#tr-sender-sign', 'senderSignName');
+  bindField('#tr-receiver-sign', 'receiverSignName');
+  bindField('#tr-remarks', 'remarks');
+
+  modal.querySelector('#tr-merge-ref')?.addEventListener('change', (e) => {
+    state.mergeSameRef = Boolean(e.target.checked);
+    refreshPreview();
+  });
+  modal.querySelectorAll('.tr-purpose-cb').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const k = cb.getAttribute('data-key');
+      if (k) state.purposes[k] = Boolean(cb.checked);
+      refreshPreview();
+    });
+  });
+  modal.querySelector('#tr-add-row')?.addEventListener('click', () => {
+    state.items.push({
+      refNo: state.items[0]?.refNo || state.refNo,
+      description: '',
+      status: 'Gốc',
+      copies: '1',
+      note: '',
+    });
+    renderItemsEditor();
+    refreshPreview();
+  });
+
+  modal.querySelector('#tr-btn-assets')?.addEventListener('click', () => {
+    const cur = loadSavedAssets();
+    const aModal = document.createElement('div');
+    aModal.className = 'modal-overlay';
+    aModal.innerHTML = `
+      <div class="modal-container" style="max-width:520px; width:92vw; padding:18px;">
+        <h3 style="margin:0 0 12px 0; font-size:1rem;"><i class="fa-solid fa-images"></i> Cài đặt Logo Biên bản chuyển giao</h3>
+        <div style="display:flex; flex-direction:column; gap:10px; font-size:0.82rem;">
+          <div>
+            <label class="form-label">Logo Chủ đầu tư (Góc trên trái - VD: VINAENCO)</label>
+            <input type="file" id="tr-up-left" accept="image/*" class="form-control">
+          </div>
+          <div>
+            <label class="form-label">Logo Tư vấn (Dưới logo CĐT - VD: ARTELIA)</label>
+            <input type="file" id="tr-up-consult" accept="image/*" class="form-control">
+          </div>
+          <div>
+            <label class="form-label">Logo Nhà thầu (Góc phải - VD: VNCN E&amp;C)</label>
+            <input type="file" id="tr-up-right" accept="image/*" class="form-control">
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+          <button type="button" class="button button-primary button-sm" id="tr-assets-done">Xong</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(aModal);
+    const readImg = (inpSel, prop) => {
+      aModal.querySelector(inpSel)?.addEventListener('change', (ev) => {
+        const f = ev.target.files?.[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          cur[prop] = r.result;
+          saveAssets(cur);
+          refreshPreview();
+        };
+        r.readAsDataURL(f);
+      });
+    };
+    readImg('#tr-up-left', 'leftLogo');
+    readImg('#tr-up-consult', 'consultantLogo');
+    readImg('#tr-up-right', 'rightLogo');
+    aModal.querySelector('#tr-assets-done')?.addEventListener('click', () => aModal.remove());
+  });
+
+  const buildWordHtml = () => {
+    const body = buildTransmittalPrintableHtml(state, loadSavedAssets());
+    return `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
+  };
+
+  const persistSave = async () => {
+    const saved = { ...state, updatedAt: new Date().toISOString() };
+    doc.transmittalSheet = saved;
+    if (typeof onSave === 'function') await onSave(saved, doc);
+    showNotify('Đã lưu Biên bản chuyển giao hồ sơ!', 'success');
+  };
+
+  modal.querySelector('#tr-btn-save')?.addEventListener('click', persistSave);
+
+  modal.querySelector('#tr-btn-print')?.addEventListener('click', () => {
+    const w = window.open('', '_blank', 'width=960,height=780');
+    if (!w) { showNotify('Trình duyệt đã chặn popup in.', 'warning'); return; }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(state.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(state, loadSavedAssets())}</body></html>`);
+    w.document.close();
+    setTimeout(() => { w.focus(); w.print(); }, 280);
+  });
+
+  modal.querySelector('#tr-btn-word')?.addEventListener('click', () => {
+    const blob = new Blob(['\ufeff', buildWordHtml()], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(state.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}.doc`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  modal.querySelector('#tr-btn-drive')?.addEventListener('click', async () => {
+    await persistSave();
+    if (typeof onUploadToDrive === 'function') {
+      const fileName = `${(state.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}.doc`;
+      await onUploadToDrive({ contract, doc, fileName, wordHtml: buildWordHtml(), transmittal: doc.transmittalSheet });
+    }
+  });
+
+  modal.querySelector('#tr-btn-close')?.addEventListener('click', () => modal.remove());
+
+  renderItemsEditor();
+  refreshPreview();
+}
+
+export function openTransmittalManagerModal({
+  selectedDoc,
+  selectedContract,
+  project,
+  allDocs = [],
+  contracts = [],
+  onSaveDoc,
+  onDeleteTransmittal,
+  onEnsureHsclFolders,
+  onUploadToDrive,
+}) {
+  document.getElementById('tr-manager-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.id = 'tr-manager-modal';
+  modal.className = 'modal-overlay';
+  document.body.appendChild(modal);
+
+  const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
+  const filter = { q: '', contractor: '' };
+
+  const getAllEntries = () => {
+    return (allDocs || [])
+      .filter((d) => d && d.transmittalSheet)
+      .map((d) => {
+        const c = ctrMap.get(d.contract_id) || null;
+        const tr = d.transmittalSheet;
+        const partyB = tr.partyBCode || extractShortCode(c, 'b');
+        return { doc: d, contract: c, tr, partyB, partyBName: c?.company_b || partyB };
+      })
+      .sort((a, b) => String(b.tr.updatedAt || b.tr.issueDate || '').localeCompare(String(a.tr.updatedAt || a.tr.issueDate || '')));
+  };
+
+  const renderManager = () => {
+    const entries = getAllEntries();
+    const partyOptions = Array.from(new Set(entries.map((e) => e.partyB).filter(Boolean))).sort();
+    const filtered = entries.filter((e) => {
+      if (filter.contractor && e.partyB !== filter.contractor) return false;
+      if (filter.q) {
+        const hay = `${e.tr.refNo || ''} ${e.partyB} ${e.partyBName} ${e.tr.toCompany || ''} ${e.tr.items?.[0]?.description || ''}`.toLowerCase();
+        if (!hay.includes(filter.q.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    const usableContracts = (contracts || []).filter((c) => !c.is_cpb && c.contract_type !== 'CPB');
+
+    modal.innerHTML = `
+      <div class="modal-container" style="width:95vw; max-width:1160px; max-height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
+        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-card);">
+          <div>
+            <h3 style="margin:0; font-size:1.05rem;"><i class="fa-solid fa-paper-plane" style="color:#0284c7;"></i> Quản lý Phiếu giao nhận hồ sơ (Transmittals)</h3>
+            <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Tổng hợp tất cả Biên bản chuyển giao hồ sơ theo từng nhà thầu &amp; lưu trữ trong thư mục <code>HSCL</code></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${typeof onEnsureHsclFolders === 'function' ? `
+              <button type="button" id="trm-btn-ensure-folders" class="button button-outline button-sm" title="Tạo cây thư mục HSCL chuẩn trên Drive cho HĐ đang chọn">
+                <i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Tạo thư mục HSCL
+              </button>
+            ` : ''}
+            <button type="button" id="trm-btn-new" class="button button-primary button-sm">
+              <i class="fa-solid fa-plus"></i> Tạo Phiếu giao nhận mới
+            </button>
+            <button type="button" id="trm-btn-close" class="button button-outline button-sm">Đóng</button>
+          </div>
+        </div>
+
+        <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--bg-card-subtle);">
+          <input type="text" id="trm-filter-q" class="form-control" value="${esc(filter.q)}" placeholder="Tìm theo Số tham chiếu, mô tả hồ sơ, nơi nhận..." style="flex:1; min-width:240px;">
+          <select id="trm-filter-ctr" class="form-control" style="width:200px;">
+            <option value="">Tất cả nhà thầu (${entries.length})</option>
+            ${partyOptions.map((p) => `<option value="${esc(p)}" ${filter.contractor === p ? 'selected' : ''}>Nhà thầu: ${esc(p)}</option>`).join('')}
+          </select>
+          <select id="trm-new-contract" class="form-control" style="width:260px;" title="Chọn Hợp đồng để tạo phiếu mới">
+            ${usableContracts.map((c) => {
+              const label = `${c.contract_no || c.id} — ${c.company_b || c.company_a || ''}`;
+              return `<option value="${esc(c.id)}" ${selectedContract?.id === c.id ? 'selected' : ''}>${esc(label)}</option>`;
+            }).join('')}
+          </select>
+        </div>
+
+        <div style="flex:1; overflow:auto; padding:0;">
+          <table class="data-table" style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th style="width:200px;">Số tham chiếu</th>
+                <th style="width:160px;">Hợp đồng / Bên B</th>
+                <th>Nội dung chuyển giao</th>
+                <th style="width:130px;">Gửi tới / Người nhận</th>
+                <th style="width:96px; text-align:center;">Ban hành</th>
+                <th style="width:165px; text-align:right;">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length === 0 ? `
+                <tr><td colspan="7" style="text-align:center; padding:36px; color:var(--text-muted);">
+                  Chưa có Phiếu giao nhận hồ sơ nào. Bấm <strong>+ Tạo Phiếu giao nhận mới</strong> để lập phiếu cho hồ sơ đang chọn.
+                </td></tr>
+              ` : filtered.map((e, i) => `
+                <tr>
+                  <td style="text-align:center; font-weight:700;">${i + 1}</td>
+                  <td class="font-mono" style="font-weight:700; color:#0284c7;">${esc(e.tr.refNo || '—')}</td>
+                  <td>
+                    <strong>${esc(e.partyB)}</strong>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.contract?.contract_no || '')}</div>
+                  </td>
+                  <td>
+                    <div style="font-weight:600;">${esc(e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—')}</div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${(e.tr.items || []).length} mục hồ sơ</div>
+                  </td>
+                  <td>
+                    <div style="font-weight:600;">${esc(e.tr.toCompany || '—')}</div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.tr.recipientName || '')}</div>
+                  </td>
+                  <td style="text-align:center;">${esc(fmtDateVN(e.tr.issueDate))}</td>
+                  <td style="text-align:right; white-space:nowrap;">
+                    <button type="button" class="button button-outline button-sm trm-edit" data-doc-id="${esc(e.doc.id)}" title="Mở / Sửa phiếu"><i class="fa-solid fa-pen-to-square"></i></button>
+                    <button type="button" class="button button-outline button-sm trm-print" data-doc-id="${esc(e.doc.id)}" style="color:#dc2626;" title="Xuất PDF / In"><i class="fa-solid fa-file-pdf"></i></button>
+                    <button type="button" class="button button-outline button-sm trm-word" data-doc-id="${esc(e.doc.id)}" style="color:#0284c7;" title="Tải Word"><i class="fa-solid fa-file-word"></i></button>
+                    <button type="button" class="button button-outline button-sm trm-del" data-doc-id="${esc(e.doc.id)}" style="color:var(--danger);" title="Xóa phiếu"><i class="fa-solid fa-trash"></i></button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    modal.querySelector('#trm-btn-close')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#trm-filter-q')?.addEventListener('input', (ev) => {
+      filter.q = ev.target.value;
+      renderManager();
+      const el = document.getElementById('trm-filter-q');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+    modal.querySelector('#trm-filter-ctr')?.addEventListener('change', (ev) => {
+      filter.contractor = ev.target.value;
+      renderManager();
+    });
+
+    const getChosenContract = () => {
+      const cid = modal.querySelector('#trm-new-contract')?.value;
+      return usableContracts.find((c) => c.id === cid) || selectedContract || usableContracts[0] || null;
+    };
+
+    modal.querySelector('#trm-btn-ensure-folders')?.addEventListener('click', async () => {
+      const c = getChosenContract();
+      if (c && typeof onEnsureHsclFolders === 'function') await onEnsureHsclFolders(c);
+    });
+
+    const openEditorFor = (targetDoc, targetContract, isNewDoc = false) => {
+      openTransmittalModal({
+        doc: targetDoc,
+        contract: targetContract,
+        project,
+        allDocs,
+        contracts,
+        onSave: async (savedTr, savedDoc) => {
+          if (typeof onSaveDoc === 'function') await onSaveDoc(savedDoc, isNewDoc);
+          renderManager();
+        },
+        onUploadToDrive,
+      });
+    };
+
+    modal.querySelector('#trm-btn-new')?.addEventListener('click', () => {
+      const c = getChosenContract();
+      if (selectedDoc && (!c || selectedDoc.contract_id === c.id) && !selectedDoc.transmittalSheet) {
+        openEditorFor(selectedDoc, c || selectedContract, false);
+        return;
+      }
+      if (selectedDoc && !selectedDoc.transmittalSheet) {
+        openEditorFor(selectedDoc, ctrMap.get(selectedDoc.contract_id) || c, false);
+        return;
+      }
+      const newDoc = {
+        id: `DOC-${Date.now()}-TRM`,
+        contract_id: c?.id || '',
+        project_id: project?.id || c?.project_id || '',
+        category: 'Other',
+        other_doctype: 'TRM',
+        title: `Biên bản chuyển giao hồ sơ - ${c?.company_b || c?.contract_no || ''}`,
+        status: 'Processing',
+        start_date: new Date().toISOString().slice(0, 10),
+      };
+      openEditorFor(newDoc, c, true);
+    });
+
+    modal.querySelectorAll('.trm-edit').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const did = btn.getAttribute('data-doc-id');
+        const d = (allDocs || []).find((x) => x.id === did);
+        if (d) openEditorFor(d, ctrMap.get(d.contract_id) || null, false);
+      });
+    });
+
+    modal.querySelectorAll('.trm-print').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const did = btn.getAttribute('data-doc-id');
+        const d = (allDocs || []).find((x) => x.id === did);
+        if (!d?.transmittalSheet) return;
+        const w = window.open('', '_blank', 'width=960,height=780');
+        if (!w) return;
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(d.transmittalSheet.refNo || 'Transmittal')}</title><style>@page{size:A4 portrait;margin:12mm 14mm;}body{margin:0;}</style></head><body>${buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets())}</body></html>`);
+        w.document.close();
+        setTimeout(() => { w.focus(); w.print(); }, 280);
+      });
+    });
+
+    modal.querySelectorAll('.trm-word').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const did = btn.getAttribute('data-doc-id');
+        const d = (allDocs || []).find((x) => x.id === did);
+        if (!d?.transmittalSheet) return;
+        const body = buildTransmittalPrintableHtml(d.transmittalSheet, loadSavedAssets());
+        const html = `<!DOCTYPE html><html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta charset='utf-8'><style>body,table,td,th,div,span{font-family:Arial,"Times New Roman",sans-serif;}</style></head><body>${body}</body></html>`;
+        const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(d.transmittalSheet.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}.doc`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    });
+
+    modal.querySelectorAll('.trm-del').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const did = btn.getAttribute('data-doc-id');
+        const d = (allDocs || []).find((x) => x.id === did);
+        if (!d) return;
+        if (typeof onDeleteTransmittal === 'function') await onDeleteTransmittal(d);
+        renderManager();
+      });
+    });
+  };
+
+  renderManager();
+}
