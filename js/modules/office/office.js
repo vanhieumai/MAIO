@@ -105,7 +105,8 @@ const DEFAULT_KPI_TASKS = [
 export class OfficeManager {
   constructor() {
     this.isInitialized = false;
-    this.currentTab = 'attendance'; // attendance | kpi-v1 | kpi-v2 | kpi-week | kpi-month | setup
+    this.currentTab = 'attendance'; // attendance | kpi | setup
+    this.kpiTemplate = 'v1'; // v1 | v2
     this.kpiV1Mode = 'month';
     this.kpiV2Mode = 'month';
     this.attMode = 'work'; // work | meal
@@ -716,8 +717,15 @@ export class OfficeManager {
     if (!this.data) this.loadFromLocal();
 
     if (this.currentTab === 'kpi-week' || this.currentTab === 'kpi-month') {
+      this.kpiTemplate = 'v1';
       this.kpiV1Mode = this.currentTab === 'kpi-week' ? 'week' : 'month';
-      this.currentTab = 'kpi-v1';
+      this.currentTab = 'kpi';
+    } else if (this.currentTab === 'kpi-v1') {
+      this.kpiTemplate = 'v1';
+      this.currentTab = 'kpi';
+    } else if (this.currentTab === 'kpi-v2') {
+      this.kpiTemplate = 'v2';
+      this.currentTab = 'kpi';
     }
 
     document.querySelectorAll('#office-subnav-bar [data-otab]').forEach((btn) => {
@@ -759,25 +767,49 @@ export class OfficeManager {
     const body = root.querySelector('#office-tab-body');
     if (this.currentTab === 'attendance') {
       this.renderAttendanceTab(body);
-    } else if (this.currentTab === 'kpi-v1') {
+    } else if (this.currentTab === 'kpi') {
+      const tpl = this.kpiTemplate === 'v2' ? 'v2' : 'v1';
       const mode = this.kpiV1Mode === 'week' ? 'week' : 'month';
       body.innerHTML = `
-        <div class="office-card" style="padding: 8px 14px; margin-bottom: 10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div class="office-card" style="padding: 8px 14px; margin-bottom: 10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
           <div style="display:inline-flex; gap:6px; align-items:center;">
-            <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-right:4px;">KPI Mẫu 1:</span>
-            <button type="button" class="button button-sm ${mode === 'week' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-week">
-              <i class="fa-solid fa-chart-line"></i> KPI Tuần
+            <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-right:2px;">Biểu mẫu KPI:</span>
+            <button type="button" class="button button-sm ${tpl === 'v1' ? 'button-primary' : 'button-outline'}" id="btn-kpi-tpl-v1">
+              <i class="fa-solid fa-table-list"></i> Mẫu 1
             </button>
-            <button type="button" class="button button-sm ${mode === 'month' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-month">
-              <i class="fa-solid fa-award"></i> KPI Tháng
+            <button type="button" class="button button-sm ${tpl === 'v2' ? 'button-primary' : 'button-outline'}" id="btn-kpi-tpl-v2">
+              <i class="fa-solid fa-file-invoice"></i> Mẫu 2
             </button>
           </div>
+          ${tpl === 'v1' ? `
+            <div style="display:inline-flex; gap:6px; align-items:center;">
+              <button type="button" class="button button-sm ${mode === 'week' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-week">
+                <i class="fa-solid fa-chart-line"></i> KPI Tuần
+              </button>
+              <button type="button" class="button button-sm ${mode === 'month' ? 'button-primary' : 'button-outline'}" id="btn-kpiv1-month">
+                <i class="fa-solid fa-award"></i> KPI Tháng
+              </button>
+            </div>
+          ` : ''}
         </div>
-        <div id="office-kpiv1-body"></div>
+        <div id="office-kpi-content-body"></div>
       `;
-      const v1Body = body.querySelector('#office-kpiv1-body');
-      if (mode === 'week') this.renderKpiWeekTab(v1Body);
-      else this.renderKpiMonthTab(v1Body);
+      const kpiBody = body.querySelector('#office-kpi-content-body');
+      if (tpl === 'v2') {
+        renderKpiV2Tab(this, kpiBody);
+      } else if (mode === 'week') {
+        this.renderKpiWeekTab(kpiBody);
+      } else {
+        this.renderKpiMonthTab(kpiBody);
+      }
+      body.querySelector('#btn-kpi-tpl-v1')?.addEventListener('click', () => {
+        this.kpiTemplate = 'v1';
+        this.render();
+      });
+      body.querySelector('#btn-kpi-tpl-v2')?.addEventListener('click', () => {
+        this.kpiTemplate = 'v2';
+        this.render();
+      });
       body.querySelector('#btn-kpiv1-week')?.addEventListener('click', () => {
         this.kpiV1Mode = 'week';
         this.render();
@@ -786,8 +818,6 @@ export class OfficeManager {
         this.kpiV1Mode = 'month';
         this.render();
       });
-    } else if (this.currentTab === 'kpi-v2') {
-      renderKpiV2Tab(this, body);
     } else if (this.currentTab === 'setup') {
       this.renderSetupTab(body);
     }
