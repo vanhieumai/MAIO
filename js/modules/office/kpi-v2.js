@@ -169,6 +169,21 @@ export function computeKpiV2FormStats(form) {
   };
 }
 
+async function fitImageSizeFromDataUrl(dataUrl, maxW, maxH) {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return { width: maxW, height: maxH };
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const nw = img.naturalWidth || maxW;
+      const nh = img.naturalHeight || maxH;
+      const scale = Math.min(maxW / nw, maxH / nh);
+      resolve({ width: Math.max(10, Math.round(nw * scale)), height: Math.max(10, Math.round(nh * scale)) });
+    };
+    img.onerror = () => resolve({ width: maxW, height: maxH });
+    img.src = dataUrl;
+  });
+}
+
 function getCompanyLogoDataUrl(mgr) {
   const sLogo = String(mgr?.data?.settings?.companyLogo || '').trim();
   if (sLogo.startsWith('data:image/')) return sLogo;
@@ -1247,10 +1262,10 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     try {
       const ext = sig.directorSig.includes('image/png') ? 'png' : 'jpeg';
       const imgId = wb.addImage({ base64: sig.directorSig, extension: ext });
-      wsSum.addImage(imgId, { tl: { col: 6.8, row: sigSum.number + 0.5 }, ext: { width: 140, height: 72 } });
+      const sumSigDim = await fitImageSizeFromDataUrl(sig.directorSig, 120, 56);
+      wsSum.addImage(imgId, { tl: { col: 6.9, row: sigSum.number + 0.35 }, ext: sumSigDim });
     } catch (_) {}
   }
-  wsSum.addRow([]);
   wsSum.addRow([]);
   wsSum.addRow([]);
   wsSum.addRow([]);
@@ -1263,12 +1278,23 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
   const companyLogo = getCompanyLogoDataUrl(mgr);
   let companyLogoImgId = null;
+  let companyLogoDim = { width: 130, height: 42 };
   if (companyLogo && companyLogo.startsWith('data:image/')) {
     try {
       const ext = companyLogo.includes('image/png') ? 'png' : 'jpeg';
       companyLogoImgId = wb.addImage({ base64: companyLogo, extension: ext });
+      companyLogoDim = await fitImageSizeFromDataUrl(companyLogo, 140, 44);
     } catch (_) {}
   }
+
+  const sigSizeCache = new Map();
+  const uniqueSigs = new Set([sig.hrSig, sig.deptHeadSig, sig.directorSig]);
+  employees.forEach((emp) => {
+    if (typeof mgr.getEmployeeSignature === 'function') uniqueSigs.add(mgr.getEmployeeSignature(emp));
+  });
+  await Promise.all([...uniqueSigs].filter((s) => s && String(s).startsWith('data:image/')).map(async (s) => {
+    sigSizeCache.set(s, await fitImageSizeFromDataUrl(s, 120, 56));
+  }));
 
   employees.forEach((emp) => {
     const form = periodObj.personalForms[emp.id];
@@ -1300,7 +1326,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     if (companyLogoImgId !== null) {
       ws.addImage(companyLogoImgId, {
         tl: { col: 11.15, row: 0.1 },
-        ext: { width: 140, height: 46 },
+        ext: companyLogoDim,
       });
     }
 
@@ -1594,10 +1620,9 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
         ];
 
     ws.getRow(curRow).height = 28;
-    for (let r = 1; r <= 5; r++) ws.getRow(curRow + r).height = 18;
-    ws.getRow(curRow + 6).height = 22;
-    const sigImgW = 140;
-    const sigImgH = 72;
+    for (let r = 1; r <= 4; r++) ws.getRow(curRow + r).height = 16;
+    ws.getRow(curRow + 5).height = 22;
+    const rowHpx = 16 * (96 / 72);
     signerCols.forEach((sc) => {
       ws.mergeCells(curRow, sc.from, curRow, sc.to);
       const rCell = ws.getCell(curRow, sc.from);
@@ -1609,16 +1634,18 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
         try {
           const ext = sc.img.includes('image/png') ? 'png' : 'jpeg';
           const imgId = wb.addImage({ base64: sc.img, extension: ext });
-          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, sigImgW);
+          const dim = sigSizeCache.get(sc.img) || { width: 110, height: 52 };
+          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, dim.width);
+          const rowOff = Math.max(0.1, ((4 * rowHpx - dim.height) / 2) / rowHpx);
           ws.addImage(imgId, {
-            tl: { col: tlCol, row: curRow + 1 },
-            ext: { width: sigImgW, height: sigImgH },
+            tl: { col: tlCol, row: curRow + rowOff },
+            ext: dim,
           });
         } catch (_) {}
       }
 
-      ws.mergeCells(curRow + 6, sc.from, curRow + 6, sc.to);
-      const nCell = ws.getCell(curRow + 6, sc.from);
+      ws.mergeCells(curRow + 5, sc.from, curRow + 5, sc.to);
+      const nCell = ws.getCell(curRow + 5, sc.from);
       nCell.value = sc.name;
       nCell.font = { name: 'Times New Roman', size: 10, bold: true };
       nCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
