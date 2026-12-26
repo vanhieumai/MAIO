@@ -4431,9 +4431,19 @@ class App {
     this._closeGlobalTodoDrawer?.();
     const act = item.action;
     if (act.type === 'cpms-doc') {
+      contractsManager.reminderSearchQuery = '';
+      contractsManager.reminderTypeFilter = 'ALL';
+      contractsManager.reminderGroupFilter = 'ALL';
+      contractsManager.reminderOrphanOnly = false;
       contractsManager.selectedReminderDocId = act.docId;
       this.currentCpmsTab = 'reminder';
       this.switchView('cpms');
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const row = document.querySelector(`#reminder-table-tbody tr[data-doc-id="${act.docId}"]`);
+          row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 40);
+      });
     } else if (act.type === 'qaqc-schedule') {
       qaqcManager.activeTab = 'schedule';
       qaqcManager.activeScheduleId = act.scheduleId || 'hscl';
@@ -4455,6 +4465,11 @@ class App {
       financeManager.activeFundArea = 'campaigns';
       financeManager.selectedCampaignId = act.campaignId;
       this.switchView('finance');
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          document.querySelector('.fund-campaign-card.active')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 40);
+      });
     }
   }
 
