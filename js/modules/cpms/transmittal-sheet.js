@@ -360,6 +360,19 @@ export function openTransmittalModal({
   const seqNo = existing?.seqNo || computeNextSeqForPartyB(partyBCode, doc.id, allDocs, contracts);
   const autoRefNo = formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode, seqNo });
 
+  const tvgsContract = (contracts || []).find(
+    (c) =>
+      (!c.project_id || !project?.id || c.project_id === project.id) &&
+      (c.category === 'Consultancy' || /artelia|tvgs|tư vấn giám sát/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`))
+  ) || null;
+  const defaultTvgsCode =
+    String(project?.tvgs_code || (tvgsContract ? (tvgsContract.code_b || extractShortCode(tvgsContract, 'b')) : '') || 'ARTELIA')
+      .trim()
+      .toUpperCase() || 'ARTELIA';
+  const defaultTvgsName = tvgsContract?.company_b || 'ARTELIA';
+  const defaultTvgsAddress = /artelia/i.test(defaultTvgsName) ? 'VP tư vấn Artelia' : '';
+  const defaultTvgsRep = tvgsContract?.rep_b || '';
+
   const state = {
     projectTitle: existing?.projectTitle || String(project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
     projectAddress: existing?.projectAddress || project?.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi',
@@ -367,6 +380,8 @@ export function openTransmittalModal({
     partyACode,
     partyBCode,
     seqNo,
+    sendToTvgs: Boolean(existing?.sendToTvgs),
+    tvgsCode: existing?.tvgsCode || defaultTvgsCode,
     issuedBy: existing?.issuedBy || contract?.company_a || 'VNCN E&C',
     preparedBy: existing?.preparedBy || 'Mai Văn Hiếu',
     issueDate,
@@ -402,7 +417,7 @@ export function openTransmittalModal({
       <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:var(--bg-card);">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <h3 style="margin:0; font-size:1rem;"><i class="fa-solid fa-paper-plane" style="color:#0284c7;"></i> Biên bản chuyển giao hồ sơ (Phiếu giao nhận)</h3>
-          <span class="badge" style="background:#e0f2fe; color:#0369a1; font-family:monospace;">${esc(state.refNo)}</span>
+          <span id="tr-header-ref-badge" class="badge" style="background:#e0f2fe; color:#0369a1; font-family:monospace;">${esc(state.refNo)}</span>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="tr-btn-assets" class="button button-outline button-sm" title="Cài đặt Logo Dự án / Tư vấn / Nhà thầu"><i class="fa-solid fa-images"></i> Logo</button>
@@ -419,6 +434,16 @@ export function openTransmittalModal({
         <div style="display:flex; flex-direction:column; gap:10px; min-width:0;">
           <div class="card" style="padding:12px 14px;">
             <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px; color:var(--primary);">1. Thông tin chung &amp; Đối tác</div>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:7px 10px; border-radius:8px; border:1px solid #bae6fd; background:#f0f9ff; margin-bottom:10px;">
+              <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:0.8rem; font-weight:700; color:#0369a1; margin:0;">
+                <input type="checkbox" id="tr-send-tvgs" ${state.sendToTvgs ? 'checked' : ''}>
+                <span>Giao nhận với Tư vấn giám sát (TVGS)</span>
+              </label>
+              <div id="tr-tvgs-code-wrap" style="display:${state.sendToTvgs ? 'inline-flex' : 'none'}; align-items:center; gap:6px;">
+                <span style="font-size:0.74rem; color:#0369a1; font-weight:600;">Mã TVGS:</span>
+                <input type="text" id="tr-tvgs-code" class="form-control font-mono" value="${esc(state.tvgsCode)}" style="width:110px; height:26px; padding:2px 7px; font-size:0.76rem; font-weight:700; text-transform:uppercase;">
+              </div>
+            </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.8rem;">
               <div>
                 <label class="form-label">Ban hành bởi</label>
@@ -445,8 +470,8 @@ export function openTransmittalModal({
                 <input type="text" id="tr-recipient-name" class="form-control" value="${esc(state.recipientName)}" placeholder="VD: Đỗ Khánh Vân">
               </div>
               <div>
-                <label class="form-label">Số tham chiếu</label>
-                <input type="text" id="tr-ref-no" class="form-control font-mono" value="${esc(state.refNo)}">
+                <label class="form-label" id="tr-ref-label">${state.sendToTvgs ? 'Số BB / Số tham chiếu (nhập thủ công)' : 'Số tham chiếu'}</label>
+                <input type="text" id="tr-ref-no" class="form-control font-mono" value="${esc(state.refNo)}" placeholder="${state.sendToTvgs ? 'Nhập số BB thủ công...' : ''}">
               </div>
               <div>
                 <label class="form-label">C/C</label>
@@ -510,6 +535,8 @@ export function openTransmittalModal({
 
   const refreshPreview = () => {
     if (previewEl) previewEl.innerHTML = buildTransmittalPrintableHtml(state, loadSavedAssets());
+    const badge = modal.querySelector('#tr-header-ref-badge');
+    if (badge) badge.textContent = state.refNo || '—';
   };
 
   const renderItemsEditor = () => {
@@ -582,6 +609,86 @@ export function openTransmittalModal({
   bindField('#tr-sender-sign', 'senderSignName');
   bindField('#tr-receiver-sign', 'receiverSignName');
   bindField('#tr-remarks', 'remarks');
+
+  let contractorSnapshot = {
+    partyBCode,
+    toCompany: contract?.group === 'A' ? 'ARTELIA' : (contract?.company_b || 'ARTELIA'),
+    toAddress: contract?.group === 'A' ? 'VP tư vấn Artelia' : '',
+    recipientName: '',
+    refNo: autoRefNo,
+  };
+
+  const buildTvgsPrefix = (code) => {
+    const d = toIsoDate(state.issueDate) || todayIso;
+    const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
+    const cCode = String(code || defaultTvgsCode || 'ARTELIA').trim().toUpperCase();
+    return `${yymmdd}.${state.projectCode}.${state.partyACode}.TRM.${cCode}.`;
+  };
+
+  const syncTvgsUi = () => {
+    const wrap = modal.querySelector('#tr-tvgs-code-wrap');
+    const refLabel = modal.querySelector('#tr-ref-label');
+    const refInput = modal.querySelector('#tr-ref-no');
+    if (wrap) wrap.style.display = state.sendToTvgs ? 'inline-flex' : 'none';
+    if (refLabel) refLabel.textContent = state.sendToTvgs ? 'Số BB / Số tham chiếu (nhập thủ công)' : 'Số tham chiếu';
+    if (refInput) refInput.placeholder = state.sendToTvgs ? 'Nhập số BB thủ công...' : '';
+  };
+
+  modal.querySelector('#tr-send-tvgs')?.addEventListener('change', (e) => {
+    const checked = Boolean(e.target.checked);
+    state.sendToTvgs = checked;
+    if (checked) {
+      contractorSnapshot = {
+        partyBCode: state.partyBCode,
+        toCompany: state.toCompany,
+        toAddress: state.toAddress,
+        recipientName: state.recipientName,
+        refNo: state.refNo,
+      };
+      const tvCode = String(state.tvgsCode || defaultTvgsCode).trim().toUpperCase();
+      state.tvgsCode = tvCode;
+      state.partyBCode = tvCode;
+      state.toCompany = defaultTvgsName;
+      state.toAddress = defaultTvgsAddress;
+      if (!state.recipientName && defaultTvgsRep) state.recipientName = defaultTvgsRep;
+      state.refNo = buildTvgsPrefix(tvCode);
+    } else {
+      state.partyBCode = contractorSnapshot.partyBCode || partyBCode;
+      state.toCompany = contractorSnapshot.toCompany;
+      state.toAddress = contractorSnapshot.toAddress;
+      state.recipientName = contractorSnapshot.recipientName;
+      state.refNo = contractorSnapshot.refNo || autoRefNo;
+    }
+
+    const setVal = (sel, v) => {
+      const el = modal.querySelector(sel);
+      if (el) el.value = v || '';
+    };
+    setVal('#tr-to-company', state.toCompany);
+    setVal('#tr-to-address', state.toAddress);
+    setVal('#tr-recipient-name', state.recipientName);
+    setVal('#tr-ref-no', state.refNo);
+    setVal('#tr-tvgs-code', state.tvgsCode);
+    syncTvgsUi();
+    refreshPreview();
+    if (checked) modal.querySelector('#tr-ref-no')?.focus();
+  });
+
+  modal.querySelector('#tr-tvgs-code')?.addEventListener('input', (e) => {
+    const nextCode = String(e.target.value || '').trim().toUpperCase();
+    state.tvgsCode = nextCode;
+    if (state.sendToTvgs) {
+      state.partyBCode = nextCode || defaultTvgsCode;
+      const curRef = String(state.refNo || '');
+      const m = curRef.match(/^(\d{6}\.[^.]+\.[^.]+\.TRM\.)([^.]*)(\..*)$/);
+      if (m) {
+        state.refNo = `${m[1]}${state.partyBCode}${m[3]}`;
+        const refEl = modal.querySelector('#tr-ref-no');
+        if (refEl) refEl.value = state.refNo;
+      }
+      refreshPreview();
+    }
+  });
 
   modal.querySelector('#tr-merge-ref')?.addEventListener('change', (e) => {
     state.mergeSameRef = Boolean(e.target.checked);
