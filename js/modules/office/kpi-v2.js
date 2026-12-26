@@ -1281,11 +1281,21 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       for (let c = 1; c <= 5; c++) {
         const cell = ws.getCell(rNo, c);
         cell.border = borderAll;
-        cell.font = { name: 'Times New Roman', size: 10, bold: idx === 7 || (idx === 0 && c === 3) };
-        cell.alignment = { horizontal: c === 3 ? 'center' : 'left', vertical: 'middle' };
+        const isMutedHint = c >= 4 && (idx === 0 || idx === 3 || idx === 4 || (idx === 6 && !form.managerAdjReason));
+        cell.font = {
+          name: 'Times New Roman',
+          size: 10,
+          bold: idx === 7 || (idx === 0 && c === 3),
+          italic: isMutedHint,
+          color: idx === 7
+            ? { argb: 'FFFF0000' }
+            : (isMutedHint ? { argb: 'FF808080' } : undefined),
+        };
+        cell.alignment = { horizontal: c >= 3 ? 'center' : 'left', vertical: 'middle' };
         if (idx === 7) cell.fill = fillSec;
+        if ((idx === 3 || idx === 4) && c === 3) cell.fill = fillLightWarn;
+        if (idx === 6 && c >= 3) cell.fill = fillLightWarn;
       }
-      if ((idx >= 3 && idx <= 4) || idx === 6) ws.getCell(rNo, 3).fill = fillLightWarn;
     });
 
     // MỤC I
