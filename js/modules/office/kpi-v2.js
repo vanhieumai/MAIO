@@ -1188,12 +1188,14 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     try {
       const ext = sig.directorSig.includes('image/png') ? 'png' : 'jpeg';
       const imgId = wb.addImage({ base64: sig.directorSig, extension: ext });
-      wsSum.addImage(imgId, { tl: { col: 7, row: sigSum.number }, ext: { width: 105, height: 48 } });
+      wsSum.addImage(imgId, { tl: { col: 6.8, row: sigSum.number + 0.5 }, ext: { width: 140, height: 72 } });
     } catch (_) {}
   }
   wsSum.addRow([]);
   wsSum.addRow([]);
-  const sigSumName = wsSum.addRow(['', '', '', '', '', '', periodObj.deptLead || mgr.data.settings?.signers?.directorName || 'Nguyễn Hiếu Thảo']);
+  wsSum.addRow([]);
+  wsSum.addRow([]);
+  const sigSumName = wsSum.addRow(['', '', '', '', '', '', periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo']);
   wsSum.mergeCells(sigSumName.number, 7, sigSumName.number, 9);
   sigSumName.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
   sigSumName.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -1470,8 +1472,24 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
     }
 
-    // THÀNH PHẦN KÝ (merge rộng để không bị cắt tên; cán bộ Ban có thêm Chỉ huy trưởng / QL trực tiếp + chèn chữ ký ảnh)
+    // THÀNH PHẦN KÝ (merge rộng để không bị cắt tên; thêm 5 dòng trống để chữ ký to rõ và căn giữa theo độ rộng cột)
     curRow += 2;
+    const colWidths = [5, 32, 10, 11, 10, 10, 10, 11, 9, 10, 14, 22];
+    const calcCenterCol = (widths, fromCol1, toCol1, imgWidthPx) => {
+      const pxPerChar = 7.5;
+      let totalPx = 0;
+      for (let c = fromCol1; c <= toCol1; c++) totalPx += (widths[c - 1] || 10) * pxPerChar;
+      let leftPx = Math.max(0, (totalPx - imgWidthPx) / 2);
+      for (let c = fromCol1; c <= toCol1; c++) {
+        const wPx = (widths[c - 1] || 10) * pxPerChar;
+        if (leftPx <= wPx || c === toCol1) {
+          return (c - 1) + Math.min(0.99, Math.max(0, leftPx / wPx));
+        }
+        leftPx -= wPx;
+      }
+      return fromCol1 - 1;
+    };
+
     const cmdName = periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo';
     const empSigImg = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
     const signerCols = isCmd
@@ -1483,12 +1501,15 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       : [
           { from: 1, to: 3, role: 'Phòng Nhân sự và Quan hệ công chúng', name: sig.hrName || 'Đoàn Thu Thủy', img: sig.hrSig || '' },
           { from: 4, to: 6, role: 'Trưởng ban Đầu tư và Quản lý dự án', name: sig.deptHeadName || 'Trịnh Thái Toàn', img: sig.deptHeadSig || '' },
-          { from: 7, to: 9, role: 'Chỉ huy trưởng (QL trực tiếp)', name: form.directManager || cmdName, img: sig.directorSig || '' },
+          { from: 7, to: 9, role: 'Quản lý trực tiếp', name: form.directManager || cmdName, img: sig.directorSig || '' },
           { from: 10, to: 12, role: 'Người lập', name: emp.name, img: empSigImg || '' },
         ];
 
     ws.getRow(curRow).height = 28;
-    ws.getRow(curRow + 4).height = 22;
+    for (let r = 1; r <= 5; r++) ws.getRow(curRow + r).height = 18;
+    ws.getRow(curRow + 6).height = 22;
+    const sigImgW = 140;
+    const sigImgH = 72;
     signerCols.forEach((sc) => {
       ws.mergeCells(curRow, sc.from, curRow, sc.to);
       const rCell = ws.getCell(curRow, sc.from);
@@ -1500,16 +1521,16 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
         try {
           const ext = sc.img.includes('image/png') ? 'png' : 'jpeg';
           const imgId = wb.addImage({ base64: sc.img, extension: ext });
-          const midCol = (sc.from - 1) + ((sc.to - sc.from) / 2);
+          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, sigImgW);
           ws.addImage(imgId, {
-            tl: { col: midCol, row: curRow },
-            ext: { width: 105, height: 48 },
+            tl: { col: tlCol, row: curRow + 1 },
+            ext: { width: sigImgW, height: sigImgH },
           });
         } catch (_) {}
       }
 
-      ws.mergeCells(curRow + 4, sc.from, curRow + 4, sc.to);
-      const nCell = ws.getCell(curRow + 4, sc.from);
+      ws.mergeCells(curRow + 6, sc.from, curRow + 6, sc.to);
+      const nCell = ws.getCell(curRow + 6, sc.from);
       nCell.value = sc.name;
       nCell.font = { name: 'Times New Roman', size: 10, bold: true };
       nCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
@@ -1647,7 +1668,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             </div>
             ${!isCommanderEmp(emp) ? `
               <div>
-                <div style="font-weight:bold;">Chỉ huy trưởng (QLTT) ${noteDir}</div>
+                <div style="font-weight:bold;">Quản lý trực tiếp ${noteDir}</div>
                 <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:50px;">` : ''}</div>
                 <div style="font-weight:bold;">${escapeHtml(form.directManager || periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo')}</div>
               </div>
