@@ -1807,7 +1807,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `KPI_Mau2_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
+  a.download = `KPI_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (err) {
@@ -1905,7 +1905,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               </label>
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
                 <input type="checkbox" id="chk-kv2-sep-sum" style="accent-color:#2563eb;">
-                <span>Kèm Bảng tổng hợp: <code style="background:#f1f5f9; color:#334155; padding:1px 5px; border-radius:4px;">${yy}${m} Bảng tổng hợp KPI Mẫu 2.pdf</code></span>
+                <span>Kèm Bảng tổng hợp: <code style="background:#f1f5f9; color:#334155; padding:1px 5px; border-radius:4px;">${yy}${m} Bảng tổng hợp KPI.pdf</code></span>
               </label>
             </div>
           </div>
@@ -2209,12 +2209,12 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
           });
         }
         const outBytes = await mergedDoc.save();
-        const fileName = `${yy}${m} KPI_Mau2_${periodObj.periodType || 'Thang'}.pdf`;
+        const fileName = `${yy}${m} KPI_${periodObj.periodType || 'Thang'}.pdf`;
         downloadBlob(new Blob([outBytes], { type: 'application/pdf' }), fileName);
         mgr.showToast(`Đã xuất file ${fileName}!`, 'success');
       } else {
         const sepJobs = [];
-        if (includeSum) sepJobs.push({ fileName: `${yy}${m} Bảng tổng hợp KPI Mẫu 2.pdf`, html: buildSummaryPageHtml() });
+        if (includeSum) sepJobs.push({ fileName: `${yy}${m} Bảng tổng hợp KPI.pdf`, html: buildSummaryPageHtml() });
         if (includeEmp) {
           employees.forEach((emp) => sepJobs.push({ fileName: `${yy}${m} ${emp.name}.pdf`, html: buildEmpPageHtml(emp) }));
         }
