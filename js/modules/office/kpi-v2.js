@@ -1815,9 +1815,57 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
 export function openKpiV2PdfModal(mgr, periodObj, employees) {
   const sig = mgr.data.settings?.signers || {};
-  const hasHrSig = Boolean(sig.hrSig);
-  const hasDeptHeadSig = Boolean(sig.deptHeadSig);
   const hasDirectorSig = Boolean(sig.directorSig);
+  const hasAllEmpSig = employees.length > 0 && employees.every((e) => Boolean(mgr.getEmployeeSignature?.(e)));
+
+  const fromParts = String(periodObj.fromDate || todayIso()).split('-');
+  const y = fromParts[0] || String(new Date().getFullYear());
+  const m = fromParts[1] || pad2(new Date().getMonth() + 1);
+  const yy = y.slice(-2);
+  const sampleName = employees[0]?.name || 'Nguyen_Van_A';
+
+  const signerNoteRows = [
+    {
+      label: `Phòng NS & QHCC (${sig.hrName || 'Đoàn Thu Thủy'})`,
+      mainKey: 'hr',
+      mainHasSig: false,
+      mainDefaultOn: true,
+      mainDefaultText: '3',
+      initKey: 'hrInitial',
+      initDefaultOn: true,
+      initDefaultText: '2',
+    },
+    {
+      label: `Trưởng ban ĐT & QLDA (${sig.deptHeadName || 'Trịnh Thái Toàn'})`,
+      mainKey: 'deptHead',
+      mainHasSig: false,
+      mainDefaultOn: true,
+      mainDefaultText: '1',
+      initKey: 'deptHeadInitial',
+      initDefaultOn: false,
+      initDefaultText: '',
+    },
+    {
+      label: `Quản lý trực tiếp / CHT (${periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo'})`,
+      mainKey: 'director',
+      mainHasSig: hasDirectorSig,
+      mainDefaultOn: !hasDirectorSig,
+      mainDefaultText: '',
+      initKey: 'directorInitial',
+      initDefaultOn: false,
+      initDefaultText: '',
+    },
+    {
+      label: 'CBNV / Người lập',
+      mainKey: 'employee',
+      mainHasSig: hasAllEmpSig,
+      mainDefaultOn: false,
+      mainDefaultText: '',
+      initKey: 'employeeInitial',
+      initDefaultOn: false,
+      initDefaultText: '',
+    },
+  ];
 
   document.getElementById('kpiv2-pdf-modal')?.remove();
   const modal = document.createElement('div');
@@ -1825,178 +1873,373 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
   modal.className = 'modal-overlay';
   modal.style.zIndex = '11500';
   modal.innerHTML = `
-    <div class="modal-content" style="max-width:580px; width:95%; padding:0; overflow:hidden; background:#fff; color:#0f172a; border-radius:12px;">
+    <div class="modal-content" style="max-width:600px; width:95%; padding:0; overflow:hidden; background:#fff; color:#0f172a; border-radius:12px;">
       <div style="padding:14px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="margin:0; font-size:1rem; font-weight:700;"><i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Xuất PDF KPI Mẫu 2 (${employees.length} cán bộ)</h3>
-        <button type="button" class="btn-close-kv2pdf" style="background:none; border:none; font-size:1.3rem; cursor:pointer;">&times;</button>
+        <h3 style="margin:0; font-size:1rem; font-weight:700; display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Tùy chọn Xuất PDF KPI Mẫu 2 (${employees.length} cán bộ)
+        </h3>
+        <button type="button" class="btn-close-kv2pdf" style="border:none; background:transparent; color:#64748b; width:28px; height:28px; border-radius:6px; cursor:pointer; font-size:1.15rem;">&times;</button>
       </div>
-      <div style="padding:16px 18px; font-size:0.84rem; display:flex; flex-direction:column; gap:12px;">
-        <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;">
-          <div style="font-weight:700; margin-bottom:6px;">Thành phần ký &amp; Sticky Note (giống KPI Mẫu 1)</div>
-          <label style="display:flex; align-items:center; gap:6px; margin-bottom:6px; cursor:pointer;">
-            <input type="checkbox" id="kv2-pdf-include-sig" checked> Chèn chữ ký ảnh đã cài đặt (NS, Trưởng ban ĐT&QLDA, Cán bộ)
+
+      <div style="padding:16px 18px; background:#ffffff; display:flex; flex-direction:column; gap:12px; font-size:0.85rem; max-height:80vh; overflow-y:auto;">
+        <label class="kv2-pdf-mode-card" data-mode="merged" style="display:flex; gap:10px; align-items:flex-start; padding:11px 14px; background:#eff6ff; border:1.5px solid #3b82f6; border-radius:8px; cursor:pointer;">
+          <input type="radio" name="kv2-pdf-mode" value="merged" checked style="margin-top:3px; accent-color:#2563eb;">
+          <div>
+            <div style="font-weight:700; color:#0f172a;">Xuất gộp 1 file PDF tổng hợp (Tải về máy)</div>
+            <div style="font-size:0.78rem; color:#475569; margin-top:2px;">Gồm Bảng tổng hợp bộ phận + Phiếu KPI cá nhân của ${employees.length} cán bộ.</div>
+          </div>
+        </label>
+
+        <label class="kv2-pdf-mode-card" data-mode="separate" style="display:flex; gap:10px; align-items:flex-start; padding:11px 14px; background:#ffffff; border:1.5px solid #cbd5e1; border-radius:8px; cursor:pointer;">
+          <input type="radio" name="kv2-pdf-mode" value="separate" style="margin-top:3px; accent-color:#2563eb;">
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:700; color:#0f172a;">Xuất lẻ file PDF từng người (Tự động tải về máy)</div>
+            <div style="font-size:0.78rem; color:#475569; margin-top:2px;">Đặt tên tự động theo định dạng <code style="background:#f1f5f9; padding:1px 5px; border-radius:4px;">YYMM Họ và tên.pdf</code>:</div>
+            <div id="kv2-pdf-sep-opts" style="margin-top:8px; padding:9px 11px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; display:flex; flex-direction:column; gap:6px; opacity:0.55; pointer-events:none;">
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+                <input type="checkbox" id="chk-kv2-sep-emp" checked style="accent-color:#2563eb;">
+                <span>Phiếu KPI cá nhân: <code style="background:#eef2ff; color:#1e40af; padding:1px 5px; border-radius:4px;">${yy}${m} ${escapeHtml(sampleName)}.pdf</code></span>
+              </label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;">
+                <input type="checkbox" id="chk-kv2-sep-sum" style="accent-color:#2563eb;">
+                <span>Kèm Bảng tổng hợp: <code style="background:#f1f5f9; color:#334155; padding:1px 5px; border-radius:4px;">${yy}${m} Bảng tổng hợp KPI Mẫu 2.pdf</code></span>
+              </label>
+            </div>
+          </div>
+        </label>
+
+        <div style="padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; display:flex; flex-direction:column; gap:8px;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.82rem; color:#92400e; font-weight:700;">
+            <input type="checkbox" id="chk-kv2-add-pdf-notes" checked style="accent-color:#d97706;">
+            <span><i class="fa-solid fa-note-sticky"></i> Gắn Note vào các vị trí ký chính &amp; ký nháy trên file PDF</span>
           </label>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="kv2-note-hr" ${!hasHrSig ? 'checked' : ''}> Sticky Note NS &amp; QHCC
-            </label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="kv2-note-dept" ${!hasDeptHeadSig ? 'checked' : ''}> Sticky Note Trưởng ban ĐT&amp;QLDA
-            </label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="kv2-note-dir" ${!hasDirectorSig ? 'checked' : ''}> Sticky Note Trưởng ban ĐHDA
-            </label>
-            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-              <input type="checkbox" id="kv2-note-emp"> Sticky Note Người lập
-            </label>
+          <div style="font-size:0.75rem; color:#92400e;">Lưu ý: Chữ ký Phòng NS &amp; Trưởng ban ĐT&amp;QLDA không chèn ảnh trên PDF để ký trực tiếp.</div>
+          <div id="kv2-pdf-note-cfg-box" style="padding-top:6px; border-top:1px dashed #fcd34d; font-size:0.77rem; color:#78350f;">
+            <table style="width:100%; border-collapse:collapse;">
+              <thead>
+                <tr style="color:#92400e; font-weight:700; text-align:left;">
+                  <th style="padding:3px 4px;">Thành phần ký</th>
+                  <th style="padding:3px 4px; width:140px;">Ký chính</th>
+                  <th style="padding:3px 4px; width:130px;">Ký nháy</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${signerNoteRows.map((row) => `
+                  <tr style="border-top:1px solid rgba(252,211,77,0.35);">
+                    <td style="padding:5px 4px; font-weight:600;">${escapeHtml(row.label)}</td>
+                    <td style="padding:5px 4px;">
+                      ${row.mainHasSig
+                        ? `<label style="display:inline-flex; align-items:center; gap:5px; opacity:0.55; cursor:not-allowed;" title="Đã có ảnh chữ ký trên PDF">
+                            <input type="checkbox" class="chk-kv2-note-pos" data-note-key="${row.mainKey}" disabled>
+                            <span style="font-size:0.72rem;">Đã có chữ ký</span>
+                          </label>`
+                        : `<div style="display:inline-flex; align-items:center; gap:5px;">
+                            <input type="checkbox" class="chk-kv2-note-pos" data-note-key="${row.mainKey}" ${row.mainDefaultOn ? 'checked' : ''} style="accent-color:#d97706;">
+                            <input type="text" class="inp-kv2-note-text" data-note-key="${row.mainKey}" value="${escapeHtml(row.mainDefaultText)}" placeholder="Note..." style="width:88px; padding:2px 6px; border:1px solid #fcd34d; border-radius:4px; background:#fff; font-size:0.76rem;">
+                          </div>`
+                      }
+                    </td>
+                    <td style="padding:5px 4px;">
+                      <div style="display:inline-flex; align-items:center; gap:5px;">
+                        <input type="checkbox" class="chk-kv2-note-pos" data-note-key="${row.initKey}" ${row.initDefaultOn ? 'checked' : ''} style="accent-color:#d97706;">
+                        <input type="text" class="inp-kv2-note-text" data-note-key="${row.initKey}" value="${escapeHtml(row.initDefaultText)}" placeholder="Note..." style="width:88px; padding:2px 6px; border:1px solid #fcd34d; border-radius:4px; background:#fff; font-size:0.76rem;">
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
           </div>
         </div>
-        <div style="display:flex; justify-content:flex-end; gap:8px;">
-          <button type="button" class="button button-outline btn-close-kv2pdf">Hủy</button>
-          <button type="button" id="kv2-btn-print-now" class="button button-primary"><i class="fa-solid fa-print"></i> Mở bản in PDF</button>
-        </div>
+
+        <div id="kv2-pdf-export-progress" style="display:none; padding:9px 12px; border-radius:6px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:0.8rem; font-weight:600;"></div>
+      </div>
+
+      <div style="padding:12px 18px; border-top:1px solid #e2e8f0; background:#f8fafc; display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="button button-outline button-sm btn-close-kv2pdf">Hủy</button>
+        <button type="button" id="kv2-btn-print-now" class="button button-primary button-sm" style="background:#dc2626; border-color:#dc2626;">
+          <i class="fa-solid fa-file-pdf"></i> Tiến hành xuất PDF
+        </button>
       </div>
     </div>
   `;
   document.body.appendChild(modal);
-  modal.querySelectorAll('.btn-close-kv2pdf').forEach((b) => b.addEventListener('click', () => modal.remove()));
 
-  modal.querySelector('#kv2-btn-print-now')?.addEventListener('click', () => {
-    const useImgSig = modal.querySelector('#kv2-pdf-include-sig')?.checked;
-    const stickyBadge = (on, txt) => on ? `<span style="display:inline-block; background:#fef08a; border:1px solid #eab308; padding:1px 6px; font-size:9px; font-weight:700; margin-left:4px;">${txt}</span>` : '';
-    const noteHr = stickyBadge(modal.querySelector('#kv2-note-hr')?.checked, 'Ký NS');
-    const noteDept = stickyBadge(modal.querySelector('#kv2-note-dept')?.checked, 'Ký TB');
-    const noteDir = stickyBadge(modal.querySelector('#kv2-note-dir')?.checked, 'Ký CHT');
-    const noteEmp = stickyBadge(modal.querySelector('#kv2-note-emp')?.checked, 'Ký NL');
+  const closeModal = () => modal.remove();
+  modal.querySelectorAll('.btn-close-kv2pdf').forEach((b) => b.addEventListener('click', closeModal));
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
 
-    const companyLogo = getCompanyLogoDataUrl(mgr);
-    const empPagesHtml = employees.map((emp) => {
-      const form = periodObj.personalForms[emp.id];
-      const st = computeKpiV2FormStats(form);
-      const empSig = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
-      return `
-        <div style="page-break-before: always; font-family:'Times New Roman',serif; font-size:11pt; color:#111;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
-            ${companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:42px; max-width:140px; object-fit:contain;">` : ''}
-          </div>
-          <h3 style="text-align:center; margin:8px 0 4px 0;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml(periodObj.periodType.toUpperCase())})</h3>
-          <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:10.5pt;">
-            <div>
-              <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong></div>
-              <div>Chức danh: ${escapeHtml(emp.role || '')}</div>
-              <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(form.fromDate))} – ${escapeHtml(fmtDateVN(form.toDate))}</div>
-            </div>
-            <div>
-              <div>Dự án: ${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</div>
-              <div>QL trực tiếp: ${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
-              <div>Điểm chính thức: <strong>${st.officialScore.toFixed(1)} (${escapeHtml(st.grade)})</strong></div>
-            </div>
-          </div>
-          <table style="width:100%; border-collapse:collapse; font-size:10pt; margin-bottom:10px;">
-            <thead>
-              <tr style="background:#deebf7;">
-                <th style="border:1px solid #333; padding:4px;">STT</th>
-                <th style="border:1px solid #333; padding:4px;">Công việc / chỉ tiêu</th>
-                <th style="border:1px solid #333; padding:4px;">ĐVT</th>
-                <th style="border:1px solid #333; padding:4px;">KH</th>
-                <th style="border:1px solid #333; padding:4px;">TH</th>
-                <th style="border:1px solid #333; padding:4px;">Trọng số</th>
-                <th style="border:1px solid #333; padding:4px;">% TH</th>
-                <th style="border:1px solid #333; padding:4px;">Điểm</th>
+  const sepBox = modal.querySelector('#kv2-pdf-sep-opts');
+  modal.querySelectorAll('input[name="kv2-pdf-mode"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      const mode = modal.querySelector('input[name="kv2-pdf-mode"]:checked')?.value || 'merged';
+      const isSep = mode === 'separate';
+      modal.querySelectorAll('.kv2-pdf-mode-card').forEach((card) => {
+        const active = card.getAttribute('data-mode') === mode;
+        card.style.background = active ? '#eff6ff' : '#ffffff';
+        card.style.borderColor = active ? '#3b82f6' : '#cbd5e1';
+      });
+      if (sepBox) {
+        sepBox.style.opacity = isSep ? '1' : '0.55';
+        sepBox.style.pointerEvents = isSep ? 'auto' : 'none';
+      }
+    });
+  });
+
+  const noteCfgBox = modal.querySelector('#kv2-pdf-note-cfg-box');
+  modal.querySelector('#chk-kv2-add-pdf-notes')?.addEventListener('change', (e) => {
+    if (noteCfgBox) {
+      noteCfgBox.style.opacity = e.target.checked ? '1' : '0.45';
+      noteCfgBox.style.pointerEvents = e.target.checked ? 'auto' : 'none';
+    }
+  });
+
+  const readNoteConfig = () => {
+    const cfg = {};
+    modal.querySelectorAll('.chk-kv2-note-pos').forEach((chk) => {
+      const k = chk.getAttribute('data-note-key');
+      const txt = modal.querySelector(`.inp-kv2-note-text[data-note-key="${k}"]`)?.value ?? '';
+      cfg[k] = { enabled: Boolean(chk.checked), text: txt };
+    });
+    return cfg;
+  };
+
+  const cssText = `
+    .pdf-page { width: 297mm; min-height: 205mm; padding: 8mm 10mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 10pt; color: #111; background: #fff; }
+    .pdf-page table { width: 100%; border-collapse: collapse; }
+    .pdf-page th, .pdf-page td { border: 1px solid #334155; padding: 3px 5px; vertical-align: middle; }
+    .pdf-page thead th { background: #deebf7; font-weight: 700; text-align: center; }
+    .pdf-sec { background: #bdd7ee; font-weight: 700; padding: 4px 6px; border: 1px solid #334155; margin-top: 6px; }
+  `;
+
+  const companyLogo = getCompanyLogoDataUrl(mgr);
+  const logoHtml = companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:40px; max-width:130px; object-fit:contain;">` : '';
+
+  const buildSummaryPageHtml = () => `
+    <div class="pdf-page">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:bold; font-size:10.5pt;">CÔNG TY CP VNCN E&amp;C</div>
+        ${logoHtml}
+      </div>
+      <h3 style="text-align:center; margin:4px 0 2px 0; font-size:12.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+      <div style="text-align:center; margin-bottom:8px; font-size:9.5pt;">Loại kỳ: ${escapeHtml(periodObj.periodType || 'Tháng')} • Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
+      <div class="pdf-sec">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</div>
+      <table style="font-size:9.2pt;">
+        <thead>
+          <tr>
+            <th style="width:36px;">STT</th>
+            <th>Họ và tên</th>
+            <th>Chức danh</th>
+            <th style="width:76px;">Mã NV</th>
+            <th style="width:66px;">Dự án</th>
+            <th style="width:76px;">Điểm CT</th>
+            <th style="width:70px;">Xếp loại</th>
+            <th style="width:70px;">Trễ hạn</th>
+            <th>Nhận xét của Trưởng bộ phận</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${employees.map((emp, idx) => {
+            const form = periodObj.personalForms[emp.id];
+            const st = computeKpiV2FormStats(form);
+            return `
+              <tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td>${escapeHtml(emp.name)}</td>
+                <td>${escapeHtml(emp.role || '')}</td>
+                <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
+                <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
+                <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(2) : ''}</td>
+                <td style="text-align:center;">${escapeHtml(st.grade)}</td>
+                <td style="text-align:center;">${st.lateCount}</td>
+                <td>${escapeHtml(form.deptHeadNote || '')}</td>
               </tr>
-            </thead>
-            <tbody>
-              ${st.computedRows.map((r, i) => `
-                <tr>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${i + 1}</td>
-                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(r.title || '')}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${escapeHtml(r.unit || '')}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.plan) || 0}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.actual) || 0}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${Number(r.weight) || 0}%</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${r.pct.toFixed(1)}%</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${r.score.toFixed(1)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          <div style="display:grid; grid-template-columns:${isCommanderEmp(emp) ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:18px; font-size:10pt;">
-            <div>
-              <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC ${noteHr}</div>
-              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:50px;">` : ''}</div>
-              <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
-            </div>
-            <div>
-              <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA ${noteDept}</div>
-              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:50px;">` : ''}</div>
-              <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
-            </div>
-            ${!isCommanderEmp(emp) ? `
-              <div>
-                <div style="font-weight:bold;">Quản lý trực tiếp ${noteDir}</div>
-                <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:50px;">` : ''}</div>
-                <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
-              </div>
-            ` : ''}
-            <div>
-              <div style="font-weight:bold;">Người lập ${noteEmp}</div>
-              <div style="height:56px; display:flex; align-items:center; justify-content:center;">${useImgSig && empSig ? `<img src="${empSig}" style="max-height:50px;">` : ''}</div>
-              <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
-            </div>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+      <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+        <div style="width:240px; text-align:center; font-size:9.8pt;">
+          <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
+          <div data-pdf-note-key="director" style="height:54px; display:flex; align-items:center; justify-content:center;">
+            ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:48px; max-width:120px; object-fit:contain;">` : ''}
           </div>
-        </div>
-      `;
-    }).join('');
-
-    const sumHtml = `
-      <div style="font-family:'Times New Roman',serif; font-size:11pt; color:#111;">
-        <div style="font-weight:bold;">CÔNG TY CP VNCN E&amp;C</div>
-        <h3 style="text-align:center; margin:8px 0 4px 0;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
-        <div style="text-align:center; margin-bottom:10px;">Kỳ (${escapeHtml(periodObj.periodType)}): ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
-        <table style="width:100%; border-collapse:collapse; font-size:10pt;">
-          <thead>
-            <tr style="background:#deebf7;">
-              <th style="border:1px solid #333; padding:4px;">STT</th>
-              <th style="border:1px solid #333; padding:4px;">Họ và tên</th>
-              <th style="border:1px solid #333; padding:4px;">Chức danh</th>
-              <th style="border:1px solid #333; padding:4px;">Điểm CT</th>
-              <th style="border:1px solid #333; padding:4px;">Xếp loại</th>
-              <th style="border:1px solid #333; padding:4px;">Trễ hạn</th>
-              <th style="border:1px solid #333; padding:4px;">Nhận xét</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${employees.map((emp, idx) => {
-              const form = periodObj.personalForms[emp.id];
-              const st = computeKpiV2FormStats(form);
-              return `
-                <tr>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${idx + 1}</td>
-                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(emp.name)}</td>
-                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(emp.role || '')}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(1) : 'Chưa nộp'}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${escapeHtml(st.grade)}</td>
-                  <td style="border:1px solid #333; padding:4px; text-align:center;">${st.lateCount}</td>
-                  <td style="border:1px solid #333; padding:4px;">${escapeHtml(form.deptHeadNote || '')}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-        <div style="text-align:right; margin-top:20px;">
-          <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO ${noteDir}</div>
-          <div style="height:56px;"></div>
           <div style="font-weight:bold;">${escapeHtml(periodObj.deptLead || sig.directorName || '')}</div>
         </div>
       </div>
-    `;
+    </div>
+  `;
 
-    const w = window.open('', '_blank', 'width=1000,height=800');
-    if (!w) { mgr.showToast('Trình duyệt đã chặn popup in.', 'warning'); return; }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>KPI Mau 2</title><style>@page{size:A4 portrait;margin:12mm;}</style></head><body>${sumHtml}${empPagesHtml}</body></html>`);
-    w.document.close();
-    modal.remove();
-    setTimeout(() => { w.focus(); w.print(); }, 300);
+  const buildEmpPageHtml = (emp) => {
+    const form = periodObj.personalForms[emp.id];
+    const st = computeKpiV2FormStats(form);
+    const isCmd = isCommanderEmp(emp);
+    const empSig = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
+    return `
+      <div class="pdf-page">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:bold; font-size:10.5pt;">CÔNG TY CP VNCN E&amp;C</div>
+          ${logoHtml}
+        </div>
+        <h3 style="text-align:center; margin:4px 0 6px 0; font-size:12pt;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml((periodObj.periodType || 'Tháng').toUpperCase())})</h3>
+        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:9.5pt;">
+          <div>
+            <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong> • Chức danh: ${escapeHtml(emp.role || '')}</div>
+            <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(form.fromDate))} – ${escapeHtml(fmtDateVN(form.toDate))}</div>
+          </div>
+          <div style="text-align:right;">
+            <div>Dự án: ${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')} • QL trực tiếp: ${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
+            <div>Điểm chính thức: <strong style="color:#dc2626;">${st.officialScore.toFixed(2)} (${escapeHtml(st.grade)})</strong> • Trễ hạn: <strong>${st.lateCount}</strong></div>
+          </div>
+        </div>
+        <div class="pdf-sec">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ</div>
+        <table style="font-size:8.8pt;">
+          <thead>
+            <tr>
+              <th style="width:32px;">STT</th>
+              <th>Công việc / chỉ tiêu</th>
+              <th style="width:46px;">Loại</th>
+              <th style="width:52px;">ĐVT</th>
+              <th style="width:56px;">Kế hoạch</th>
+              <th style="width:56px;">Thực hiện</th>
+              <th style="width:56px;">Trọng số</th>
+              <th style="width:56px;">% TH</th>
+              <th style="width:54px;">Điểm</th>
+              <th style="width:54px;">Trễ hạn</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${st.computedRows.map((r, i) => `
+              <tr>
+                <td style="text-align:center;">${i + 1}</td>
+                <td>${escapeHtml(r.title || '')}</td>
+                <td style="text-align:center;">${escapeHtml(r.category || 'Chính')}</td>
+                <td style="text-align:center;">${escapeHtml(r.unit || '')}</td>
+                <td style="text-align:center;">${(Number(r.plan) || 0).toFixed(2)}</td>
+                <td style="text-align:center;">${(Number(r.actual) || 0).toFixed(2)}</td>
+                <td style="text-align:center;">${Number(r.weight) || 0}%</td>
+                <td style="text-align:center;">${r.pct.toFixed(1)}%</td>
+                <td style="text-align:center; font-weight:bold;">${r.score.toFixed(2)}</td>
+                <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:9.5pt;">
+          <div>
+            <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
+            <div data-pdf-note-key="hr" style="height:52px; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+          </div>
+          <div>
+            <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
+            <div data-pdf-note-key="deptHead" style="height:52px; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+          </div>
+          ${!isCmd ? `
+            <div>
+              <div style="font-weight:bold;">Quản lý trực tiếp <span data-pdf-note-key="directorInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
+              <div data-pdf-note-key="director" style="height:52px; display:flex; align-items:center; justify-content:center;">
+                ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:46px; max-width:115px; object-fit:contain;">` : ''}
+              </div>
+              <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
+            </div>
+          ` : ''}
+          <div>
+            <div style="font-weight:bold;">Người lập <span data-pdf-note-key="employeeInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
+            <div data-pdf-note-key="employee" style="height:52px; display:flex; align-items:center; justify-content:center;">
+              ${empSig ? `<img src="${empSig}" style="max-height:46px; max-width:115px; object-fit:contain;">` : ''}
+            </div>
+            <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  modal.querySelector('#kv2-btn-print-now')?.addEventListener('click', async () => {
+    const mode = modal.querySelector('input[name="kv2-pdf-mode"]:checked')?.value || 'merged';
+    const addPdfNotes = Boolean(modal.querySelector('#chk-kv2-add-pdf-notes')?.checked);
+    const noteConfig = addPdfNotes ? readNoteConfig() : null;
+    const confirmBtn = modal.querySelector('#kv2-btn-print-now');
+    const progEl = modal.querySelector('#kv2-pdf-export-progress');
+
+    const includeEmp = mode === 'merged' || Boolean(modal.querySelector('#chk-kv2-sep-emp')?.checked);
+    const includeSum = mode === 'merged' || Boolean(modal.querySelector('#chk-kv2-sep-sum')?.checked);
+    if (!includeEmp && !includeSum) {
+      mgr.showToast('Vui lòng chọn ít nhất 1 loại file cần xuất!', 'warning');
+      return;
+    }
+
+    if (confirmBtn) confirmBtn.disabled = true;
+    const { host, slot } = mgr.createPdfRenderHost(cssText);
+    try {
+      const html2pdfLib = await mgr.ensureHtml2Pdf();
+      const { PDFDocument } = await mgr.ensurePdfLib();
+
+      const downloadBlob = (blob, fileName) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      };
+
+      if (mode === 'merged') {
+        const jobs = [{ label: 'Bảng tổng hợp KPI Mẫu 2', html: buildSummaryPageHtml() }];
+        employees.forEach((emp) => jobs.push({ label: emp.name, html: buildEmpPageHtml(emp) }));
+        const mergedDoc = await PDFDocument.create();
+        for (let i = 0; i < jobs.length; i++) {
+          if (progEl) {
+            progEl.style.display = 'block';
+            progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo file PDF tổng hợp (${i + 1}/${jobs.length}): <strong>${escapeHtml(jobs[i].label)}</strong>`;
+          }
+          const { blob, notes } = await mgr.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, jobs[i].html, noteConfig, addPdfNotes);
+          const srcDoc = await PDFDocument.load(await blob.arrayBuffer());
+          const copiedPages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+          copiedPages.forEach((cp, pIdx) => {
+            const added = mergedDoc.addPage(cp);
+            if (addPdfNotes && pIdx === 0) mgr.appendNotesToPdfPage(mergedDoc, added, notes);
+          });
+        }
+        const outBytes = await mergedDoc.save();
+        const fileName = `${yy}${m} KPI_Mau2_${periodObj.periodType || 'Thang'}.pdf`;
+        downloadBlob(new Blob([outBytes], { type: 'application/pdf' }), fileName);
+        mgr.showToast(`Đã xuất file ${fileName}!`, 'success');
+      } else {
+        const sepJobs = [];
+        if (includeSum) sepJobs.push({ fileName: `${yy}${m} Bảng tổng hợp KPI Mẫu 2.pdf`, html: buildSummaryPageHtml() });
+        if (includeEmp) {
+          employees.forEach((emp) => sepJobs.push({ fileName: `${yy}${m} ${emp.name}.pdf`, html: buildEmpPageHtml(emp) }));
+        }
+        for (let i = 0; i < sepJobs.length; i++) {
+          if (progEl) {
+            progEl.style.display = 'block';
+            progEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang tạo & tải file ${i + 1}/${sepJobs.length}: <strong>${escapeHtml(sepJobs[i].fileName)}</strong>`;
+          }
+          const { blob, notes } = await mgr.renderSingleKpiPageToPdfBlob(html2pdfLib, slot, sepJobs[i].html, noteConfig, addPdfNotes);
+          if (addPdfNotes && notes.length > 0) {
+            const doc = await PDFDocument.load(await blob.arrayBuffer());
+            mgr.appendNotesToPdfPage(doc, doc.getPage(0), notes);
+            const bytes = await doc.save();
+            downloadBlob(new Blob([bytes], { type: 'application/pdf' }), sepJobs[i].fileName);
+          } else {
+            downloadBlob(blob, sepJobs[i].fileName);
+          }
+          await new Promise((r) => setTimeout(r, 180));
+        }
+        mgr.showToast(`Đã xuất ${sepJobs.length} file PDF lẻ!`, 'success');
+      }
+      closeModal();
+    } catch (err) {
+      console.error('Lỗi xuất PDF KPI Mẫu 2:', err);
+      mgr.showToast(`Lỗi xuất PDF: ${err.message || err}`, 'error');
+      if (confirmBtn) confirmBtn.disabled = false;
+    } finally {
+      host.remove();
+    }
   });
 }
