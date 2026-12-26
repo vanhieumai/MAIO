@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=30.5';
+import { contractsManager } from './modules/cpms/contracts.js?v=30.6';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=6.7';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.7';
@@ -28,6 +28,7 @@ class App {
     // 0. Khởi tạo Giao diện Sáng / Tối
     this.initTheme();
     this.initTopControlsToggle();
+    this.initGlobalTodoPanel();
 
     // 1. Thiết lập điều hướng (Navigation)
     this.bindNavigation();
@@ -642,6 +643,7 @@ class App {
     } else if (viewName === 'library') {
       libraryManager.init();
     }
+    this.renderGlobalTodoPanel();
   }
 
   openPopupView(viewName) {
@@ -4236,6 +4238,305 @@ class App {
       modal.remove();
       window.maioAlert?.(`Không thể đọc dữ liệu so sánh từ Drive: ${err.message}`);
     }
+  }
+
+  // ==================== BẢNG THÔNG BÁO CÔNG VIỆC TỒN ĐỌNG TOÀN HỆ THỐNG ====================
+  initGlobalTodoPanel() {
+    this.globalTodoFilter = 'all';
+    window.refreshGlobalTodoPanel = () => this.renderGlobalTodoPanel();
+
+    const sidebar = document.getElementById('global-todo-sidebar');
+    const backdrop = document.getElementById('global-todo-backdrop');
+    const fab = document.getElementById('btn-global-todo-fab');
+
+    const closeDrawer = () => {
+      sidebar?.classList.remove('is-drawer-open');
+      backdrop?.classList.add('hidden');
+    };
+    const openDrawer = () => {
+      this.renderGlobalTodoPanel();
+      sidebar?.classList.add('is-drawer-open');
+      backdrop?.classList.remove('hidden');
+    };
+    this._closeGlobalTodoDrawer = closeDrawer;
+
+    fab?.addEventListener('click', () => {
+      if (sidebar?.classList.contains('is-drawer-open')) closeDrawer();
+      else openDrawer();
+    });
+    backdrop?.addEventListener('click', closeDrawer);
+
+    // Tự động cập nhật nhẹ sau các thao tác click/change trong app
+    let refreshTimer = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => this.renderGlobalTodoPanel(), 450);
+    };
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#global-todo-sidebar') || e.target.closest('#btn-global-todo-fab')) return;
+      scheduleRefresh();
+    });
+    document.addEventListener('change', scheduleRefresh);
+    window.addEventListener('storage', scheduleRefresh);
+
+    this.renderGlobalTodoPanel();
+  }
+
+  collectGlobalPendingItems() {
+    const items = [];
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    try {
+      if (!qaqcManager.isInitialized && !qaqcManager._preloadedLocal) {
+        qaqcManager.loadFromLocal();
+        qaqcManager._preloadedLocal = true;
+      }
+    } catch (_) {}
+    try {
+      if (!officeManager.isInitialized && !officeManager._preloadedLocal) {
+        officeManager.loadFromLocal();
+        officeManager._preloadedLocal = true;
+      }
+    } catch (_) {}
+    try {
+      if (!financeManager.isInitialized && !financeManager._preloadedLocal) {
+        financeManager.loadFromLocal();
+        financeManager._preloadedLocal = true;
+      }
+    } catch (_) {}
+
+    // 1. Quản lý dự án (CPMS): Hồ sơ tồn đọng (Reminder)
+    const contractMap = new Map((contractsManager.contracts || []).map((c) => [c.id, c]));
+    const pendingDocs = (contractsManager.documents || []).filter((d) => !contractsManager.isDocCompleted(d));
+    pendingDocs.forEach((d) => {
+      const c = contractMap.get(d.contract_id);
+      items.push({
+        id: `cpms-${d.id}`,
+        module: 'cpms',
+        moduleLabel: 'Dự án',
+        title: d.doc_no || d.title || 'Hồ sơ chưa xử lý',
+        subtitle: [c?.contract_no, d.title || c?.company_b].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
+        statusText: d.status || 'Pending',
+        action: { type: 'cpms-doc', docId: d.id, contractId: d.contract_id },
+      });
+    });
+
+    // 2. Quản lý chất lượng (QA/QC): Công việc tiến độ đang thực hiện / quá hạn
+    const qData = qaqcManager.data || {};
+    const schedules = [
+      { id: 'hscl', name: qData.hsclScheduleName || 'Tiến độ HSCL', tasks: qData.scheduleTasks || [] },
+      ...((Array.isArray(qData.standaloneSchedules) ? qData.standaloneSchedules : []).map((s) => ({
+        id: s.id,
+        name: s.name || 'Tiến độ thi công',
+        tasks: s.tasks || [],
+      }))),
+    ];
+    schedules.forEach((sch) => {
+      (sch.tasks || []).forEach((t) => {
+        if (!t || t.type === 'group' || t.type === 'section') return;
+        const prog = Number(t.progress ?? 0);
+        if (prog >= 100) return;
+        const isOverdue = Boolean(t.end && t.end < todayIso);
+        const isActive = prog > 0 || (t.start && t.start <= todayIso);
+        if (!isOverdue && !isActive) return;
+        items.push({
+          id: `qaqc-${sch.id}-${t.id || t.name}`,
+          module: 'qaqc',
+          moduleLabel: 'Chất lượng',
+          title: t.name || t.title || 'Công việc tiến độ',
+          subtitle: `${sch.name}${t.end ? ` • Hạn ${t.end.split('-').reverse().join('/')}` : ''}`,
+          statusText: isOverdue ? `Quá hạn (${prog}%)` : `Đang làm (${prog}%)`,
+          action: { type: 'qaqc-schedule', scheduleId: sch.id },
+        });
+      });
+    });
+
+    // 3. Quản lý văn phòng (Office): Chấm công & KPI chưa chốt
+    const oData = officeManager.data || {};
+    Object.entries(oData.attendanceByMonth || {}).forEach(([ym, rec]) => {
+      if (rec?.status === 'draft') {
+        const [y, m] = ym.split('-');
+        items.push({
+          id: `office-att-${ym}`,
+          module: 'office',
+          moduleLabel: 'Văn phòng',
+          title: `Bảng chấm công Tháng ${m}/${y}`,
+          subtitle: 'Chưa chốt bảng công & ăn ca',
+          statusText: 'Nháp',
+          action: { type: 'office-att', ym },
+        });
+      }
+    });
+    (oData.weeklyKpis || []).forEach((w) => {
+      if (w?.status === 'draft') {
+        items.push({
+          id: `office-kw-${w.id}`,
+          module: 'office',
+          moduleLabel: 'Văn phòng',
+          title: `KPI Tuần ${w.label || w.weekStart || w.id}`,
+          subtitle: 'Đánh giá KPI tuần chưa hoàn thành',
+          statusText: 'Đang làm',
+          action: { type: 'office-kpi-week', weekId: w.id },
+        });
+      }
+    });
+    Object.entries(oData.monthlyKpis || {}).forEach(([ym, mRec]) => {
+      if (mRec?.status === 'draft') {
+        const [y, m] = ym.split('-');
+        items.push({
+          id: `office-km-${ym}`,
+          module: 'office',
+          moduleLabel: 'Văn phòng',
+          title: `KPI Tháng ${m}/${y}`,
+          subtitle: 'Đánh giá KPI tháng chưa hoàn thành',
+          statusText: 'Đang làm',
+          action: { type: 'office-kpi-month', ym },
+        });
+      }
+    });
+
+    // 4. Quản lý tài chính (Finance): Đợt thu phí / quỹ chưa thu đủ 100%
+    if (typeof financeManager.getSortedCampaignEntries === 'function') {
+      const openCampaigns = financeManager.getSortedCampaignEntries().filter((e) => !e.isDone);
+      openCampaigns.forEach(({ cmp, stats }) => {
+        const remTxt = typeof financeManager.formatMoney === 'function' ? financeManager.formatMoney(stats.remaining) : `${stats.remaining} đ`;
+        items.push({
+          id: `fin-cmp-${cmp.id}`,
+          module: 'finance',
+          moduleLabel: 'Tài chính',
+          title: cmp.name || 'Đợt thu phí / Quỹ',
+          subtitle: `Còn phải thu: ${remTxt}${cmp.dueDate ? ` • Hạn ${cmp.dueDate.split('-').reverse().join('/')}` : ''}`,
+          statusText: `${stats.pct}%`,
+          action: { type: 'finance-campaign', campaignId: cmp.id },
+        });
+      });
+    }
+
+    return items;
+  }
+
+  navigateToGlobalPendingItem(item) {
+    if (!item?.action) return;
+    this._closeGlobalTodoDrawer?.();
+    const act = item.action;
+    if (act.type === 'cpms-doc') {
+      contractsManager.selectedReminderDocId = act.docId;
+      this.currentCpmsTab = 'reminder';
+      this.switchView('cpms');
+    } else if (act.type === 'qaqc-schedule') {
+      qaqcManager.activeTab = 'schedule';
+      qaqcManager.activeScheduleId = act.scheduleId || 'hscl';
+      this.switchView('qaqc');
+    } else if (act.type === 'office-att') {
+      officeManager.currentTab = 'attendance';
+      officeManager.selectedMonth = act.ym;
+      this.switchView('office');
+    } else if (act.type === 'office-kpi-week') {
+      officeManager.currentTab = 'kpi-week';
+      officeManager.selectedWeekId = act.weekId;
+      this.switchView('office');
+    } else if (act.type === 'office-kpi-month') {
+      officeManager.currentTab = 'kpi-month';
+      officeManager.selectedKpiMonth = act.ym;
+      this.switchView('office');
+    } else if (act.type === 'finance-campaign') {
+      financeManager.activeMainTab = 'fund';
+      financeManager.activeFundArea = 'campaigns';
+      financeManager.selectedCampaignId = act.campaignId;
+      this.switchView('finance');
+    }
+  }
+
+  renderGlobalTodoPanel() {
+    const sidebar = document.getElementById('global-todo-sidebar');
+    if (!sidebar) return;
+
+    const allItems = this.collectGlobalPendingItems();
+    const counts = {
+      all: allItems.length,
+      cpms: allItems.filter((x) => x.module === 'cpms').length,
+      qaqc: allItems.filter((x) => x.module === 'qaqc').length,
+      office: allItems.filter((x) => x.module === 'office').length,
+      finance: allItems.filter((x) => x.module === 'finance').length,
+    };
+
+    const fabBadge = document.getElementById('global-todo-fab-badge');
+    if (fabBadge) {
+      fabBadge.textContent = String(counts.all);
+      fabBadge.style.display = counts.all > 0 ? 'inline-flex' : 'none';
+    }
+
+    const activeFilter = this.globalTodoFilter || 'all';
+    const visibleItems = activeFilter === 'all' ? allItems : allItems.filter((x) => x.module === activeFilter);
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const filters = [
+      { key: 'all', label: 'Tất cả', count: counts.all },
+      { key: 'cpms', label: 'Dự án', count: counts.cpms },
+      { key: 'qaqc', label: 'Chất lượng', count: counts.qaqc },
+      { key: 'office', label: 'Văn phòng', count: counts.office },
+      { key: 'finance', label: 'Tài chính', count: counts.finance },
+    ];
+
+    sidebar.innerHTML = `
+      <div class="global-todo-header">
+        <h3 class="global-todo-title">
+          <i class="fa-solid fa-bell" style="color: var(--primary);"></i>
+          <span>Việc tồn đọng</span>
+          <span class="global-todo-count-badge">${counts.all}</span>
+        </h3>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" id="btn-refresh-global-todo" class="button button-outline button-sm" style="padding: 3px 7px; font-size: 0.72rem;" title="Làm mới danh sách">
+            <i class="fa-solid fa-rotate"></i>
+          </button>
+          <button type="button" class="btn-close-global-todo" id="btn-close-global-todo" aria-label="Đóng">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="global-todo-filters">
+        ${filters.map((f) => `
+          <button type="button" class="global-todo-filter-btn ${activeFilter === f.key ? 'active' : ''}" data-todo-filter="${f.key}">
+            <span>${f.label}</span>
+            <span>(${f.count})</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="global-todo-list">
+        ${visibleItems.length === 0 ? `
+          <div class="global-todo-empty">
+            <i class="fa-regular fa-circle-check" style="font-size: 1.8rem; color: #10b981; display: block; margin-bottom: 8px;"></i>
+            Không có công việc tồn đọng nào trong mục này.
+          </div>
+        ` : visibleItems.map((it, idx) => `
+          <button type="button" class="global-todo-item" data-mod="${it.module}" data-todo-idx="${idx}" title="Bấm để đi đến nơi làm việc">
+            <div class="global-todo-item-top">
+              <span class="global-todo-mod-tag mod-${it.module}">${esc(it.moduleLabel)}</span>
+              <span class="global-todo-status">${esc(it.statusText)}</span>
+            </div>
+            <div class="global-todo-item-title">${esc(it.title)}</div>
+            <div class="global-todo-item-sub">${esc(it.subtitle)}</div>
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    sidebar.querySelector('#btn-refresh-global-todo')?.addEventListener('click', () => this.renderGlobalTodoPanel());
+    sidebar.querySelector('#btn-close-global-todo')?.addEventListener('click', () => this._closeGlobalTodoDrawer?.());
+    sidebar.querySelectorAll('[data-todo-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.globalTodoFilter = btn.getAttribute('data-todo-filter') || 'all';
+        this.renderGlobalTodoPanel();
+      });
+    });
+    sidebar.querySelectorAll('.global-todo-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-todo-idx'));
+        if (visibleItems[idx]) this.navigateToGlobalPendingItem(visibleItems[idx]);
+      });
+    });
   }
 }
 

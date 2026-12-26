@@ -12453,6 +12453,7 @@ export class ContractsManager {
       badge.textContent = count;
       badge.style.display = count > 0 ? 'inline-flex' : 'none';
     }
+    window.refreshGlobalTodoPanel?.();
     return count;
   }
 

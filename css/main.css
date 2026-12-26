@@ -1461,3 +1461,313 @@ body {
   padding-top: 16px;
   border-top: 1px dashed #e2e8f0;
 }
+
+/* ==========================================================================
+   GLOBAL WORK NOTIFICATION SIDEBAR & RESPONSIVE DRAWER
+   ========================================================================== */
+.app-workspace-layout {
+  width: 100%;
+  flex: 1;
+}
+
+.global-todo-sidebar {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm, 0 2px 10px rgba(15, 23, 42, 0.05));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.global-todo-header {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-card-subtle, #f8fafc);
+}
+
+.global-todo-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.global-todo-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.global-todo-filters {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.global-todo-filter-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+
+.global-todo-filter-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.global-todo-filter-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.global-todo-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.global-todo-item {
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  text-align: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.global-todo-item:hover {
+  border-color: var(--primary);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.1);
+  transform: translateY(-1px);
+}
+
+.global-todo-item[data-mod="cpms"] { border-left-color: #2563eb; }
+.global-todo-item[data-mod="qaqc"] { border-left-color: #059669; }
+.global-todo-item[data-mod="office"] { border-left-color: #d97706; }
+.global-todo-item[data-mod="finance"] { border-left-color: #7c3aed; }
+
+.global-todo-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.global-todo-mod-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.global-todo-mod-tag.mod-cpms { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
+.global-todo-mod-tag.mod-qaqc { background: rgba(5, 150, 105, 0.12); color: #047857; }
+.global-todo-mod-tag.mod-office { background: rgba(217, 119, 6, 0.12); color: #b45309; }
+.global-todo-mod-tag.mod-finance { background: rgba(124, 58, 237, 0.12); color: #6d28d9; }
+
+.global-todo-status {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.global-todo-item-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.global-todo-item-sub {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.global-todo-empty {
+  text-align: center;
+  padding: 28px 14px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.global-todo-fab {
+  position: fixed;
+  right: 16px;
+  bottom: 18px;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.global-todo-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.45);
+}
+
+.global-todo-fab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.global-todo-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1040;
+}
+
+.btn-close-global-todo {
+  display: none;
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+@media (min-width: 1600px) {
+  .app-workspace-layout {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 16px;
+    padding: 10px 16px 16px 16px;
+  }
+  .app-workspace-layout .main-content {
+    flex: 1 1 auto;
+    max-width: 1400px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 4px 16px 4px;
+  }
+  .global-todo-sidebar {
+    width: 300px;
+    flex: 0 0 300px;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 28px);
+  }
+  .global-todo-fab,
+  .global-todo-backdrop {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1599px) {
+  .global-todo-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 92vw);
+    border-radius: 14px 0 0 14px;
+    z-index: 1050;
+    transform: translateX(105%);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.22);
+  }
+  .global-todo-sidebar.is-drawer-open {
+    transform: translateX(0);
+  }
+  .btn-close-global-todo {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .global-todo-fab {
+    right: 12px;
+    bottom: 14px;
+    padding: 8px 12px;
+  }
+  .global-todo-fab-label {
+    display: none;
+  }
+}
+
+html[data-theme="dark"] .global-todo-sidebar,
+html[data-theme="dark"] .global-todo-item {
+  background: var(--bg-card);
+  border-color: var(--border-color);
+}
+html[data-theme="dark"] .global-todo-header {
+  background: var(--bg-card-subtle);
+  border-color: var(--border-color);
+}
+html[data-theme="dark"] .global-todo-mod-tag.mod-cpms { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+html[data-theme="dark"] .global-todo-mod-tag.mod-qaqc { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+html[data-theme="dark"] .global-todo-mod-tag.mod-office { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+html[data-theme="dark"] .global-todo-mod-tag.mod-finance { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }

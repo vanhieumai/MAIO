@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="css/main.css?v=6.0">
+  <link rel="stylesheet" href="css/main.css?v=6.1">
   <link rel="stylesheet" href="css/modules/cpms.css?v=11.7">
   <link rel="stylesheet" href="css/modules/finance.css?v=1.5">
   <link rel="stylesheet" href="css/modules/office.css?v=1.3">
@@ -135,8 +135,10 @@
       </div>
     </div>
 
-    <!-- Main Content -->
-    <main class="main-content">
+    <!-- Workspace Layout (Main + Global Pending Tasks Sidebar) -->
+    <div class="app-workspace-layout">
+      <!-- Main Content -->
+      <main class="main-content">
       <!-- 1. PHÂN HỆ QUẢN LÝ DỰ ÁN (CORE) -->
       <div id="view-cpms" class="view-panel">
         <!-- 3 Sub-tabs Quản lý Dự án + Nút Ẩn/Hiện Menu bên trái -->
@@ -722,6 +724,18 @@
         </div>
       </div>
     </main>
+
+      <!-- Backdrop & Right Sidebar: Thông báo công việc tồn đọng / đang thực hiện -->
+      <div id="global-todo-backdrop" class="global-todo-backdrop hidden"></div>
+      <aside id="global-todo-sidebar" class="global-todo-sidebar" aria-label="Thông báo công việc tồn đọng"></aside>
+    </div>
+
+    <!-- Nút mở thông báo công việc khi màn hình dọc / thu hẹp -->
+    <button type="button" id="btn-global-todo-fab" class="global-todo-fab" title="Thông báo công việc tồn đọng, đang thực hiện">
+      <i class="fa-solid fa-bell"></i>
+      <span class="global-todo-fab-label">Việc tồn đọng</span>
+      <span id="global-todo-fab-badge" class="global-todo-fab-badge">0</span>
+    </button>
   </div>
 
   <!-- Google Identity Services Script -->
@@ -731,6 +745,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=57.4"></script>
+  <script type="module" src="js/app.js?v=57.5"></script>
 </body>
 </html>
