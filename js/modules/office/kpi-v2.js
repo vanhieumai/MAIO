@@ -1193,19 +1193,29 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
   const fillLightGreen = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } };
 
-  const calcCenterCol = (widths, fromCol1, toCol1, imgWidthPx) => {
+  const calcCenterAnchor = (widths, fromCol1, toCol1, imgWidthPx, startRow0, areaHeightPx, imgHeightPx) => {
     const colPx = (w) => Math.round((w || 10) * 7 + 5);
     let totalPx = 0;
     for (let c = fromCol1; c <= toCol1; c++) totalPx += colPx(widths[c - 1]);
     let leftPx = Math.max(0, (totalPx - imgWidthPx) / 2);
+    let nativeCol = fromCol1 - 1;
+    let nativeColOff = 0;
     for (let c = fromCol1; c <= toCol1; c++) {
       const wPx = colPx(widths[c - 1]);
       if (leftPx <= wPx || c === toCol1) {
-        return (c - 1) + Math.min(0.99, Math.max(0, leftPx / wPx));
+        nativeCol = c - 1;
+        nativeColOff = Math.round(Math.max(0, leftPx) * 9525);
+        break;
       }
       leftPx -= wPx;
     }
-    return fromCol1 - 1;
+    const topPx = Math.max(2, Math.round((areaHeightPx - imgHeightPx) / 2));
+    return {
+      nativeCol,
+      nativeColOff,
+      nativeRow: startRow0,
+      nativeRowOff: Math.round(topPx * 9525),
+    };
   };
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
@@ -1428,8 +1438,9 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     try {
       const tightSumSig = await prepareTightSignatureImage(sig.directorSig, 120, 56);
       const imgId = wb.addImage({ base64: tightSumSig.dataUrl, extension: tightSumSig.ext });
-      const sumSigCol = calcCenterCol(sumColWidths, 7, 9, tightSumSig.width);
-      wsSum.addImage(imgId, { tl: { col: sumSigCol, row: sigSum.number + 0.35 }, ext: { width: tightSumSig.width, height: tightSumSig.height } });
+      const sumAreaH = 3 * Math.round(15 * (96 / 72));
+      const tl = calcCenterAnchor(sumColWidths, 7, 9, tightSumSig.width, sigSum.number, sumAreaH, tightSumSig.height);
+      wsSum.addImage(imgId, { tl, ext: { width: tightSumSig.width, height: tightSumSig.height } });
     } catch (_) {}
   }
   wsSum.addRow([]);
@@ -1774,10 +1785,9 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
         try {
           const tight = sigSizeCache.get(sc.img) || { dataUrl: sc.img, width: 110, height: 52, ext: sc.img.includes('image/png') ? 'png' : 'jpeg' };
           const imgId = wb.addImage({ base64: tight.dataUrl, extension: tight.ext });
-          const tlCol = calcCenterCol(colWidths, sc.from, sc.to, tight.width);
-          const rowOff = Math.max(0.1, ((4 * rowHpx - tight.height) / 2) / rowHpx);
+          const tl = calcCenterAnchor(colWidths, sc.from, sc.to, tight.width, curRow, 4 * rowHpx, tight.height);
           ws.addImage(imgId, {
-            tl: { col: tlCol, row: curRow + rowOff },
+            tl,
             ext: { width: tight.width, height: tight.height },
           });
         } catch (_) {}
