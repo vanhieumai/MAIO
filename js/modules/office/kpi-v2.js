@@ -1130,6 +1130,34 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   const borderAll = { top: thin, left: thin, bottom: thin, right: thin };
   const fillHdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDEEBF7' } };
   const fillSec = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDD7EE' } };
+  const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
+  const fillLightGreen = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } };
+
+  const calcCenterCol = (widths, fromCol1, toCol1, imgWidthPx) => {
+    const colPx = (w) => Math.round((w || 10) * 7 + 5);
+    let totalPx = 0;
+    for (let c = fromCol1; c <= toCol1; c++) totalPx += colPx(widths[c - 1]);
+    let leftPx = Math.max(0, (totalPx - imgWidthPx) / 2);
+    for (let c = fromCol1; c <= toCol1; c++) {
+      const wPx = colPx(widths[c - 1]);
+      if (leftPx <= wPx || c === toCol1) {
+        return (c - 1) + Math.min(0.99, Math.max(0, leftPx / wPx));
+      }
+      leftPx -= wPx;
+    }
+    return fromCol1 - 1;
+  };
+
+  const companyLogo = getCompanyLogoDataUrl(mgr);
+  let companyLogoImgId = null;
+  let companyLogoDim = { width: 130, height: 42 };
+  if (companyLogo && companyLogo.startsWith('data:image/')) {
+    try {
+      const ext = companyLogo.includes('image/png') ? 'png' : 'jpeg';
+      companyLogoImgId = wb.addImage({ base64: companyLogo, extension: ext });
+      companyLogoDim = await fitImageSizeFromDataUrl(companyLogo, 140, 44);
+    } catch (_) {}
+  }
 
   // Tạo map tên sheet duy nhất (tối đa 31 ký tự, không trùng) cho từng nhân viên
   const empSheetNames = new Map();
@@ -1150,13 +1178,17 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
   // Sheet 1: TỔNG HỢP BỘ PHẬN
   const wsSum = wb.addWorksheet('TỔNG HỢP BỘ PHẬN');
-  wsSum.columns = [
-    { width: 6 }, { width: 24 }, { width: 20 }, { width: 12 }, { width: 14 },
-    { width: 14 }, { width: 12 }, { width: 14 }, { width: 30 },
-  ];
+  const sumColWidths = [6, 24, 20, 12, 14, 14, 12, 14, 30];
+  wsSum.columns = sumColWidths.map((w) => ({ width: w }));
+  wsSum.getRow(1).height = 22;
+  wsSum.getRow(2).height = 20;
   wsSum.mergeCells('A1:D1');
   wsSum.getCell('A1').value = 'CÔNG TY CP VNCN E&C';
   wsSum.getCell('A1').font = { name: 'Times New Roman', size: 11, bold: true };
+  wsSum.getCell('A1').alignment = { vertical: 'middle' };
+  if (companyLogoImgId !== null) {
+    wsSum.addImage(companyLogoImgId, { tl: { col: 8.35, row: 0.1 }, ext: companyLogoDim });
+  }
   wsSum.mergeCells('A3:I3');
   wsSum.getCell('A3').value = 'BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI';
   wsSum.getCell('A3').font = { name: 'Times New Roman', size: 13, bold: true };
@@ -1249,8 +1281,82 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       cell.border = borderAll;
       cell.font = { name: 'Times New Roman', size: 10, bold: c === 5 };
       cell.alignment = { horizontal: c === 5 ? 'center' : 'left', vertical: 'middle' };
+      if (c === 5) cell.fill = fillLightGreen;
     }
     if (fmt) r.getCell(5).numFmt = fmt;
+  });
+
+  // Bảng Thống kê phân bổ xếp loại nhân sự
+  wsSum.addRow([]);
+  const distTitle = wsSum.addRow(['', 'Thống kê phân bổ xếp loại nhân sự:']);
+  distTitle.getCell(2).font = { name: 'Times New Roman', size: 10, bold: true };
+  const distHdr = wsSum.addRow(['', 'AA (95-100)', 'A (80-94)', 'B (70-79)', 'C (50-69)', 'D (<50)', 'Chưa nộp']);
+  for (let c = 2; c <= 7; c++) {
+    const cell = distHdr.getCell(c);
+    cell.fill = fillSec;
+    cell.border = borderAll;
+    cell.font = { name: 'Times New Roman', size: 10, bold: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+  const gradeKeys = ['AA', 'A', 'B', 'C', 'D', 'Chưa nộp'];
+  const gradeCounts = gradeKeys.map((gk) => employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).grade === gk).length);
+  const distValRow = wsSum.addRow([
+    '',
+    ...gradeKeys.map((gk, idx) => (employees.length > 0 ? { formula: `COUNTIF(G${sumStartRow}:G${sumEndRow},"${gk}")`, result: gradeCounts[idx] } : 0)),
+  ]);
+  for (let c = 2; c <= 7; c++) {
+    const cell = distValRow.getCell(c);
+    cell.border = borderAll;
+    cell.font = { name: 'Times New Roman', size: 10, bold: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.numFmt = '0';
+  }
+
+  // Mục III trên Sheet TỔNG HỢP BỘ PHẬN
+  wsSum.addRow([]);
+  const sec3Sum = wsSum.addRow(['III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU & ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC']);
+  wsSum.mergeCells(sec3Sum.number, 1, sec3Sum.number, 9);
+  for (let c = 1; c <= 9; c++) {
+    const cell = wsSum.getCell(sec3Sum.number, c);
+    cell.fill = fillSec;
+    cell.border = borderAll;
+    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+  }
+  const sec3Hdr = wsSum.addRow(['STT', 'Nội dung khó khăn, vướng mắc trọng yếu', '', '', '', 'Đề xuất kiến nghị giải quyết với Ban TGĐ', '', '', '']);
+  wsSum.mergeCells(sec3Hdr.number, 2, sec3Hdr.number, 5);
+  wsSum.mergeCells(sec3Hdr.number, 6, sec3Hdr.number, 9);
+  for (let c = 1; c <= 9; c++) {
+    const cell = sec3Hdr.getCell(c);
+    cell.fill = fillHdr;
+    cell.border = borderAll;
+    cell.font = { name: 'Times New Roman', size: 10, bold: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  }
+  const deptIssues = [];
+  employees.forEach((emp) => {
+    const form = periodObj.personalForms[emp.id];
+    (form?.issues || []).forEach((iss) => {
+      const txtIss = String(iss.issue || '').trim();
+      const txtProp = String(iss.proposal || '').trim();
+      if (txtIss || txtProp) {
+        deptIssues.push({
+          issue: txtIss ? `[${emp.name}] ${txtIss}` : '',
+          proposal: txtProp,
+        });
+      }
+    });
+  });
+  const issuesToWrite = deptIssues.length > 0 ? deptIssues : [{ issue: '', proposal: '' }];
+  issuesToWrite.forEach((di, idx) => {
+    const r = wsSum.addRow([deptIssues.length > 0 ? idx + 1 : '', di.issue, '', '', '', di.proposal, '', '', '']);
+    wsSum.mergeCells(r.number, 2, r.number, 5);
+    wsSum.mergeCells(r.number, 6, r.number, 9);
+    for (let c = 1; c <= 9; c++) {
+      const cell = r.getCell(c);
+      cell.border = borderAll;
+      cell.font = { name: 'Times New Roman', size: 10 };
+      cell.alignment = { horizontal: c === 1 ? 'center' : 'left', vertical: 'middle', wrapText: true };
+    }
   });
 
   wsSum.addRow([]);
@@ -1263,7 +1369,8 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       const ext = sig.directorSig.includes('image/png') ? 'png' : 'jpeg';
       const imgId = wb.addImage({ base64: sig.directorSig, extension: ext });
       const sumSigDim = await fitImageSizeFromDataUrl(sig.directorSig, 120, 56);
-      wsSum.addImage(imgId, { tl: { col: 6.9, row: sigSum.number + 0.35 }, ext: sumSigDim });
+      const sumSigCol = calcCenterCol(sumColWidths, 7, 9, sumSigDim.width);
+      wsSum.addImage(imgId, { tl: { col: sumSigCol, row: sigSum.number + 0.35 }, ext: sumSigDim });
     } catch (_) {}
   }
   wsSum.addRow([]);
@@ -1275,18 +1382,6 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   sigSumName.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
 
   // Các sheet cá nhân (theo đúng mẫu PHIẾU KPI CÁ NHÂN)
-  const fillLightWarn = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9DCA4' } };
-  const companyLogo = getCompanyLogoDataUrl(mgr);
-  let companyLogoImgId = null;
-  let companyLogoDim = { width: 130, height: 42 };
-  if (companyLogo && companyLogo.startsWith('data:image/')) {
-    try {
-      const ext = companyLogo.includes('image/png') ? 'png' : 'jpeg';
-      companyLogoImgId = wb.addImage({ base64: companyLogo, extension: ext });
-      companyLogoDim = await fitImageSizeFromDataUrl(companyLogo, 140, 44);
-    } catch (_) {}
-  }
-
   const sigSizeCache = new Map();
   const uniqueSigs = new Set([sig.hrSig, sig.deptHeadSig, sig.directorSig]);
   employees.forEach((emp) => {
@@ -1586,23 +1681,9 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       cell.alignment = { horizontal: 'center', vertical: 'middle' };
     }
 
-    // THÀNH PHẦN KÝ (merge rộng để không bị cắt tên; thêm 5 dòng trống để chữ ký to rõ và căn giữa theo độ rộng cột)
+    // THÀNH PHẦN KÝ (merge rộng để không bị cắt tên; 4 dòng trống để chữ ký gọn và căn giữa chính xác theo độ rộng cột)
     curRow += 2;
     const colWidths = [5, 32, 10, 11, 10, 10, 10, 11, 9, 10, 14, 22];
-    const calcCenterCol = (widths, fromCol1, toCol1, imgWidthPx) => {
-      const pxPerChar = 7.5;
-      let totalPx = 0;
-      for (let c = fromCol1; c <= toCol1; c++) totalPx += (widths[c - 1] || 10) * pxPerChar;
-      let leftPx = Math.max(0, (totalPx - imgWidthPx) / 2);
-      for (let c = fromCol1; c <= toCol1; c++) {
-        const wPx = (widths[c - 1] || 10) * pxPerChar;
-        if (leftPx <= wPx || c === toCol1) {
-          return (c - 1) + Math.min(0.99, Math.max(0, leftPx / wPx));
-        }
-        leftPx -= wPx;
-      }
-      return fromCol1 - 1;
-    };
 
     const cmdName = periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo';
     const empSigImg = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
