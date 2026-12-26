@@ -591,7 +591,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td style="text-align: center; font-weight: 700;">${idx}</td>
                   <td><strong>${escapeHtml(emp.name)}</strong></td>
                   <td>${escapeHtml(emp.role || '')}</td>
-                  <td style="text-align: center;">${escapeHtml(emp.id)}</td>
+                  <td style="text-align: center;">${escapeHtml(emp.empCode || '')}</td>
                   <td style="text-align: center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
                   <td style="text-align: center; font-weight: 800; color: var(--primary);">${st.isSubmitted ? st.officialScore.toFixed(1) : '—'}</td>
                   <td style="text-align: center;"><span class="badge" style="${getKpiV2GradeBadgeStyle(st.grade)}">${escapeHtml(st.grade)}</span></td>
@@ -1145,7 +1145,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       i + 1,
       emp.name,
       emp.role || '',
-      emp.id,
+      emp.empCode || '',
       form.projectCode || periodObj.projectCode || 'CHC1',
       st.isSubmitted ? { formula: `'${sName}'!C15`, result: st.officialScore } : '',
       { formula: `IF(F${rowNo}="","Chưa nộp",LOOKUP(F${rowNo},{0,50,70,80,95},{"D","C","B","A","AA"}))`, result: st.grade },

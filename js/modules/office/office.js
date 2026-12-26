@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { renderKpiV2Tab } from './kpi-v2.js?v=1.9';
+import { renderKpiV2Tab } from './kpi-v2.js?v=2.0';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -4845,6 +4845,7 @@ export class OfficeManager {
             <thead>
               <tr>
                 <th style="width: 44px;">STT</th>
+                <th style="width: 90px;">Mã NV</th>
                 <th>Họ và tên</th>
                 <th>Chức danh</th>
                 <th>Số TK ngân hàng</th>
@@ -4861,6 +4862,7 @@ export class OfficeManager {
                 return `
                 <tr>
                   <td style="text-align: center;">${idx + 1}</td>
+                  <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="empCode" value="${escapeHtml(emp.empCode || '')}" placeholder="Mã NV..."></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="name" value="${escapeHtml(emp.name)}"></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="role" value="${escapeHtml(emp.role || '')}"></td>
                   <td><input type="text" class="kpi-input-inline" data-emp-idx="${idx}" data-emp-field="bankAccount" value="${escapeHtml(emp.bankAccount || '')}"></td>
