@@ -2008,111 +2008,194 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
   };
 
   const cssText = `
-    .pdf-page { width: 297mm; min-height: 205mm; padding: 8mm 10mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 10pt; color: #111; background: #fff; }
-    .pdf-page table { width: 100%; border-collapse: collapse; }
-    .pdf-page th, .pdf-page td { border: 1px solid #334155; padding: 3px 5px; vertical-align: middle; }
-    .pdf-page thead th { background: #deebf7; font-weight: 700; text-align: center; }
-    .pdf-sec { background: #bdd7ee; font-weight: 700; padding: 4px 6px; border: 1px solid #334155; margin-top: 6px; }
+    .pdf-page { width: 297mm; padding: 7mm 9mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 8.5pt; line-height: 1.25; color: #111; background: #fff; }
+    .pdf-page table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+    .pdf-page th, .pdf-page td { border: 0.75pt solid #334155; padding: 2.5px 4px; vertical-align: middle; word-break: break-word; }
+    .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
+    .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 8.8pt; padding: 3px 5px; }
   `;
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
-  const logoHtml = companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:40px; max-width:130px; object-fit:contain;">` : '';
+  const logoHtml = companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:36px; max-width:125px; object-fit:contain;">` : '';
 
-  const buildSummaryPageHtml = () => `
-    <div class="pdf-page">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <div style="font-weight:bold; font-size:10.5pt;">CÔNG TY CP VNCN E&amp;C</div>
-        ${logoHtml}
-      </div>
-      <h3 style="text-align:center; margin:4px 0 2px 0; font-size:12.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
-      <div style="text-align:center; margin-bottom:8px; font-size:9.5pt;">Loại kỳ: ${escapeHtml(periodObj.periodType || 'Tháng')} • Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
-      <div class="pdf-sec">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</div>
-      <table style="font-size:9.2pt;">
-        <thead>
-          <tr>
-            <th style="width:36px;">STT</th>
-            <th>Họ và tên</th>
-            <th>Chức danh</th>
-            <th style="width:76px;">Mã NV</th>
-            <th style="width:66px;">Dự án</th>
-            <th style="width:76px;">Điểm CT</th>
-            <th style="width:70px;">Xếp loại</th>
-            <th style="width:70px;">Trễ hạn</th>
-            <th>Nhận xét của Trưởng bộ phận</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${employees.map((emp, idx) => {
-            const form = periodObj.personalForms[emp.id];
-            const st = computeKpiV2FormStats(form);
-            return `
-              <tr>
-                <td style="text-align:center;">${idx + 1}</td>
-                <td>${escapeHtml(emp.name)}</td>
-                <td>${escapeHtml(emp.role || '')}</td>
-                <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
-                <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
-                <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(2) : ''}</td>
-                <td style="text-align:center;">${escapeHtml(st.grade)}</td>
-                <td style="text-align:center;">${st.lateCount}</td>
-                <td>${escapeHtml(form.deptHeadNote || '')}</td>
-              </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
-      <div style="display:flex; justify-content:flex-end; margin-top:16px;">
-        <div style="width:240px; text-align:center; font-size:9.8pt;">
-          <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
-          <div data-pdf-note-key="director" style="height:54px; display:flex; align-items:center; justify-content:center;">
-            ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:48px; max-width:120px; object-fit:contain;">` : ''}
+  const buildSummaryPageHtml = () => {
+    const submittedCnt = employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).isSubmitted).length;
+    const notSubCnt = employees.length - submittedCnt;
+    const avgDept = submittedCnt > 0
+      ? employees.reduce((s, e) => {
+          const st = computeKpiV2FormStats(periodObj.personalForms[e.id]);
+          return s + (st.isSubmitted ? st.officialScore : 0);
+        }, 0) / submittedCnt
+      : 0;
+    const deptGrade = submittedCnt > 0 ? getKpiV2Grade(avgDept, true) : 'Chưa nộp';
+    const totalLate = employees.reduce((s, e) => s + computeKpiV2FormStats(periodObj.personalForms[e.id]).lateCount, 0);
+    const gKeys = ['AA', 'A', 'B', 'C', 'D', 'Chưa nộp'];
+    const gCounts = gKeys.map((gk) => employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).grade === gk).length);
+    const deptIssues = [];
+    employees.forEach((emp) => {
+      (periodObj.personalForms[emp.id]?.issues || []).forEach((iss) => {
+        const t1 = String(iss.issue || '').trim();
+        const t2 = String(iss.proposal || '').trim();
+        if (t1 || t2) deptIssues.push({ issue: t1 ? `[${emp.name}] ${t1}` : '', proposal: t2 });
+      });
+    });
+    const issRows = deptIssues.length > 0 ? deptIssues : [{ issue: '', proposal: '' }];
+
+    return `
+      <div class="pdf-page">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:bold; font-size:10pt;">CÔNG TY CP VNCN E&amp;C</div>
+          ${logoHtml}
+        </div>
+        <h3 style="text-align:center; margin:2px 0; font-size:12pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+        <div style="display:flex; justify-content:space-between; font-size:8.5pt; margin:4px 0;">
+          <div>
+            <div>Tên Bộ phận / Khối: <strong>${escapeHtml(periodObj.deptName || '')}</strong></div>
+            <div>Chỉ huy trưởng: <strong>${escapeHtml(periodObj.deptLead || '')}</strong></div>
+            <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
           </div>
-          <div style="font-weight:bold;">${escapeHtml(periodObj.deptLead || sig.directorName || '')}</div>
+          <div style="text-align:right;">
+            <div>Loại kỳ: <strong>${escapeHtml(periodObj.periodType || 'Tháng')}</strong></div>
+            <div>Tổng số nhân sự: <strong>${employees.length}</strong></div>
+          </div>
+        </div>
+        <table style="font-size:8.4pt;">
+          <thead>
+            <tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</td></tr>
+            <tr>
+              <th style="width:30px;">STT</th>
+              <th>Họ và tên</th>
+              <th>Chức danh</th>
+              <th style="width:66px;">Mã NV</th>
+              <th style="width:58px;">Dự án</th>
+              <th style="width:68px;">Điểm CT</th>
+              <th style="width:62px;">Xếp loại</th>
+              <th style="width:62px;">Trễ hạn</th>
+              <th>Nhận xét của Trưởng bộ phận</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${employees.map((emp, idx) => {
+              const form = periodObj.personalForms[emp.id];
+              const st = computeKpiV2FormStats(form);
+              return `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td>${escapeHtml(emp.name)}</td>
+                  <td>${escapeHtml(emp.role || '')}</td>
+                  <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
+                  <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
+                  <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(2) : ''}</td>
+                  <td style="text-align:center;">${escapeHtml(st.grade)}</td>
+                  <td style="text-align:center;">${st.lateCount}</td>
+                  <td>${escapeHtml(form.deptHeadNote || '')}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+        <table style="font-size:8.3pt;">
+          <tbody>
+            <tr class="pdf-sec-row"><td colspan="6">II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN</td></tr>
+            <tr><td colspan="4">Tổng số nhân sự trong Bộ phận được đánh giá:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${employees.length}</td></tr>
+            <tr><td colspan="4">Số người chưa nộp:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${notSubCnt}</td></tr>
+            <tr><td colspan="4">Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${submittedCnt > 0 ? avgDept.toFixed(2) : ''}</td></tr>
+            <tr><td colspan="4">Xếp loại chung của Bộ phận:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${escapeHtml(deptGrade)}</td></tr>
+            <tr><td colspan="4">Tổng số lượt công việc tồn / chậm tiến độ:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${totalLate}</td></tr>
+            <tr class="pdf-hdr"><td>AA (95-100)</td><td>A (80-94)</td><td>B (70-79)</td><td>C (50-69)</td><td>D (&lt;50)</td><td>Chưa nộp</td></tr>
+            <tr>${gCounts.map((c) => `<td style="text-align:center; font-weight:bold;">${c}</td>`).join('')}</tr>
+          </tbody>
+        </table>
+        <table style="font-size:8.3pt;">
+          <thead>
+            <tr class="pdf-sec-row"><td colspan="3">III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU &amp; ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC</td></tr>
+            <tr><th style="width:32px;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
+          </thead>
+          <tbody>
+            ${issRows.map((di, idx) => `
+              <tr>
+                <td style="text-align:center;">${deptIssues.length > 0 ? idx + 1 : '&nbsp;'}</td>
+                <td>${escapeHtml(di.issue || '')}</td>
+                <td>${escapeHtml(di.proposal || '')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+          <div style="width:230px; text-align:center; font-size:9pt;">
+            <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+            <div data-pdf-note-key="director" style="height:48px; display:flex; align-items:center; justify-content:center;">
+              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:44px; max-width:115px; object-fit:contain;">` : ''}
+            </div>
+            <div style="font-weight:bold;">${escapeHtml(periodObj.deptLead || sig.directorName || '')}</div>
+          </div>
         </div>
       </div>
-    </div>
-  `;
+    `;
+  };
 
   const buildEmpPageHtml = (emp) => {
     const form = periodObj.personalForms[emp.id];
     const st = computeKpiV2FormStats(form);
     const isCmd = isCommanderEmp(emp);
     const empSig = typeof mgr.getEmployeeSignature === 'function' ? mgr.getEmployeeSignature(emp) : '';
+    const itemRows = st.computedRows.length > 0 ? st.computedRows : [{ title: '', category: 'Chính', unit: '', plan: 0, actual: 0, weight: 0, pct: 0, score: 0, late: 'Không', attachment: '', note: '' }];
+    const issueRows = Array.isArray(form.issues) && form.issues.length > 0 ? form.issues : [{ issue: '', cause: '', proposal: '' }];
+    const nextRows = Array.isArray(form.nextPlan) && form.nextPlan.length > 0 ? form.nextPlan : [{ title: '', category: 'Chính', unit: '', plan: 0, weight: 0, deadline: '', assigner: '', note: '' }];
+
     return `
       <div class="pdf-page">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:bold; font-size:10.5pt;">CÔNG TY CP VNCN E&amp;C</div>
+          <div style="font-weight:bold; font-size:10pt;">CÔNG TY CP VNCN E&amp;C</div>
           ${logoHtml}
         </div>
-        <h3 style="text-align:center; margin:4px 0 6px 0; font-size:12pt;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (${escapeHtml((periodObj.periodType || 'Tháng').toUpperCase())})</h3>
-        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:9.5pt;">
-          <div>
-            <div>Họ và tên: <strong>${escapeHtml(emp.name)}</strong> • Chức danh: ${escapeHtml(emp.role || '')}</div>
-            <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(form.fromDate))} – ${escapeHtml(fmtDateVN(form.toDate))}</div>
-          </div>
-          <div style="text-align:right;">
-            <div>Dự án: ${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')} • QL trực tiếp: ${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
-            <div>Điểm chính thức: <strong style="color:#dc2626;">${st.officialScore.toFixed(2)} (${escapeHtml(st.grade)})</strong> • Trễ hạn: <strong>${st.lateCount}</strong></div>
-          </div>
-        </div>
-        <div class="pdf-sec">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ</div>
-        <table style="font-size:8.8pt;">
-          <thead>
+        <h3 style="text-align:center; margin:2px 0 4px 0; font-size:11.5pt;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (NGÀY / TUẦN / THÁNG)</h3>
+
+        <table style="font-size:8pt; margin-top:2px;">
+          <tbody>
             <tr>
-              <th style="width:32px;">STT</th>
-              <th>Công việc / chỉ tiêu</th>
-              <th style="width:46px;">Loại</th>
-              <th style="width:52px;">ĐVT</th>
-              <th style="width:56px;">Kế hoạch</th>
-              <th style="width:56px;">Thực hiện</th>
-              <th style="width:56px;">Trọng số</th>
-              <th style="width:56px;">% TH</th>
-              <th style="width:54px;">Điểm</th>
-              <th style="width:54px;">Trễ hạn</th>
+              <td style="width:17%; font-weight:bold;">Ngày báo cáo:</td><td style="width:33%;">${escapeHtml(fmtDateVN(form.reportDate))}</td>
+              <td style="width:13%; font-weight:bold;">Loại kỳ:</td><td style="width:37%;">${escapeHtml(periodObj.periodType || 'Tháng')}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:bold;">Họ và tên:</td><td>${escapeHtml(emp.name)}</td>
+              <td style="font-weight:bold;">Dự án:</td><td>${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:bold;">Chức danh:</td><td>${escapeHtml(emp.role || '')}</td>
+              <td style="font-weight:bold;">QL trực tiếp:</td><td>${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:bold;">Kỳ đánh giá (từ ngày – đến ngày):</td><td colspan="3">${escapeHtml(fmtDateVN(form.fromDate))} - ${escapeHtml(fmtDateVN(form.toDate))}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table style="font-size:8pt; width:52%; margin-top:0; border-top:none;">
+          <tbody>
+            <tr><td style="width:58%; border-top:none;">Tổng trọng số</td><td style="width:18%; text-align:center; font-weight:bold; border-top:none;">${st.totalWeight}%</td><td style="width:24%; text-align:center; font-style:italic; color:#64748b; border-top:none;">${st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%'}</td></tr>
+            <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${st.completionScore.toFixed(2)}</td><td></td></tr>
+            <tr><td>Số việc trễ hạn (−2 điểm/việc)</td><td style="text-align:center;">${st.lateCount}</td><td></td></tr>
+            <tr><td>Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)</td><td style="text-align:center; background:#f9dca4;">${st.errorsCount}</td><td style="text-align:center; font-style:italic; color:#64748b;">Nhập tay</td></tr>
+            <tr><td>Số lần vắng giao ban không lý do (−2 điểm/lần)</td><td style="text-align:center; background:#f9dca4;">${st.absentCount}</td><td style="text-align:center; font-style:italic; color:#64748b;">Nhập tay</td></tr>
+            <tr><td>Điểm theo công thức</td><td style="text-align:center;">${st.formulaScore.toFixed(2)}</td><td></td></tr>
+            <tr><td>Quản lý điều chỉnh (tối đa ±10 điểm)</td><td style="text-align:center; background:#f9dca4;">${st.managerAdj.toFixed(2)}</td><td style="text-align:center; background:#f9dca4; ${!form.managerAdjReason ? 'font-style:italic; color:#64748b;' : ''}">${escapeHtml(form.managerAdjReason || '(lý do)')}</td></tr>
+            <tr style="background:#bdd7ee; color:#dc2626; font-weight:bold;"><td>ĐIỂM CHÍNH THỨC / XẾP LOẠI</td><td style="text-align:center;">${st.officialScore.toFixed(2)}</td><td style="text-align:center;">${escapeHtml(st.grade)}</td></tr>
+          </tbody>
+        </table>
+
+        <table style="font-size:7.8pt;">
+          <thead>
+            <tr class="pdf-sec-row"><td colspan="12">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</td></tr>
+            <tr>
+              <th style="width:24px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:36px;">Loại</th><th style="width:40px;">ĐVT</th>
+              <th style="width:44px;">Kế hoạch</th><th style="width:44px;">Thực hiện</th><th style="width:44px;">Trọng số</th>
+              <th style="width:46px;">% TH</th><th style="width:42px;">Điểm</th><th style="width:42px;">Trễ hạn</th>
+              <th style="width:58px;">File đính kèm</th><th style="width:78px;">Ghi chú</th>
             </tr>
           </thead>
           <tbody>
-            ${st.computedRows.map((r, i) => `
+            ${itemRows.map((r, i) => `
               <tr>
                 <td style="text-align:center;">${i + 1}</td>
                 <td>${escapeHtml(r.title || '')}</td>
@@ -2121,37 +2204,85 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
                 <td style="text-align:center;">${(Number(r.plan) || 0).toFixed(2)}</td>
                 <td style="text-align:center;">${(Number(r.actual) || 0).toFixed(2)}</td>
                 <td style="text-align:center;">${Number(r.weight) || 0}%</td>
-                <td style="text-align:center;">${r.pct.toFixed(1)}%</td>
-                <td style="text-align:center; font-weight:bold;">${r.score.toFixed(2)}</td>
+                <td style="text-align:center;">${(r.pct || 0).toFixed(1)}%</td>
+                <td style="text-align:center; font-weight:bold;">${(r.score || 0).toFixed(2)}</td>
                 <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
+                <td>${escapeHtml(r.attachment || '')}</td>
+                <td>${escapeHtml(r.note || '')}</td>
               </tr>
+            `).join('')}
+            <tr class="pdf-hdr">
+              <td colspan="6">Cộng</td>
+              <td>${st.totalWeight}%</td><td></td><td>${st.completionScore.toFixed(2)}</td><td>${st.lateCount}</td><td colspan="2"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table style="font-size:7.8pt;">
+          <thead>
+            <tr class="pdf-sec-row"><td colspan="3">II. KHÓ KHĂN, VƯỚNG MẮC; ĐỀ XUẤT KIẾN NGHỊ</td></tr>
+            <tr><th style="width:28%;">Khó khăn, vướng mắc phát sinh</th><th style="width:44%;">Nguyên nhân tồn tại vướng mắc</th><th style="width:28%;">Kiến nghị</th></tr>
+          </thead>
+          <tbody>
+            ${issueRows.map((iss) => `
+              <tr><td>${escapeHtml(iss.issue || '')}&nbsp;</td><td>${escapeHtml(iss.cause || '')}</td><td>${escapeHtml(iss.proposal || '')}</td></tr>
             `).join('')}
           </tbody>
         </table>
-        <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:9.5pt;">
+
+        <table style="font-size:7.8pt;">
+          <thead>
+            <tr class="pdf-sec-row"><td colspan="9">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)</td></tr>
+            <tr>
+              <th style="width:24px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:36px;">Loại</th><th style="width:40px;">ĐVT</th>
+              <th style="width:46px;">Kế hoạch</th><th style="width:52px;">Trọng số DK</th><th style="width:68px;">Thời hạn HT</th>
+              <th style="width:74px;">Người giao/PH</th><th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${nextRows.map((np, i) => `
+              <tr>
+                <td style="text-align:center;">${i + 1}</td>
+                <td>${escapeHtml(np.title || '')}</td>
+                <td style="text-align:center;">${escapeHtml(np.category || 'Chính')}</td>
+                <td style="text-align:center;">${escapeHtml(np.unit || '')}</td>
+                <td style="text-align:center;">${(Number(np.plan) || 0).toFixed(2)}</td>
+                <td style="text-align:center;">${Number(np.weight) || 0}%</td>
+                <td style="text-align:center;">${escapeHtml(formatExcelDateVN(np.deadline))}</td>
+                <td style="text-align:center;">${escapeHtml(np.assigner || '')}</td>
+                <td>${escapeHtml(np.note || '')}</td>
+              </tr>
+            `).join('')}
+            <tr class="pdf-hdr">
+              <td colspan="5">Cộng trọng số dự kiến</td><td>${st.nextPlanWeight}%</td><td colspan="3"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:10px; font-size:8.6pt;">
           <div>
-            <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
-            <div data-pdf-note-key="hr" style="height:52px; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
+            <div data-pdf-note-key="hr" style="height:46px; display:flex; align-items:center; justify-content:center;"></div>
             <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
           </div>
           <div>
-            <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
-            <div data-pdf-note-key="deptHead" style="height:52px; display:flex; align-items:center; justify-content:center;"></div>
+            <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
+            <div data-pdf-note-key="deptHead" style="height:46px; display:flex; align-items:center; justify-content:center;"></div>
             <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
           </div>
           ${!isCmd ? `
             <div>
-              <div style="font-weight:bold;">Quản lý trực tiếp <span data-pdf-note-key="directorInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
-              <div data-pdf-note-key="director" style="height:52px; display:flex; align-items:center; justify-content:center;">
-                ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:46px; max-width:115px; object-fit:contain;">` : ''}
+              <div style="font-weight:bold;">Quản lý trực tiếp <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
+              <div data-pdf-note-key="director" style="height:46px; display:flex; align-items:center; justify-content:center;">
+                ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:42px; max-width:110px; object-fit:contain;">` : ''}
               </div>
               <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
             </div>
           ` : ''}
           <div>
-            <div style="font-weight:bold;">Người lập <span data-pdf-note-key="employeeInitial" style="display:inline-block; width:12px; height:12px;"></span></div>
-            <div data-pdf-note-key="employee" style="height:52px; display:flex; align-items:center; justify-content:center;">
-              ${empSig ? `<img src="${empSig}" style="max-height:46px; max-width:115px; object-fit:contain;">` : ''}
+            <div style="font-weight:bold;">Người lập <span data-pdf-note-key="employeeInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
+            <div data-pdf-note-key="employee" style="height:46px; display:flex; align-items:center; justify-content:center;">
+              ${empSig ? `<img src="${empSig}" style="max-height:42px; max-width:110px; object-fit:contain;">` : ''}
             </div>
             <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
           </div>
