@@ -1438,14 +1438,12 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     try {
       const tightSumSig = await prepareTightSignatureImage(sig.directorSig, 120, 56);
       const imgId = wb.addImage({ base64: tightSumSig.dataUrl, extension: tightSumSig.ext });
-      const sumAreaH = 3 * Math.round(15 * (96 / 72));
+      const sumAreaH = 4 * Math.round(16 * (96 / 72));
       const tl = calcCenterAnchor(sumColWidths, 7, 9, tightSumSig.width, sigSum.number, sumAreaH, tightSumSig.height);
       wsSum.addImage(imgId, { tl, ext: { width: tightSumSig.width, height: tightSumSig.height } });
     } catch (_) {}
   }
-  wsSum.addRow([]);
-  wsSum.addRow([]);
-  wsSum.addRow([]);
+  for (let r = 0; r < 4; r++) wsSum.addRow([]).height = 16;
   const sigSumName = wsSum.addRow(['', '', '', '', '', '', periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo']);
   wsSum.mergeCells(sigSumName.number, 7, sigSumName.number, 9);
   sigSumName.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
