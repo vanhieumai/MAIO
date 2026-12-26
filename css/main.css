@@ -1578,6 +1578,12 @@ body {
   transform: translateY(-1px);
 }
 
+.global-todo-item.is-active {
+  background: rgba(37, 99, 235, 0.08);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.35);
+}
+
 .global-todo-item[data-mod="cpms"] { border-left-color: #2563eb; }
 .global-todo-item[data-mod="qaqc"] { border-left-color: #059669; }
 .global-todo-item[data-mod="office"] { border-left-color: #d97706; }

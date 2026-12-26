@@ -4307,7 +4307,10 @@ class App {
 
     // 1. Quản lý dự án (CPMS): Hồ sơ tồn đọng (Reminder)
     const contractMap = new Map((contractsManager.contracts || []).map((c) => [c.id, c]));
-    const pendingDocs = (contractsManager.documents || []).filter((d) => !contractsManager.isDocCompleted(d));
+    const pendingDocs = (contractsManager.documents || [])
+      .filter((d) => !contractsManager.isDocCompleted(d))
+      .slice()
+      .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
     pendingDocs.forEach((d) => {
       const c = contractMap.get(d.contract_id);
       items.push({
@@ -4428,6 +4431,7 @@ class App {
 
   navigateToGlobalPendingItem(item) {
     if (!item?.action) return;
+    this.selectedGlobalTodoId = item.id;
     this._closeGlobalTodoDrawer?.();
     const act = item.action;
     if (act.type === 'cpms-doc') {
@@ -4471,11 +4475,15 @@ class App {
         }, 40);
       });
     }
+    this.renderGlobalTodoPanel({ scrollToActive: true });
   }
 
-  renderGlobalTodoPanel() {
+  renderGlobalTodoPanel(opts = {}) {
     const sidebar = document.getElementById('global-todo-sidebar');
     if (!sidebar) return;
+
+    const prevListEl = sidebar.querySelector('#global-todo-list-body');
+    const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
 
     const wasSearchFocused = document.activeElement?.id === 'global-todo-search';
     const selStart = wasSearchFocused ? document.activeElement.selectionStart : null;
@@ -4560,7 +4568,7 @@ class App {
           Không tìm thấy công việc tồn đọng nào phù hợp.
         </div>
       ` : visibleItems.map((it, idx) => `
-        <button type="button" class="global-todo-item" data-mod="${it.module}" data-todo-idx="${idx}" title="Bấm để đi đến nơi làm việc">
+        <button type="button" class="global-todo-item ${it.id === this.selectedGlobalTodoId ? 'is-active' : ''}" data-mod="${it.module}" data-todo-idx="${idx}" title="Bấm để đi đến nơi làm việc">
           <div class="global-todo-item-top">
             <span class="global-todo-mod-tag mod-${it.module}">${esc(it.moduleLabel)}</span>
             <span class="global-todo-status">${esc(it.statusText)}</span>
@@ -4576,6 +4584,13 @@ class App {
           if (visibleItems[idx]) this.navigateToGlobalPendingItem(visibleItems[idx]);
         });
       });
+
+      if (opts.scrollToActive) {
+        const activeBtn = listEl.querySelector('.global-todo-item.is-active');
+        activeBtn?.scrollIntoView({ block: 'nearest' });
+      } else if (prevScrollTop > 0) {
+        listEl.scrollTop = prevScrollTop;
+      }
     };
 
     renderListBody();
