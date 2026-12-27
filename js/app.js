@@ -8,7 +8,7 @@ import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=31.3';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
-import { officeManager } from './modules/office/office.js?v=9.1';
+import { officeManager } from './modules/office/office.js?v=9.2';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.8';
 import { libraryManager } from './modules/qaqc/library.js?v=7.3';
 
@@ -4398,7 +4398,7 @@ class App {
           module: 'office',
           moduleLabel: 'Văn phòng',
           title: `KPI Tháng ${m}/${y}`,
-          subtitle: 'Đánh giá KPI Mẫu 1 chưa hoàn thành',
+          subtitle: 'Đánh giá KPI Mẫu 2026 chưa hoàn thành',
           statusText: 'Đang làm',
           action: { type: 'office-kpi-month', ym },
         });
@@ -4414,7 +4414,7 @@ class App {
           id: `office-kv2m-${ym}`,
           module: 'office',
           moduleLabel: 'Văn phòng',
-          title: `KPI Tháng ${m}/${y} (Mẫu 2)`,
+          title: `KPI Tháng ${m}/${y} (Mẫu 2027)`,
           subtitle: `Đã nộp ${doneCount}/${forms.length || 0} cán bộ • ${pRec.deptName || 'Ban ĐHDA'}`,
           statusText: 'Đang nhập',
           searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Thang ${m}/${y} Mau 2`,
@@ -4430,7 +4430,7 @@ class App {
           id: `office-kv2w-${wk}`,
           module: 'office',
           moduleLabel: 'Văn phòng',
-          title: `KPI Tuần ${fromVn}${toVn ? ` - ${toVn}` : ''} (Mẫu 2)`,
+          title: `KPI Tuần ${fromVn}${toVn ? ` - ${toVn}` : ''} (Mẫu 2027)`,
           subtitle: `Chỉ huy trưởng • ${pRec.deptLead || pRec.deptName || ''}`,
           statusText: 'Đang nhập',
           searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Tuan ${fromVn} ${toVn} Mau 2`,

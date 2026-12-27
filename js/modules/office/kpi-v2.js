@@ -648,7 +648,7 @@ export function renderKpiV2Tab(mgr, container) {
 
       <!-- PHẦN 1: BẢNG TỔNG HỢP BỘ PHẬN -->
       <div style="text-align: center; margin-bottom: 10px;">
-        <div style="font-weight: 800; font-size: 0.98rem; color: var(--text-main);">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI (MẪU 2)</div>
+        <div style="font-weight: 800; font-size: 0.98rem; color: var(--text-main);">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI (MẪU 2027)</div>
         <div style="font-size: 0.8rem; color: var(--text-muted);">
           Loại kỳ: <strong>${escapeHtml(periodObj.periodType)}</strong> • Kỳ đánh giá: Từ ngày <strong>${escapeHtml(fmtDateVN(periodObj.fromDate))}</strong> đến ngày <strong>${escapeHtml(fmtDateVN(periodObj.toDate))}</strong>
         </div>
@@ -1016,7 +1016,7 @@ export function renderKpiV2Tab(mgr, container) {
   container.querySelector('#btn-kpiv2-save-period')?.addEventListener('click', () => {
     periodObj.status = 'saved';
     mgr.saveLocal();
-    mgr.showToast('Đã lưu kỳ KPI Mẫu 2!', 'success');
+    mgr.showToast('Đã lưu kỳ KPI Mẫu 2027!', 'success');
     rerender();
   });
 
@@ -1879,7 +1879,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     <div class="modal-content" style="max-width:600px; width:95%; padding:0; overflow:hidden; background:#fff; color:#0f172a; border-radius:12px;">
       <div style="padding:14px 18px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
         <h3 style="margin:0; font-size:1rem; font-weight:700; display:flex; align-items:center; gap:8px;">
-          <i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Tùy chọn Xuất PDF KPI Mẫu 2 (${employees.length} cán bộ)
+          <i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Tùy chọn Xuất PDF KPI Mẫu 2027 (${employees.length} cán bộ)
         </h3>
         <button type="button" class="btn-close-kv2pdf" style="border:none; background:transparent; color:#64748b; width:28px; height:28px; border-radius:6px; cursor:pointer; font-size:1.15rem;">&times;</button>
       </div>

@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { renderKpiV2Tab } from './kpi-v2.js?v=3.2';
+import { renderKpiV2Tab } from './kpi-v2.js?v=3.3';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
@@ -779,10 +779,10 @@ export class OfficeManager {
           <div style="display:inline-flex; gap:6px; align-items:center;">
             <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-right:2px;">Biểu mẫu KPI:</span>
             <button type="button" class="button button-sm ${tpl === 'v1' ? 'button-primary' : 'button-outline'}" id="btn-kpi-tpl-v1">
-              <i class="fa-solid fa-table-list"></i> Mẫu 1
+              <i class="fa-solid fa-table-list"></i> Mẫu 2026
             </button>
             <button type="button" class="button button-sm ${tpl === 'v2' ? 'button-primary' : 'button-outline'}" id="btn-kpi-tpl-v2">
-              <i class="fa-solid fa-file-invoice"></i> Mẫu 2
+              <i class="fa-solid fa-file-invoice"></i> Mẫu 2027
             </button>
           </div>
           ${tpl === 'v1' ? `
