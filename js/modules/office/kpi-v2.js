@@ -398,7 +398,7 @@ function autoRandomKpiV2GradeA(form, periodObj, emp, signers = {}) {
     if (isOutputRow(r)) {
       nextPlanVal = Math.round((planNum * (0.95 + Math.random() * 0.15)) * 100) / 100;
     } else if (isIpcRow(r)) {
-      nextPlanVal = Math.max(1, Math.round(planNum));
+      nextPlanVal = planNum > 0 ? planNum : 1;
     }
     return {
       title: r.title || '',
@@ -1000,9 +1000,9 @@ export function renderKpiV2Tab(mgr, container) {
                     </select>
                   </td>
                   <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(row.unit || '')}"></td>
-                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="plan" value="${Number(row.plan) || 0}"></td>
-                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="actual" value="${Number(row.actual) || 0}"></td>
-                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}" ${(Number(row.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
+                  <td><input type="number" step="${(normStr(row.title || '').includes('san luong') || normStr(row.title || '').includes('ipc')) ? '0.01' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="plan" value="${Number(row.plan) || 0}"></td>
+                  <td><input type="number" step="${(normStr(row.title || '').includes('san luong') || normStr(row.title || '').includes('ipc')) ? '0.01' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="actual" value="${Number(row.actual) || 0}"></td>
+                  <td><input type="number" step="${(normStr(row.title || '').includes('san luong') || normStr(row.title || '').includes('ipc')) ? '0.5' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}" ${(Number(row.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td style="text-align:center; font-weight:600;">${row.pct.toFixed(1)}%</td>
                   <td style="text-align:center; font-weight:700; color:var(--primary);">${row.score.toFixed(1)}</td>
                   <td>
@@ -1088,8 +1088,8 @@ export function renderKpiV2Tab(mgr, container) {
                     </select>
                   </td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(np.unit || '')}"></td>
-                  <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="plan" value="${Number(np.plan) || 0}"></td>
-                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}" ${(Number(np.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
+                  <td><input type="number" step="${(normStr(np.title || '').includes('san luong') || normStr(np.title || '').includes('ipc')) ? '0.01' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="plan" value="${Number(np.plan) || 0}"></td>
+                  <td><input type="number" step="${(normStr(np.title || '').includes('san luong') || normStr(np.title || '').includes('ipc')) ? '0.5' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}" ${(Number(np.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(formatExcelDateVN(np.deadline))}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="assigner" value="${escapeHtml(np.assigner || '')}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(np.note || '')}"></td>
