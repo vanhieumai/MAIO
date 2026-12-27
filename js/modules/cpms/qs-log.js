@@ -144,6 +144,11 @@ export function collectQsWorkEvents(mgr) {
 
     const partner = ctr?.company_b || ctr?.party_b || doc.partner || '';
     const contractNo = ctr?.contract_no || doc.contract_no || '';
+    let companyCode = String(ctr?.code_b || ctr?.company_code || mgr?.getCompanyCodeByName?.(partner, group) || '').toUpperCase().trim();
+    if (!companyCode && tokens.length >= 3 && /^\d{6}$/.test(tokens[0])) {
+      const cand = tokens[2];
+      if (cand && cand !== 'IPC' && cand !== 'TT' && cand !== 'VT' && cand !== 'FS') companyCode = cand;
+    }
     const isPaymentDoc = dtype === 'IPC' || dtype === 'TT' || dtype === 'VT' || dtype === 'FS';
 
     const classifyDocAction = () => {
@@ -174,6 +179,7 @@ export function collectQsWorkEvents(mgr) {
         docCode,
         docType: dtype || 'OTHER',
         group,
+        companyCode,
         contractNo,
         partner,
         action: stepLabels.get(h.key) || h.label || h.key,
@@ -200,6 +206,7 @@ export function collectQsWorkEvents(mgr) {
         docCode,
         docType: dtype || 'OTHER',
         group,
+        companyCode,
         contractNo,
         partner,
         action: 'Nhận hồ sơ / Kiểm tra đầu vào',
@@ -225,6 +232,7 @@ export function collectQsWorkEvents(mgr) {
         docCode,
         docType: dtype || 'OTHER',
         group,
+        companyCode,
         contractNo,
         partner,
         action: 'Hoàn thành / Xác nhận hồ sơ',
@@ -325,6 +333,7 @@ function groupEventsByDoc(events) {
       docCode: latest.docCode || '',
       docType: latest.docType || '',
       group: latest.group || '',
+      companyCode: asc.find((x) => x.companyCode)?.companyCode || '',
       contractNo: asc.find((x) => x.contractNo)?.contractNo || '',
       partner: asc.find((x) => x.partner)?.partner || '',
       kpiGroup: latest.kpiGroup,
@@ -345,6 +354,32 @@ function groupEventsByDoc(events) {
     return ka.localeCompare(kb);
   });
   return grouped;
+}
+
+function formatCompletedPaymentSummaryItem(docRow, includeCompanyCode) {
+  const code = String(docRow.docCode || '');
+  const ctrNo = String(docRow.contractNo || '');
+  const dtype = String(docRow.docType || 'IPC').toUpperCase();
+  const srcText = `${ctrNo} ${code}`;
+
+  let appLabel = '';
+  const appMatch = srcText.match(/\b(?:APP|PLHD)[\s\-_]*(\d+)\b/i);
+  if (appMatch) {
+    appLabel = `PLHD ${appMatch[1].padStart(2, '0')}`;
+  } else {
+    const pkgMatch = srcText.match(/\bPKG[\s\-_]*(\d+)\b/i);
+    if (pkgMatch) appLabel = `PKG ${pkgMatch[1].padStart(2, '0')}`;
+  }
+
+  const seqMatch = code.match(/(\d+)\s*$/);
+  const seqStr = seqMatch ? String(Number(seqMatch[1])).padStart(2, '0') : '';
+  const docLabel = seqStr ? `${dtype} ${seqStr}` : dtype;
+
+  const parts = [];
+  if (includeCompanyCode && docRow.companyCode) parts.push(docRow.companyCode);
+  if (appLabel) parts.push(appLabel);
+  parts.push(docLabel);
+  return parts.join(' - ');
 }
 
 function summarizeEventsForRange(events, fromIso, toIso) {
@@ -375,6 +410,18 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     total: cdtDoneList.length,
   };
 
+  const sortNatural = (a, b) => a.localeCompare(b, 'vi', { numeric: true });
+  const cdtDoneLabels = cdtDoneList
+    .filter((d) => ['IPC', 'TT', 'VT', 'FS'].includes(d.docType))
+    .map((d) => formatCompletedPaymentSummaryItem(d, false))
+    .sort(sortNatural);
+
+  const ntpDoneList = ntpList.filter((d) => d.isCompleted);
+  const ntpDoneLabels = ntpDoneList
+    .filter((d) => ['IPC', 'TT', 'VT', 'FS'].includes(d.docType))
+    .map((d) => formatCompletedPaymentSummaryItem(d, true))
+    .sort(sortNatural);
+
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
   const cvNoteCount = new Set(inRange.filter((e) => e.docType === 'CV' || e.docType === 'NOTE').map((e) => e.docId || e.docCode)).size;
 
@@ -386,6 +433,9 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     otherStats,
     totalStats,
     cdtDoneByType,
+    cdtDoneLabels,
+    ntpDoneCount: ntpDoneList.length,
+    ntpDoneLabels,
     totalDocs: totalStats.received,
     processingDocs: totalStats.remaining,
     completedDocs: totalStats.completed,
@@ -522,16 +572,32 @@ export function renderQsWorkLogTab(mgr, container) {
         </div>
       </div>
 
-      <!-- Thống kê hồ sơ thanh toán ĐÃ HOÀN THÀNH với Chủ đầu tư (IPC, TT, VT, FS) -->
-      <div class="office-card" style="padding:10px 14px; background:rgba(5, 150, 105, 0.06); border:1px solid rgba(5, 150, 105, 0.25); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
-        <div style="font-size:0.82rem; font-weight:700; color:#047857;">
-          <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Chủ đầu tư (Nhóm A): <strong>${summary.cdtDoneByType.total} bộ</strong>
+      <!-- Liệt kê các hồ sơ thanh toán ĐÃ HOÀN THÀNH của Nhóm A và Nhóm B -->
+      <div class="office-card" style="padding:10px 14px; background:rgba(5, 150, 105, 0.06); border:1px solid rgba(5, 150, 105, 0.25); display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="font-size:0.82rem; font-weight:700; color:#047857;">
+            <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Chủ đầu tư (Nhóm A): <strong>${summary.cdtDoneByType.total} bộ</strong>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
+            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">IPC: <strong>${summary.cdtDoneByType.IPC}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">TT: <strong>${summary.cdtDoneByType.TT}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">VT: <strong>${summary.cdtDoneByType.VT}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">FS: <strong>${summary.cdtDoneByType.FS}</strong></span>
+            ${summary.cdtDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.cdtDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm A"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+          </div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.8rem;">
-          <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">IPC: <strong>${summary.cdtDoneByType.IPC}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">TT (Thanh toán): <strong>${summary.cdtDoneByType.TT}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">VT (Vật tư): <strong>${summary.cdtDoneByType.VT}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">FS (Quyết toán): <strong>${summary.cdtDoneByType.FS}</strong> bộ</span>
+        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(5,150,105,0.3); line-height:1.45;">
+          ${summary.cdtDoneLabels.length ? esc(summary.cdtDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm A hoàn thành trong kỳ.</span>'}
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
+          <div style="font-size:0.82rem; font-weight:700; color:#0e7490;">
+            <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Nhà thầu phụ (Nhóm B): <strong>${summary.ntpDoneCount} bộ</strong>
+          </div>
+          ${summary.ntpDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.ntpDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm B"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+        </div>
+        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(8,145,178,0.3); line-height:1.45;">
+          ${summary.ntpDoneLabels.length ? esc(summary.ntpDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm B hoàn thành trong kỳ.</span>'}
         </div>
       </div>
 
@@ -732,6 +798,19 @@ export function renderQsWorkLogTab(mgr, container) {
       rerender();
     });
   });
+  container.querySelectorAll('.btn-qs-copy-list').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const txt = btn.getAttribute('data-copy-text') || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        mgr.showToast?.('Đã copy danh sách hồ sơ hoàn thành!', 'success');
+      } catch (_) {
+        mgr.showToast?.('Không thể copy tự động, vui lòng bôi đen văn bản.', 'warning');
+      }
+    });
+  });
+
   container.querySelector('#inp-qs-search')?.addEventListener('input', (e) => {
     st.search = e.target.value;
     rerender();
@@ -881,9 +960,14 @@ export function renderQsWorkLogTab(mgr, container) {
     ]);
     rTot.eachCell((c, col) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
     ws1.addRow([]);
-    const rCdt = ws1.addRow([`HS TT đã hoàn thành với CĐT: Tổng ${summary.cdtDoneByType.total} bộ (IPC: ${summary.cdtDoneByType.IPC} | TT: ${summary.cdtDoneByType.TT} | VT: ${summary.cdtDoneByType.VT} | FS: ${summary.cdtDoneByType.FS})`]);
+    const rCdt = ws1.addRow([`HS TT đã hoàn thành với CĐT (Nhóm A - ${summary.cdtDoneByType.total} bộ): ${summary.cdtDoneLabels.join('; ') || 'Không có'}`]);
     ws1.mergeCells(`A${rCdt.number}:M${rCdt.number}`);
     rCdt.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+    rCdt.getCell(1).alignment = { wrapText: true };
+    const rNtp = ws1.addRow([`HS TT đã hoàn thành với NTP (Nhóm B - ${summary.ntpDoneCount} bộ): ${summary.ntpDoneLabels.join('; ') || 'Không có'}`]);
+    ws1.mergeCells(`A${rNtp.number}:M${rNtp.number}`);
+    rNtp.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+    rNtp.getCell(1).alignment = { wrapText: true };
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
     ws2.columns = [{ width: 13 }, { width: 26 }, { width: 22 }, { width: 28 }, { width: 34 }, { width: 18 }, { width: 26 }];
