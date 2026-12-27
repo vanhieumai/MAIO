@@ -274,8 +274,94 @@ export function collectQsWorkEvents(mgr) {
   return events;
 }
 
+function isCompletedEvent(ev) {
+  if (!ev) return false;
+  if (ev.kpiGroup === 'ntp_confirm') return true;
+  if (String(ev.id || '').startsWith('doc-done-')) return true;
+  const stLower = String(ev.status || '').toLowerCase();
+  if (stLower === 'approved' || stLower === 'completed' || stLower === 'done') return true;
+  const act = String(ev.action || '').toLowerCase();
+  return act.includes('hoàn thành') || act.includes('xác nhận') || act.includes('chuyển bước') || act.includes('gửi t.ban') || act.includes('gửi tvgs');
+}
+
+function groupEventsByDoc(events) {
+  const map = new Map();
+  events.forEach((ev) => {
+    const key = ev.docId ? `doc:${ev.docId}` : `code:${ev.docCode || ev.id}`;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(ev);
+  });
+
+  const grouped = [];
+  map.forEach((list, key) => {
+    const asc = [...list].sort((a, b) => {
+      const ka = `${a.date} ${a.time || '00:00'}`;
+      const kb = `${b.date} ${b.time || '00:00'}`;
+      return ka.localeCompare(kb);
+    });
+    const latest = asc[asc.length - 1];
+    const uniqueDates = new Set(asc.map((x) => x.date));
+    const multiDate = uniqueDates.size > 1;
+
+    const actionSteps = [];
+    asc.forEach((x) => {
+      const prefix = multiDate ? `[${fmtShortVN(x.date)}] ` : '';
+      const txt = `${prefix}${x.action}`.trim();
+      if (actionSteps[actionSteps.length - 1] !== txt) actionSteps.push(txt);
+    });
+
+    const kpiGroups = new Set(asc.map((x) => x.kpiGroup));
+    const kpiLabels = [];
+    asc.forEach((x) => {
+      if (x.kpiLabel && !kpiLabels.includes(x.kpiLabel)) kpiLabels.push(x.kpiLabel);
+    });
+
+    const notes = [];
+    asc.forEach((x) => {
+      const n = String(x.note || '').trim();
+      if (n && !notes.includes(n)) notes.push(n);
+    });
+
+    const isCompleted = asc.some(isCompletedEvent);
+    const manualItem = asc.find((x) => x.isManual);
+
+    grouped.push({
+      key,
+      id: latest.id,
+      date: latest.date,
+      time: latest.time || '',
+      firstDate: asc[0].date,
+      docId: latest.docId || '',
+      docCode: latest.docCode || '',
+      docType: latest.docType || '',
+      group: latest.group || '',
+      contractNo: asc.find((x) => x.contractNo)?.contractNo || '',
+      partner: asc.find((x) => x.partner)?.partner || '',
+      kpiGroup: latest.kpiGroup,
+      kpiGroups,
+      kpiLabel: kpiLabels.join(' / '),
+      action: actionSteps.join(' → '),
+      note: notes.join('\n'),
+      status: latest.status || '',
+      isCompleted,
+      isManual: Boolean(manualItem),
+      manualId: manualItem?.id || '',
+    });
+  });
+
+  grouped.sort((a, b) => {
+    const ka = `${b.date} ${b.time || '00:00'}`;
+    const kb = `${a.date} ${a.time || '00:00'}`;
+    return ka.localeCompare(kb);
+  });
+  return grouped;
+}
+
 function summarizeEventsForRange(events, fromIso, toIso) {
   const inRange = events.filter((e) => e.date >= fromIso && e.date <= toIso);
+  const groupedAll = groupEventsByDoc(inRange);
+  const groupedDocs = groupedAll.filter((d) => d.docType !== 'PAY');
+
   const uniqCount = (grp) => {
     const s = new Set(inRange.filter((e) => e.kpiGroup === grp).map((e) => e.docId || e.docCode || e.id));
     return s.size;
@@ -283,8 +369,15 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
   const cvNoteCount = new Set(inRange.filter((e) => e.docType === 'CV' || e.docType === 'NOTE').map((e) => e.docId || e.docCode)).size;
 
+  const completedDocs = groupedDocs.filter((d) => d.isCompleted).length;
+  const processingDocs = groupedDocs.length - completedDocs;
+
   return {
     inRange,
+    groupedAll,
+    totalDocs: groupedDocs.length,
+    processingDocs,
+    completedDocs,
     cdtIpc: uniqCount('cdt_ipc'),
     ntpCheck: uniqCount('ntp_check'),
     ntpConfirm: uniqCount('ntp_confirm'),
@@ -351,8 +444,8 @@ export function renderQsWorkLogTab(mgr, container) {
   }
 
   const qNorm = normStr(st.search);
-  const filteredRows = summary.inRange.filter((e) => {
-    if (st.groupFilter !== 'all' && e.kpiGroup !== st.groupFilter) return false;
+  const filteredRows = summary.groupedAll.filter((e) => {
+    if (st.groupFilter !== 'all' && !e.kpiGroups.has(st.groupFilter)) return false;
     if (!qNorm) return true;
     return normStr(`${e.docCode} ${e.contractNo} ${e.partner} ${e.action} ${e.note} ${e.kpiLabel}`).includes(qNorm);
   });
@@ -395,20 +488,36 @@ export function renderQsWorkLogTab(mgr, container) {
       <!-- 4 thẻ KPI chính của cán bộ QS -->
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
         <div class="office-card" style="padding:10px 12px; border-left:4px solid #2563eb;">
-          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">1. Hồ sơ thanh toán với CĐT</div>
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">1. Hồ sơ thanh toán với CĐT (Nhóm A)</div>
           <div style="font-size:1.25rem; font-weight:800; color:#2563eb; margin-top:2px;">${summary.cdtIpc} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
         </div>
         <div class="office-card" style="padding:10px 12px; border-left:4px solid #0891b2;">
-          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">2. Kiểm tra HS TT nhà thầu phụ</div>
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">2. Kiểm tra HS TT NTP (Nhóm B)</div>
           <div style="font-size:1.25rem; font-weight:800; color:#0891b2; margin-top:2px;">${summary.ntpCheck} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
         </div>
         <div class="office-card" style="padding:10px 12px; border-left:4px solid #059669;">
-          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">3. Xác nhận HS TT nhà thầu phụ</div>
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">3. Xác nhận HS TT NTP (Nhóm B)</div>
           <div style="font-size:1.25rem; font-weight:800; color:#059669; margin-top:2px;">${summary.ntpConfirm} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
         </div>
         <div class="office-card" style="padding:10px 12px; border-left:4px solid #d97706;">
-          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">4. Hồ sơ khác (FS, CON, CV, Ghi thêm)</div>
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">4. Hồ sơ khác (FS, CV, TT, Ghi thêm)</div>
           <div style="font-size:1.25rem; font-weight:800; color:#d97706; margin-top:2px;">${summary.otherDoc} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
+        </div>
+      </div>
+
+      <!-- Thống kê tình trạng xử lý hồ sơ (mỗi mã = 1 bộ hồ sơ) -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+        <div class="office-card" style="padding:9px 14px; display:flex; justify-content:space-between; align-items:center; background:var(--bg-card-subtle);">
+          <span style="font-size:0.8rem; font-weight:600; color:var(--text-secondary);"><i class="fa-solid fa-folder-open" style="color:#475569;"></i> Tổng số hồ sơ trong kỳ</span>
+          <strong style="font-size:1.05rem; color:var(--text-primary);">${summary.totalDocs} bộ</strong>
+        </div>
+        <div class="office-card" style="padding:9px 14px; display:flex; justify-content:space-between; align-items:center; background:rgba(37, 99, 235, 0.06); border:1px solid rgba(37, 99, 235, 0.22);">
+          <span style="font-size:0.8rem; font-weight:600; color:#1d4ed8;"><i class="fa-solid fa-spinner"></i> Tiếp nhận / Đang xử lý</span>
+          <strong style="font-size:1.05rem; color:#1d4ed8;">${summary.processingDocs} bộ</strong>
+        </div>
+        <div class="office-card" style="padding:9px 14px; display:flex; justify-content:space-between; align-items:center; background:rgba(5, 150, 105, 0.07); border:1px solid rgba(5, 150, 105, 0.25);">
+          <span style="font-size:0.8rem; font-weight:600; color:#047857;"><i class="fa-solid fa-circle-check"></i> Đã hoàn thành</span>
+          <strong style="font-size:1.05rem; color:#047857;">${summary.completedDocs} bộ</strong>
         </div>
       </div>
 
@@ -440,7 +549,8 @@ export function renderQsWorkLogTab(mgr, container) {
                 <th style="text-align:center;">KT HS TT NTP</th>
                 <th style="text-align:center;">XN HS TT NTP</th>
                 <th style="text-align:center;">Hồ sơ khác</th>
-                <th style="text-align:center;">HĐ / Phụ lục</th>
+                <th style="text-align:center;">Tiếp nhận / Đang XL</th>
+                <th style="text-align:center;">Đã hoàn thành</th>
                 <th style="text-align:center;">Đợt Giải ngân</th>
               </tr>
             </thead>
@@ -452,7 +562,8 @@ export function renderQsWorkLogTab(mgr, container) {
                   <td style="text-align:center; font-weight:700; color:#0891b2;">${wb.ntpCheck}</td>
                   <td style="text-align:center; font-weight:700; color:#059669;">${wb.ntpConfirm}</td>
                   <td style="text-align:center; font-weight:700; color:#d97706;">${wb.otherDoc}</td>
-                  <td style="text-align:center;">${wb.extraContract}</td>
+                  <td style="text-align:center; font-weight:700; color:#1d4ed8;">${wb.processingDocs}</td>
+                  <td style="text-align:center; font-weight:700; color:#047857;">${wb.completedDocs}</td>
                   <td style="text-align:center;">${wb.extraPayment}</td>
                 </tr>
               `).join('')}
@@ -462,7 +573,8 @@ export function renderQsWorkLogTab(mgr, container) {
                 <td style="text-align:center; color:#0891b2;">${summary.ntpCheck}</td>
                 <td style="text-align:center; color:#059669;">${summary.ntpConfirm}</td>
                 <td style="text-align:center; color:#d97706;">${summary.otherDoc}</td>
-                <td style="text-align:center;">${summary.extraContract}</td>
+                <td style="text-align:center; color:#1d4ed8;">${summary.processingDocs}</td>
+                <td style="text-align:center; color:#047857;">${summary.completedDocs}</td>
                 <td style="text-align:center;">${summary.extraPayment}</td>
               </tr>
             </tbody>
@@ -474,7 +586,7 @@ export function renderQsWorkLogTab(mgr, container) {
       <div class="office-card" style="padding:12px 14px;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
           <div style="font-weight:700; font-size:0.86rem; color:var(--primary);">
-            <i class="fa-solid fa-clock-rotate-left"></i> Nhật ký xử lý hồ sơ chi tiết (${filteredRows.length} lượt)
+            <i class="fa-solid fa-clock-rotate-left"></i> Nhật ký xử lý hồ sơ chi tiết (${filteredRows.length} hồ sơ)
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <select id="sel-qs-grp-filter" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem;">
@@ -494,17 +606,18 @@ export function renderQsWorkLogTab(mgr, container) {
             <thead>
               <tr>
                 <th style="width:92px;">Ngày</th>
-                <th style="width:170px;">Nhóm KPI</th>
-                <th style="width:160px;">Mã HS / Số HĐ</th>
+                <th style="width:165px;">Nhóm KPI</th>
+                <th style="width:165px;">Mã HS / Số HĐ</th>
                 <th>Đối tác / Đơn vị</th>
                 <th>Nội dung công việc đã làm</th>
+                <th style="width:128px; text-align:center;">Trạng thái</th>
                 <th>Ghi chú</th>
                 <th style="width:54px;">Mở</th>
               </tr>
             </thead>
             <tbody>
               ${filteredRows.length === 0
-                ? `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">Chưa có nhật ký xử lý hồ sơ nào trong kỳ ${esc(periodTitle)}.</td></tr>`
+                ? `<tr><td colspan="8" style="text-align:center; padding:18px; color:var(--text-muted);">Chưa có nhật ký xử lý hồ sơ nào trong kỳ ${esc(periodTitle)}.</td></tr>`
                 : filteredRows.map((ev) => `
                   <tr>
                     <td style="text-align:center;">${esc(fmtVN(ev.date))}${ev.time ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.time)}</div>` : ''}</td>
@@ -512,10 +625,17 @@ export function renderQsWorkLogTab(mgr, container) {
                     <td><strong>${esc(ev.docCode)}</strong>${ev.contractNo ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.contractNo)}</div>` : ''}</td>
                     <td>${esc(ev.partner || '—')}</td>
                     <td>${esc(ev.action)}</td>
+                    <td style="text-align:center;">
+                      ${ev.docType === 'PAY'
+                        ? `<span class="badge" style="background:#f1f5f9; color:#475569;">Giải ngân</span>`
+                        : ev.isCompleted
+                          ? `<span class="badge" style="background:rgba(5,150,105,0.12); color:#047857; border:1px solid rgba(5,150,105,0.3);">Đã hoàn thành</span>`
+                          : `<span class="badge" style="background:rgba(37,99,235,0.1); color:#1d4ed8; border:1px solid rgba(37,99,235,0.28);">Tiếp nhận / Đang XL</span>`}
+                    </td>
                     <td style="white-space:pre-line; font-size:0.78rem;">${esc(ev.note || '')}</td>
                     <td style="text-align:center;">
                       ${ev.isManual
-                        ? `<button type="button" class="button button-outline button-sm btn-qs-del-manual" data-mid="${esc(ev.id)}" style="padding:2px 6px; color:#dc2626;" title="Xóa dòng ghi tay"><i class="fa-solid fa-trash-can"></i></button>`
+                        ? `<button type="button" class="button button-outline button-sm btn-qs-del-manual" data-mid="${esc(ev.manualId || ev.id)}" style="padding:2px 6px; color:#dc2626;" title="Xóa dòng ghi tay"><i class="fa-solid fa-trash-can"></i></button>`
                         : ev.docId
                           ? `<button type="button" class="button button-outline button-sm btn-qs-open-doc" data-doc-id="${esc(ev.docId)}" style="padding:2px 7px;" title="Mở hồ sơ ở Reminder"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>`
                           : ''}
@@ -696,27 +816,28 @@ export function renderQsWorkLogTab(mgr, container) {
     const fillHdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDEEBF7' } };
 
     const ws1 = wb.addWorksheet('Tổng hợp Tuần & Tháng');
-    ws1.columns = [{ width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }];
-    ws1.mergeCells('A1:G1');
+    ws1.columns = [{ width: 22 }, { width: 15 }, { width: 15 }, { width: 15 }, { width: 15 }, { width: 18 }, { width: 16 }, { width: 15 }];
+    ws1.mergeCells('A1:H1');
     ws1.getCell('A1').value = `TỔNG HỢP NHẬT KÝ HỒ SƠ QS (${periodTitle})`;
     ws1.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
     ws1.getCell('A1').alignment = { horizontal: 'center' };
-    const rH1 = ws1.addRow(['Tuần', 'HS TT với CĐT', 'KT HS TT NTP', 'XN HS TT NTP', 'Hồ sơ khác', 'HĐ / Phụ lục', 'Đợt Giải ngân']);
+    const rH1 = ws1.addRow(['Tuần', 'HS TT với CĐT', 'KT HS TT NTP', 'XN HS TT NTP', 'Hồ sơ khác', 'Tiếp nhận / Đang XL', 'Đã hoàn thành', 'Đợt Giải ngân']);
     rH1.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', wrapText: true }; });
     weekBuckets.forEach((wbk) => {
-      const r = ws1.addRow([wbk.label, wbk.cdtIpc, wbk.ntpCheck, wbk.ntpConfirm, wbk.otherDoc, wbk.extraContract, wbk.extraPayment]);
+      const r = ws1.addRow([wbk.label, wbk.cdtIpc, wbk.ntpCheck, wbk.ntpConfirm, wbk.otherDoc, wbk.processingDocs, wbk.completedDocs, wbk.extraPayment]);
       r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
     });
-    const rTot = ws1.addRow([`Tổng (${periodTitle})`, summary.cdtIpc, summary.ntpCheck, summary.ntpConfirm, summary.otherDoc, summary.extraContract, summary.extraPayment]);
+    const rTot = ws1.addRow([`Tổng (${periodTitle})`, summary.cdtIpc, summary.ntpCheck, summary.ntpConfirm, summary.otherDoc, summary.processingDocs, summary.completedDocs, summary.extraPayment]);
     rTot.eachCell((c, col) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
-    ws2.columns = [{ width: 13 }, { width: 26 }, { width: 22 }, { width: 28 }, { width: 32 }, { width: 28 }];
-    const rH2 = ws2.addRow(['Ngày', 'Nhóm KPI', 'Mã HS / Số HĐ', 'Đối tác', 'Nội dung công việc', 'Ghi chú']);
+    ws2.columns = [{ width: 13 }, { width: 26 }, { width: 22 }, { width: 28 }, { width: 34 }, { width: 18 }, { width: 26 }];
+    const rH2 = ws2.addRow(['Ngày', 'Nhóm KPI', 'Mã HS / Số HĐ', 'Đối tác', 'Nội dung công việc', 'Trạng thái', 'Ghi chú']);
     rH2.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center' }; });
     filteredRows.forEach((ev) => {
-      const r = ws2.addRow([fmtVN(ev.date), ev.kpiLabel, ev.docCode, ev.partner, ev.action, ev.note]);
-      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 ? 'center' : 'left', wrapText: true }; });
+      const stTxt = ev.docType === 'PAY' ? 'Giải ngân' : (ev.isCompleted ? 'Đã hoàn thành' : 'Tiếp nhận / Đang XL');
+      const r = ws2.addRow([fmtVN(ev.date), ev.kpiLabel, ev.docCode, ev.partner, ev.action, stTxt, ev.note]);
+      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 || col === 6 ? 'center' : 'left', wrapText: true }; });
     });
 
     const buf = await wb.xlsx.writeBuffer();
