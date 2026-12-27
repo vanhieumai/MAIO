@@ -303,6 +303,118 @@ function mapPrevNextPlanToItems(prevForm) {
     }));
 }
 
+function autoRandomKpiV2GradeA(form, periodObj, emp, signers = {}) {
+  const validItems = (form.items || []).filter((r) => String(r?.title || '').trim());
+  if (validItems.length === 0) return null;
+
+  form.submitted = true;
+  form.errorsCount = 0;
+  form.absentCount = 0;
+  form.managerAdj = 0;
+
+  const isOutputRow = (r) => normStr(r.title).includes('san luong');
+  const isIpcRow = (r) => normStr(r.title).includes('ipc');
+
+  // Bước 1: Chấm Sản lượng (80%-120%) và IPC (= dự kiến)
+  form.items.forEach((r) => {
+    r.late = 'Không';
+    const plan = Number(r.plan) || 0;
+    if (!String(r.title || '').trim()) return;
+    if (isOutputRow(r)) {
+      const ratio = 0.8 + Math.random() * 0.4;
+      r.actual = Math.round(plan * ratio * 100) / 100;
+    } else if (isIpcRow(r)) {
+      r.actual = plan;
+    }
+  });
+
+  // Bước 2: Random các công việc khác (số nguyên) sao cho tổng điểm đạt loại A (80 - 94.9)
+  const otherRows = form.items.filter((r) => String(r.title || '').trim() && !isOutputRow(r) && !isIpcRow(r));
+  let bestSnapshot = otherRows.map((r) => r.actual);
+  let bestDiff = Infinity;
+
+  for (let attempt = 0; attempt < 60; attempt++) {
+    otherRows.forEach((r) => {
+      const planInt = Math.max(0, Math.round(Number(r.plan) || 0));
+      if (planInt <= 0) {
+        r.actual = 0;
+      } else {
+        const minInt = Math.max(0, Math.floor(planInt * 0.65));
+        r.actual = minInt + Math.floor(Math.random() * (planInt - minInt + 1));
+      }
+    });
+    const st = computeKpiV2FormStats(form);
+    const diff = Math.abs(st.officialScore - 88);
+    if (st.grade === 'A' && diff < bestDiff) {
+      bestDiff = diff;
+      bestSnapshot = otherRows.map((r) => r.actual);
+      if (st.officialScore >= 84 && st.officialScore <= 93) break;
+    } else if (bestDiff === Infinity) {
+      bestSnapshot = otherRows.map((r) => r.actual);
+    }
+  }
+  otherRows.forEach((r, idx) => { r.actual = bestSnapshot[idx]; });
+
+  // Tinh chỉnh xác định nếu vẫn chưa rơi vào khoảng [80, 94.9]
+  let st = computeKpiV2FormStats(form);
+  if (st.officialScore >= 95) {
+    const sorted = [...otherRows].sort((a, b) => (Number(a.weight) || 0) - (Number(b.weight) || 0));
+    for (const r of sorted) {
+      while (st.officialScore >= 95 && (Number(r.actual) || 0) > 0) {
+        r.actual = Math.max(0, Math.round(r.actual) - 1);
+        st = computeKpiV2FormStats(form);
+      }
+      if (st.grade === 'A') break;
+    }
+  } else if (st.officialScore < 80) {
+    otherRows.forEach((r) => {
+      r.actual = Math.max(0, Math.round(Number(r.plan) || 0));
+    });
+    st = computeKpiV2FormStats(form);
+    if (st.officialScore < 80) {
+      form.items.filter((r) => String(r.title || '').trim() && isOutputRow(r)).forEach((r) => {
+        const plan = Number(r.plan) || 0;
+        r.actual = Math.round(plan * (0.95 + Math.random() * 0.25) * 100) / 100;
+      });
+      st = computeKpiV2FormStats(form);
+    }
+  }
+
+  // Bước 3: Tự nhập kế hoạch KPI tuần/tháng tiếp theo (Mục III)
+  let nextDeadlineIso = addDaysIso(form.toDate || periodObj.toDate || todayIso(), 7);
+  if (periodObj.periodType === 'Tháng') {
+    const baseYm = String(form.fromDate || periodObj.fromDate || todayIso()).slice(0, 7);
+    const [yy, mm] = baseYm.split('-').map(Number);
+    const nextDate = new Date(yy, mm, 1); // mm là 1-12 nên new Date(yy, mm, 1) là tháng kế tiếp
+    const nextYm = `${nextDate.getFullYear()}-${pad2(nextDate.getMonth() + 1)}`;
+    nextDeadlineIso = `${nextYm}-${pad2(getDaysInMonth(nextYm))}`;
+  }
+  const nextDeadlineVN = fmtDateVN(nextDeadlineIso);
+  const mgrName = resolveKpiV2DirectManager(emp, form, periodObj, signers);
+
+  form.nextPlan = validItems.map((r) => {
+    const planNum = Number(r.plan) || 0;
+    let nextPlanVal = Math.max(1, Math.round(planNum));
+    if (isOutputRow(r)) {
+      nextPlanVal = Math.round((planNum * (0.95 + Math.random() * 0.15)) * 100) / 100;
+    } else if (isIpcRow(r)) {
+      nextPlanVal = Math.max(1, Math.round(planNum));
+    }
+    return {
+      title: r.title || '',
+      category: r.category || 'Chính',
+      unit: r.unit || '',
+      plan: nextPlanVal,
+      weight: Number(r.weight) || 0,
+      deadline: nextDeadlineVN,
+      assigner: mgrName,
+      note: r.note || '',
+    };
+  });
+
+  return computeKpiV2FormStats(form);
+}
+
 function createEmptyPersonalForm(emp, period) {
   const isCmd = isCommanderEmp(emp);
   return {
@@ -788,6 +900,9 @@ export function renderKpiV2Tab(mgr, container) {
             <select id="sel-kpiv2-emp" style="padding: 5px 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-card); color: var(--text-main);">
               ${targetEmployees.map((e) => `<option value="${escapeHtml(e.id)}" ${e.id === activeEmp.id ? 'selected' : ''}>${escapeHtml(e.name)} (${escapeHtml(e.role || '')})</option>`).join('')}
             </select>
+            <button type="button" id="btn-kpiv2-random-a" class="button button-outline button-sm" style="color: #7c3aed; border-color: #c4b5fd;" title="Tự động chấm điểm đạt loại A (Sản lượng 80-120%, IPC = dự kiến, việc khác số nguyên) và lập kế hoạch kỳ tiếp theo">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Random A
+            </button>
             <input type="file" id="inp-kpiv2-raw-excel" accept=".xlsx,.xls" style="display: none;">
             <button type="button" id="btn-kpiv2-import-raw" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Upload file Excel KPI thô (chỉ gồm Mục I, II, III) để gán cho cán bộ đang chọn">
               <i class="fa-solid fa-file-import"></i> Nhập KPI thô (.xlsx)
@@ -1063,6 +1178,18 @@ export function renderKpiV2Tab(mgr, container) {
     periodObj.status = 'saved';
     mgr.saveLocal();
     mgr.showToast('Đã lưu kỳ KPI Mẫu 2027!', 'success');
+    rerender();
+  });
+
+  container.querySelector('#btn-kpiv2-random-a')?.addEventListener('click', () => {
+    if (!activeForm || !activeEmp) return;
+    const st = autoRandomKpiV2GradeA(activeForm, periodObj, activeEmp, mgr.data.settings?.signers);
+    if (!st) {
+      mgr.showToast('Chưa có công việc nào ở Mục I để chấm điểm Random A.', 'warning');
+      return;
+    }
+    mgr.saveLocal();
+    mgr.showToast(`Đã tự chấm KPI cho ${activeEmp.name}: ${st.officialScore.toFixed(1)} (${st.grade}) & lập kế hoạch kỳ tiếp theo!`, 'success');
     rerender();
   });
 
