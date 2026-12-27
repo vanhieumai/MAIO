@@ -2632,13 +2632,13 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       <table class="kv2-sum-tbl" style="font-size:8.4pt; table-layout:fixed;">
         <colgroup><col style="width:54.41%;"><col style="width:14.71%;"><col style="width:30.88%;"></colgroup>
         <tbody>
-          <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td style="text-align:center; font-style:italic; color:#64748b;">${st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%'}</td></tr>
+          <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td></td></tr>
           <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${st.completionScore.toFixed(2)}</td><td></td></tr>
           <tr><td>Số việc trễ hạn (−2 điểm/việc, chọn "Có" ở cột Trễ hạn)</td><td style="text-align:center;">${st.lateCount}</td><td></td></tr>
-          <tr><td>Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)</td><td style="text-align:center; background:#f9dca4;">${st.errorsCount}</td><td style="text-align:center; font-style:italic; color:#64748b;">Nhập tay</td></tr>
-          <tr><td>Số lần vắng giao ban không lý do (−2 điểm/lần)</td><td style="text-align:center; background:#f9dca4;">${st.absentCount}</td><td style="text-align:center; font-style:italic; color:#64748b;">Nhập tay</td></tr>
+          <tr><td>Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)</td><td style="text-align:center; background:#f9dca4;">${st.errorsCount}</td><td></td></tr>
+          <tr><td>Số lần vắng giao ban không lý do (−2 điểm/lần)</td><td style="text-align:center; background:#f9dca4;">${st.absentCount}</td><td></td></tr>
           <tr><td>Điểm theo công thức</td><td style="text-align:center;">${st.formulaScore.toFixed(2)}</td><td></td></tr>
-          <tr><td>Quản lý điều chỉnh (tối đa ±10 điểm)</td><td style="text-align:center; background:#f9dca4;">${st.managerAdj.toFixed(2)}</td><td style="text-align:center; background:#f9dca4; ${!form.managerAdjReason ? 'font-style:italic; color:#64748b;' : ''}">${escapeHtml(form.managerAdjReason || '(lý do)')}</td></tr>
+          <tr><td>Quản lý điều chỉnh (tối đa ±10 điểm)</td><td style="text-align:center; background:#f9dca4;">${st.managerAdj.toFixed(2)}</td><td style="text-align:center; background:#f9dca4;">${escapeHtml(form.managerAdjReason || '')}</td></tr>
           <tr style="background:#bdd7ee; color:#dc2626; font-weight:bold;"><td>ĐIỂM CHÍNH THỨC / XẾP LOẠI</td><td style="text-align:center;">${st.officialScore.toFixed(2)}</td><td style="text-align:center;">${escapeHtml(st.grade)}</td></tr>
         </tbody>
       </table>
