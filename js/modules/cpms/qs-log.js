@@ -429,7 +429,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
 
   const periodDocs = [];
   allDocs.forEach((d) => {
-    const recDate = [d.softDate, d.hardDate, d.actualReceiveDate, d.firstDate].filter(Boolean).sort()[0] || '';
+    const recDate = [d.softDate, d.hardDate, d.actualReceiveDate].filter(Boolean).sort()[0] || d.firstDate || '';
     const doneDate = d.doneDate || '';
     const isCarriedOver = Boolean(recDate && recDate < fromIso && (!d.isCompleted || !doneDate || doneDate >= fromIso));
     const isReceivedInPeriod = Boolean(recDate && recDate >= fromIso && recDate <= toIso);
@@ -437,7 +437,12 @@ function summarizeEventsForRange(events, fromIso, toIso) {
 
     if (!isCarriedOver && !isReceivedInPeriod && !hasActivityInPeriod) return;
 
-    const isDoneInPeriod = Boolean(d.isCompleted && (doneDate ? (doneDate >= fromIso && doneDate <= toIso) : isReceivedInPeriod));
+    const isDoneInPeriod = Boolean(
+      d.isCompleted && (
+        (doneDate && doneDate >= fromIso && doneDate <= toIso)
+        || (isReceivedInPeriod && (!doneDate || doneDate < recDate))
+      )
+    );
     periodDocs.push({
       ...d,
       recDate,
