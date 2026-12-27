@@ -404,11 +404,11 @@ function formatCompletedPaymentSummaryItem(docRow, includeCompanyCode) {
   const srcText = `${ctrNo} ${code}`;
 
   let appLabel = '';
-  const appMatch = srcText.match(/\b(?:APP|PLHD|PLHĐ|PL|PHỤ\s*LỤC|PHU\s*LUC)[\s\-_.:]*(\d+)\b/i);
+  const appMatch = srcText.match(/\b(?:APP|PLHD|PLHĐ|PHỤ\s*LỤC|PHU\s*LUC)[\s\-_.:]*(\d{1,3})\b/i);
   if (appMatch) {
     appLabel = `PLHD ${appMatch[1].padStart(2, '0')}`;
   } else {
-    const pkgMatch = srcText.match(/\bPKG[\s\-_.:]*(\d+)\b/i);
+    const pkgMatch = srcText.match(/\bPKG[\s\-_.:]*(\d{1,3})\b/i);
     if (pkgMatch) appLabel = `PKG ${pkgMatch[1].padStart(2, '0')}`;
   }
 
