@@ -737,7 +737,10 @@ export function renderKpiV2Tab(mgr, container) {
   const dist = { AA: 0, A: 0, B: 0, C: 0, D: 0, 'Chưa nộp': 0 };
   empSummaries.forEach((x) => { dist[x.st.grade] = (dist[x.st.grade] || 0) + 1; });
 
+  if (!mgr.kpiV2EditingKeys) mgr.kpiV2EditingKeys = {};
+  const editScopeKey = `${mode}_${periodKey}`;
   const isSaved = periodObj.status === 'saved';
+  const isLocked = isSaved && !mgr.kpiV2EditingKeys[editScopeKey];
 
   container.innerHTML = `
     <div class="office-card">
@@ -761,15 +764,19 @@ export function renderKpiV2Tab(mgr, container) {
                 <span style="font-size:0.78rem;">→ ${escapeHtml(fmtDateVN(periodObj.toDate))}</span>
               </div>
             `}
-          <span class="badge ${isSaved ? 'badge-success' : 'badge-warning'}" style="font-size:0.74rem;">
-            ${isSaved ? 'Đã lưu kỳ' : 'Đang nhập'}
+          <span class="badge ${isLocked ? 'badge-success' : 'badge-warning'}" style="font-size:0.74rem;">
+            ${isLocked ? 'Đã lưu kỳ' : (isSaved ? 'Đang chỉnh sửa' : 'Đang nhập')}
           </span>
         </div>
 
         <div class="office-toolbar-group">
-          <button type="button" id="btn-kpiv2-save-period" class="button button-primary button-sm">
-            <i class="fa-solid fa-floppy-disk"></i> Lưu kỳ KPI
-          </button>
+          ${isLocked
+            ? `<button type="button" id="btn-kpiv2-unlock-edit" class="button button-outline button-sm" style="color:#2563eb; border-color:#93c5fd;">
+                <i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa
+              </button>`
+            : `<button type="button" id="btn-kpiv2-save-period" class="button button-primary button-sm">
+                <i class="fa-solid fa-floppy-disk"></i> ${isSaved ? 'Lưu &amp; Khóa' : 'Lưu kỳ KPI'}
+              </button>`}
           <button type="button" id="btn-kpiv2-export-excel" class="button button-sm" style="background:#059669; color:#fff;">
             <i class="fa-solid fa-file-excel"></i> Xuất file Excel
           </button>
@@ -1103,6 +1110,21 @@ export function renderKpiV2Tab(mgr, container) {
     ` : ''}
   `;
 
+  // Khóa toàn bộ input/select/nút chỉnh sửa nếu kỳ đã lưu và chưa bấm "Chỉnh sửa"
+  if (isLocked) {
+    container.querySelectorAll('input, select').forEach((el) => {
+      if (el.id === 'inp-kpiv2-week-start' || el.id === 'sel-kpiv2-emp') return;
+      el.disabled = true;
+    });
+    ['#btn-kpiv2-random-a', '#btn-kpiv2-import-raw', '#btn-kpiv2-pull-prev', '#btn-kpiv2-add-item', '#btn-kpiv2-add-issue', '#btn-kpiv2-add-next'].forEach((sel) => {
+      const btn = container.querySelector(sel);
+      if (btn) btn.style.display = 'none';
+    });
+    container.querySelectorAll('.kpiv2-del-item, .kpiv2-del-issue, .kpiv2-del-next').forEach((btn) => {
+      btn.style.display = 'none';
+    });
+  }
+
   // Bind events
   const rerender = () => renderKpiV2Tab(mgr, container);
   container.querySelector('#btn-kpiv2-mode-month')?.addEventListener('click', () => {
@@ -1174,10 +1196,17 @@ export function renderKpiV2Tab(mgr, container) {
     rerender();
   });
 
+  container.querySelector('#btn-kpiv2-unlock-edit')?.addEventListener('click', () => {
+    mgr.kpiV2EditingKeys[editScopeKey] = true;
+    mgr.showToast('Đã mở khóa chỉnh sửa kỳ KPI này.', 'info');
+    rerender();
+  });
+
   container.querySelector('#btn-kpiv2-save-period')?.addEventListener('click', () => {
     periodObj.status = 'saved';
+    mgr.kpiV2EditingKeys[editScopeKey] = false;
     mgr.saveLocal();
-    mgr.showToast('Đã lưu kỳ KPI Mẫu 2027!', 'success');
+    mgr.showToast('Đã lưu và khóa kỳ KPI Mẫu 2027!', 'success');
     rerender();
   });
 
