@@ -123,20 +123,21 @@ export function collectQsWorkEvents(mgr) {
     const docCode = doc.doc_no || doc.title || doc.name || doc.doc_number || doc.id || 'Hồ sơ';
     let dtype = String(doc.category || doc.doc_type || doc.type || '').toUpperCase().trim();
     const codeUp = String(docCode).toUpperCase();
-    if (!dtype || dtype === 'OTHER' || dtype === 'KHÁC') {
-      if (codeUp.includes('IPC')) dtype = 'IPC';
-      else if (codeUp.includes('.FS.') || codeUp.includes('.FS-') || codeUp.includes('FS-') || codeUp.endsWith('.FS')) dtype = 'FS';
-      else if (codeUp.includes('.TT.') || codeUp.includes('.TT-') || codeUp.includes('-TT-') || codeUp.endsWith('.TT')) dtype = 'TT';
-      else if (codeUp.includes('.VT.') || codeUp.includes('.VT-') || codeUp.includes('-VT-') || codeUp.endsWith('.VT')) dtype = 'VT';
-      else if (codeUp.includes('.CON') || codeUp.includes('CON-')) dtype = 'CON';
-      else if (codeUp.includes('.APP') || codeUp.includes('APP-')) dtype = 'APP';
-      else if (codeUp.includes('.CV') || codeUp.includes('CV-')) dtype = 'CV';
-      else if (codeUp.includes('.NOTE') || codeUp.includes('NOTE-')) dtype = 'NOTE';
-    } else if (dtype === 'IPC') {
-      // Nếu category lưu chung là IPC nhưng mã HS là FS/TT/VT thì nhận diện đúng loại thực tế
-      if (codeUp.includes('.FS.') || codeUp.includes('.FS-') || codeUp.includes('FS-APP') || codeUp.includes('-FS-')) dtype = 'FS';
-      else if (codeUp.includes('.TT.') || codeUp.includes('.TT-') || codeUp.includes('-TT-')) dtype = 'TT';
-      else if (codeUp.includes('.VT.') || codeUp.includes('.VT-') || codeUp.includes('-VT-')) dtype = 'VT';
+    const tokens = codeUp.split(/[.\-_\/\s]+/).filter(Boolean);
+    const hasTok = (kw) => tokens.some((t) => t === kw || new RegExp(`^${kw}\\d+$`).test(t));
+
+    // Bỏ qua CON và APP nếu là loại hợp đồng / phụ lục thuần túy
+    if (dtype === 'CON' || dtype === 'APP' || dtype === 'CONTRACT') return;
+
+    if (hasTok('FS')) dtype = 'FS';
+    else if (hasTok('TT')) dtype = 'TT';
+    else if (hasTok('VT')) dtype = 'VT';
+    else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
+    else if (!dtype || dtype === 'OTHER' || dtype === 'KHÁC') {
+      if (hasTok('CON')) dtype = 'CON';
+      else if (hasTok('APP')) dtype = 'APP';
+      else if (hasTok('CV')) dtype = 'CV';
+      else if (hasTok('NOTE')) dtype = 'NOTE';
     }
     // Bỏ qua CON và APP vì chỉ là dữ liệu thông tin lưu hợp đồng
     if (dtype === 'CON' || dtype === 'APP') return;
@@ -504,7 +505,7 @@ export function renderQsWorkLogTab(mgr, container) {
           </div>
         </div>
         <div class="office-card" style="padding:10px 14px; border-left:4px solid #0891b2;">
-          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:700;">2. HS thanh toán Nhà thầu phụ (Nhóm B)</div>
+          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:700;">2. HS thanh toán Nhà thầu phụ (Nhóm B: IPC, TT, VT, FS)</div>
           <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px; gap:8px; font-size:0.82rem;">
             <span>Tiếp nhận: <strong style="font-size:1.1rem; color:#0891b2;">${summary.ntpStats.received}</strong></span>
             <span>Hoàn thành: <strong style="font-size:1.1rem; color:#047857;">${summary.ntpStats.completed}</strong></span>
