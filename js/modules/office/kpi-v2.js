@@ -1496,7 +1496,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
   wsSum.getCell('B5').value = `Tên Bộ phận / Khối: ${periodObj.deptName || ''}`;
   wsSum.getCell('F5').value = `Loại kỳ: ${periodObj.periodType || 'Tháng'}`;
-  wsSum.getCell('B6').value = `Lãnh đạo phụ trách: ${sumLeadName}`;
+  wsSum.getCell('B6').value = `Lãnh đạo phụ trách: ${periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn'}`;
   wsSum.getCell('F6').value = `Tổng số nhân sự: ${employees.length}`;
   wsSum.getCell('B7').value = `Kỳ đánh giá: ${fmtDateVN(periodObj.fromDate)} - ${fmtDateVN(periodObj.toDate)}`;
 
