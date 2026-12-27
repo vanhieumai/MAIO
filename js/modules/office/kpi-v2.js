@@ -280,6 +280,29 @@ function resolveKpiV2DirectManager(emp, form, periodObj, signers = {}) {
   return raw;
 }
 
+function getPrevKpiV2Period(periodsMap, currentKey) {
+  if (!periodsMap || !currentKey) return null;
+  const prevKey = Object.keys(periodsMap).filter((k) => k < currentKey).sort().reverse()[0];
+  return prevKey ? periodsMap[prevKey] : null;
+}
+
+function mapPrevNextPlanToItems(prevForm) {
+  const npList = Array.isArray(prevForm?.nextPlan) ? prevForm.nextPlan : [];
+  return npList
+    .filter((np) => String(np?.title || '').trim())
+    .map((np) => ({
+      title: String(np.title || '').trim(),
+      category: np.category || 'Chính',
+      unit: np.unit || '',
+      plan: Number(np.plan) || 0,
+      actual: 0,
+      weight: Number(np.weight) || 0,
+      late: 'Không',
+      attachment: '',
+      note: np.note || '',
+    }));
+}
+
 function createEmptyPersonalForm(emp, period) {
   const isCmd = isCommanderEmp(emp);
   return {
@@ -560,9 +583,20 @@ export function renderKpiV2Tab(mgr, container) {
   if (!Array.isArray(periodObj.deptIssues) || periodObj.deptIssues.length === 0) {
     periodObj.deptIssues = [{ issue: '', proposal: '' }];
   }
+  const periodsMap = mode === 'month' ? mgr.data.kpiV2.monthPeriods : mgr.data.kpiV2.weekPeriods;
+  const prevPeriod = getPrevKpiV2Period(periodsMap, periodKey);
   targetEmployees.forEach((emp) => {
+    const prevItems = mapPrevNextPlanToItems(prevPeriod?.personalForms?.[emp.id]);
     if (!periodObj.personalForms[emp.id]) {
-      periodObj.personalForms[emp.id] = createEmptyPersonalForm(emp, periodObj);
+      const newForm = createEmptyPersonalForm(emp, periodObj);
+      if (prevItems.length > 0) newForm.items = prevItems;
+      periodObj.personalForms[emp.id] = newForm;
+    } else {
+      const curForm = periodObj.personalForms[emp.id];
+      const isBlankDefault = !curForm.submitted && (!Array.isArray(curForm.items) || curForm.items.length === 0 || (curForm.items.length === 1 && !String(curForm.items[0]?.title || '').trim()));
+      if (isBlankDefault && prevItems.length > 0) {
+        curForm.items = prevItems;
+      }
     }
   });
 
@@ -813,9 +847,12 @@ export function renderKpiV2Tab(mgr, container) {
         </div>
 
         <!-- MỤC I -->
-        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0; flex-wrap:wrap; gap:6px;">
           <strong style="font-size:0.86rem; color:var(--primary);">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</strong>
-          <button type="button" id="btn-kpiv2-add-item" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            ${prevPeriod ? `<button type="button" id="btn-kpiv2-pull-prev" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;" title="Lấy lại các công việc dự kiến (Mục III) từ kỳ trước"><i class="fa-solid fa-clock-rotate-left"></i> Lấy từ KH kỳ trước</button>` : ''}
+            <button type="button" id="btn-kpiv2-add-item" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
+          </div>
         </div>
         <div class="att-table-wrap" style="margin-bottom: 12px;">
           <table class="kpi-table" style="min-width: 960px;">
@@ -1119,6 +1156,18 @@ export function renderKpiV2Tab(mgr, container) {
           rerender();
         }
       });
+    });
+    container.querySelector('#btn-kpiv2-pull-prev')?.addEventListener('click', () => {
+      if (!prevPeriod || !activeEmp) return;
+      const prevItems = mapPrevNextPlanToItems(prevPeriod.personalForms?.[activeEmp.id]);
+      if (prevItems.length === 0) {
+        mgr.showToast('Kỳ trước chưa có công việc dự kiến nào ở Mục III cho cán bộ này.', 'warning');
+        return;
+      }
+      activeForm.items = prevItems;
+      mgr.saveLocal();
+      mgr.showToast(`Đã lấy ${prevItems.length} công việc từ Mục III kỳ trước!`, 'success');
+      rerender();
     });
     container.querySelectorAll('.kpiv2-del-item').forEach((btn) => {
       btn.addEventListener('click', () => {
