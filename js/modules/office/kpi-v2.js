@@ -1023,6 +1023,22 @@ export function renderKpiV2Tab(mgr, container) {
                 </tr>
               `).join('')}
             </tbody>
+            <tfoot>
+              <tr style="background:var(--bg-card-subtle); font-weight:700;">
+                <td colspan="6" style="text-align:right;">Tổng trọng số / Chênh lệch so với 100%:</td>
+                <td style="text-align:center;">
+                  ${(() => {
+                    const diff = Math.round((100 - activeStats.totalWeight) * 10) / 10;
+                    if (Math.abs(diff) < 0.01) return `<span style="color:#059669;">100%</span><div style="font-size:0.7rem; color:#059669;">Đủ 100%</div>`;
+                    return `<span style="color:#dc2626;">${activeStats.totalWeight}%</span><div style="font-size:0.7rem; color:#dc2626;">${diff > 0 ? `Thiếu ${diff}%` : `Thừa ${Math.abs(diff)}%`}</div>`;
+                  })()}
+                </td>
+                <td></td>
+                <td style="text-align:center; color:var(--primary);">${activeStats.completionScore.toFixed(1)}</td>
+                <td style="text-align:center; color:${activeStats.lateCount > 0 ? '#dc2626' : 'inherit'};">${activeStats.lateCount}</td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
 
@@ -1104,6 +1120,19 @@ export function renderKpiV2Tab(mgr, container) {
                 </tr>
               `).join('')}
             </tbody>
+            <tfoot>
+              <tr style="background:var(--bg-card-subtle); font-weight:700;">
+                <td colspan="5" style="text-align:right;">Tổng trọng số dự kiến / Chênh lệch 100%:</td>
+                <td style="text-align:center;">
+                  ${(() => {
+                    const diff = Math.round((100 - activeStats.nextPlanWeight) * 10) / 10;
+                    if (Math.abs(diff) < 0.01) return `<span style="color:#059669;">100%</span><div style="font-size:0.7rem; color:#059669;">Đủ 100%</div>`;
+                    return `<span style="color:#dc2626;">${activeStats.nextPlanWeight}%</span><div style="font-size:0.7rem; color:#dc2626;">${diff > 0 ? `Thiếu ${diff}%` : `Thừa ${Math.abs(diff)}%`}</div>`;
+                  })()}
+                </td>
+                <td colspan="4"></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
