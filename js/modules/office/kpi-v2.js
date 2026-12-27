@@ -2449,12 +2449,12 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
   };
 
   const cssText = `
-    .pdf-page { width: 297mm; padding: 7mm 9mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 8.4pt; line-height: 1.25; color: #111; background: #fff; }
+    .pdf-page { width: 297mm; padding: 5.5mm 7mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 9pt; line-height: 1.28; color: #111; background: #fff; }
     .pdf-page table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 5px; border-top: 1px solid #475569; border-left: 1px solid #475569; }
-    .pdf-page th, .pdf-page td { border-right: 1px solid #475569; border-bottom: 1px solid #475569; padding: 2.5px 4px; vertical-align: middle; word-break: break-word; }
+    .pdf-page th, .pdf-page td { border-right: 1px solid #475569; border-bottom: 1px solid #475569; padding: 3px 4px; vertical-align: middle; word-break: break-word; white-space: normal; }
     .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
-    .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 8.6pt; padding: 3px 5px; }
-    .pdf-page table.kv2-sum-tbl { width: 50%; margin-top: 0; border-top: none; }
+    .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 9.2pt; padding: 3.5px 5px; }
+    .pdf-page table.kv2-sum-tbl { width: 54%; margin-top: 0; border-top: none; }
   `;
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
@@ -2621,8 +2621,8 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
           </tr>
         </tbody>
       </table>
-      <table class="kv2-sum-tbl" style="font-size:8pt; table-layout:fixed;">
-        <colgroup><col style="width:60%;"><col style="width:18%;"><col style="width:22%;"></colgroup>
+      <table class="kv2-sum-tbl" style="font-size:8.6pt; table-layout:fixed;">
+        <colgroup><col style="width:62%;"><col style="width:16%;"><col style="width:22%;"></colgroup>
         <tbody>
           <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td style="text-align:center; font-style:italic; color:#64748b;">${st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%'}</td></tr>
           <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${st.completionScore.toFixed(2)}</td><td></td></tr>
@@ -2637,14 +2637,14 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sec1Html = `
-      <table class="kv2-sec1-tbl" style="font-size:7.8pt;">
+      <table class="kv2-sec1-tbl" style="font-size:8.5pt; table-layout:fixed;">
         <thead>
           <tr class="pdf-sec-row"><td colspan="12">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</td></tr>
           <tr>
-            <th style="width:30px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:38px;">Loại</th><th style="width:42px;">ĐVT</th>
-            <th style="width:48px;">Kế hoạch</th><th style="width:48px;">Thực hiện</th><th style="width:46px;">Trọng số</th>
-            <th style="width:46px;">% hoàn thành</th><th style="width:44px;">Điểm</th><th style="width:42px;">Trễ hạn</th>
-            <th style="width:66px;">File đính kèm (nếu có)</th><th style="width:88px;">Ghi chú / nguyên nhân chưa đạt</th>
+            <th style="width:28px;">STT</th><th style="width:22%;">Công việc / chỉ tiêu</th><th style="width:42px;">Loại</th><th style="width:52px;">ĐVT</th>
+            <th style="width:54px;">Kế hoạch</th><th style="width:54px;">Thực hiện</th><th style="width:50px;">Trọng số</th>
+            <th style="width:54px;">% hoàn thành</th><th style="width:48px;">Điểm</th><th style="width:46px;">Trễ hạn</th>
+            <th style="width:66px;">File đính kèm (nếu có)</th><th>Ghi chú / nguyên nhân chưa đạt</th>
           </tr>
         </thead>
         <tbody>
@@ -2673,7 +2673,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sec2Html = `
-      <table class="kv2-sec2-tbl" style="font-size:7.8pt;">
+      <table class="kv2-sec2-tbl" style="font-size:8.5pt;">
         <thead>
           <tr class="pdf-sec-row"><td colspan="3">II. KHÓ KHĂN, VƯỚNG MẮC; ĐỀ XUẤT KIẾN NGHỊ</td></tr>
           <tr><th style="width:28%;">Khó khăn, vướng mắc phát sinh</th><th style="width:44%;">Nguyên nhân tồn tại vướng mắc</th><th style="width:28%;">Kiến nghị</th></tr>
@@ -2689,9 +2689,9 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     const sec3TitleRowHtml = `<tr class="pdf-sec-row"><td colspan="9">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)</td></tr>`;
     const sec3ColHeadHtml = `
       <tr>
-        <th style="width:30px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:38px;">Loại</th><th style="width:42px;">ĐVT</th>
-        <th style="width:48px;">Kế hoạch</th><th style="width:54px;">Trọng số dự kiến</th><th style="width:70px;">Thời hạn hoàn thành</th>
-        <th style="width:76px;">Người giao / phối hợp</th><th>Ghi chú</th>
+        <th style="width:28px;">STT</th><th style="width:24%;">Công việc / chỉ tiêu</th><th style="width:42px;">Loại</th><th style="width:54px;">ĐVT</th>
+        <th style="width:56px;">Kế hoạch</th><th style="width:60px;">Trọng số dự kiến</th><th style="width:76px;">Thời hạn hoàn thành</th>
+        <th style="width:84px;">Người giao / phối hợp</th><th>Ghi chú</th>
       </tr>
     `;
     const sec3HeadHtml = `<thead>${sec3TitleRowHtml}${sec3ColHeadHtml}</thead>`;
@@ -2751,7 +2751,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
 
   const paginateEmpPagesSmart = (slotEl, emp) => {
     const { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml } = buildEmpPageHtml(emp);
-    const fullSec3Html = `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${sec3HeadHtml}<tbody>${nextRowHtmls.join('')}${sec3TotalRowHtml}</tbody></table>`;
+    const fullSec3Html = `<table class="kv2-sec3-tbl" style="font-size:8.5pt; table-layout:fixed;">${sec3HeadHtml}<tbody>${nextRowHtmls.join('')}${sec3TotalRowHtml}</tbody></table>`;
     const singleHtml = `<div class="pdf-page">${headerTopHtml}${sec1Html}${sec2Html}${fullSec3Html}${sigBlockHtml}</div>`;
     slotEl.innerHTML = singleHtml;
     const pEl = slotEl.querySelector('.pdf-page');
@@ -2764,7 +2764,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     let splitNextIdx = nextRowHtmls.length;
     for (let k = nextRowHtmls.length - 1; k >= 0; k--) {
       const part3 = k > 0
-        ? `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, k).join('')}</tbody></table>`
+        ? `<table class="kv2-sec3-tbl" style="font-size:8.5pt; table-layout:fixed;">${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, k).join('')}</tbody></table>`
         : '';
       slotEl.innerHTML = `<div class="pdf-page">${headerTopHtml}${sec1Html}${sec2Html}${part3}</div>`;
       const testEl = slotEl.querySelector('.pdf-page');
@@ -2781,7 +2781,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     }
 
     const p1Sec3 = splitNextIdx > 0
-      ? `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, splitNextIdx).join('')}</tbody></table>`
+      ? `<table class="kv2-sec3-tbl" style="font-size:8.5pt; table-layout:fixed;">${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, splitNextIdx).join('')}</tbody></table>`
       : '';
     const p1BodyBase = splitNextIdx === 0
       ? `${headerTopHtml}${sec1Html}`
@@ -2797,7 +2797,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
 
     const p2Prefix = splitNextIdx === 0 ? sec2Html : '';
     const p2Sec3Head = splitNextIdx > 0 ? sec3ContHeadHtml : sec3HeadHtml;
-    const p2Sec3 = `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${p2Sec3Head}<tbody>${nextRowHtmls.slice(splitNextIdx).join('')}${sec3TotalRowHtml}</tbody></table>`;
+    const p2Sec3 = `<table class="kv2-sec3-tbl" style="font-size:8.5pt; table-layout:fixed;">${p2Sec3Head}<tbody>${nextRowHtmls.slice(splitNextIdx).join('')}${sec3TotalRowHtml}</tbody></table>`;
 
     return [
       `${p1Style}<div class="pdf-page kv2-p1-stretch">${p1BodyBase}</div>`,
