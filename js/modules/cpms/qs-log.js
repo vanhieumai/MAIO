@@ -519,6 +519,12 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   return {
     inRange,
     groupedAll,
+    rowCounts: {
+      all: groupedAll.length,
+      cdt_ipc: cdtList.length,
+      ntp_check: ntpList.length,
+      other_doc: otherList.length,
+    },
     cdtStats,
     ntpStats,
     otherStats,
@@ -806,10 +812,10 @@ export function renderQsWorkLogTab(mgr, container) {
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <div style="display:inline-flex; flex-wrap:wrap; background:var(--bg-card-subtle); padding:3px; border-radius:8px; border:1px solid var(--border-color); gap:4px;">
-              <button type="button" class="button button-sm ${st.groupFilter === 'all' ? 'button-primary' : 'button-outline'}" data-qs-grp="all" style="border:none;">Tất cả (${summary.totalStats.received})</button>
-              <button type="button" class="button button-sm ${st.groupFilter === 'cdt_ipc' ? 'button-primary' : 'button-outline'}" data-qs-grp="cdt_ipc" style="border:none;">HS TT nhóm A (${summary.cdtStats.received})</button>
-              <button type="button" class="button button-sm ${st.groupFilter === 'ntp_check' ? 'button-primary' : 'button-outline'}" data-qs-grp="ntp_check" style="border:none;">HS TT nhóm B (${summary.ntpStats.received})</button>
-              <button type="button" class="button button-sm ${st.groupFilter === 'other_doc' ? 'button-primary' : 'button-outline'}" data-qs-grp="other_doc" style="border:none;">HS khác (${summary.otherStats.received})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'all' ? 'button-primary' : 'button-outline'}" data-qs-grp="all" style="border:none;">Tất cả (${summary.rowCounts.all})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'cdt_ipc' ? 'button-primary' : 'button-outline'}" data-qs-grp="cdt_ipc" style="border:none;">HS TT nhóm A (${summary.rowCounts.cdt_ipc})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'ntp_check' ? 'button-primary' : 'button-outline'}" data-qs-grp="ntp_check" style="border:none;">HS TT nhóm B (${summary.rowCounts.ntp_check})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'other_doc' ? 'button-primary' : 'button-outline'}" data-qs-grp="other_doc" style="border:none;">HS khác (${summary.rowCounts.other_doc})</button>
             </div>
             <input type="text" id="inp-qs-search" value="${esc(st.search)}" placeholder="Tìm mã HS, đối tác..." style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem; width:190px;">
           </div>
@@ -835,6 +841,7 @@ export function renderQsWorkLogTab(mgr, container) {
                   <tr>
                     <td style="text-align:center;">
                       <strong>${esc(fmtVN(ev.date))}</strong>
+                      ${ev.isCarriedOver ? `<div style="font-size:0.66rem; color:#64748b; font-weight:600;">Lũy kế kỳ trước</div>` : ''}
                       ${ev.time ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.time)}</div>` : ''}
                       ${ev.softDate ? `<div style="font-size:0.68rem; color:#0284c7;">Mềm: ${esc(fmtShortVN(ev.softDate))}</div>` : ''}
                       ${ev.hardDate
