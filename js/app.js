@@ -4679,8 +4679,67 @@ class App {
   }
 }
 
+function initSubnavHorizontalScroll() {
+  document.querySelectorAll('.subnav-scroll-track').forEach((track) => {
+    if (track.dataset.scrollBound === '1') return;
+    track.dataset.scrollBound = '1';
+
+    track.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        track.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+
+    let isDown = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let movedDist = 0;
+    let suppressClick = false;
+
+    track.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      isDown = true;
+      movedDist = 0;
+      startX = e.pageX;
+      startScrollLeft = track.scrollLeft;
+      track.classList.add('is-dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      const dx = e.pageX - startX;
+      movedDist = Math.abs(dx);
+      if (movedDist > 4) track.scrollLeft = startScrollLeft - dx;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!isDown) return;
+      isDown = false;
+      track.classList.remove('is-dragging');
+      if (movedDist > 5) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 60);
+      }
+    });
+
+    track.addEventListener('click', (e) => {
+      if (suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const btn = e.target.closest('.cpms-subtab-btn');
+      if (btn) {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      }
+    }, true);
+  });
+}
+
 // Khởi chạy khi DOM sẵn sàng
 document.addEventListener('DOMContentLoaded', () => {
+  initSubnavHorizontalScroll();
   const app = new App();
   window.__MAIO_APP__ = app;
   window.app = app;
