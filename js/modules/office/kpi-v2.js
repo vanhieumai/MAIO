@@ -484,8 +484,19 @@ export async function parseRawKpiV2Excel(file) {
   if (!window.XLSX) throw new Error('Thư viện SheetJS (XLSX) chưa sẵn sàng.');
   const buf = await file.arrayBuffer();
   const wb = window.XLSX.read(buf, { type: 'array' });
+  const hasSection1 = (name) => {
+    const arr = window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+    return arr.slice(0, 45).some((row) => {
+      const txt = normStr((row || []).join(' '));
+      return /^i\.\s*cong viec/.test(txt) || txt.includes('i. cong viec, nhiem vu');
+    });
+  };
   const sheetName =
     wb.SheetNames.find((n) => normStr(n).includes('phieu kpi')) ||
+    wb.SheetNames.find((n) => {
+      const nn = normStr(n);
+      return !nn.includes('tong hop') && !nn.includes('huong dan') && !nn.includes('thu vien') && hasSection1(n);
+    }) ||
     wb.SheetNames[0];
   const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
 
@@ -910,9 +921,9 @@ export function renderKpiV2Tab(mgr, container) {
             <button type="button" id="btn-kpiv2-random-a" class="button button-outline button-sm" style="color: #7c3aed; border-color: #c4b5fd;" title="Tự động chấm điểm đạt loại A (Sản lượng 80-120%, IPC = dự kiến, việc khác số nguyên) và lập kế hoạch kỳ tiếp theo">
               <i class="fa-solid fa-wand-magic-sparkles"></i> Random A
             </button>
-            <input type="file" id="inp-kpiv2-raw-excel" accept=".xlsx,.xls" style="display: none;">
-            <button type="button" id="btn-kpiv2-import-raw" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Upload file Excel KPI thô (chỉ gồm Mục I, II, III) để gán cho cán bộ đang chọn">
-              <i class="fa-solid fa-file-import"></i> Nhập KPI thô (.xlsx)
+            <input type="file" id="inp-kpiv2-raw-excel" accept=".xlsx,.xlsm,.xls" style="display: none;">
+            <button type="button" id="btn-kpiv2-import-raw" class="button button-outline button-sm" style="color: #0284c7; border-color: #7dd3fc;" title="Upload file Excel KPI thô (.xlsx, .xlsm, .xls - gồm Mục I, II, III) để gán cho cán bộ đang chọn">
+              <i class="fa-solid fa-file-import"></i> Nhập KPI thô (.xlsx/.xlsm)
             </button>
           </div>
         </div>
