@@ -786,6 +786,10 @@ export function renderKpiV2Tab(mgr, container) {
               </label>
               <span style="font-weight:700; color:${activeStats.isWeightValid ? '#059669' : '#dc2626'};">
                 Tổng trọng số: ${activeStats.totalWeight}% (${activeStats.isWeightValid ? 'Đủ 100%' : 'Phải đủ 100%'})
+                ${(() => {
+                  const zCnt = activeStats.computedRows.filter((r) => (Number(r.weight) || 0) <= 0).length;
+                  return zCnt > 0 ? `<span style="color:#d97706; margin-left:8px;"><i class="fa-solid fa-triangle-exclamation"></i> Có ${zCnt} việc trọng số = 0%</span>` : '';
+                })()}
               </span>
             </div>
           </div>
@@ -846,7 +850,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(row.unit || '')}"></td>
                   <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="plan" value="${Number(row.plan) || 0}"></td>
                   <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="actual" value="${Number(row.actual) || 0}"></td>
-                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}"></td>
+                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}" ${(Number(row.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td style="text-align:center; font-weight:600;">${row.pct.toFixed(1)}%</td>
                   <td style="text-align:center; font-weight:700; color:var(--primary);">${row.score.toFixed(1)}</td>
                   <td>
@@ -895,7 +899,12 @@ export function renderKpiV2Tab(mgr, container) {
 
         <!-- MỤC III -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px 0;">
-          <strong style="font-size:0.86rem; color:var(--primary);">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (Tổng trọng số dự kiến: ${activeStats.nextPlanWeight}%)</strong>
+          <strong style="font-size:0.86rem; color:var(--primary);">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (Tổng trọng số dự kiến: ${activeStats.nextPlanWeight}%)
+            ${(() => {
+              const zNext = (activeForm.nextPlan || []).filter((np) => (Number(np.weight) || 0) <= 0).length;
+              return zNext > 0 ? `<span style="color:#d97706; font-size:0.78rem; margin-left:8px;"><i class="fa-solid fa-triangle-exclamation"></i> Có ${zNext} việc trọng số = 0%</span>` : '';
+            })()}
+          </strong>
           <button type="button" id="btn-kpiv2-add-next" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem;"><i class="fa-solid fa-plus"></i> Thêm dòng</button>
         </div>
         <div class="att-table-wrap">
@@ -928,7 +937,7 @@ export function renderKpiV2Tab(mgr, container) {
                   </td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="unit" value="${escapeHtml(np.unit || '')}"></td>
                   <td><input type="number" step="0.01" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="plan" value="${Number(np.plan) || 0}"></td>
-                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}"></td>
+                  <td><input type="number" step="0.5" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}" ${(Number(np.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(formatExcelDateVN(np.deadline))}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="assigner" value="${escapeHtml(np.assigner || '')}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(np.note || '')}"></td>
@@ -1037,7 +1046,11 @@ export function renderKpiV2Tab(mgr, container) {
       if (parsed.nextPlan.length > 0) activeForm.nextPlan = parsed.nextPlan;
       activeForm.submitted = true;
       mgr.saveLocal();
+      const hasZeroW = [...(activeForm.items || []), ...(activeForm.nextPlan || [])].some((x) => (Number(x.weight) || 0) <= 0);
       mgr.showToast(`Đã nạp KPI thô cho ${activeEmp.name} (${parsed.items.length} việc Mục I, ${parsed.nextPlan.length} việc Mục III)!`, 'success');
+      if (hasZeroW) {
+        setTimeout(() => mgr.showToast('Cảnh báo: Có công việc đang có trọng số bằng 0%!', 'warning'), 350);
+      }
       rerender();
     } catch (err) {
       mgr.showToast(`Lỗi đọc file KPI thô: ${err.message}`, 'error');
@@ -1096,9 +1109,13 @@ export function renderKpiV2Tab(mgr, container) {
         const idx = Number(inp.getAttribute('data-idx'));
         const f = inp.getAttribute('data-field');
         if (activeForm.items[idx] && f) {
-          activeForm.items[idx][f] = Number(e.target.value) || 0;
+          const val = Number(e.target.value) || 0;
+          activeForm.items[idx][f] = val;
           activeForm.submitted = true;
           mgr.saveLocal();
+          if (f === 'weight' && val <= 0) {
+            mgr.showToast('Cảnh báo: Trọng số công việc đang bằng 0%!', 'warning');
+          }
           rerender();
         }
       });
