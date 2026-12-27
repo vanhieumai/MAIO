@@ -143,34 +143,30 @@ export function collectQsWorkEvents(mgr) {
     if (hasTok('FS')) dtype = 'FS';
     else if (hasTok('TT')) dtype = 'TT';
     else if (hasTok('VT')) dtype = 'VT';
+    else if (hasTok('VO')) dtype = 'VO';
     else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
-    else if (!dtype || dtype === 'OTHER' || dtype === 'KHÁC') {
-      if (hasTok('CON')) dtype = 'CON';
-      else if (hasTok('APP')) dtype = 'APP';
-      else if (hasTok('CV')) dtype = 'CV';
-      else if (hasTok('NOTE')) dtype = 'NOTE';
-    }
-    // Bỏ qua CON và APP vì chỉ là dữ liệu thông tin lưu hợp đồng
-    if (dtype === 'CON' || dtype === 'APP') return;
+
+    // Chỉ thống kê IPC, TT, VT, FS (thanh toán) và VO (hồ sơ khác); bỏ qua CON, APP, CV, NOTE, RFA...
+    const isPaymentDoc = dtype === 'IPC' || dtype === 'TT' || dtype === 'VT' || dtype === 'FS';
+    const isVoDoc = dtype === 'VO';
+    if (!isPaymentDoc && !isVoDoc) return;
 
     const partner = ctr?.company_b || ctr?.party_b || doc.partner || '';
     const contractNo = ctr?.contract_no || doc.contract_no || '';
     let companyCode = String(ctr?.code_b || ctr?.company_code || mgr?.getCompanyCodeByName?.(partner, group) || '').toUpperCase().trim();
     if (!companyCode && tokens.length >= 3 && /^\d{6}$/.test(tokens[0])) {
       const cand = tokens[2];
-      if (cand && cand !== 'IPC' && cand !== 'TT' && cand !== 'VT' && cand !== 'FS') companyCode = cand;
+      if (cand && cand !== 'IPC' && cand !== 'TT' && cand !== 'VT' && cand !== 'FS' && cand !== 'VO') companyCode = cand;
     }
-    const isPaymentDoc = dtype === 'IPC' || dtype === 'TT' || dtype === 'VT' || dtype === 'FS';
 
     const classifyDocAction = () => {
+      if (isVoDoc) {
+        return { kpiGroup: 'other_doc', kpiLabel: group === 'A' ? 'Hồ sơ khác - CĐT (VO)' : 'Hồ sơ khác (VO)' };
+      }
       if (group === 'A') {
-        if (isPaymentDoc) return { kpiGroup: 'cdt_ipc', kpiLabel: `HS thanh toán với CĐT (${dtype})` };
-        return { kpiGroup: 'other_doc', kpiLabel: `Hồ sơ khác - CĐT (${dtype || 'Khác'})` };
+        return { kpiGroup: 'cdt_ipc', kpiLabel: `HS thanh toán với CĐT (${dtype})` };
       }
-      if (isPaymentDoc) {
-        return { kpiGroup: 'ntp_check', kpiLabel: `HS TT Nhà thầu phụ (${dtype})` };
-      }
-      return { kpiGroup: 'other_doc', kpiLabel: `Hồ sơ khác (${dtype || 'Khác'})` };
+      return { kpiGroup: 'ntp_check', kpiLabel: `HS TT Nhà thầu phụ (${dtype})` };
     };
 
     const hist = Array.isArray(doc.process_history) ? doc.process_history : [];
@@ -469,7 +465,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     .sort(sortNatural);
 
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
-  const cvNoteCount = new Set(inRange.filter((e) => e.docType === 'CV' || e.docType === 'NOTE').map((e) => e.docId || e.docCode)).size;
+  const voCount = new Set(inRange.filter((e) => e.docType === 'VO').map((e) => e.docId || e.docCode)).size;
 
   return {
     inRange,
@@ -491,7 +487,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     ntpConfirm: ntpStats.completed,
     otherDoc: otherStats.received,
     fsCount,
-    cvNoteCount,
+    voCount,
   };
 }
 
@@ -610,7 +606,7 @@ export function renderQsWorkLogTab(mgr, container) {
           </div>
         </div>
         <div class="office-card" style="padding:10px 14px; border-left:4px solid #d97706;">
-          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:700;">3. Hồ sơ khác (CV, NOTE, Ghi thêm...)</div>
+          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:700;">3. Hồ sơ khác (VO, Ghi thêm...)</div>
           <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px; gap:8px; font-size:0.82rem;">
             <span>Tiếp nhận: <strong style="font-size:1.1rem; color:#475569;">${summary.otherStats.received}</strong></span>
             <span>Hoàn thành: <strong style="font-size:1.1rem; color:#047857;">${summary.otherStats.completed}</strong></span>
@@ -661,7 +657,7 @@ export function renderQsWorkLogTab(mgr, container) {
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.78rem;">
           <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hồ sơ Quyết toán (FS): <strong>${summary.fsCount}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Công văn / Ghi nhớ (CV/NOTE): <strong>${summary.cvNoteCount}</strong> văn bản</span>
+          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hồ sơ phát sinh (VO): <strong>${summary.voCount}</strong> bộ</span>
           <span class="badge" style="background:#fff; border:1px solid #e2e8f0; color:#475569;">Việc định kỳ khác: Phiếu KTra HS, Phiếu Giao nhận, Phân bổ chi phí/Tiện ích, Báo cáo sản lượng</span>
         </div>
       </div>
