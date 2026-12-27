@@ -62,6 +62,17 @@ function fmtShortVN(iso) {
   return `${d}/${m}`;
 }
 
+function diffDaysIso(fromIso, toIso) {
+  const a = toIsoDate(fromIso);
+  const b = toIsoDate(toIso);
+  if (!a || !b) return null;
+  const da = new Date(`${a}T00:00:00`);
+  const db = new Date(`${b}T00:00:00`);
+  if (Number.isNaN(da.getTime()) || Number.isNaN(db.getTime())) return null;
+  const diff = Math.round((db.getTime() - da.getTime()) / 86400000);
+  return diff >= 0 ? diff : 0;
+}
+
 function getMondayIso(refIso) {
   const d = new Date(`${toIsoDate(refIso) || todayIso()}T00:00:00`);
   if (Number.isNaN(d.getTime())) return todayIso();
@@ -163,11 +174,20 @@ export function collectQsWorkEvents(mgr) {
     };
 
     const hist = Array.isArray(doc.process_history) ? doc.process_history : [];
+    const softHistDates = hist.filter((h) => h.key === 'soft_received').map((h) => toIsoDate(h.timestamp)).filter(Boolean).sort();
+    const hardHistDates = hist.filter((h) => h.key === 'hard_received').map((h) => toIsoDate(h.timestamp)).filter(Boolean).sort();
+    const softDate = softHistDates[0] || '';
+    const hardDate = hardHistDates[0] || '';
+    const detailProcessedDate = toIsoDate(doc.processed_date) || toIsoDate(typeof mgr?.getDocReceivedDate === 'function' ? mgr.getDocReceivedDate(doc, ctr) : doc.received_date);
+    // Nếu lịch sử không có ngày nhận bản cứng -> mặc định ngày tiếp nhận là ngày xử lý hồ sơ trong chi tiết hồ sơ
+    const actualReceiveDate = hardDate || detailProcessedDate || '';
+    const stLower = String(doc.status || '').toLowerCase();
+    const isDoneStatus = stLower === 'approved' || stLower === 'completed' || stLower === 'done';
+    const doneDate = toIsoDate(doc.completed_date || (isDoneStatus ? doc.processed_date : ''));
 
     hist.forEach((h) => {
       const iso = toIsoDate(h.timestamp);
       if (!iso) return;
-      const isConfirmStep = confirmKeys.has(h.key);
       const cls = classifyDocAction();
       events.push({
         id: `doc-h-${doc.id}-${h.key}-${iso}`,
@@ -185,20 +205,22 @@ export function collectQsWorkEvents(mgr) {
         action: stepLabels.get(h.key) || h.label || h.key,
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
-        isConfirmStep,
+        isDoneEvent: false,
+        softDate,
+        hardDate,
+        actualReceiveDate,
+        doneDate,
         status: doc.status || '',
         note: h.note || doc.note || '',
       });
     });
 
-    // Bổ sung từ các mốc ngày chuẩn của hồ sơ nếu chưa có history cùng ngày
-    const rawRcv = typeof mgr?.getDocReceivedDate === 'function' ? mgr.getDocReceivedDate(doc, ctr) : (doc.received_date || doc.processed_date);
-    const rDate = toIsoDate(rawRcv);
-    if (rDate && !hist.some((h) => toIsoDate(h.timestamp) === rDate && checkKeys.has(h.key))) {
-      const cls = classifyDocAction('check');
+    // Nếu không có ngày nhận bản cứng trong lịch sử, mặc định ghi nhận tiếp nhận theo ngày xử lý trong chi tiết hồ sơ
+    if (!hardDate && detailProcessedDate && !hist.some((h) => toIsoDate(h.timestamp) === detailProcessedDate && (h.key === 'hard_received' || checkKeys.has(h.key)))) {
+      const cls = classifyDocAction();
       events.push({
-        id: `doc-rcv-${doc.id}-${rDate}`,
-        date: rDate,
+        id: `doc-rcv-${doc.id}-${detailProcessedDate}`,
+        date: detailProcessedDate,
         time: '',
         source: 'doc_date',
         docId: doc.id,
@@ -209,18 +231,21 @@ export function collectQsWorkEvents(mgr) {
         companyCode,
         contractNo,
         partner,
-        action: 'Nhận hồ sơ / Kiểm tra đầu vào',
+        action: 'Tiếp nhận / Xử lý hồ sơ (theo chi tiết HS)',
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
+        isDoneEvent: false,
+        softDate,
+        hardDate,
+        actualReceiveDate,
+        doneDate,
         status: doc.status || '',
         note: doc.note || '',
       });
     }
 
-    const stLower = String(doc.status || '').toLowerCase();
-    const isDoneStatus = stLower === 'approved' || stLower === 'completed' || stLower === 'done';
-    const doneDate = toIsoDate(doc.completed_date || (isDoneStatus ? doc.processed_date : ''));
-    if (doneDate && !hist.some((h) => toIsoDate(h.timestamp) === doneDate && confirmKeys.has(h.key))) {
+    // Ngày hoàn thành chỉ tính theo completed_date / trạng thái Approved-Completed (không tính theo ngày chuyển trả hồ sơ)
+    if (doneDate) {
       const cls = classifyDocAction();
       events.push({
         id: `doc-done-${doc.id}-${doneDate}`,
@@ -235,10 +260,14 @@ export function collectQsWorkEvents(mgr) {
         companyCode,
         contractNo,
         partner,
-        action: 'Hoàn thành / Xác nhận hồ sơ',
+        action: isDoneStatus ? 'Hoàn thành / Phê duyệt (Approved)' : 'Hoàn thành hồ sơ (Completed)',
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
-        isConfirmStep: true,
+        isDoneEvent: true,
+        softDate,
+        hardDate,
+        actualReceiveDate,
+        doneDate,
         status: doc.status || '',
         note: doc.note || '',
       });
@@ -274,12 +303,9 @@ export function collectQsWorkEvents(mgr) {
 
 function isCompletedEvent(ev) {
   if (!ev) return false;
-  if (ev.isConfirmStep || ev.kpiGroup === 'ntp_confirm') return true;
+  if (ev.isDoneEvent) return true;
   if (String(ev.id || '').startsWith('doc-done-')) return true;
-  const stLower = String(ev.status || '').toLowerCase();
-  if (stLower === 'approved' || stLower === 'completed' || stLower === 'done') return true;
-  const act = String(ev.action || '').toLowerCase();
-  return act.includes('hoàn thành') || act.includes('xác nhận') || act.includes('chuyển bước') || act.includes('gửi t.ban') || act.includes('gửi tvgs');
+  return false;
 }
 
 function groupEventsByDoc(events) {
@@ -322,6 +348,13 @@ function groupEventsByDoc(events) {
 
     const isCompleted = asc.some(isCompletedEvent);
     const manualItem = asc.find((x) => x.isManual);
+    const softDate = asc.find((x) => x.softDate)?.softDate || '';
+    const hardDate = asc.find((x) => x.hardDate)?.hardDate || '';
+    const actualReceiveDate = asc.find((x) => x.actualReceiveDate)?.actualReceiveDate || '';
+    const doneDate = asc.find((x) => x.doneDate)?.doneDate || '';
+    const processingDays = actualReceiveDate
+      ? diffDaysIso(actualReceiveDate, (isCompleted && doneDate) ? doneDate : todayIso())
+      : null;
 
     grouped.push({
       key,
@@ -329,6 +362,11 @@ function groupEventsByDoc(events) {
       date: latest.date,
       time: latest.time || '',
       firstDate: asc[0].date,
+      softDate,
+      hardDate,
+      actualReceiveDate,
+      doneDate,
+      processingDays,
       docId: latest.docId || '',
       docCode: latest.docCode || '',
       docType: latest.docType || '',
@@ -363,11 +401,11 @@ function formatCompletedPaymentSummaryItem(docRow, includeCompanyCode) {
   const srcText = `${ctrNo} ${code}`;
 
   let appLabel = '';
-  const appMatch = srcText.match(/\b(?:APP|PLHD)[\s\-_]*(\d+)\b/i);
+  const appMatch = srcText.match(/\b(?:APP|PLHD|PLHĐ|PL|PHỤ\s*LỤC|PHU\s*LUC)[\s\-_.:]*(\d+)\b/i);
   if (appMatch) {
     appLabel = `PLHD ${appMatch[1].padStart(2, '0')}`;
   } else {
-    const pkgMatch = srcText.match(/\bPKG[\s\-_]*(\d+)\b/i);
+    const pkgMatch = srcText.match(/\bPKG[\s\-_.:]*(\d+)\b/i);
     if (pkgMatch) appLabel = `PKG ${pkgMatch[1].padStart(2, '0')}`;
   }
 
@@ -375,11 +413,11 @@ function formatCompletedPaymentSummaryItem(docRow, includeCompanyCode) {
   const seqStr = seqMatch ? String(Number(seqMatch[1])).padStart(2, '0') : '';
   const docLabel = seqStr ? `${dtype} ${seqStr}` : dtype;
 
-  const parts = [];
-  if (includeCompanyCode && docRow.companyCode) parts.push(docRow.companyCode);
-  if (appLabel) parts.push(appLabel);
-  parts.push(docLabel);
-  return parts.join(' - ');
+  const prefixParts = [];
+  if (includeCompanyCode && docRow.companyCode) prefixParts.push(docRow.companyCode);
+  if (appLabel) prefixParts.push(appLabel);
+
+  return prefixParts.length ? `[${prefixParts.join(' - ')}] ${docLabel}` : docLabel;
 }
 
 function summarizeEventsForRange(events, fromIso, toIso) {
@@ -716,17 +754,26 @@ export function renderQsWorkLogTab(mgr, container) {
                 ? `<tr><td colspan="8" style="text-align:center; padding:18px; color:var(--text-muted);">Chưa có nhật ký xử lý hồ sơ nào trong kỳ ${esc(periodTitle)}.</td></tr>`
                 : filteredRows.map((ev) => `
                   <tr>
-                    <td style="text-align:center;">${esc(fmtVN(ev.date))}${ev.time ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.time)}</div>` : ''}</td>
+                    <td style="text-align:center;">
+                      <strong>${esc(fmtVN(ev.date))}</strong>
+                      ${ev.time ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.time)}</div>` : ''}
+                      ${ev.softDate ? `<div style="font-size:0.68rem; color:#0284c7;">Mềm: ${esc(fmtShortVN(ev.softDate))}</div>` : ''}
+                      ${ev.hardDate
+                        ? `<div style="font-size:0.68rem; color:#7c3aed;">Cứng: ${esc(fmtShortVN(ev.hardDate))}</div>`
+                        : (ev.actualReceiveDate ? `<div style="font-size:0.68rem; color:var(--text-muted);">TN: ${esc(fmtShortVN(ev.actualReceiveDate))}</div>` : '')}
+                      ${ev.isCompleted && ev.doneDate ? `<div style="font-size:0.68rem; color:#047857;">HT: ${esc(fmtShortVN(ev.doneDate))}</div>` : ''}
+                    </td>
                     <td><span style="font-size:0.75rem; font-weight:600;">${esc(ev.kpiLabel)}</span></td>
                     <td><strong>${esc(ev.docCode)}</strong>${ev.contractNo ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.contractNo)}</div>` : ''}</td>
                     <td>${esc(ev.partner || '—')}</td>
                     <td>${esc(ev.action)}</td>
                     <td style="text-align:center;">
-                      ${ev.docType === 'PAY'
-                        ? `<span class="badge" style="background:#f1f5f9; color:#475569;">Giải ngân</span>`
-                        : ev.isCompleted
-                          ? `<span class="badge" style="background:rgba(5,150,105,0.12); color:#047857; border:1px solid rgba(5,150,105,0.3);">Đã hoàn thành</span>`
-                          : `<span class="badge" style="background:rgba(37,99,235,0.1); color:#1d4ed8; border:1px solid rgba(37,99,235,0.28);">Tiếp nhận / Đang XL</span>`}
+                      ${ev.isCompleted
+                        ? `<span class="badge" style="background:rgba(5,150,105,0.12); color:#047857; border:1px solid rgba(5,150,105,0.3);">Đã hoàn thành</span>`
+                        : `<span class="badge" style="background:rgba(37,99,235,0.1); color:#1d4ed8; border:1px solid rgba(37,99,235,0.28);">Tiếp nhận / Đang XL</span>`}
+                      ${ev.processingDays !== null
+                        ? `<div style="font-size:0.7rem; margin-top:3px; font-weight:600; color:${ev.isCompleted ? '#047857' : '#d97706'};">${ev.isCompleted ? `XL: ${ev.processingDays} ngày` : `Đang XL: ${ev.processingDays} ngày`}</div>`
+                        : ''}
                     </td>
                     <td style="white-space:pre-line; font-size:0.78rem;">${esc(ev.note || '')}</td>
                     <td style="text-align:center;">
@@ -970,13 +1017,25 @@ export function renderQsWorkLogTab(mgr, container) {
     rNtp.getCell(1).alignment = { wrapText: true };
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
-    ws2.columns = [{ width: 13 }, { width: 26 }, { width: 22 }, { width: 28 }, { width: 34 }, { width: 18 }, { width: 26 }];
-    const rH2 = ws2.addRow(['Ngày', 'Nhóm KPI', 'Mã HS / Số HĐ', 'Đối tác', 'Nội dung công việc', 'Trạng thái', 'Ghi chú']);
-    rH2.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center' }; });
+    ws2.columns = [{ width: 13 }, { width: 13 }, { width: 15 }, { width: 13 }, { width: 14 }, { width: 24 }, { width: 22 }, { width: 26 }, { width: 32 }, { width: 18 }, { width: 24 }];
+    const rH2 = ws2.addRow(['Ngày mới nhất', 'Nhận file mềm', 'Nhận bản cứng / Mặc định', 'Hoàn thành', 'Thời gian XL (ngày)', 'Nhóm KPI', 'Mã HS / Số HĐ', 'Đối tác', 'Nội dung công việc', 'Trạng thái', 'Ghi chú']);
+    rH2.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', wrapText: true }; });
     filteredRows.forEach((ev) => {
       const stTxt = ev.isCompleted ? 'Đã hoàn thành' : 'Còn lại / Đang XL';
-      const r = ws2.addRow([fmtVN(ev.date), ev.kpiLabel, ev.docCode, ev.partner, ev.action, stTxt, ev.note]);
-      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 || col === 6 ? 'center' : 'left', wrapText: true }; });
+      const r = ws2.addRow([
+        fmtVN(ev.date),
+        ev.softDate ? fmtVN(ev.softDate) : '',
+        ev.actualReceiveDate ? fmtVN(ev.actualReceiveDate) : '',
+        ev.doneDate ? fmtVN(ev.doneDate) : '',
+        ev.processingDays !== null ? ev.processingDays : '',
+        ev.kpiLabel,
+        ev.docCode,
+        ev.partner,
+        ev.action,
+        stTxt,
+        ev.note,
+      ]);
+      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: (col <= 5 || col === 10) ? 'center' : 'left', wrapText: true }; });
     });
 
     const buf = await wb.xlsx.writeBuffer();
