@@ -2498,19 +2498,19 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
           <div style="font-weight:bold; font-size:10pt;">CÔNG TY CP VNCN E&amp;C</div>
           ${logoHtml}
         </div>
-        <h3 style="text-align:center; margin:2px 0; font-size:12pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
-        <div style="display:flex; justify-content:space-between; font-size:8.5pt; margin:4px 0;">
-          <div>
+        <h3 style="text-align:center; margin:2px 0; font-size:11.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+        <div style="display:grid; grid-template-columns:44% 56%; font-size:8.4pt; margin:4px 0;">
+          <div style="text-align:left;">
             <div>Tên Bộ phận / Khối: <strong>${escapeHtml(periodObj.deptName || '')}</strong></div>
-            <div>Chỉ huy trưởng: <strong>${escapeHtml(periodObj.deptLead || '')}</strong></div>
+            <div>Lãnh đạo phụ trách: <strong>${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</strong></div>
             <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
           </div>
-          <div style="text-align:right;">
+          <div style="text-align:left;">
             <div>Loại kỳ: <strong>${escapeHtml(periodObj.periodType || 'Tháng')}</strong></div>
             <div>Tổng số nhân sự: <strong>${employees.length}</strong></div>
           </div>
         </div>
-        <table style="font-size:8.4pt;">
+        <table style="font-size:8pt;">
           <thead>
             <tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</td></tr>
             <tr>
@@ -2572,13 +2572,13 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             `).join('')}
           </tbody>
         </table>
-        <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-          <div style="width:230px; text-align:center; font-size:9pt;">
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <div style="width:230px; text-align:center; font-size:8.6pt;">
             <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-            <div data-pdf-note-key="director" style="height:48px; display:flex; align-items:center; justify-content:center;">
-              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:44px; max-width:115px; object-fit:contain;">` : ''}
+            <div data-pdf-note-key="director" style="height:44px; display:flex; align-items:center; justify-content:center;">
+              ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
             </div>
-            <div style="font-weight:bold;">${escapeHtml(periodObj.deptLead || sig.directorName || '')}</div>
+            <div style="font-weight:bold;">${escapeHtml(periodObj.periodType === 'Tuần' ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn') : (periodObj.deptLead || sig.directorName || ''))}</div>
           </div>
         </div>
       </div>
