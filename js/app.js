@@ -8,7 +8,7 @@ import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=31.3';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
-import { officeManager } from './modules/office/office.js?v=11.1';
+import { officeManager } from './modules/office/office.js?v=11.2';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.8';
 import { libraryManager } from './modules/qaqc/library.js?v=7.3';
 
@@ -4405,8 +4405,10 @@ class App {
       }
     });
     const kv2 = oData.kpiV2 || {};
+    const kv2Editing = officeManager?.kpiV2EditingKeys || {};
     Object.entries(kv2.monthPeriods || {}).forEach(([ym, pRec]) => {
-      if (pRec?.status === 'draft') {
+      const isEditing = Boolean(kv2Editing[`month_${ym}`]);
+      if (pRec?.status === 'draft' || isEditing) {
         const [y, m] = ym.split('-');
         const forms = Object.values(pRec.personalForms || {});
         const doneCount = forms.filter((f) => Boolean(f?.submitted) || (f?.items || []).some((x) => String(x?.title || '').trim() !== '')).length;
@@ -4416,14 +4418,15 @@ class App {
           moduleLabel: 'Văn phòng',
           title: `KPI Tháng ${m}/${y} (Mẫu 2027)`,
           subtitle: `Đã nộp ${doneCount}/${forms.length || 0} cán bộ • ${pRec.deptName || 'Ban ĐHDA'}`,
-          statusText: 'Đang nhập',
+          statusText: isEditing && pRec?.status === 'saved' ? 'Đang chỉnh sửa' : 'Đang nhập',
           searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Thang ${m}/${y} Mau 2`,
           action: { type: 'office-kpiv2-month', ym },
         });
       }
     });
     Object.entries(kv2.weekPeriods || {}).forEach(([wk, pRec]) => {
-      if (pRec?.status === 'draft') {
+      const isEditing = Boolean(kv2Editing[`week_${wk}`]);
+      if (pRec?.status === 'draft' || isEditing) {
         const fromVn = pRec.fromDate ? pRec.fromDate.split('-').reverse().join('/') : wk;
         const toVn = pRec.toDate ? pRec.toDate.split('-').reverse().join('/') : '';
         items.push({
@@ -4432,7 +4435,7 @@ class App {
           moduleLabel: 'Văn phòng',
           title: `KPI Tuần ${fromVn}${toVn ? ` - ${toVn}` : ''} (Mẫu 2027)`,
           subtitle: `Chỉ huy trưởng • ${pRec.deptLead || pRec.deptName || ''}`,
-          statusText: 'Đang nhập',
+          statusText: isEditing && pRec?.status === 'saved' ? 'Đang chỉnh sửa' : 'Đang nhập',
           searchText: `${pRec.deptName || ''} ${pRec.deptLead || ''} KPI Tuan ${fromVn} ${toVn} Mau 2`,
           action: { type: 'office-kpiv2-week', weekStart: wk },
         });

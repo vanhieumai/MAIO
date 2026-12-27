@@ -1228,6 +1228,7 @@ export function renderKpiV2Tab(mgr, container) {
   container.querySelector('#btn-kpiv2-unlock-edit')?.addEventListener('click', () => {
     mgr.kpiV2EditingKeys[editScopeKey] = true;
     mgr.showToast('Đã mở khóa chỉnh sửa kỳ KPI này.', 'info');
+    if (typeof window.refreshGlobalTodoPanel === 'function') window.refreshGlobalTodoPanel();
     rerender();
   });
 
@@ -1236,6 +1237,7 @@ export function renderKpiV2Tab(mgr, container) {
     mgr.kpiV2EditingKeys[editScopeKey] = false;
     mgr.saveLocal();
     mgr.showToast('Đã lưu và khóa kỳ KPI Mẫu 2027!', 'success');
+    if (typeof window.refreshGlobalTodoPanel === 'function') window.refreshGlobalTodoPanel();
     rerender();
   });
 
