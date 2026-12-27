@@ -1,0 +1,740 @@
+/**
+ * MAIO CPMS — Nhật ký làm việc hồ sơ & Thống kê KPI cán bộ QS (Theo Tuần / Theo Tháng)
+ */
+
+const MANUAL_LOG_KEY = 'maio_cpms_qs_manual_logs_v1';
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function normStr(s) {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function toIsoDate(val) {
+  if (!val) return '';
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return `${val.getFullYear()}-${pad2(val.getMonth() + 1)}-${pad2(val.getDate())}`;
+  }
+  const s = String(val).trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) return `${dmy[3]}-${pad2(dmy[2])}-${pad2(dmy[1])}`;
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
+  }
+  return '';
+}
+
+function fmtVN(iso) {
+  const s = toIsoDate(iso);
+  if (!s) return '—';
+  const [y, m, d] = s.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function getMondayIso(refIso) {
+  const d = new Date(`${toIsoDate(refIso) || todayIso()}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return todayIso();
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function addDaysIso(iso, days) {
+  const d = new Date(`${toIsoDate(iso) || todayIso()}T00:00:00`);
+  d.setDate(d.getDate() + Number(days || 0));
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function getMonthRange(ym) {
+  const [y, m] = String(ym || todayIso().slice(0, 7)).split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    from: `${y}-${pad2(m)}-01`,
+    to: `${y}-${pad2(m)}-${pad2(lastDay)}`,
+  };
+}
+
+function loadManualLogs() {
+  try {
+    const raw = localStorage.getItem(MANUAL_LOG_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveManualLogs(list) {
+  try {
+    localStorage.setItem(MANUAL_LOG_KEY, JSON.stringify(list || []));
+  } catch (_) {}
+}
+
+/**
+ * Thu thập toàn bộ nhật ký làm việc hồ sơ QS từ Quản lý dự án
+ */
+export function collectQsWorkEvents(mgr) {
+  const contracts = Array.isArray(mgr?.contracts) ? mgr.contracts : [];
+  const documents = Array.isArray(mgr?.documents) ? mgr.documents : [];
+  const payments = Array.isArray(mgr?.payments) ? mgr.payments : [];
+  const contractMap = new Map(contracts.map((c) => [c.id, c]));
+
+  const stepLabels = new Map((mgr?.getDocProcessSteps?.() || []).map((s) => [s.key, s.label]));
+  const events = [];
+
+  const checkKeys = new Set(['soft_received', 'hard_received', 'checking_qty', 'request_revision']);
+  const confirmKeys = new Set(['sent_tb', 'bdh_confirmed', 'transferred_next_step', 'sent_tvgs', 'tvgs_confirmed']);
+
+  documents.forEach((doc) => {
+    const ctr = contractMap.get(doc.contract_id);
+    const group = String(doc.group || ctr?.group || 'B').toUpperCase();
+    const dtype = String(doc.type || '').toUpperCase();
+    const docCode = doc.doc_number || doc.name || doc.id || 'Hồ sơ';
+    const partner = ctr?.company_b || ctr?.party_b || doc.partner || '';
+    const contractNo = ctr?.contract_no || doc.contract_no || '';
+    const isPaymentDoc = dtype === 'IPC';
+
+    const classifyDocAction = (kind) => {
+      if (group === 'A' && (dtype === 'IPC' || dtype === 'FS')) {
+        return { kpiGroup: 'cdt_ipc', kpiLabel: 'HS thanh toán với CĐT' };
+      }
+      if (group !== 'A' && isPaymentDoc) {
+        if (kind === 'confirm') {
+          return { kpiGroup: 'ntp_confirm', kpiLabel: 'Xác nhận HS TT nhà thầu phụ' };
+        }
+        return { kpiGroup: 'ntp_check', kpiLabel: 'Kiểm tra HS TT nhà thầu phụ' };
+      }
+      return { kpiGroup: 'other_doc', kpiLabel: `Hồ sơ khác (${dtype || 'Khác'})` };
+    };
+
+    const hist = Array.isArray(doc.process_history) ? doc.process_history : [];
+    const loggedDates = new Set();
+
+    hist.forEach((h) => {
+      const iso = toIsoDate(h.timestamp);
+      if (!iso) return;
+      loggedDates.add(`${iso}_${h.key}`);
+      const kind = confirmKeys.has(h.key) ? 'confirm' : (checkKeys.has(h.key) ? 'check' : 'check');
+      const cls = classifyDocAction(kind);
+      events.push({
+        id: `doc-h-${doc.id}-${h.key}-${iso}`,
+        date: iso,
+        time: h.timestamp ? String(h.timestamp).slice(11, 16) : '',
+        source: 'history',
+        docId: doc.id,
+        contractId: doc.contract_id,
+        docCode,
+        docType: dtype || 'OTHER',
+        group,
+        contractNo,
+        partner,
+        action: stepLabels.get(h.key) || h.label || h.key,
+        kpiGroup: cls.kpiGroup,
+        kpiLabel: cls.kpiLabel,
+        status: doc.status || '',
+        note: h.note || doc.note || '',
+      });
+    });
+
+    // Bổ sung từ các mốc ngày chuẩn của hồ sơ nếu chưa có history cùng ngày
+    const rDate = toIsoDate(doc.received_date);
+    if (rDate && !hist.some((h) => toIsoDate(h.timestamp) === rDate && checkKeys.has(h.key))) {
+      const cls = classifyDocAction('check');
+      events.push({
+        id: `doc-rcv-${doc.id}-${rDate}`,
+        date: rDate,
+        time: '',
+        source: 'doc_date',
+        docId: doc.id,
+        contractId: doc.contract_id,
+        docCode,
+        docType: dtype || 'OTHER',
+        group,
+        contractNo,
+        partner,
+        action: 'Nhận hồ sơ / Kiểm tra đầu vào',
+        kpiGroup: cls.kpiGroup,
+        kpiLabel: cls.kpiLabel,
+        status: doc.status || '',
+        note: doc.note || '',
+      });
+    }
+
+    const doneDate = toIsoDate(doc.completed_date || doc.processed_date);
+    if (doneDate && !hist.some((h) => toIsoDate(h.timestamp) === doneDate && confirmKeys.has(h.key))) {
+      const cls = classifyDocAction('confirm');
+      events.push({
+        id: `doc-done-${doc.id}-${doneDate}`,
+        date: doneDate,
+        time: '',
+        source: 'doc_date',
+        docId: doc.id,
+        contractId: doc.contract_id,
+        docCode,
+        docType: dtype || 'OTHER',
+        group,
+        contractNo,
+        partner,
+        action: doc.completed_date ? 'Hoàn thành / Xác nhận hồ sơ' : 'Đã xử lý / Trình duyệt',
+        kpiGroup: cls.kpiGroup,
+        kpiLabel: cls.kpiLabel,
+        status: doc.status || '',
+        note: doc.note || '',
+      });
+    }
+  });
+
+  // Hợp đồng mới ký / xử lý trong kỳ (công việc dễ bị sót)
+  contracts.forEach((c) => {
+    const cDate = toIsoDate(c.sign_date || c.contract_date || c.created_at);
+    if (!cDate) return;
+    events.push({
+      id: `ctr-${c.id}-${cDate}`,
+      date: cDate,
+      time: '',
+      source: 'contract',
+      contractId: c.id,
+      docCode: c.contract_no || c.name || c.id,
+      docType: c.parent_id ? 'ADD' : 'CON',
+      group: String(c.group || 'B').toUpperCase(),
+      contractNo: c.contract_no || '',
+      partner: c.company_b || '',
+      action: c.parent_id ? 'Lập / Ký Phụ lục hợp đồng' : 'Lập / Ký Hợp đồng',
+      kpiGroup: 'extra_contract',
+      kpiLabel: 'Hợp đồng & Phụ lục (Gợi ý KPI)',
+      status: c.status || '',
+      note: c.scope || '',
+    });
+  });
+
+  // Đợt thanh toán / Giải ngân (công việc dễ bị sót)
+  payments.forEach((p) => {
+    const pDate = toIsoDate(p.payment_date || p.date || p.created_at);
+    if (!pDate) return;
+    const ctr = contractMap.get(p.contract_id);
+    events.push({
+      id: `pay-${p.id}-${pDate}`,
+      date: pDate,
+      time: '',
+      source: 'payment',
+      contractId: p.contract_id,
+      docCode: p.invoice_no || p.payment_no || `TT-${p.id}`,
+      docType: 'PAY',
+      group: String(ctr?.group || 'B').toUpperCase(),
+      contractNo: ctr?.contract_no || '',
+      partner: ctr?.company_b || '',
+      action: `Theo dõi giải ngân / thanh toán (${Number(p.amount || 0).toLocaleString('vi-VN')} đ)`,
+      kpiGroup: 'extra_payment',
+      kpiLabel: 'Giải ngân & Thanh toán (Gợi ý KPI)',
+      status: p.status || 'Paid',
+      note: p.note || '',
+    });
+  });
+
+  // Nhật ký thủ công của cán bộ QS
+  loadManualLogs().forEach((m) => {
+    const mDate = toIsoDate(m.date);
+    if (!mDate) return;
+    events.push({
+      id: m.id,
+      date: mDate,
+      time: '',
+      source: 'manual',
+      docCode: m.docCode || 'Tự nhập',
+      docType: 'MANUAL',
+      group: '',
+      contractNo: m.contractNo || '',
+      partner: m.partner || '',
+      action: m.action || '',
+      kpiGroup: m.kpiGroup || 'other_doc',
+      kpiLabel: m.kpiLabel || 'Hồ sơ khác',
+      status: 'Đã ghi',
+      note: m.note || '',
+      isManual: true,
+    });
+  });
+
+  events.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  return events;
+}
+
+function summarizeEventsForRange(events, fromIso, toIso) {
+  const inRange = events.filter((e) => e.date >= fromIso && e.date <= toIso);
+  const uniqCount = (grp) => {
+    const s = new Set(inRange.filter((e) => e.kpiGroup === grp).map((e) => e.docId || e.docCode || e.id));
+    return s.size;
+  };
+  const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
+  const cvNoteCount = new Set(inRange.filter((e) => e.docType === 'CV' || e.docType === 'NOTE').map((e) => e.docId || e.docCode)).size;
+
+  return {
+    inRange,
+    cdtIpc: uniqCount('cdt_ipc'),
+    ntpCheck: uniqCount('ntp_check'),
+    ntpConfirm: uniqCount('ntp_confirm'),
+    otherDoc: uniqCount('other_doc'),
+    extraContract: uniqCount('extra_contract'),
+    extraPayment: uniqCount('extra_payment'),
+    fsCount,
+    cvNoteCount,
+  };
+}
+
+export function renderQsWorkLogTab(mgr, container) {
+  if (!container) return;
+
+  if (!mgr.qsLogState) {
+    const curMonth = todayIso().slice(0, 7);
+    mgr.qsLogState = {
+      periodMode: 'month', // 'week' | 'month' | 'custom'
+      month: curMonth,
+      weekStart: getMondayIso(todayIso()),
+      fromDate: getMonthRange(curMonth).from,
+      toDate: getMonthRange(curMonth).to,
+      groupFilter: 'all',
+      search: '',
+    };
+  }
+  const st = mgr.qsLogState;
+
+  let rangeFrom = st.fromDate;
+  let rangeTo = st.toDate;
+  let periodTitle = '';
+  if (st.periodMode === 'week') {
+    rangeFrom = st.weekStart;
+    rangeTo = addDaysIso(st.weekStart, 6);
+    periodTitle = `Tuần ${fmtVN(rangeFrom)} – ${fmtVN(rangeTo)}`;
+  } else if (st.periodMode === 'month') {
+    const r = getMonthRange(st.month);
+    rangeFrom = r.from;
+    rangeTo = r.to;
+    const [y, m] = st.month.split('-');
+    periodTitle = `Tháng ${m}/${y}`;
+  } else {
+    periodTitle = `${fmtVN(rangeFrom)} – ${fmtVN(rangeTo)}`;
+  }
+
+  const allEvents = collectQsWorkEvents(mgr);
+  const summary = summarizeEventsForRange(allEvents, rangeFrom, rangeTo);
+
+  // Bảng phân rã theo từng tuần trong khoảng thời gian đang xem
+  const weekBuckets = [];
+  let wCursor = getMondayIso(rangeFrom);
+  while (wCursor <= rangeTo) {
+    const wEnd = addDaysIso(wCursor, 6);
+    const effFrom = wCursor < rangeFrom ? rangeFrom : wCursor;
+    const effTo = wEnd > rangeTo ? rangeTo : wEnd;
+    const wSum = summarizeEventsForRange(allEvents, effFrom, effTo);
+    weekBuckets.push({
+      label: `${fmtVN(effFrom).slice(0, 5)} – ${fmtVN(effTo).slice(0, 5)}`,
+      from: effFrom,
+      to: effTo,
+      ...wSum,
+    });
+    wCursor = addDaysIso(wCursor, 7);
+  }
+
+  const qNorm = normStr(st.search);
+  const filteredRows = summary.inRange.filter((e) => {
+    if (st.groupFilter !== 'all' && e.kpiGroup !== st.groupFilter) return false;
+    if (!qNorm) return true;
+    return normStr(`${e.docCode} ${e.contractNo} ${e.partner} ${e.action} ${e.note} ${e.kpiLabel}`).includes(qNorm);
+  });
+
+  container.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <!-- Thanh điều khiển kỳ thống kê -->
+      <div class="office-card" style="padding:12px 14px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <div style="display:inline-flex; background:var(--bg-card-subtle); padding:3px; border-radius:8px; border:1px solid var(--border-color); gap:4px;">
+              <button type="button" class="button button-sm ${st.periodMode === 'week' ? 'button-primary' : 'button-outline'}" data-qs-pmode="week" style="border:none;">Theo Tuần</button>
+              <button type="button" class="button button-sm ${st.periodMode === 'month' ? 'button-primary' : 'button-outline'}" data-qs-pmode="month" style="border:none;">Theo Tháng</button>
+              <button type="button" class="button button-sm ${st.periodMode === 'custom' ? 'button-primary' : 'button-outline'}" data-qs-pmode="custom" style="border:none;">Tùy chọn</button>
+            </div>
+            ${st.periodMode === 'week' ? `
+              <button type="button" id="btn-qs-prev-period" class="button button-outline button-sm" title="Tuần trước"><i class="fa-solid fa-chevron-left"></i></button>
+              <input type="date" id="inp-qs-week" value="${esc(st.weekStart)}" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px;">
+              <button type="button" id="btn-qs-next-period" class="button button-outline button-sm" title="Tuần sau"><i class="fa-solid fa-chevron-right"></i></button>
+            ` : st.periodMode === 'month' ? `
+              <button type="button" id="btn-qs-prev-period" class="button button-outline button-sm" title="Tháng trước"><i class="fa-solid fa-chevron-left"></i></button>
+              <input type="month" id="inp-qs-month" value="${esc(st.month)}" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px;">
+              <button type="button" id="btn-qs-next-period" class="button button-outline button-sm" title="Tháng sau"><i class="fa-solid fa-chevron-right"></i></button>
+            ` : `
+              <input type="date" id="inp-qs-from" value="${esc(st.fromDate)}" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px;">
+              <span>→</span>
+              <input type="date" id="inp-qs-to" value="${esc(st.toDate)}" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px;">
+            `}
+            <span style="font-size:0.8rem; color:var(--text-muted);">Kỳ: <strong>${esc(periodTitle)}</strong></span>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="btn-qs-add-manual" class="button button-outline button-sm"><i class="fa-solid fa-plus"></i> Ghi thêm việc</button>
+            <button type="button" id="btn-qs-sync-kpi" class="button button-primary button-sm" title="Đẩy số liệu thực hiện của 4 mục KPI vào phiếu KPI Mẫu 2027"><i class="fa-solid fa-paper-plane"></i> Nạp vào KPI Mẫu 2027</button>
+            <button type="button" id="btn-qs-export-xlsx" class="button button-sm" style="background:#059669; color:#fff;"><i class="fa-solid fa-file-excel"></i> Xuất Excel Nhật ký</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 thẻ KPI chính của cán bộ QS -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
+        <div class="office-card" style="padding:10px 12px; border-left:4px solid #2563eb;">
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">1. Hồ sơ thanh toán với CĐT</div>
+          <div style="font-size:1.25rem; font-weight:800; color:#2563eb; margin-top:2px;">${summary.cdtIpc} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
+        </div>
+        <div class="office-card" style="padding:10px 12px; border-left:4px solid #0891b2;">
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">2. Kiểm tra HS TT nhà thầu phụ</div>
+          <div style="font-size:1.25rem; font-weight:800; color:#0891b2; margin-top:2px;">${summary.ntpCheck} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
+        </div>
+        <div class="office-card" style="padding:10px 12px; border-left:4px solid #059669;">
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">3. Xác nhận HS TT nhà thầu phụ</div>
+          <div style="font-size:1.25rem; font-weight:800; color:#059669; margin-top:2px;">${summary.ntpConfirm} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
+        </div>
+        <div class="office-card" style="padding:10px 12px; border-left:4px solid #d97706;">
+          <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">4. Hồ sơ khác (FS, CON, CV, Ghi thêm)</div>
+          <div style="font-size:1.25rem; font-weight:800; color:#d97706; margin-top:2px;">${summary.otherDoc} <span style="font-size:0.78rem; font-weight:600;">bộ hồ sơ</span></div>
+        </div>
+      </div>
+
+      <!-- Gợi ý các đầu việc còn sót trên hệ thống -->
+      <div class="office-card" style="padding:10px 14px; background:rgba(245, 158, 11, 0.06); border:1px solid rgba(245, 158, 11, 0.35);">
+        <div style="font-size:0.82rem; font-weight:700; color:#b45309; margin-bottom:6px;">
+          <i class="fa-solid fa-lightbulb"></i> Các công việc phát sinh trong kỳ có thể bổ sung vào KPI QS (tránh bị sót):
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.78rem;">
+          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hợp đồng &amp; Phụ lục mới: <strong>${summary.extraContract}</strong> HĐ/PL</span>
+          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Đợt Giải ngân / Thanh toán: <strong>${summary.extraPayment}</strong> đợt</span>
+          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hồ sơ Quyết toán (FS): <strong>${summary.fsCount}</strong> bộ</span>
+          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Công văn / Ghi nhớ (CV/NOTE): <strong>${summary.cvNoteCount}</strong> văn bản</span>
+          <span class="badge" style="background:#fff; border:1px solid #e2e8f0; color:#475569;">Việc định kỳ khác: Phiếu KTra HS, Phiếu Giao nhận, Phân bổ chi phí/Tiện ích, Báo cáo sản lượng</span>
+        </div>
+      </div>
+
+      <!-- Tổng hợp theo từng tuần trong kỳ -->
+      <div class="office-card" style="padding:12px 14px;">
+        <div style="font-weight:700; font-size:0.86rem; margin-bottom:8px; color:var(--primary);">
+          <i class="fa-solid fa-calendar-week"></i> Tổng hợp số lượng hồ sơ theo Tuần (${esc(periodTitle)})
+        </div>
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th>Tuần</th>
+                <th style="text-align:center;">HS TT với CĐT</th>
+                <th style="text-align:center;">KT HS TT NTP</th>
+                <th style="text-align:center;">XN HS TT NTP</th>
+                <th style="text-align:center;">Hồ sơ khác</th>
+                <th style="text-align:center;">HĐ / Phụ lục</th>
+                <th style="text-align:center;">Đợt Giải ngân</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${weekBuckets.map((wb) => `
+                <tr>
+                  <td><strong>${esc(wb.label)}</strong></td>
+                  <td style="text-align:center; font-weight:700; color:#2563eb;">${wb.cdtIpc}</td>
+                  <td style="text-align:center; font-weight:700; color:#0891b2;">${wb.ntpCheck}</td>
+                  <td style="text-align:center; font-weight:700; color:#059669;">${wb.ntpConfirm}</td>
+                  <td style="text-align:center; font-weight:700; color:#d97706;">${wb.otherDoc}</td>
+                  <td style="text-align:center;">${wb.extraContract}</td>
+                  <td style="text-align:center;">${wb.extraPayment}</td>
+                </tr>
+              `).join('')}
+              <tr style="background:var(--bg-card-subtle); font-weight:800;">
+                <td>Tổng cả kỳ (${esc(periodTitle)})</td>
+                <td style="text-align:center; color:#2563eb;">${summary.cdtIpc}</td>
+                <td style="text-align:center; color:#0891b2;">${summary.ntpCheck}</td>
+                <td style="text-align:center; color:#059669;">${summary.ntpConfirm}</td>
+                <td style="text-align:center; color:#d97706;">${summary.otherDoc}</td>
+                <td style="text-align:center;">${summary.extraContract}</td>
+                <td style="text-align:center;">${summary.extraPayment}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Nhật ký chi tiết từng ngày -->
+      <div class="office-card" style="padding:12px 14px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div style="font-weight:700; font-size:0.86rem; color:var(--primary);">
+            <i class="fa-solid fa-clock-rotate-left"></i> Nhật ký xử lý hồ sơ chi tiết (${filteredRows.length} lượt)
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <select id="sel-qs-grp-filter" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem;">
+              <option value="all" ${st.groupFilter === 'all' ? 'selected' : ''}>Tất cả nhóm việc</option>
+              <option value="cdt_ipc" ${st.groupFilter === 'cdt_ipc' ? 'selected' : ''}>1. HS thanh toán với CĐT</option>
+              <option value="ntp_check" ${st.groupFilter === 'ntp_check' ? 'selected' : ''}>2. Kiểm tra HS TT NTP</option>
+              <option value="ntp_confirm" ${st.groupFilter === 'ntp_confirm' ? 'selected' : ''}>3. Xác nhận HS TT NTP</option>
+              <option value="other_doc" ${st.groupFilter === 'other_doc' ? 'selected' : ''}>4. Hồ sơ khác</option>
+              <option value="extra_contract" ${st.groupFilter === 'extra_contract' ? 'selected' : ''}>Hợp đồng &amp; Phụ lục</option>
+              <option value="extra_payment" ${st.groupFilter === 'extra_payment' ? 'selected' : ''}>Đợt giải ngân</option>
+            </select>
+            <input type="text" id="inp-qs-search" value="${esc(st.search)}" placeholder="Tìm mã HS, đối tác..." style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem; width:190px;">
+          </div>
+        </div>
+        <div class="att-table-wrap" style="max-height:420px; overflow:auto;">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width:92px;">Ngày</th>
+                <th style="width:170px;">Nhóm KPI</th>
+                <th style="width:160px;">Mã HS / Số HĐ</th>
+                <th>Đối tác / Đơn vị</th>
+                <th>Nội dung công việc đã làm</th>
+                <th>Ghi chú</th>
+                <th style="width:54px;">Mở</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredRows.length === 0
+                ? `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--text-muted);">Chưa có nhật ký xử lý hồ sơ nào trong kỳ ${esc(periodTitle)}.</td></tr>`
+                : filteredRows.map((ev) => `
+                  <tr>
+                    <td style="text-align:center;">${esc(fmtVN(ev.date))}${ev.time ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.time)}</div>` : ''}</td>
+                    <td><span style="font-size:0.75rem; font-weight:600;">${esc(ev.kpiLabel)}</span></td>
+                    <td><strong>${esc(ev.docCode)}</strong>${ev.contractNo ? `<div style="font-size:0.7rem; color:var(--text-muted);">${esc(ev.contractNo)}</div>` : ''}</td>
+                    <td>${esc(ev.partner || '—')}</td>
+                    <td>${esc(ev.action)}</td>
+                    <td style="white-space:pre-line; font-size:0.78rem;">${esc(ev.note || '')}</td>
+                    <td style="text-align:center;">
+                      ${ev.isManual
+                        ? `<button type="button" class="button button-outline button-sm btn-qs-del-manual" data-mid="${esc(ev.id)}" style="padding:2px 6px; color:#dc2626;" title="Xóa dòng ghi tay"><i class="fa-solid fa-trash-can"></i></button>`
+                        : ev.docId
+                          ? `<button type="button" class="button button-outline button-sm btn-qs-open-doc" data-doc-id="${esc(ev.docId)}" style="padding:2px 7px;" title="Mở hồ sơ ở Reminder"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>`
+                          : ''}
+                    </td>
+                  </tr>
+                `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const rerender = () => renderQsWorkLogTab(mgr, container);
+
+  container.querySelectorAll('[data-qs-pmode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      st.periodMode = btn.getAttribute('data-qs-pmode');
+      rerender();
+    });
+  });
+
+  container.querySelector('#inp-qs-week')?.addEventListener('change', (e) => {
+    st.weekStart = getMondayIso(e.target.value);
+    rerender();
+  });
+  container.querySelector('#inp-qs-month')?.addEventListener('change', (e) => {
+    st.month = e.target.value || todayIso().slice(0, 7);
+    rerender();
+  });
+  container.querySelector('#inp-qs-from')?.addEventListener('change', (e) => {
+    st.fromDate = e.target.value;
+    rerender();
+  });
+  container.querySelector('#inp-qs-to')?.addEventListener('change', (e) => {
+    st.toDate = e.target.value;
+    rerender();
+  });
+
+  container.querySelector('#btn-qs-prev-period')?.addEventListener('click', () => {
+    if (st.periodMode === 'week') {
+      st.weekStart = addDaysIso(st.weekStart, -7);
+    } else if (st.periodMode === 'month') {
+      const [y, m] = st.month.split('-').map(Number);
+      const d = new Date(y, m - 2, 1);
+      st.month = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+    }
+    rerender();
+  });
+  container.querySelector('#btn-qs-next-period')?.addEventListener('click', () => {
+    if (st.periodMode === 'week') {
+      st.weekStart = addDaysIso(st.weekStart, 7);
+    } else if (st.periodMode === 'month') {
+      const [y, m] = st.month.split('-').map(Number);
+      const d = new Date(y, m, 1);
+      st.month = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+    }
+    rerender();
+  });
+
+  container.querySelector('#sel-qs-grp-filter')?.addEventListener('change', (e) => {
+    st.groupFilter = e.target.value;
+    rerender();
+  });
+  container.querySelector('#inp-qs-search')?.addEventListener('input', (e) => {
+    st.search = e.target.value;
+    rerender();
+  });
+
+  container.querySelectorAll('.btn-qs-open-doc').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const docId = btn.getAttribute('data-doc-id');
+      if (docId && window.app?.openReminderForDoc) {
+        window.app.openReminderForDoc(docId);
+      } else if (docId) {
+        mgr.selectedReminderDocId = docId;
+        window.app?.switchCpmsTab?.('reminder');
+      }
+    });
+  });
+
+  container.querySelectorAll('.btn-qs-del-manual').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mid = btn.getAttribute('data-mid');
+      saveManualLogs(loadManualLogs().filter((x) => x.id !== mid));
+      rerender();
+    });
+  });
+
+  container.querySelector('#btn-qs-add-manual')?.addEventListener('click', () => {
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '11500';
+    modal.innerHTML = `
+      <div class="modal-content" style="max-width:460px; width:95%; padding:16px; background:#fff; color:#0f172a; border-radius:10px;">
+        <h3 style="margin:0 0 12px 0; font-size:1rem;">Ghi nhật ký công việc QS</h3>
+        <div style="display:flex; flex-direction:column; gap:8px; font-size:0.84rem;">
+          <label>Ngày thực hiện<input type="date" id="qs-m-date" class="form-control" value="${esc(todayIso())}"></label>
+          <label>Nhóm KPI
+            <select id="qs-m-grp" class="form-control">
+              <option value="other_doc">4. Hồ sơ khác (Phân bổ chi phí, Tiện ích, CV...)</option>
+              <option value="cdt_ipc">1. Hồ sơ thanh toán với CĐT</option>
+              <option value="ntp_check">2. Kiểm tra HS TT nhà thầu phụ</option>
+              <option value="ntp_confirm">3. Xác nhận HS TT nhà thầu phụ</option>
+            </select>
+          </label>
+          <label>Mã hồ sơ / Số hiệu<input type="text" id="qs-m-code" class="form-control" placeholder="VD: Phân bổ T12, CV-01..."></label>
+          <label>Nội dung công việc<input type="text" id="qs-m-action" class="form-control" placeholder="VD: Lập bảng phân bổ chi phí tiện ích tháng 12"></label>
+          <label>Ghi chú<textarea id="qs-m-note" rows="2" class="form-control"></textarea></label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+          <button type="button" class="button button-outline button-sm" id="qs-m-cancel">Hủy</button>
+          <button type="button" class="button button-primary button-sm" id="qs-m-save">Lưu nhật ký</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.querySelector('#qs-m-cancel')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#qs-m-save')?.addEventListener('click', () => {
+      const grpSel = modal.querySelector('#qs-m-grp');
+      const entry = {
+        id: `manual-${Date.now()}`,
+        date: modal.querySelector('#qs-m-date')?.value || todayIso(),
+        kpiGroup: grpSel?.value || 'other_doc',
+        kpiLabel: grpSel?.options?.[grpSel.selectedIndex]?.text || 'Hồ sơ khác',
+        docCode: modal.querySelector('#qs-m-code')?.value || 'Ghi tay',
+        action: modal.querySelector('#qs-m-action')?.value || 'Xử lý hồ sơ',
+        note: modal.querySelector('#qs-m-note')?.value || '',
+      };
+      const list = loadManualLogs();
+      list.push(entry);
+      saveManualLogs(list);
+      modal.remove();
+      rerender();
+    });
+  });
+
+  container.querySelector('#btn-qs-sync-kpi')?.addEventListener('click', () => {
+    const offMgr = window.officeManager;
+    if (!offMgr?.data?.kpiV2) {
+      mgr.showToast?.('Vui lòng mở mục Văn phòng -> KPI Mẫu 2027 ít nhất 1 lần trước khi đồng bộ.', 'warning');
+      return;
+    }
+    const ym = st.periodMode === 'month' ? st.month : rangeFrom.slice(0, 7);
+    const periodObj = offMgr.data.kpiV2.monthPeriods?.[ym];
+    if (!periodObj) {
+      mgr.showToast?.(`Chưa tạo kỳ KPI Tháng ${ym} ở mục Văn phòng -> KPI Mẫu 2027.`, 'warning');
+      return;
+    }
+    const emps = offMgr.getEmployeesForMonth(ym);
+    const qsEmp = emps.find((e) => normStr(e.role).includes('qs')) || emps[0];
+    if (!qsEmp || !periodObj.personalForms?.[qsEmp.id]) {
+      mgr.showToast?.('Không tìm thấy phiếu KPI của cán bộ QS trong kỳ này.', 'warning');
+      return;
+    }
+    const form = periodObj.personalForms[qsEmp.id];
+    let updated = 0;
+    (form.items || []).forEach((it) => {
+      const t = normStr(it.title);
+      if (t.includes('thanh toan') && t.includes('cdt')) { it.actual = summary.cdtIpc; updated++; }
+      else if (t.includes('kiem tra') && t.includes('nha thau phu')) { it.actual = summary.ntpCheck; updated++; }
+      else if (t.includes('xac nhan') && t.includes('nha thau phu')) { it.actual = summary.ntpConfirm; updated++; }
+      else if (t.includes('ho so khac')) { it.actual = summary.otherDoc; updated++; }
+    });
+    form.submitted = true;
+    offMgr.saveLocal();
+    mgr.showToast?.(`Đã cập nhật ${updated} chỉ tiêu KPI từ Nhật ký QS vào phiếu của ${qsEmp.name} (Tháng ${ym})!`, 'success');
+  });
+
+  container.querySelector('#btn-qs-export-xlsx')?.addEventListener('click', async () => {
+    if (!window.ExcelJS) {
+      mgr.showToast?.('Thư viện ExcelJS chưa sẵn sàng.', 'error');
+      return;
+    }
+    const wb = new window.ExcelJS.Workbook();
+    const thin = { style: 'thin', color: { argb: 'FF334155' } };
+    const borderAll = { top: thin, left: thin, bottom: thin, right: thin };
+    const fillHdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDEEBF7' } };
+
+    const ws1 = wb.addWorksheet('Tổng hợp Tuần & Tháng');
+    ws1.columns = [{ width: 22 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }];
+    ws1.mergeCells('A1:G1');
+    ws1.getCell('A1').value = `TỔNG HỢP NHẬT KÝ HỒ SƠ QS (${periodTitle})`;
+    ws1.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws1.getCell('A1').alignment = { horizontal: 'center' };
+    const rH1 = ws1.addRow(['Tuần', 'HS TT với CĐT', 'KT HS TT NTP', 'XN HS TT NTP', 'Hồ sơ khác', 'HĐ / Phụ lục', 'Đợt Giải ngân']);
+    rH1.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', wrapText: true }; });
+    weekBuckets.forEach((wbk) => {
+      const r = ws1.addRow([wbk.label, wbk.cdtIpc, wbk.ntpCheck, wbk.ntpConfirm, wbk.otherDoc, wbk.extraContract, wbk.extraPayment]);
+      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
+    });
+    const rTot = ws1.addRow([`Tổng (${periodTitle})`, summary.cdtIpc, summary.ntpCheck, summary.ntpConfirm, summary.otherDoc, summary.extraContract, summary.extraPayment]);
+    rTot.eachCell((c, col) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
+
+    const ws2 = wb.addWorksheet('Nhật ký chi tiết');
+    ws2.columns = [{ width: 13 }, { width: 26 }, { width: 22 }, { width: 28 }, { width: 32 }, { width: 28 }];
+    const rH2 = ws2.addRow(['Ngày', 'Nhóm KPI', 'Mã HS / Số HĐ', 'Đối tác', 'Nội dung công việc', 'Ghi chú']);
+    rH2.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center' }; });
+    filteredRows.forEach((ev) => {
+      const r = ws2.addRow([fmtVN(ev.date), ev.kpiLabel, ev.docCode, ev.partner, ev.action, ev.note]);
+      r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 ? 'center' : 'left', wrapText: true }; });
+    });
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Nhat_ky_QS_${rangeFrom}_${rangeTo}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}

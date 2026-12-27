@@ -450,6 +450,7 @@ export class ContractsManager {
     const contractsPane = document.getElementById('cpms-tab-contracts');
     const disbursementsPane = document.getElementById('cpms-tab-disbursements');
     const reminderPane = document.getElementById('cpms-tab-reminder');
+    const qslogPane = document.getElementById('cpms-tab-qslog');
     const projectInfoBar = document.getElementById('project-info-bar');
 
     if (!ready) {
@@ -458,6 +459,7 @@ export class ContractsManager {
       contractsPane?.classList.add('hidden');
       disbursementsPane?.classList.add('hidden');
       reminderPane?.classList.add('hidden');
+      qslogPane?.classList.add('hidden');
       if (projectInfoBar) projectInfoBar.style.display = 'none';
 
       // Hiển thị khung Empty State

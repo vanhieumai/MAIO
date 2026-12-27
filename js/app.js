@@ -6,11 +6,14 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=31.3';
+import { contractsManager } from './modules/cpms/contracts.js?v=31.4';
+import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=1.0';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.6';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.8';
 import { libraryManager } from './modules/qaqc/library.js?v=7.3';
+
+window.officeManager = officeManager;
 
 class App {
   constructor() {
@@ -704,7 +707,7 @@ class App {
     }
 
     // Ẩn/hiện các tab pane trong CPMS khi dự án đã sẵn sàng
-    const panes = ['overview', 'contracts', 'disbursements', 'reminder'];
+    const panes = ['overview', 'contracts', 'disbursements', 'reminder', 'qslog'];
     panes.forEach((p) => {
       const paneEl = document.getElementById(`cpms-tab-${p}`);
       if (p === this.currentCpmsTab) {
@@ -726,6 +729,8 @@ class App {
       contractsManager.loadData().then(() => contractsManager.renderDisbursementsTab());
     } else if (this.currentCpmsTab === 'reminder') {
       contractsManager.loadData().then(() => contractsManager.renderRemindersTab());
+    } else if (this.currentCpmsTab === 'qslog') {
+      contractsManager.loadData().then(() => renderQsWorkLogTab(contractsManager, document.getElementById('qslog-container')));
     }
   }
 

@@ -159,6 +159,9 @@
           <button class="cpms-subtab-btn" data-cpms-tab="reminder" id="tab-btn-reminder">
             <i class="fa-solid fa-bell"></i> Reminder <span class="badge-reminder-count" id="reminder-tab-badge">0</span>
           </button>
+          <button class="cpms-subtab-btn" data-cpms-tab="qslog" id="tab-btn-qslog">
+            <i class="fa-solid fa-clipboard-list"></i> Nhật ký QS
+          </button>
           <div class="subnav-right-actions">
             <button type="button" id="btn-toggle-top-controls" class="btn-theme-toggle btn-top-controls-toggle" title="Ẩn / Hiện thanh dự án, bảng tổng hợp và bộ lọc">
               <i id="top-controls-toggle-icon" class="fa-solid fa-eye-slash"></i>
@@ -486,6 +489,11 @@
             <!-- Render tự động bởi contracts.js: renderRemindersTab() -->
           </div>
         </div>
+
+        <!-- SUB-TAB 5: NHẬT KÝ LÀM VIỆC HỒ SƠ QS & THỐNG KÊ KPI -->
+        <div id="cpms-tab-qslog" class="cpms-tab-pane hidden">
+          <div id="qslog-container" style="padding: 4px 0;"></div>
+        </div>
       </div>
 
       <!-- 2B. PHÂN HỆ QUẢN LÝ CHẤT LƯỢNG (SỔ HSCL) -->
@@ -742,6 +750,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=63.7"></script>
+  <script type="module" src="js/app.js?v=63.8"></script>
 </body>
 </html>
