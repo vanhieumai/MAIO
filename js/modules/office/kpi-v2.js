@@ -2454,7 +2454,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     .pdf-page th, .pdf-page td { border-right: 1px solid #475569; border-bottom: 1px solid #475569; padding: 3px 4px; vertical-align: middle; word-break: break-word; white-space: normal; }
     .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
     .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 9.2pt; padding: 3.5px 5px; }
-    .pdf-page table.kv2-sum-tbl { width: 54%; margin-top: 0; border-top: none; }
+    .pdf-page table.kv2-sum-tbl { width: 50%; margin-top: 0; border-top: none; }
   `;
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
@@ -2622,7 +2622,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         </tbody>
       </table>
       <table class="kv2-sum-tbl" style="font-size:8.6pt; table-layout:fixed;">
-        <colgroup><col style="width:62%;"><col style="width:16%;"><col style="width:22%;"></colgroup>
+        <colgroup><col style="width:60%;"><col style="width:18%;"><col style="width:22%;"></colgroup>
         <tbody>
           <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td style="text-align:center; font-style:italic; color:#64748b;">${st.isWeightValid ? 'Đủ 100%' : 'Phải đảm bảo 100%'}</td></tr>
           <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${st.completionScore.toFixed(2)}</td><td></td></tr>
@@ -2641,10 +2641,10 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         <thead>
           <tr class="pdf-sec-row"><td colspan="12">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</td></tr>
           <tr>
-            <th style="width:28px;">STT</th><th style="width:22%;">Công việc / chỉ tiêu</th><th style="width:42px;">Loại</th><th style="width:52px;">ĐVT</th>
-            <th style="width:54px;">Kế hoạch</th><th style="width:54px;">Thực hiện</th><th style="width:50px;">Trọng số</th>
-            <th style="width:54px;">% hoàn thành</th><th style="width:48px;">Điểm</th><th style="width:46px;">Trễ hạn</th>
-            <th style="width:66px;">File đính kèm (nếu có)</th><th>Ghi chú / nguyên nhân chưa đạt</th>
+            <th style="width:3%;">STT</th><th style="width:27%;">Công việc / chỉ tiêu</th><th style="width:4.5%;">Loại</th><th style="width:5.5%;">ĐVT</th>
+            <th style="width:6%;">Kế hoạch</th><th style="width:6%;">Thực hiện</th><th style="width:5.5%;">Trọng số</th>
+            <th style="width:6%;">% hoàn thành</th><th style="width:5.5%;">Điểm</th><th style="width:5%;">Trễ hạn</th>
+            <th style="width:7.5%;">File đính kèm (nếu có)</th><th style="width:18.5%;">Ghi chú / nguyên nhân chưa đạt</th>
           </tr>
         </thead>
         <tbody>
@@ -2689,9 +2689,9 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     const sec3TitleRowHtml = `<tr class="pdf-sec-row"><td colspan="9">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)</td></tr>`;
     const sec3ColHeadHtml = `
       <tr>
-        <th style="width:28px;">STT</th><th style="width:24%;">Công việc / chỉ tiêu</th><th style="width:42px;">Loại</th><th style="width:54px;">ĐVT</th>
-        <th style="width:56px;">Kế hoạch</th><th style="width:60px;">Trọng số dự kiến</th><th style="width:76px;">Thời hạn hoàn thành</th>
-        <th style="width:84px;">Người giao / phối hợp</th><th>Ghi chú</th>
+        <th style="width:3%;">STT</th><th style="width:27%;">Công việc / chỉ tiêu</th><th style="width:4.5%;">Loại</th><th style="width:5.5%;">ĐVT</th>
+        <th style="width:6%;">Kế hoạch</th><th style="width:6.5%;">Trọng số dự kiến</th><th style="width:9.5%;">Thời hạn hoàn thành</th>
+        <th style="width:11%;">Người giao / phối hợp</th><th style="width:27%;">Ghi chú</th>
       </tr>
     `;
     const sec3HeadHtml = `<thead>${sec3TitleRowHtml}${sec3ColHeadHtml}</thead>`;
