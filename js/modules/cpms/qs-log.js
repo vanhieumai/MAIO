@@ -112,33 +112,44 @@ export function collectQsWorkEvents(mgr) {
 
   documents.forEach((doc) => {
     const ctr = contractMap.get(doc.contract_id);
-    const group = String(doc.group || ctr?.group || 'B').toUpperCase();
-    const dtype = String(doc.type || '').toUpperCase();
-    const docCode = doc.doc_number || doc.name || doc.id || 'Hồ sơ';
+    const group = String(ctr?.group || doc.group || 'B').toUpperCase();
+    const docCode = doc.doc_no || doc.title || doc.name || doc.doc_number || doc.id || 'Hồ sơ';
+    let dtype = String(doc.category || doc.doc_type || doc.type || '').toUpperCase().trim();
+    if (!dtype) {
+      const codeUp = String(docCode).toUpperCase();
+      if (codeUp.includes('IPC')) dtype = 'IPC';
+      else if (codeUp.includes('.FS') || codeUp.includes('FS-')) dtype = 'FS';
+      else if (codeUp.includes('.CON') || codeUp.includes('CON-')) dtype = 'CON';
+      else if (codeUp.includes('.APP') || codeUp.includes('APP-')) dtype = 'APP';
+      else if (codeUp.includes('.CV') || codeUp.includes('CV-')) dtype = 'CV';
+      else if (codeUp.includes('.NOTE') || codeUp.includes('NOTE-')) dtype = 'NOTE';
+    }
+    // Bỏ qua CON và APP vì chỉ là dữ liệu thông tin lưu hợp đồng
+    if (dtype === 'CON' || dtype === 'APP') return;
+
     const partner = ctr?.company_b || ctr?.party_b || doc.partner || '';
     const contractNo = ctr?.contract_no || doc.contract_no || '';
-    const isPaymentDoc = dtype === 'IPC';
+    const isPaymentDoc = dtype === 'IPC' || dtype === 'FS';
 
     const classifyDocAction = (kind) => {
-      if (group === 'A' && (dtype === 'IPC' || dtype === 'FS')) {
-        return { kpiGroup: 'cdt_ipc', kpiLabel: 'HS thanh toán với CĐT' };
+      if (group === 'A') {
+        if (isPaymentDoc) return { kpiGroup: 'cdt_ipc', kpiLabel: 'HS thanh toán với CĐT (Nhóm A)' };
+        return { kpiGroup: 'other_doc', kpiLabel: `Hồ sơ khác - CĐT (${dtype || 'Khác'})` };
       }
-      if (group !== 'A' && isPaymentDoc) {
+      if (isPaymentDoc) {
         if (kind === 'confirm') {
-          return { kpiGroup: 'ntp_confirm', kpiLabel: 'Xác nhận HS TT nhà thầu phụ' };
+          return { kpiGroup: 'ntp_confirm', kpiLabel: 'Xác nhận HS TT NTP (Nhóm B)' };
         }
-        return { kpiGroup: 'ntp_check', kpiLabel: 'Kiểm tra HS TT nhà thầu phụ' };
+        return { kpiGroup: 'ntp_check', kpiLabel: 'Kiểm tra HS TT NTP (Nhóm B)' };
       }
       return { kpiGroup: 'other_doc', kpiLabel: `Hồ sơ khác (${dtype || 'Khác'})` };
     };
 
     const hist = Array.isArray(doc.process_history) ? doc.process_history : [];
-    const loggedDates = new Set();
 
     hist.forEach((h) => {
       const iso = toIsoDate(h.timestamp);
       if (!iso) return;
-      loggedDates.add(`${iso}_${h.key}`);
       const kind = confirmKeys.has(h.key) ? 'confirm' : (checkKeys.has(h.key) ? 'check' : 'check');
       const cls = classifyDocAction(kind);
       events.push({
@@ -162,7 +173,8 @@ export function collectQsWorkEvents(mgr) {
     });
 
     // Bổ sung từ các mốc ngày chuẩn của hồ sơ nếu chưa có history cùng ngày
-    const rDate = toIsoDate(doc.received_date);
+    const rawRcv = typeof mgr?.getDocReceivedDate === 'function' ? mgr.getDocReceivedDate(doc, ctr) : (doc.received_date || doc.processed_date);
+    const rDate = toIsoDate(rawRcv);
     if (rDate && !hist.some((h) => toIsoDate(h.timestamp) === rDate && checkKeys.has(h.key))) {
       const cls = classifyDocAction('check');
       events.push({
@@ -185,7 +197,9 @@ export function collectQsWorkEvents(mgr) {
       });
     }
 
-    const doneDate = toIsoDate(doc.completed_date || doc.processed_date);
+    const stLower = String(doc.status || '').toLowerCase();
+    const isDoneStatus = stLower === 'approved' || stLower === 'completed' || stLower === 'done';
+    const doneDate = toIsoDate(doc.completed_date || (isDoneStatus ? doc.processed_date : ''));
     if (doneDate && !hist.some((h) => toIsoDate(h.timestamp) === doneDate && confirmKeys.has(h.key))) {
       const cls = classifyDocAction('confirm');
       events.push({
@@ -200,36 +214,13 @@ export function collectQsWorkEvents(mgr) {
         group,
         contractNo,
         partner,
-        action: doc.completed_date ? 'Hoàn thành / Xác nhận hồ sơ' : 'Đã xử lý / Trình duyệt',
+        action: 'Hoàn thành / Xác nhận hồ sơ',
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
         status: doc.status || '',
         note: doc.note || '',
       });
     }
-  });
-
-  // Hợp đồng mới ký / xử lý trong kỳ (công việc dễ bị sót)
-  contracts.forEach((c) => {
-    const cDate = toIsoDate(c.sign_date || c.contract_date || c.created_at);
-    if (!cDate) return;
-    events.push({
-      id: `ctr-${c.id}-${cDate}`,
-      date: cDate,
-      time: '',
-      source: 'contract',
-      contractId: c.id,
-      docCode: c.contract_no || c.name || c.id,
-      docType: c.parent_id ? 'ADD' : 'CON',
-      group: String(c.group || 'B').toUpperCase(),
-      contractNo: c.contract_no || '',
-      partner: c.company_b || '',
-      action: c.parent_id ? 'Lập / Ký Phụ lục hợp đồng' : 'Lập / Ký Hợp đồng',
-      kpiGroup: 'extra_contract',
-      kpiLabel: 'Hợp đồng & Phụ lục (Gợi ý KPI)',
-      status: c.status || '',
-      note: c.scope || '',
-    });
   });
 
   // Đợt thanh toán / Giải ngân (công việc dễ bị sót)
