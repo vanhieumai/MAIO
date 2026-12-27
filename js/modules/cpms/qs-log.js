@@ -178,12 +178,17 @@ export function collectQsWorkEvents(mgr) {
     const hardHistDates = hist.filter((h) => h.key === 'hard_received').map((h) => toIsoDate(h.timestamp)).filter(Boolean).sort();
     const softDate = softHistDates[0] || '';
     const hardDate = hardHistDates[0] || '';
-    const detailProcessedDate = toIsoDate(doc.processed_date) || toIsoDate(typeof mgr?.getDocReceivedDate === 'function' ? mgr.getDocReceivedDate(doc, ctr) : doc.received_date);
-    // Nếu lịch sử không có ngày nhận bản cứng -> mặc định ngày tiếp nhận là ngày xử lý hồ sơ trong chi tiết hồ sơ
+    const detailProcessedDate = toIsoDate(typeof mgr?.getDocReceivedDate === 'function' ? mgr.getDocReceivedDate(doc, ctr) : (doc.received_date || doc.start_date)) || toIsoDate(doc.processed_date);
+    // Nếu lịch sử không có ngày nhận bản cứng -> mặc định ngày tiếp nhận là ngày nhận / xử lý hồ sơ trong chi tiết hồ sơ
     const actualReceiveDate = hardDate || detailProcessedDate || '';
-    const stLower = String(doc.status || '').toLowerCase();
-    const isDoneStatus = stLower === 'approved' || stLower === 'completed' || stLower === 'done';
-    const doneDate = toIsoDate(doc.completed_date || (isDoneStatus ? doc.processed_date : ''));
+    const stLower = String(doc.status || '').trim().toLowerCase();
+    const isDoneStatus = typeof mgr?.isDocCompleted === 'function'
+      ? mgr.isDocCompleted(doc)
+      : ['approved', 'completed', 'done', 'hoàn thành', 'phê duyệt', 'chấp thuận', 'closed', 'accepted'].includes(stLower);
+    const rawCompleted = isDoneStatus
+      ? (typeof mgr?.getDocCompletedDate === 'function' ? mgr.getDocCompletedDate(doc, ctr) : (doc.return_date || doc.due_date || doc.completed_date || doc.processed_date))
+      : doc.completed_date;
+    const doneDate = (isDoneStatus || doc.completed_date) ? toIsoDate(rawCompleted || doc.completed_date || doc.return_date || doc.due_date || doc.processed_date) : '';
 
     hist.forEach((h) => {
       const iso = toIsoDate(h.timestamp);
