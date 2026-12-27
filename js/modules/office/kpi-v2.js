@@ -2469,6 +2469,8 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     </colgroup>
   `;
 
+  const fmtNumVN = (v, dec = 2) => (Number(v) || 0).toLocaleString('vi-VN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
   const buildSummaryPageHtml = () => {
     const submittedCnt = employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).isSubmitted).length;
     const notSubCnt = employees.length - submittedCnt;
@@ -2536,7 +2538,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
                   <td>${escapeHtml(emp.role || '')}</td>
                   <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
                   <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
-                  <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? st.officialScore.toFixed(2) : ''}</td>
+                  <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? fmtNumVN(st.officialScore, 2) : ''}</td>
                   <td style="text-align:center;">${escapeHtml(st.grade)}</td>
                   <td style="text-align:center;">${st.lateCount}</td>
                   <td>${escapeHtml(form.deptHeadNote || '')}</td>
@@ -2550,7 +2552,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             <tr class="pdf-sec-row"><td colspan="6">II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN</td></tr>
             <tr><td colspan="4">Tổng số nhân sự trong Bộ phận được đánh giá:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${employees.length}</td></tr>
             <tr><td colspan="4">Số người chưa nộp:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${notSubCnt}</td></tr>
-            <tr><td colspan="4">Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${submittedCnt > 0 ? avgDept.toFixed(2) : ''}</td></tr>
+            <tr><td colspan="4">Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${submittedCnt > 0 ? fmtNumVN(avgDept, 2) : ''}</td></tr>
             <tr><td colspan="4">Xếp loại chung của Bộ phận:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${escapeHtml(deptGrade)}</td></tr>
             <tr><td colspan="4">Tổng số lượt công việc tồn / chậm tiến độ:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${totalLate}</td></tr>
             <tr class="pdf-hdr"><td>AA (95-100)</td><td>A (80-94)</td><td>B (70-79)</td><td>C (50-69)</td><td>D (&lt;50)</td><td>Chưa nộp</td></tr>
@@ -2633,13 +2635,13 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         <colgroup><col style="width:54.41%;"><col style="width:14.71%;"><col style="width:30.88%;"></colgroup>
         <tbody>
           <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td></td></tr>
-          <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${st.completionScore.toFixed(2)}</td><td></td></tr>
+          <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${fmtNumVN(st.completionScore, 2)}</td><td></td></tr>
           <tr><td>Số việc trễ hạn (−2 điểm/việc, chọn "Có" ở cột Trễ hạn)</td><td style="text-align:center;">${st.lateCount}</td><td></td></tr>
           <tr><td>Số lỗi chưa đạt yêu cầu (−5 điểm/lỗi)</td><td style="text-align:center; background:#f9dca4;">${st.errorsCount}</td><td></td></tr>
           <tr><td>Số lần vắng giao ban không lý do (−2 điểm/lần)</td><td style="text-align:center; background:#f9dca4;">${st.absentCount}</td><td></td></tr>
-          <tr><td>Điểm theo công thức</td><td style="text-align:center;">${st.formulaScore.toFixed(2)}</td><td></td></tr>
-          <tr><td>Quản lý điều chỉnh (tối đa ±10 điểm)</td><td style="text-align:center; background:#f9dca4;">${st.managerAdj.toFixed(2)}</td><td style="text-align:center; background:#f9dca4;">${escapeHtml(form.managerAdjReason || '')}</td></tr>
-          <tr style="background:#bdd7ee; color:#dc2626; font-weight:bold;"><td>ĐIỂM CHÍNH THỨC / XẾP LOẠI</td><td style="text-align:center;">${st.officialScore.toFixed(2)}</td><td style="text-align:center;">${escapeHtml(st.grade)}</td></tr>
+          <tr><td>Điểm theo công thức</td><td style="text-align:center;">${fmtNumVN(st.formulaScore, 2)}</td><td></td></tr>
+          <tr><td>Quản lý điều chỉnh (tối đa ±10 điểm)</td><td style="text-align:center; background:#f9dca4;">${fmtNumVN(st.managerAdj, 2)}</td><td style="text-align:center; background:#f9dca4;">${escapeHtml(form.managerAdjReason || '')}</td></tr>
+          <tr style="background:#bdd7ee; color:#dc2626; font-weight:bold;"><td>ĐIỂM CHÍNH THỨC / XẾP LOẠI</td><td style="text-align:center;">${fmtNumVN(st.officialScore, 2)}</td><td style="text-align:center;">${escapeHtml(st.grade)}</td></tr>
         </tbody>
       </table>
     `;
@@ -2663,11 +2665,11 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               <td>${escapeHtml(r.title || '')}</td>
               <td style="text-align:center;">${escapeHtml(r.category || 'Chính')}</td>
               <td style="text-align:center;">${escapeHtml(r.unit || '')}</td>
-              <td style="text-align:center;">${(Number(r.plan) || 0).toFixed(2)}</td>
-              <td style="text-align:center;">${(Number(r.actual) || 0).toFixed(2)}</td>
+              <td style="text-align:center;">${fmtNumVN(r.plan, 2)}</td>
+              <td style="text-align:center;">${fmtNumVN(r.actual, 2)}</td>
               <td style="text-align:center;">${Number(r.weight) || 0}%</td>
-              <td style="text-align:center;">${(r.pct || 0).toFixed(1)}%</td>
-              <td style="text-align:center; font-weight:bold;">${(r.score || 0).toFixed(2)}</td>
+              <td style="text-align:center;">${fmtNumVN(r.pct, 1)}%</td>
+              <td style="text-align:center; font-weight:bold;">${fmtNumVN(r.score, 2)}</td>
               <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
               <td>${escapeHtml(r.attachment || '')}</td>
               <td style="white-space:pre-line;">${escapeHtml(r.note || '')}</td>
@@ -2675,7 +2677,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
           `).join('')}
           <tr class="pdf-hdr">
             <td colspan="6">Cộng</td>
-            <td>${st.totalWeight}%</td><td></td><td>${st.completionScore.toFixed(2)}</td><td>${st.lateCount}</td><td colspan="2"></td>
+            <td>${st.totalWeight}%</td><td></td><td>${fmtNumVN(st.completionScore, 2)}</td><td>${st.lateCount}</td><td colspan="2"></td>
           </tr>
         </tbody>
       </table>
@@ -2712,7 +2714,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         <td>${escapeHtml(np.title || '')}</td>
         <td style="text-align:center;">${escapeHtml(np.category || 'Chính')}</td>
         <td style="text-align:center;">${escapeHtml(np.unit || '')}</td>
-        <td style="text-align:center;">${(Number(np.plan) || 0).toFixed(2)}</td>
+        <td style="text-align:center;">${fmtNumVN(np.plan, 2)}</td>
         <td style="text-align:center;">${Number(np.weight) || 0}%</td>
         <td colspan="2" style="text-align:center;">${escapeHtml(formatExcelDateVN(np.deadline))}</td>
         <td colspan="2" style="text-align:center;">${escapeHtml(np.assigner || '')}</td>
