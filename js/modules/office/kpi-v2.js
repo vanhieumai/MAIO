@@ -2459,6 +2459,13 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
   const logoHtml = companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:36px; max-width:125px; object-fit:contain;">` : '';
+  const col12Group = `
+    <colgroup>
+      <col style="width:3.25%;"><col style="width:20.78%;"><col style="width:6.49%;"><col style="width:7.14%;">
+      <col style="width:6.49%;"><col style="width:6.49%;"><col style="width:6.49%;"><col style="width:7.14%;">
+      <col style="width:5.84%;"><col style="width:6.49%;"><col style="width:9.09%;"><col style="width:14.29%;">
+    </colgroup>
+  `;
 
   const buildSummaryPageHtml = () => {
     const submittedCnt = employees.filter((e) => computeKpiV2FormStats(periodObj.personalForms[e.id]).isSubmitted).length;
@@ -2584,14 +2591,6 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     const itemRows = st.computedRows.length > 0 ? st.computedRows : [{ title: '', category: 'Chính', unit: '', plan: 0, actual: 0, weight: 0, pct: 0, score: 0, late: 'Không', attachment: '', note: '' }];
     const issueRows = Array.isArray(form.issues) && form.issues.length > 0 ? form.issues : [{ issue: '', cause: '', proposal: '' }];
     const nextRows = Array.isArray(form.nextPlan) && form.nextPlan.length > 0 ? form.nextPlan : [{ title: '', category: 'Chính', unit: '', plan: 0, weight: 0, deadline: '', assigner: '', note: '' }];
-
-    const col12Group = `
-      <colgroup>
-        <col style="width:3.25%;"><col style="width:20.78%;"><col style="width:6.49%;"><col style="width:7.14%;">
-        <col style="width:6.49%;"><col style="width:6.49%;"><col style="width:6.49%;"><col style="width:7.14%;">
-        <col style="width:5.84%;"><col style="width:6.49%;"><col style="width:9.09%;"><col style="width:14.29%;">
-      </colgroup>
-    `;
 
     const headerTopHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center;">
