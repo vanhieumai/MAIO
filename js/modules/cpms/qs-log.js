@@ -207,6 +207,7 @@ export function collectQsWorkEvents(mgr) {
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
         isDoneEvent: false,
+        isReminderDone: isDoneStatus,
         softDate,
         hardDate,
         actualReceiveDate,
@@ -236,6 +237,7 @@ export function collectQsWorkEvents(mgr) {
         kpiGroup: cls.kpiGroup,
         kpiLabel: cls.kpiLabel,
         isDoneEvent: false,
+        isReminderDone: isDoneStatus,
         softDate,
         hardDate,
         actualReceiveDate,
@@ -304,7 +306,7 @@ export function collectQsWorkEvents(mgr) {
 
 function isCompletedEvent(ev) {
   if (!ev) return false;
-  if (ev.isDoneEvent) return true;
+  if (ev.isDoneEvent || ev.isReminderDone) return true;
   if (String(ev.id || '').startsWith('doc-done-')) return true;
   return false;
 }
