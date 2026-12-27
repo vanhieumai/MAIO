@@ -6190,9 +6190,14 @@ export class ContractsManager {
         });
         if (ok) {
           await db.delete('documents', docId);
+          if (this.selectedReminderDocId === docId) this.selectedReminderDocId = null;
           await this.loadData();
-          await this.syncToLocalFile();
+          this.updateReminderBadge();
+          this.renderReminders();
+          this.renderOverview();
+          window.app?.renderGlobalTodoPanel?.();
           this.refreshContractDetailIfOpen(contract.id);
+          await this.syncToLocalFile().catch(() => {});
         }
       });
     });
@@ -9234,16 +9239,22 @@ export class ContractsManager {
       });
       if (!ok) return;
       await db.delete('documents', editDoc.id);
-      await this.loadData();
-      await this.syncToLocalFile();
-      this.updateReminderBadge();
+      if (this.selectedReminderDocId === editDoc.id) this.selectedReminderDocId = null;
       closeSubModal();
-      this.refreshContractDetailIfOpen(targetContract.id, () => {
-        setTimeout(() => {
-          document.querySelector('.modal-tab-btn[data-target="m-tab-docs"]')?.click();
-        }, 60);
-      });
+      await this.loadData();
+      this.updateReminderBadge();
+      this.renderReminders();
+      this.renderOverview();
+      window.app?.renderGlobalTodoPanel?.();
+      if (targetContract?.id) {
+        this.refreshContractDetailIfOpen(targetContract.id, () => {
+          setTimeout(() => {
+            document.querySelector('.modal-tab-btn[data-target="m-tab-docs"]')?.click();
+          }, 60);
+        });
+      }
       this.showLocalSaveStatus(`Đã xóa hồ sơ "${editDoc.doc_no || editDoc.id}"!`);
+      this.syncToLocalFile().catch(() => {});
     });
 
     // Nút Hoán đổi Bên gửi <=> Bên nhận
