@@ -620,13 +620,13 @@ export function renderQsWorkLogTab(mgr, container) {
           <div style="font-weight:700; font-size:0.86rem; color:var(--primary);">
             <i class="fa-solid fa-clock-rotate-left"></i> Nhật ký xử lý hồ sơ chi tiết (${filteredRows.length} hồ sơ)
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <select id="sel-qs-grp-filter" style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem;">
-              <option value="all" ${st.groupFilter === 'all' ? 'selected' : ''}>Tất cả nhóm việc</option>
-              <option value="cdt_ipc" ${st.groupFilter === 'cdt_ipc' ? 'selected' : ''}>1. HS thanh toán với CĐT (Nhóm A)</option>
-              <option value="ntp_check" ${st.groupFilter === 'ntp_check' ? 'selected' : ''}>2. HS thanh toán NTP (Nhóm B)</option>
-              <option value="other_doc" ${st.groupFilter === 'other_doc' ? 'selected' : ''}>3. Hồ sơ khác</option>
-            </select>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <div style="display:inline-flex; flex-wrap:wrap; background:var(--bg-card-subtle); padding:3px; border-radius:8px; border:1px solid var(--border-color); gap:4px;">
+              <button type="button" class="button button-sm ${st.groupFilter === 'all' ? 'button-primary' : 'button-outline'}" data-qs-grp="all" style="border:none;">Tất cả (${summary.totalStats.received})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'cdt_ipc' ? 'button-primary' : 'button-outline'}" data-qs-grp="cdt_ipc" style="border:none;">HS TT nhóm A (${summary.cdtStats.received})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'ntp_check' ? 'button-primary' : 'button-outline'}" data-qs-grp="ntp_check" style="border:none;">HS TT nhóm B (${summary.ntpStats.received})</button>
+              <button type="button" class="button button-sm ${st.groupFilter === 'other_doc' ? 'button-primary' : 'button-outline'}" data-qs-grp="other_doc" style="border:none;">HS khác (${summary.otherStats.received})</button>
+            </div>
             <input type="text" id="inp-qs-search" value="${esc(st.search)}" placeholder="Tìm mã HS, đối tác..." style="padding:4px 8px; border:1px solid var(--border-color); border-radius:6px; font-size:0.78rem; width:190px;">
           </div>
         </div>
@@ -725,9 +725,11 @@ export function renderQsWorkLogTab(mgr, container) {
     rerender();
   });
 
-  container.querySelector('#sel-qs-grp-filter')?.addEventListener('change', (e) => {
-    st.groupFilter = e.target.value;
-    rerender();
+  container.querySelectorAll('[data-qs-grp]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      st.groupFilter = btn.getAttribute('data-qs-grp') || 'all';
+      rerender();
+    });
   });
   container.querySelector('#inp-qs-search')?.addEventListener('input', (e) => {
     st.search = e.target.value;
