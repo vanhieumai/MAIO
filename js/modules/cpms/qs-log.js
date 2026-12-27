@@ -466,6 +466,16 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     .map((d) => formatCompletedPaymentSummaryItem(d, true))
     .sort(sortNatural);
 
+  const voDoneList = otherList.filter((d) => d.isCompleted && d.docType === 'VO');
+  const voDoneByGroup = {
+    A: voDoneList.filter((d) => d.group === 'A').length,
+    B: voDoneList.filter((d) => d.group !== 'A').length,
+    total: voDoneList.length,
+  };
+  const voDoneLabels = voDoneList
+    .map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A'))
+    .sort(sortNatural);
+
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
   const voCount = new Set(inRange.filter((e) => e.docType === 'VO').map((e) => e.docId || e.docCode)).size;
 
@@ -481,6 +491,8 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     ntpDoneByType,
     ntpDoneCount: ntpDoneList.length,
     ntpDoneLabels,
+    voDoneByGroup,
+    voDoneLabels,
     totalDocs: totalStats.received,
     processingDocs: totalStats.remaining,
     completedDocs: totalStats.completed,
@@ -649,6 +661,20 @@ export function renderQsWorkLogTab(mgr, container) {
         </div>
         <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(8,145,178,0.3); line-height:1.45;">
           ${summary.ntpDoneLabels.length ? esc(summary.ntpDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm B hoàn thành trong kỳ.</span>'}
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
+          <div style="font-size:0.82rem; font-weight:700; color:#b45309;">
+            <i class="fa-solid fa-circle-check"></i> Hồ sơ phát sinh (VO) đã hoàn thành: <strong>${summary.voDoneByGroup.total} bộ</strong>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
+            <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Nhóm A: <strong>${summary.voDoneByGroup.A}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Nhóm B: <strong>${summary.voDoneByGroup.B}</strong></span>
+            ${summary.voDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.voDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách VO"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+          </div>
+        </div>
+        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(217,119,6,0.35); line-height:1.45;">
+          ${summary.voDoneLabels.length ? esc(summary.voDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ VO hoàn thành trong kỳ.</span>'}
         </div>
       </div>
 
@@ -1028,6 +1054,10 @@ export function renderQsWorkLogTab(mgr, container) {
     ws1.mergeCells(`A${rNtp.number}:M${rNtp.number}`);
     rNtp.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
     rNtp.getCell(1).alignment = { wrapText: true };
+    const rVo = ws1.addRow([`HS phát sinh (VO) đã hoàn thành (${summary.voDoneByGroup.total} bộ - Nhóm A: ${summary.voDoneByGroup.A} | Nhóm B: ${summary.voDoneByGroup.B}): ${summary.voDoneLabels.join('; ') || 'Không có'}`]);
+    ws1.mergeCells(`A${rVo.number}:M${rVo.number}`);
+    rVo.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+    rVo.getCell(1).alignment = { wrapText: true };
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
     ws2.columns = [{ width: 13 }, { width: 13 }, { width: 15 }, { width: 13 }, { width: 14 }, { width: 24 }, { width: 22 }, { width: 26 }, { width: 32 }, { width: 18 }, { width: 24 }];
