@@ -1018,7 +1018,7 @@ export function renderKpiV2Tab(mgr, container) {
                       <option value="Có" ${row.late === 'Có' ? 'selected' : ''}>Có</option>
                     </select>
                   </td>
-                  <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(row.note || '')}"></td>
+                  <td><textarea rows="${Math.max(1, String(row.note || '').split('\n').length)}" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="note" style="resize:vertical; min-height:28px; line-height:1.35; padding:4px 6px; font-family:inherit;" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${escapeHtml(row.note || '')}</textarea></td>
                   <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-item" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
                 </tr>
               `).join('')}
@@ -1099,7 +1099,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td><input type="number" step="${(normStr(np.title || '').includes('san luong') || normStr(np.title || '').includes('ipc')) ? '0.5' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-next-num" data-idx="${idx}" data-field="weight" value="${Number(np.weight) || 0}" ${(Number(np.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="deadline" value="${escapeHtml(formatExcelDateVN(np.deadline))}"></td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="assigner" value="${escapeHtml(np.assigner || '')}"></td>
-                  <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" value="${escapeHtml(np.note || '')}"></td>
+                  <td><textarea rows="${Math.max(1, String(np.note || '').split('\n').length)}" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="note" style="resize:vertical; min-height:28px; line-height:1.35; padding:4px 6px; font-family:inherit;" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${escapeHtml(np.note || '')}</textarea></td>
                   <td style="text-align:center;"><button type="button" class="button button-outline button-sm kpiv2-del-next" data-idx="${idx}" style="padding:2px 6px; color:#dc2626;"><i class="fa-solid fa-trash-can"></i></button></td>
                 </tr>
               `).join('')}
@@ -1112,7 +1112,7 @@ export function renderKpiV2Tab(mgr, container) {
 
   // Khóa toàn bộ input/select/nút chỉnh sửa nếu kỳ đã lưu và chưa bấm "Chỉnh sửa"
   if (isLocked) {
-    container.querySelectorAll('input, select').forEach((el) => {
+    container.querySelectorAll('input, select, textarea').forEach((el) => {
       if (el.id === 'inp-kpiv2-week-start' || el.id === 'sel-kpiv2-emp') return;
       el.disabled = true;
     });
@@ -2442,7 +2442,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
               <td style="text-align:center; font-weight:bold;">${(r.score || 0).toFixed(2)}</td>
               <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
               <td>${escapeHtml(r.attachment || '')}</td>
-              <td>${escapeHtml(r.note || '')}</td>
+              <td style="white-space:pre-line;">${escapeHtml(r.note || '')}</td>
             </tr>
           `).join('')}
           <tr class="pdf-hdr">
@@ -2487,7 +2487,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         <td style="text-align:center;">${Number(np.weight) || 0}%</td>
         <td style="text-align:center;">${escapeHtml(formatExcelDateVN(np.deadline))}</td>
         <td style="text-align:center;">${escapeHtml(np.assigner || '')}</td>
-        <td>${escapeHtml(np.note || '')}</td>
+        <td style="white-space:pre-line;">${escapeHtml(np.note || '')}</td>
       </tr>
     `);
     const sec3TotalRowHtml = `
