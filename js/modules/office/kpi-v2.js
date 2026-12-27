@@ -994,10 +994,10 @@ export function renderKpiV2Tab(mgr, container) {
                 <th style="width:42px;">Xóa</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="kpiv2-sec1-tbody">
               ${activeStats.computedRows.map((row, idx) => `
-                <tr>
-                  <td style="text-align:center;">${idx + 1}</td>
+                <tr data-drag-idx="${idx}">
+                  <td class="kpiv2-drag-handle" title="${isLocked ? '' : 'Kéo thả để sắp xếp thứ tự'}" style="text-align:center; ${isLocked ? '' : 'cursor:grab; user-select:none;'}">${!isLocked ? '<i class="fa-solid fa-grip-vertical" style="color:#94a3b8; margin-right:4px; font-size:0.72rem;"></i>' : ''}${idx + 1}</td>
                   <td><input type="text" class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="title" value="${escapeHtml(row.title || '')}" placeholder="Nhập tên công việc..."></td>
                   <td>
                     <select class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="category">
@@ -1082,10 +1082,10 @@ export function renderKpiV2Tab(mgr, container) {
                 <th style="width:42px;">Xóa</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="kpiv2-sec3-tbody">
               ${(activeForm.nextPlan || []).map((np, idx) => `
-                <tr>
-                  <td style="text-align:center;">${idx + 1}</td>
+                <tr data-drag-idx="${idx}">
+                  <td class="kpiv2-drag-handle" title="${isLocked ? '' : 'Kéo thả để sắp xếp thứ tự'}" style="text-align:center; ${isLocked ? '' : 'cursor:grab; user-select:none;'}">${!isLocked ? '<i class="fa-solid fa-grip-vertical" style="color:#94a3b8; margin-right:4px; font-size:0.72rem;"></i>' : ''}${idx + 1}</td>
                   <td><input type="text" class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="title" value="${escapeHtml(np.title || '')}"></td>
                   <td>
                     <select class="kpi-input-inline kpiv2-next-inp" data-idx="${idx}" data-field="category">
@@ -1394,6 +1394,63 @@ export function renderKpiV2Tab(mgr, container) {
         rerender();
       });
     });
+
+    if (!isLocked) {
+      const bindRowDragSort = (tbodySel, list) => {
+        const tbody = container.querySelector(tbodySel);
+        if (!tbody || !Array.isArray(list)) return;
+        let dragFromIdx = null;
+        const clearIndicators = () => {
+          tbody.querySelectorAll('tr').forEach((r) => {
+            r.style.opacity = '';
+            r.style.borderTop = '';
+            r.style.borderBottom = '';
+          });
+        };
+        tbody.querySelectorAll('tr[data-drag-idx]').forEach((tr) => {
+          const handle = tr.querySelector('.kpiv2-drag-handle');
+          if (handle) {
+            handle.addEventListener('mousedown', () => { tr.draggable = true; });
+            handle.addEventListener('mouseup', () => { tr.draggable = false; });
+          }
+          tr.addEventListener('dragstart', (e) => {
+            dragFromIdx = Number(tr.getAttribute('data-drag-idx'));
+            tr.style.opacity = '0.45';
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', String(dragFromIdx));
+            }
+          });
+          tr.addEventListener('dragend', () => {
+            tr.draggable = false;
+            dragFromIdx = null;
+            clearIndicators();
+          });
+          tr.addEventListener('dragover', (e) => {
+            if (dragFromIdx === null) return;
+            e.preventDefault();
+            const targetIdx = Number(tr.getAttribute('data-drag-idx'));
+            tbody.querySelectorAll('tr').forEach((r) => { r.style.borderTop = ''; r.style.borderBottom = ''; });
+            if (targetIdx < dragFromIdx) tr.style.borderTop = '2.5px solid #2563eb';
+            else if (targetIdx > dragFromIdx) tr.style.borderBottom = '2.5px solid #2563eb';
+          });
+          tr.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const toIdx = Number(tr.getAttribute('data-drag-idx'));
+            if (dragFromIdx === null || Number.isNaN(toIdx) || dragFromIdx === toIdx) {
+              clearIndicators();
+              return;
+            }
+            const [moved] = list.splice(dragFromIdx, 1);
+            list.splice(toIdx, 0, moved);
+            mgr.saveLocal();
+            rerender();
+          });
+        });
+      };
+      bindRowDragSort('#kpiv2-sec1-tbody', activeForm.items);
+      bindRowDragSort('#kpiv2-sec3-tbody', activeForm.nextPlan);
+    }
   }
 
   container.querySelector('#btn-kpiv2-export-excel')?.addEventListener('click', () => {
