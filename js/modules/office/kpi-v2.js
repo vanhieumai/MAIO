@@ -1727,10 +1727,66 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
       return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : fmtDateVN(iso);
     };
+    const pType = periodObj.periodType || 'Tháng';
+    const fromParts = String(form.fromDate || periodObj.fromDate || todayIso()).split('-');
+    const baseYear = Number(fromParts[0]) || new Date().getFullYear();
+    const defaultPeriodCode = pType === 'Tuần'
+      ? `${fromParts[1] || '01'}${fromParts[2] || '01'}`
+      : `${String(baseYear).slice(-2)}${fromParts[1] || '01'}`;
+
+    // Cột phụ N:Q chứa bảng tra Mã kỳ Tuần (MMDD) & Mã kỳ Tháng (YYMM) -> Ngày báo cáo (ngày cuối kỳ)
+    ws.getColumn(14).width = 11;
+    ws.getColumn(15).width = 13;
+    ws.getColumn(16).width = 11;
+    ws.getColumn(17).width = 13;
+    ['Mã kỳ Tuần', 'Ngày BC Tuần', 'Mã kỳ Tháng', 'Ngày BC Tháng'].forEach((h, i) => {
+      const c = ws.getCell(1, 14 + i);
+      c.value = h;
+      c.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF64748B' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+    });
+
+    let curMonIso = getWeekMondayIso(`${baseYear}-01-01`);
+    for (let w = 0; w < 54; w++) {
+      const wRow = 2 + w;
+      const monParts = curMonIso.split('-');
+      const sunIso = addDaysIso(curMonIso, 6);
+      const cCode = ws.getCell(wRow, 14);
+      cCode.value = `${monParts[1]}${monParts[2]}`;
+      cCode.numFmt = '@';
+      cCode.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF64748B' } };
+      cCode.alignment = { horizontal: 'center' };
+      const cDate = ws.getCell(wRow, 15);
+      cDate.value = parseIsoDateUtc(sunIso);
+      cDate.numFmt = 'dd/mm/yyyy';
+      cDate.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF64748B' } };
+      cDate.alignment = { horizontal: 'center' };
+      curMonIso = addDaysIso(curMonIso, 7);
+    }
+
+    for (let mIdx = 0; mIdx < 24; mIdx++) {
+      const mRow = 2 + mIdx;
+      const yr = baseYear + Math.floor(mIdx / 12);
+      const mo = (mIdx % 12) + 1;
+      const ym = `${yr}-${pad2(mo)}`;
+      const endIso = `${ym}-${pad2(getDaysInMonth(ym))}`;
+      const cCode = ws.getCell(mRow, 16);
+      cCode.value = `${String(yr).slice(-2)}${pad2(mo)}`;
+      cCode.numFmt = '@';
+      cCode.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF64748B' } };
+      cCode.alignment = { horizontal: 'center' };
+      const cDate = ws.getCell(mRow, 17);
+      cDate.value = parseIsoDateUtc(endIso);
+      cDate.numFmt = 'dd/mm/yyyy';
+      cDate.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF64748B' } };
+      cDate.alignment = { horizontal: 'center' };
+    }
+
+    const reportDateFormula = 'IF(G4="Tuần",IFERROR(INDEX($O$2:$O$55,MATCH(K4,$N$2:$N$55,0)),TODAY()),IF(G4="Tháng",IFERROR(INDEX($Q$2:$Q$25,MATCH(K4,$P$2:$P$25,0)),EOMONTH(TODAY(),0)),TODAY()))';
     const evalPeriodFormula = 'IF(G4="Ngày",TEXT(C4,"dd/mm/yyyy")&" - "&TEXT(C4,"dd/mm/yyyy"),IF(G4="Tuần",TEXT(C4-WEEKDAY(C4,2)+1,"dd/mm/yyyy")&" - "&TEXT(C4-WEEKDAY(C4,2)+7,"dd/mm/yyyy"),TEXT(DATE(YEAR(C4),MONTH(C4),1),"dd/mm/yyyy")&" - "&TEXT(EOMONTH(C4,0),"dd/mm/yyyy")))';
 
     const infoRows = [
-      ['Ngày báo cáo:', parseIsoDateUtc(form.reportDate), 'Loại kỳ:', periodObj.periodType || 'Tháng'],
+      ['Ngày báo cáo:', { formula: reportDateFormula, result: parseIsoDateUtc(form.reportDate) }, 'Loại kỳ:', pType],
       ['Họ và tên:', emp.name, 'Dự án:', form.projectCode || periodObj.projectCode || 'CHC1'],
       ['Chức danh:', emp.role || '', 'QL trực tiếp:', resolveKpiV2DirectManager(emp, form, periodObj, sig)],
       ['Kỳ đánh giá (từ ngày – đến ngày):', { formula: evalPeriodFormula, result: `${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}` }, '', ''],
@@ -1742,13 +1798,23 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       ws.mergeCells(rNo, 3, rNo, 5);
       ws.getCell(rNo, 3).value = ir[1];
       ws.getCell(rNo, 6).value = ir[2] || '';
-      ws.mergeCells(rNo, 7, rNo, 12);
-      ws.getCell(rNo, 7).value = ir[3] || '';
+      if (rNo === 4) {
+        ws.mergeCells(4, 7, 4, 8);
+        ws.getCell(4, 7).value = ir[3] || '';
+        ws.mergeCells(4, 9, 4, 10);
+        ws.getCell(4, 9).value = 'Mã kỳ:';
+        ws.mergeCells(4, 11, 4, 12);
+        ws.getCell(4, 11).value = defaultPeriodCode;
+        ws.getCell(4, 11).numFmt = '@';
+      } else {
+        ws.mergeCells(rNo, 7, rNo, 12);
+        ws.getCell(rNo, 7).value = ir[3] || '';
+      }
       for (let c = 1; c <= 12; c++) {
         const cell = ws.getCell(rNo, c);
         cell.border = borderAll;
-        cell.font = { name: 'Times New Roman', size: 10, bold: c <= 2 || c === 6 };
-        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+        cell.font = { name: 'Times New Roman', size: 10, bold: c <= 2 || c === 6 || (rNo === 4 && (c === 9 || c === 11)) };
+        cell.alignment = { horizontal: (rNo === 4 && c === 11) ? 'center' : 'left', vertical: 'middle' };
       }
     });
     ws.getCell('C4').numFmt = 'dd/mm/yyyy';
@@ -1756,6 +1822,11 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       type: 'list',
       allowBlank: false,
       formulae: ['"Ngày,Tuần,Tháng"'],
+    };
+    ws.getCell('K4').dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: ['=IF(G4="Tuần",$N$2:$N$55,$P$2:$P$25)'],
     };
 
     const itemStartRow = 19;
