@@ -1723,11 +1723,17 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     ws.getCell('A3').font = { name: 'Times New Roman', size: 13, bold: true };
     ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
+    const parseIsoDateUtc = (iso) => {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : fmtDateVN(iso);
+    };
+    const evalPeriodFormula = 'IF(G4="Ngày",TEXT(C4,"dd/mm/yyyy")&" - "&TEXT(C4,"dd/mm/yyyy"),IF(G4="Tuần",TEXT(C4-WEEKDAY(C4,2)+1,"dd/mm/yyyy")&" - "&TEXT(C4-WEEKDAY(C4,2)+7,"dd/mm/yyyy"),TEXT(DATE(YEAR(C4),MONTH(C4),1),"dd/mm/yyyy")&" - "&TEXT(EOMONTH(C4,0),"dd/mm/yyyy")))';
+
     const infoRows = [
-      ['Ngày báo cáo:', fmtDateVN(form.reportDate), 'Loại kỳ:', periodObj.periodType || 'Tháng'],
+      ['Ngày báo cáo:', parseIsoDateUtc(form.reportDate), 'Loại kỳ:', periodObj.periodType || 'Tháng'],
       ['Họ và tên:', emp.name, 'Dự án:', form.projectCode || periodObj.projectCode || 'CHC1'],
       ['Chức danh:', emp.role || '', 'QL trực tiếp:', resolveKpiV2DirectManager(emp, form, periodObj, sig)],
-      ['Kỳ đánh giá (từ ngày – đến ngày):', `${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}`, '', ''],
+      ['Kỳ đánh giá (từ ngày – đến ngày):', { formula: evalPeriodFormula, result: `${fmtDateVN(form.fromDate)} - ${fmtDateVN(form.toDate)}` }, '', ''],
     ];
     infoRows.forEach((ir, idx) => {
       const rNo = 4 + idx;
@@ -1745,6 +1751,12 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
         cell.alignment = { horizontal: 'left', vertical: 'middle' };
       }
     });
+    ws.getCell('C4').numFmt = 'dd/mm/yyyy';
+    ws.getCell('G4').dataValidation = {
+      type: 'list',
+      allowBlank: false,
+      formulae: ['"Ngày,Tuần,Tháng"'],
+    };
 
     const itemStartRow = 19;
     const itemCount = Math.max(1, st.computedRows.length);
