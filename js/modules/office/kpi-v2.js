@@ -2686,16 +2686,16 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       </table>
     `;
 
-    const sec3HeadHtml = `
-      <thead>
-        <tr class="pdf-sec-row"><td colspan="9">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)</td></tr>
-        <tr>
-          <th style="width:30px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:38px;">Loại</th><th style="width:42px;">ĐVT</th>
-          <th style="width:48px;">Kế hoạch</th><th style="width:54px;">Trọng số dự kiến</th><th style="width:70px;">Thời hạn hoàn thành</th>
-          <th style="width:76px;">Người giao / phối hợp</th><th>Ghi chú</th>
-        </tr>
-      </thead>
+    const sec3TitleRowHtml = `<tr class="pdf-sec-row"><td colspan="9">III. KẾ HOẠCH CÔNG VIỆC KỲ TIẾP THEO (không chấm điểm – là căn cứ để chấm kỳ sau)</td></tr>`;
+    const sec3ColHeadHtml = `
+      <tr>
+        <th style="width:30px;">STT</th><th>Công việc / chỉ tiêu</th><th style="width:38px;">Loại</th><th style="width:42px;">ĐVT</th>
+        <th style="width:48px;">Kế hoạch</th><th style="width:54px;">Trọng số dự kiến</th><th style="width:70px;">Thời hạn hoàn thành</th>
+        <th style="width:76px;">Người giao / phối hợp</th><th>Ghi chú</th>
+      </tr>
     `;
+    const sec3HeadHtml = `<thead>${sec3TitleRowHtml}${sec3ColHeadHtml}</thead>`;
+    const sec3ContHeadHtml = `<thead>${sec3ColHeadHtml}</thead>`;
     const nextRowHtmls = nextRows.map((np, i) => `
       <tr>
         <td style="text-align:center;">${i + 1}</td>
@@ -2716,41 +2716,41 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sigBlockHtml = `
-      <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:10px; font-size:8.6pt; page-break-inside:avoid;">
+      <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:8.6pt; page-break-inside:avoid;">
         <div>
           <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="hr" style="height:46px; display:flex; align-items:center; justify-content:center;"></div>
+          <div data-pdf-note-key="hr" style="height:58px; display:flex; align-items:center; justify-content:center;"></div>
           <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
         </div>
         <div>
           <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="deptHead" style="height:46px; display:flex; align-items:center; justify-content:center;"></div>
+          <div data-pdf-note-key="deptHead" style="height:58px; display:flex; align-items:center; justify-content:center;"></div>
           <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
         </div>
         ${!isCmd ? `
           <div>
             <div style="font-weight:bold;">Quản lý trực tiếp <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-            <div data-pdf-note-key="director" style="height:46px; display:flex; align-items:center; justify-content:center;">
-              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:42px; max-width:110px; object-fit:contain;">` : ''}
+            <div data-pdf-note-key="director" style="height:58px; display:flex; align-items:center; justify-content:center;">
+              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:46px; max-width:118px; object-fit:contain;">` : ''}
             </div>
             <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
           </div>
         ` : ''}
         <div>
           <div style="font-weight:bold;">Người lập <span data-pdf-note-key="employeeInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="employee" style="height:46px; display:flex; align-items:center; justify-content:center;">
-            ${empSig ? `<img src="${empSig}" style="max-height:42px; max-width:110px; object-fit:contain;">` : ''}
+          <div data-pdf-note-key="employee" style="height:58px; display:flex; align-items:center; justify-content:center;">
+            ${empSig ? `<img src="${empSig}" style="max-height:46px; max-width:118px; object-fit:contain;">` : ''}
           </div>
           <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
         </div>
       </div>
     `;
 
-    return { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml };
+    return { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml };
   };
 
   const paginateEmpPagesSmart = (slotEl, emp) => {
-    const { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml } = buildEmpPageHtml(emp);
+    const { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml } = buildEmpPageHtml(emp);
     const fullSec3Html = `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${sec3HeadHtml}<tbody>${nextRowHtmls.join('')}${sec3TotalRowHtml}</tbody></table>`;
     const singleHtml = `<div class="pdf-page">${headerTopHtml}${sec1Html}${sec2Html}${fullSec3Html}${sigBlockHtml}</div>`;
     slotEl.innerHTML = singleHtml;
@@ -2796,7 +2796,8 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     const p1Style = extraPad > 0 ? `<style>.kv2-p1-stretch th, .kv2-p1-stretch td { padding-top: ${2.5 + extraPad}px !important; padding-bottom: ${2.5 + extraPad}px !important; }</style>` : '';
 
     const p2Prefix = splitNextIdx === 0 ? sec2Html : '';
-    const p2Sec3 = `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${sec3HeadHtml}<tbody>${nextRowHtmls.slice(splitNextIdx).join('')}${sec3TotalRowHtml}</tbody></table>`;
+    const p2Sec3Head = splitNextIdx > 0 ? sec3ContHeadHtml : sec3HeadHtml;
+    const p2Sec3 = `<table class="kv2-sec3-tbl" style="font-size:7.8pt;">${p2Sec3Head}<tbody>${nextRowHtmls.slice(splitNextIdx).join('')}${sec3TotalRowHtml}</tbody></table>`;
 
     return [
       `${p1Style}<div class="pdf-page kv2-p1-stretch">${p1BodyBase}</div>`,
