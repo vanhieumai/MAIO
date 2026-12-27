@@ -444,14 +444,16 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   const otherStats = calcStats(otherList);
   const totalStats = calcStats(groupedAll);
 
+  const countByType = (list) => ({
+    IPC: list.filter((d) => d.docType === 'IPC').length,
+    TT: list.filter((d) => d.docType === 'TT').length,
+    VT: list.filter((d) => d.docType === 'VT').length,
+    FS: list.filter((d) => d.docType === 'FS').length,
+    total: list.length,
+  });
+
   const cdtDoneList = cdtList.filter((d) => d.isCompleted);
-  const cdtDoneByType = {
-    IPC: cdtDoneList.filter((d) => d.docType === 'IPC').length,
-    TT: cdtDoneList.filter((d) => d.docType === 'TT').length,
-    VT: cdtDoneList.filter((d) => d.docType === 'VT').length,
-    FS: cdtDoneList.filter((d) => d.docType === 'FS').length,
-    total: cdtDoneList.length,
-  };
+  const cdtDoneByType = countByType(cdtDoneList);
 
   const sortNatural = (a, b) => a.localeCompare(b, 'vi', { numeric: true });
   const cdtDoneLabels = cdtDoneList
@@ -460,6 +462,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     .sort(sortNatural);
 
   const ntpDoneList = ntpList.filter((d) => d.isCompleted);
+  const ntpDoneByType = countByType(ntpDoneList);
   const ntpDoneLabels = ntpDoneList
     .filter((d) => ['IPC', 'TT', 'VT', 'FS'].includes(d.docType))
     .map((d) => formatCompletedPaymentSummaryItem(d, true))
@@ -477,6 +480,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     totalStats,
     cdtDoneByType,
     cdtDoneLabels,
+    ntpDoneByType,
     ntpDoneCount: ntpDoneList.length,
     ntpDoneLabels,
     totalDocs: totalStats.received,
@@ -637,7 +641,13 @@ export function renderQsWorkLogTab(mgr, container) {
           <div style="font-size:0.82rem; font-weight:700; color:#0e7490;">
             <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Nhà thầu phụ (Nhóm B): <strong>${summary.ntpDoneCount} bộ</strong>
           </div>
-          ${summary.ntpDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.ntpDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm B"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+          <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
+            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">IPC: <strong>${summary.ntpDoneByType.IPC}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">TT: <strong>${summary.ntpDoneByType.TT}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">VT: <strong>${summary.ntpDoneByType.VT}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">FS: <strong>${summary.ntpDoneByType.FS}</strong></span>
+            ${summary.ntpDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.ntpDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm B"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+          </div>
         </div>
         <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(8,145,178,0.3); line-height:1.45;">
           ${summary.ntpDoneLabels.length ? esc(summary.ntpDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm B hoàn thành trong kỳ.</span>'}
