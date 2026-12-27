@@ -1470,6 +1470,11 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   });
 
   const sig = mgr.data.settings?.signers || {};
+  const isWeekSummary = periodObj.periodType === 'Tuần';
+  const sumLeadName = isWeekSummary
+    ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')
+    : (periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo');
+  const sumLeadSig = isWeekSummary ? (sig.deptHeadSig || '') : (sig.directorSig || '');
 
   // Sheet 1: TỔNG HỢP BỘ PHẬN
   const wsSum = wb.addWorksheet('TỔNG HỢP BỘ PHẬN');
@@ -1491,7 +1496,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
   wsSum.getCell('B5').value = `Tên Bộ phận / Khối: ${periodObj.deptName || ''}`;
   wsSum.getCell('F5').value = `Loại kỳ: ${periodObj.periodType || 'Tháng'}`;
-  wsSum.getCell('B6').value = `Lãnh đạo phụ trách: ${periodObj.deptLead || ''}`;
+  wsSum.getCell('B6').value = `Lãnh đạo phụ trách: ${sumLeadName}`;
   wsSum.getCell('F6').value = `Tổng số nhân sự: ${employees.length}`;
   wsSum.getCell('B7').value = `Kỳ đánh giá: ${fmtDateVN(periodObj.fromDate)} - ${fmtDateVN(periodObj.toDate)}`;
 
@@ -1659,9 +1664,9 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   wsSum.mergeCells(sigSum.number, 7, sigSum.number, 9);
   sigSum.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
   sigSum.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-  if (sig.directorSig && String(sig.directorSig).startsWith('data:image/')) {
+  if (sumLeadSig && String(sumLeadSig).startsWith('data:image/')) {
     try {
-      const tightSumSig = await prepareTightSignatureImage(sig.directorSig, 120, 56);
+      const tightSumSig = await prepareTightSignatureImage(sumLeadSig, 120, 56);
       const imgId = wb.addImage({ base64: tightSumSig.dataUrl, extension: tightSumSig.ext });
       const sumAreaH = 4 * Math.round(16 * (96 / 72));
       const tl = calcCenterAnchor(sumColWidths, 7, 9, tightSumSig.width, sigSum.number, sumAreaH, tightSumSig.height);
@@ -1669,7 +1674,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     } catch (_) {}
   }
   for (let r = 0; r < 4; r++) wsSum.addRow([]).height = 16;
-  const sigSumName = wsSum.addRow(['', '', '', '', '', '', periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo']);
+  const sigSumName = wsSum.addRow(['', '', '', '', '', '', sumLeadName]);
   wsSum.mergeCells(sigSumName.number, 7, sigSumName.number, 9);
   sigSumName.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
   sigSumName.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -2138,6 +2143,11 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
 
 export function openKpiV2PdfModal(mgr, periodObj, employees) {
   const sig = mgr.data.settings?.signers || {};
+  const isWeekSummary = periodObj.periodType === 'Tuần';
+  const sumLeadName = isWeekSummary
+    ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')
+    : (periodObj.deptLead || sig.directorName || 'Nguyễn Hiếu Thảo');
+  const sumLeadSig = isWeekSummary ? (sig.deptHeadSig || '') : (sig.directorSig || '');
   const hasDirectorSig = Boolean(sig.directorSig);
   const hasAllEmpSig = employees.length > 0 && employees.every((e) => Boolean(mgr.getEmployeeSignature?.(e)));
 
