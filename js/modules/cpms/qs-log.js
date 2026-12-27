@@ -678,18 +678,6 @@ export function renderQsWorkLogTab(mgr, container) {
         </div>
       </div>
 
-      <!-- Gợi ý các đầu việc còn sót trên hệ thống -->
-      <div class="office-card" style="padding:10px 14px; background:rgba(245, 158, 11, 0.06); border:1px solid rgba(245, 158, 11, 0.35);">
-        <div style="font-size:0.82rem; font-weight:700; color:#b45309; margin-bottom:6px;">
-          <i class="fa-solid fa-lightbulb"></i> Các công việc phát sinh trong kỳ có thể bổ sung vào KPI QS (tránh bị sót):
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:0.78rem;">
-          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hồ sơ Quyết toán (FS): <strong>${summary.fsCount}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Hồ sơ phát sinh (VO): <strong>${summary.voCount}</strong> bộ</span>
-          <span class="badge" style="background:#fff; border:1px solid #e2e8f0; color:#475569;">Việc định kỳ khác: Phiếu KTra HS, Phiếu Giao nhận, Phân bổ chi phí/Tiện ích, Báo cáo sản lượng</span>
-        </div>
-      </div>
-
       <!-- Tổng hợp theo từng tuần trong kỳ -->
       <div class="office-card" style="padding:12px 14px;">
         <div style="font-weight:700; font-size:0.86rem; margin-bottom:8px; color:var(--primary);">
