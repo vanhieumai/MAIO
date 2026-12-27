@@ -55,6 +55,13 @@ function fmtVN(iso) {
   return `${d}/${m}/${y}`;
 }
 
+function fmtShortVN(iso) {
+  const s = toIsoDate(iso);
+  if (!s) return '—';
+  const [, m, d] = s.split('-');
+  return `${d}/${m}`;
+}
+
 function getMondayIso(refIso) {
   const d = new Date(`${toIsoDate(refIso) || todayIso()}T00:00:00`);
   if (Number.isNaN(d.getTime())) return todayIso();
