@@ -6193,8 +6193,8 @@ export class ContractsManager {
           if (this.selectedReminderDocId === docId) this.selectedReminderDocId = null;
           await this.loadData();
           this.updateReminderBadge();
-          this.renderReminders();
-          this.renderOverview();
+          this.renderRemindersTab?.();
+          this.renderOverviewPaymentDashboards?.();
           window.app?.renderGlobalTodoPanel?.();
           this.refreshContractDetailIfOpen(contract.id);
           await this.syncToLocalFile().catch(() => {});
@@ -9243,8 +9243,8 @@ export class ContractsManager {
       closeSubModal();
       await this.loadData();
       this.updateReminderBadge();
-      this.renderReminders();
-      this.renderOverview();
+      this.renderRemindersTab?.();
+      this.renderOverviewPaymentDashboards?.();
       window.app?.renderGlobalTodoPanel?.();
       if (targetContract?.id) {
         this.refreshContractDetailIfOpen(targetContract.id, () => {
