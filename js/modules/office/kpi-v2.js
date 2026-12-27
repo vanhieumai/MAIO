@@ -1774,6 +1774,31 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
       formulae: ['=IF(G4="Tuần",$P$2:$P$55,$Q$2:$Q$13)'],
     };
 
+    const nextCodeDefault = (() => {
+      const nextBaseIso = pType === 'Tuần'
+        ? addDaysIso(form.fromDate || periodObj.fromDate || todayIso(), 7)
+        : (() => {
+            const yr = Number(fromParts[0]) || new Date().getFullYear();
+            const mo = Number(fromParts[1]) || 1;
+            const d = new Date(yr, mo, 1);
+            return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
+          })();
+      const np = nextBaseIso.split('-');
+      return pType === 'Tuần' ? `${np[1]}${np[2]}` : `${np[0].slice(-2)}${np[1]}`;
+    })();
+    ws.getCell('N5').value = 'Mã kỳ tiếp:';
+    ws.getCell('N5').font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell('N5').border = borderAll;
+    ws.getCell('O5').value = {
+      formula: 'IF(G4="Tuần",TEXT(C4-WEEKDAY(C4,2)+8,"mmdd"),IF(G4="Tháng",TEXT(EOMONTH(C4,0)+1,"yymm"),TEXT(C4+1,"mmdd")))',
+      result: nextCodeDefault,
+    };
+    ws.getCell('O5').numFmt = '@';
+    ws.getCell('O5').font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell('O5').alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getCell('O5').fill = fillLightGreen;
+    ws.getCell('O5').border = borderAll;
+
     ws.getCell('P1').value = 'Mã kỳ Tuần';
     ws.getCell('P1').font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF64748B' } };
     ws.getCell('P1').alignment = { horizontal: 'center', vertical: 'middle' };

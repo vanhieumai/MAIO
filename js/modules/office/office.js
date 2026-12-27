@@ -9,7 +9,7 @@
  */
 
 import { gdrive } from '../../core/gdrive.js?v=6.9';
-import { renderKpiV2Tab } from './kpi-v2.js?v=4.4';
+import { renderKpiV2Tab } from './kpi-v2.js?v=4.5';
 
 const ATT_CODES = [
   { code: 'x', label: 'x — Đi làm (1 công)', short: 'x' },
