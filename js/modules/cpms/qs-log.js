@@ -178,9 +178,14 @@ export function collectQsWorkEvents(mgr) {
     // Nếu lịch sử không có ngày nhận bản cứng -> mặc định ngày tiếp nhận là ngày nhận / xử lý hồ sơ trong chi tiết hồ sơ
     const actualReceiveDate = hardDate || detailProcessedDate || '';
     const stLower = String(doc.status || '').trim().toLowerCase();
-    const isDoneStatus = typeof mgr?.isDocCompleted === 'function'
-      ? mgr.isDocCompleted(doc)
-      : ['approved', 'completed', 'done', 'hoàn thành', 'phê duyệt', 'chấp thuận', 'closed', 'accepted'].includes(stLower);
+    const isReturnedStatus = ['returned', 'return', 'trả lại', 'canceled', 'cancelled', 'hủy', 'đã hủy', 'rejected', 'reject', 'từ chối'].includes(stLower) || stLower.startsWith('cancel');
+    const isRevisionStatus = stLower === 'yêu cầu sửa' || stLower === 'revising' || stLower === 'revision' || stLower.includes('yc sửa') || stLower.includes('làm lại');
+    const hasRevisionInHist = hist.some((h) => h.key === 'request_revision');
+    const isDoneStatus = !isReturnedStatus && !isRevisionStatus && (
+      typeof mgr?.isDocCompleted === 'function'
+        ? mgr.isDocCompleted(doc)
+        : ['approved', 'completed', 'done', 'hoàn thành', 'phê duyệt', 'chấp thuận', 'closed', 'accepted'].includes(stLower)
+    );
     const rawCompleted = isDoneStatus
       ? (typeof mgr?.getDocCompletedDate === 'function' ? mgr.getDocCompletedDate(doc, ctr) : (doc.return_date || doc.due_date || doc.completed_date || doc.processed_date))
       : doc.completed_date;
@@ -208,6 +213,9 @@ export function collectQsWorkEvents(mgr) {
         kpiLabel: cls.kpiLabel,
         isDoneEvent: false,
         isReminderDone: isDoneStatus,
+        isReturnedDoc: isReturnedStatus,
+        isRevisionEvent: h.key === 'request_revision',
+        isRevisionDoc: isRevisionStatus || hasRevisionInHist,
         softDate,
         hardDate,
         actualReceiveDate,
@@ -238,6 +246,9 @@ export function collectQsWorkEvents(mgr) {
         kpiLabel: cls.kpiLabel,
         isDoneEvent: false,
         isReminderDone: isDoneStatus,
+        isReturnedDoc: isReturnedStatus,
+        isRevisionEvent: false,
+        isRevisionDoc: isRevisionStatus || hasRevisionInHist,
         softDate,
         hardDate,
         actualReceiveDate,
@@ -350,6 +361,8 @@ function groupEventsByDoc(events) {
     });
 
     const isCompleted = asc.some(isCompletedEvent);
+    const isReturnedDoc = asc.some((x) => x.isReturnedDoc);
+    const isRevisionDoc = asc.some((x) => x.isRevisionEvent || x.isRevisionDoc);
     const manualItem = asc.find((x) => x.isManual);
     const softDate = asc.find((x) => x.softDate)?.softDate || '';
     const hardDate = asc.find((x) => x.hardDate)?.hardDate || '';
@@ -384,6 +397,8 @@ function groupEventsByDoc(events) {
       note: notes.join('\n'),
       status: latest.status || '',
       isCompleted,
+      isReturnedDoc,
+      isRevisionDoc,
       isManual: Boolean(manualItem),
       manualId: manualItem?.id || '',
     });
@@ -457,9 +472,13 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   groupEventsByDoc(inRange).forEach((g) => inRangeByKey.set(g.key, g));
   const groupedAll = periodDocs.map((d) => {
     const gIn = inRangeByKey.get(d.key);
+    const hasRevisionInPeriod = Boolean(
+      inRange.some((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`) === d.key && e.isRevisionEvent)
+      || (d.isRevisionDoc && d.isReceivedInPeriod)
+    );
     return gIn
-      ? { ...gIn, isCompleted: d.isDoneInPeriod, isCarriedOver: d.isCarriedOver, isReceivedInPeriod: d.isReceivedInPeriod }
-      : { ...d, isCompleted: d.isDoneInPeriod };
+      ? { ...gIn, isCompleted: d.isDoneInPeriod, isCarriedOver: d.isCarriedOver, isReceivedInPeriod: d.isReceivedInPeriod, isReturnedDoc: d.isReturnedDoc, isRevisionInPeriod: hasRevisionInPeriod }
+      : { ...d, isCompleted: d.isDoneInPeriod, isRevisionInPeriod: hasRevisionInPeriod };
   });
 
   const calcStats = (list) => {
@@ -513,6 +532,13 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     .map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A'))
     .sort(sortNatural);
 
+  // Thống kê hồ sơ thanh toán ĐÃ TRẢ LẠI NHÀ THẦU & YÊU CẦU LÀM LẠI (Đang YC sửa)
+  const paymentDocsInPeriod = groupedAll.filter((d) => ['IPC', 'TT', 'VT', 'FS'].includes(d.docType));
+  const returnedPaymentList = paymentDocsInPeriod.filter((d) => d.isReturnedDoc);
+  const revisionPaymentList = paymentDocsInPeriod.filter((d) => !d.isReturnedDoc && (d.isRevisionInPeriod || d.isRevisionDoc));
+  const returnedPaymentLabels = returnedPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A')).sort(sortNatural);
+  const revisionPaymentLabels = revisionPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A')).sort(sortNatural);
+
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
   const voCount = new Set(inRange.filter((e) => e.docType === 'VO').map((e) => e.docId || e.docCode)).size;
 
@@ -536,6 +562,10 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     ntpDoneLabels,
     voDoneByGroup,
     voDoneLabels,
+    returnedPaymentCount: returnedPaymentList.length,
+    returnedPaymentLabels,
+    revisionPaymentCount: revisionPaymentList.length,
+    revisionPaymentLabels,
     totalDocs: totalStats.received,
     processingDocs: totalStats.remaining,
     completedDocs: totalStats.completed,
@@ -724,6 +754,30 @@ export function renderQsWorkLogTab(mgr, container) {
         </div>
       </div>
 
+      <!-- Thống kê hồ sơ thanh toán ĐÃ TRẢ LẠI NHÀ THẦU & YÊU CẦU LÀM LẠI -->
+      <div class="office-card" style="padding:10px 14px; background:rgba(225, 29, 72, 0.05); border:1px solid rgba(225, 29, 72, 0.25); display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="font-size:0.82rem; font-weight:700; color:#be123c;">
+            <i class="fa-solid fa-rotate-left"></i> Hồ sơ thanh toán đã trả lại nhà thầu &amp; yêu cầu làm lại:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
+            <span class="badge" style="background:#fff; border:1px solid #fda4af; color:#be123c;">Đã trả lại: <strong>${summary.returnedPaymentCount}</strong></span>
+            <span class="badge" style="background:#fff; border:1px solid #fdba74; color:#c2410c;">Yêu cầu làm lại (YC sửa): <strong>${summary.revisionPaymentCount}</strong></span>
+            ${(summary.returnedPaymentLabels.length || summary.revisionPaymentLabels.length) ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc([summary.returnedPaymentLabels.length ? `Trả lại: ${summary.returnedPaymentLabels.join('; ')}` : '', summary.revisionPaymentLabels.length ? `YC làm lại: ${summary.revisionPaymentLabels.join('; ')}` : ''].filter(Boolean).join(' | '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Trả lại / Yêu cầu làm lại"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:8px; font-size:0.8rem;">
+          <div style="background:rgba(255,255,255,0.7); padding:6px 10px; border-radius:6px; border:1px dashed rgba(225,29,72,0.3); line-height:1.45;">
+            <strong style="color:#be123c;">Đã trả lại (${summary.returnedPaymentCount} bộ):</strong>
+            ${summary.returnedPaymentLabels.length ? esc(summary.returnedPaymentLabels.join('; ')) : '<span style="color:var(--text-muted);">Không có</span>'}
+          </div>
+          <div style="background:rgba(255,255,255,0.7); padding:6px 10px; border-radius:6px; border:1px dashed rgba(234,88,12,0.3); line-height:1.45;">
+            <strong style="color:#c2410c;">Yêu cầu làm lại (${summary.revisionPaymentCount} bộ):</strong>
+            ${summary.revisionPaymentLabels.length ? esc(summary.revisionPaymentLabels.join('; ')) : '<span style="color:var(--text-muted);">Không có</span>'}
+          </div>
+        </div>
+      </div>
+
       <!-- Tổng hợp theo từng tuần trong kỳ -->
       <div class="office-card" style="padding:12px 14px;">
         <div style="font-weight:700; font-size:0.86rem; margin-bottom:8px; color:var(--primary);">
@@ -854,9 +908,13 @@ export function renderQsWorkLogTab(mgr, container) {
                     <td>${esc(ev.partner || '—')}</td>
                     <td>${esc(ev.action)}</td>
                     <td style="text-align:center;">
-                      ${ev.isCompleted
-                        ? `<span class="badge" style="background:rgba(5,150,105,0.12); color:#047857; border:1px solid rgba(5,150,105,0.3);">Đã hoàn thành</span>`
-                        : `<span class="badge" style="background:rgba(37,99,235,0.1); color:#1d4ed8; border:1px solid rgba(37,99,235,0.28);">Tiếp nhận / Đang XL</span>`}
+                      ${ev.isReturnedDoc
+                        ? `<span class="badge" style="background:rgba(225,29,72,0.1); color:#be123c; border:1px solid rgba(225,29,72,0.3);">Đã trả lại</span>`
+                        : ev.isCompleted
+                          ? `<span class="badge" style="background:rgba(5,150,105,0.12); color:#047857; border:1px solid rgba(5,150,105,0.3);">Đã hoàn thành</span>`
+                          : ev.isRevisionDoc
+                            ? `<span class="badge" style="background:rgba(234,88,12,0.1); color:#c2410c; border:1px solid rgba(234,88,12,0.3);">YC làm lại / Đang XL</span>`
+                            : `<span class="badge" style="background:rgba(37,99,235,0.1); color:#1d4ed8; border:1px solid rgba(37,99,235,0.28);">Tiếp nhận / Đang XL</span>`}
                       ${ev.processingDays !== null
                         ? `<div style="font-size:0.7rem; margin-top:3px; font-weight:600; color:${ev.isCompleted ? '#047857' : '#d97706'};">${ev.isCompleted ? `XL: ${ev.processingDays} ngày` : `Đang XL: ${ev.processingDays} ngày`}</div>`
                         : ''}
@@ -1105,6 +1163,10 @@ export function renderQsWorkLogTab(mgr, container) {
     ws1.mergeCells(`A${rVo.number}:Q${rVo.number}`);
     rVo.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
     rVo.getCell(1).alignment = { wrapText: true };
+    const rRet = ws1.addRow([`HS thanh toán đã trả lại nhà thầu (${summary.returnedPaymentCount} bộ): ${summary.returnedPaymentLabels.join('; ') || 'Không có'} | Yêu cầu làm lại (${summary.revisionPaymentCount} bộ): ${summary.revisionPaymentLabels.join('; ') || 'Không có'}`]);
+    ws1.mergeCells(`A${rRet.number}:Q${rRet.number}`);
+    rRet.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+    rRet.getCell(1).alignment = { wrapText: true };
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
     ws2.columns = [{ width: 13 }, { width: 13 }, { width: 15 }, { width: 13 }, { width: 14 }, { width: 24 }, { width: 22 }, { width: 26 }, { width: 32 }, { width: 18 }, { width: 24 }];
