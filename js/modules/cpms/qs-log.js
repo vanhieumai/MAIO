@@ -446,7 +446,12 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   allDocs.forEach((d) => {
     const recDate = [d.softDate, d.hardDate, d.actualReceiveDate].filter(Boolean).sort()[0] || d.firstDate || '';
     const doneDate = d.doneDate || '';
-    const isCarriedOver = Boolean(recDate && recDate < fromIso && (!d.isCompleted || !doneDate || doneDate >= fromIso));
+    // Hồ sơ đã trả lại / hủy từ kỳ trước không tính là tồn đọng lũy kế sang kỳ sau
+    const isCarriedOver = Boolean(
+      !d.isReturnedDoc
+      && recDate && recDate < fromIso
+      && (!d.isCompleted || !doneDate || doneDate >= fromIso)
+    );
     const isReceivedInPeriod = Boolean(recDate && recDate >= fromIso && recDate <= toIso);
     const hasActivityInPeriod = inRange.some((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`) === d.key);
 
@@ -458,6 +463,11 @@ function summarizeEventsForRange(events, fromIso, toIso) {
         || (isReceivedInPeriod && (!doneDate || doneDate < recDate))
       )
     );
+
+    // Trong bảng nhật ký: hiển thị hồ sơ đang xử lý; hồ sơ đã hoàn thành hoặc đã trả lại chỉ hiển thị khi phát sinh/hoàn thành trong kỳ được chọn
+    if (d.isReturnedDoc && !isReceivedInPeriod && !hasActivityInPeriod) return;
+    if (d.isCompleted && !isDoneInPeriod && doneDate && doneDate < fromIso) return;
+
     periodDocs.push({
       ...d,
       recDate,
