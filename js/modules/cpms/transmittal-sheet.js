@@ -588,7 +588,9 @@ export function openTransmittalModal({
     },
     remarks: existing?.remarks || '',
     senderSignName: existing?.senderSignName || existing?.preparedBy || 'Mai Văn Hiếu',
-    receiverSignName: existing?.receiverSignName || existing?.recipientName || '',
+    receiverSignName: (existing ? existing.recipientName : (defaultPartnerRole === 'tvgs' ? defaultTvgsRep : defaultPartnerRep))
+      ? (existing?.receiverSignName || existing?.recipientName || '')
+      : '',
     receiveDate: toIsoDate(existing?.receiveDate) || issueDate,
   };
 
@@ -884,7 +886,13 @@ export function openTransmittalModal({
   bindField('#tr-prepared-by', 'preparedBy');
   bindField('#tr-to-address', 'toAddress');
   bindField('#tr-issue-date', 'issueDate');
-  bindField('#tr-recipient-name', 'recipientName');
+  modal.querySelector('#tr-recipient-name')?.addEventListener('input', (e) => {
+    state.recipientName = e.target.value;
+    state.receiverSignName = e.target.value;
+    const signEl = modal.querySelector('#tr-receiver-sign');
+    if (signEl) signEl.value = state.receiverSignName;
+    refreshPreview();
+  });
   bindField('#tr-ref-no', 'refNo');
   bindField('#tr-cc', 'ccText');
   bindField('#tr-sender-sign', 'senderSignName');
@@ -959,9 +967,11 @@ export function openTransmittalModal({
         const el = modal.querySelector(sel);
         if (el) el.value = v || '';
       };
+      state.receiverSignName = state.recipientName || '';
       setVal('#tr-to-company', state.toCompany);
       setVal('#tr-to-address', state.toAddress);
       setVal('#tr-recipient-name', state.recipientName);
+      setVal('#tr-receiver-sign', state.receiverSignName);
       setVal('#tr-ref-no', state.refNo);
       setVal('#tr-tvgs-code', state.tvgsCode);
       syncTvgsUi();
