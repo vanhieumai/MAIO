@@ -649,6 +649,21 @@ export function openTransmittalModal({
                 <input type="text" id="tr-cc" class="form-control" value="${esc(state.ccText)}">
               </div>
             </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border-color); flex-wrap:wrap;">
+              <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem; padding:4px 10px; color:#059669; border-color:#a7f3d0;">
+                <i class="fa-solid fa-paperclip"></i> Đính kèm bản scan (Lưu Drive)
+                <input type="file" id="tr-file-scan" accept=".pdf,image/*,.doc,.docx" style="display:none;">
+              </label>
+              <div id="tr-scan-status" style="display:inline-flex; align-items:center; gap:6px; font-size:0.75rem; min-width:0;">
+                ${state.scanFile?.name ? `
+                  <i class="fa-brands fa-google-drive" style="color:#059669;"></i>
+                  ${state.scanFile.url
+                    ? `<a href="${esc(state.scanFile.url)}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(state.scanFile.drivePath || state.scanFile.name)}">${esc(state.scanFile.name)}</a>`
+                    : `<span style="color:#059669; font-weight:700; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.scanFile.name)}</span>`}
+                  <button type="button" id="tr-clear-scan" title="Xóa bản scan đính kèm" style="background:none; border:none; padding:0 4px; cursor:pointer; color:var(--danger); font-weight:700;">&times;</button>
+                ` : `<span style="font-size:0.72rem; color:var(--text-muted);">Chưa đính kèm bản scan</span>`}
+              </div>
+            </div>
           </div>
 
           <div class="card" style="padding:12px 14px;">
@@ -1025,7 +1040,86 @@ export function openTransmittalModal({
     await persistSave();
     if (typeof onUploadToDrive === 'function') {
       const fileName = `${(state.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}.doc`;
-      await onUploadToDrive({ contract, doc, fileName, wordHtml: buildWordHtml(), transmittal: doc.transmittalSheet });
+      const res = await onUploadToDrive({ contract, doc, fileName, wordHtml: buildWordHtml(), transmittal: doc.transmittalSheet });
+      if (res?.uploaded) {
+        state.driveFileId = res.fileId || 'synced';
+        state.drivePath = res.drivePath || '';
+        await persistSave();
+        window.showToast?.('Đã lưu Biên bản giao nhận lên Google Drive!', 'success');
+      } else {
+        window.showToast?.('Vui lòng đăng nhập Google Drive trước khi lưu.', 'warning');
+      }
+    }
+  });
+
+  modal.querySelector('#tr-btn-copy-contract')?.addEventListener('click', async () => {
+    if (!contractNumber) return;
+    try {
+      await navigator.clipboard.writeText(contractNumber);
+      window.showToast?.(`Đã copy số HĐ: ${contractNumber}`, 'success');
+    } catch (_) {}
+  });
+
+  const renderScanStatus = () => {
+    const box = modal.querySelector('#tr-scan-status');
+    if (!box) return;
+    box.innerHTML = state.scanFile?.name ? `
+      <i class="fa-brands fa-google-drive" style="color:#059669;"></i>
+      ${state.scanFile.url
+        ? `<a href="${esc(state.scanFile.url)}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(state.scanFile.drivePath || state.scanFile.name)}">${esc(state.scanFile.name)}</a>`
+        : `<span style="color:#059669; font-weight:700; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.scanFile.name)}</span>`}
+      <button type="button" id="tr-clear-scan" title="Xóa bản scan đính kèm" style="background:none; border:none; padding:0 4px; cursor:pointer; color:var(--danger); font-weight:700;">&times;</button>
+    ` : `<span style="font-size:0.72rem; color:var(--text-muted);">Chưa đính kèm bản scan</span>`;
+    box.querySelector('#tr-clear-scan')?.addEventListener('click', async () => {
+      delete state.scanFile;
+      await persistSave();
+      renderScanStatus();
+    });
+  };
+
+  modal.querySelector('#tr-clear-scan')?.addEventListener('click', async () => {
+    delete state.scanFile;
+    await persistSave();
+    renderScanStatus();
+  });
+
+  modal.querySelector('#tr-file-scan')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (typeof onUploadToDrive !== 'function') {
+      window.showToast?.('Chức năng lưu Drive chưa sẵn sàng.', 'warning');
+      return;
+    }
+    try {
+      window.showToast?.(`Đang tải bản scan "${file.name}" lên Google Drive...`, 'info');
+      const extMatch = String(file.name || '').match(/(\.[a-z0-9]+)$/i);
+      const ext = extMatch ? extMatch[1] : '.pdf';
+      const driveName = `${(state.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}_Scan${ext}`;
+      const res = await onUploadToDrive({
+        contract,
+        doc,
+        fileName: driveName,
+        blob: file,
+        mimeType: file.type || 'application/octet-stream',
+        transmittal: doc.transmittalSheet,
+      });
+      if (!res?.uploaded) {
+        window.showToast?.('Vui lòng đăng nhập Google Drive trước khi đính kèm bản scan.', 'warning');
+        return;
+      }
+      state.scanFile = {
+        name: file.name,
+        driveName,
+        fileId: res.fileId || '',
+        url: res.webViewLink || '',
+        drivePath: res.drivePath || '',
+        uploadedAt: new Date().toISOString(),
+      };
+      await persistSave();
+      renderScanStatus();
+      window.showToast?.(`Đã đính kèm bản scan "${file.name}" lên Drive!`, 'success');
+    } catch (err) {
+      window.showToast?.(`Lỗi upload bản scan: ${err?.message || err}`, 'error');
     }
   });
 
@@ -1052,14 +1146,6 @@ export function openTransmittalManagerModal({
   modal.id = 'tr-manager-modal';
   modal.className = 'modal-overlay';
   document.body.appendChild(modal);
-
-  modal.querySelector('#tr-btn-copy-contract')?.addEventListener('click', async () => {
-    if (!contractNumber) return;
-    try {
-      await navigator.clipboard.writeText(contractNumber);
-      onToast?.(`Đã copy số HĐ: ${contractNumber}`, 'success');
-    } catch (_) {}
-  });
 
   const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
   const filter = { q: '', contractor: '' };
@@ -1152,7 +1238,9 @@ export function openTransmittalManagerModal({
                   </td>
                   <td>
                     <div style="font-weight:600;">${esc(e.tr.items?.[0]?.subRows?.[0]?.description || e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—')}</div>
-                    <div style="font-size:0.72rem; color:var(--text-muted);">${normalizeTransmittalItems(e.tr.items).reduce((s, g) => s + g.subRows.length, 0)} mục hồ sơ</div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">${normalizeTransmittalItems(e.tr.items).reduce((s, g) => s + g.subRows.length, 0)} mục hồ sơ
+                      ${e.tr.scanFile?.name ? ` · <a href="${esc(e.tr.scanFile.url || '#')}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline;" title="${esc(e.tr.scanFile.name)}"><i class="fa-solid fa-paperclip"></i> Bản scan</a>` : ''}
+                    </div>
                   </td>
                   <td>
                     <div style="font-weight:600;">${esc(e.tr.toCompany || '—')}</div>
@@ -1160,6 +1248,10 @@ export function openTransmittalManagerModal({
                   </td>
                   <td style="text-align:center;">${esc(fmtDateVN(e.tr.issueDate))}</td>
                   <td style="text-align:right; white-space:nowrap;">
+                    <label class="button button-outline button-sm" style="margin:0; cursor:pointer; color:#059669; border-color:#a7f3d0;" title="Đính kèm bản scan lên Drive">
+                      <i class="fa-solid fa-paperclip"></i>
+                      <input type="file" class="trm-scan-input" data-doc-id="${esc(e.doc.id)}" accept=".pdf,image/*,.doc,.docx" style="display:none;">
+                    </label>
                     <button type="button" class="button button-outline button-sm trm-edit" data-doc-id="${esc(e.doc.id)}" title="Mở / Sửa phiếu"><i class="fa-solid fa-pen-to-square"></i></button>
                     <button type="button" class="button button-outline button-sm trm-print" data-doc-id="${esc(e.doc.id)}" style="color:#dc2626;" title="Xuất PDF / In"><i class="fa-solid fa-file-pdf"></i></button>
                     <button type="button" class="button button-outline button-sm trm-word" data-doc-id="${esc(e.doc.id)}" style="color:#0284c7;" title="Tải Word"><i class="fa-solid fa-file-word"></i></button>
@@ -1232,6 +1324,51 @@ export function openTransmittalManagerModal({
         start_date: new Date().toISOString().slice(0, 10),
       };
       openEditorFor(newDoc, c, true);
+    });
+
+    modal.querySelectorAll('.trm-scan-input').forEach((inp) => {
+      inp.addEventListener('change', async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        const d = (allDocs || []).find((x) => x.id === inp.getAttribute('data-doc-id'));
+        if (!d?.transmittalSheet) return;
+        if (typeof onUploadToDrive !== 'function') {
+          window.showToast?.('Chức năng lưu Drive chưa sẵn sàng.', 'warning');
+          return;
+        }
+        const c = ctrMap.get(d.contract_id) || selectedContract || null;
+        try {
+          window.showToast?.(`Đang tải bản scan "${file.name}" lên Google Drive...`, 'info');
+          const extMatch = String(file.name || '').match(/(\.[a-z0-9]+)$/i);
+          const ext = extMatch ? extMatch[1] : '.pdf';
+          const driveName = `${(d.transmittalSheet.refNo || 'Transmittal').replace(/[\\/:*?"<>|]/g, '_')}_Scan${ext}`;
+          const res = await onUploadToDrive({
+            contract: c,
+            doc: d,
+            fileName: driveName,
+            blob: file,
+            mimeType: file.type || 'application/octet-stream',
+            transmittal: d.transmittalSheet,
+          });
+          if (!res?.uploaded) {
+            window.showToast?.('Vui lòng đăng nhập Google Drive trước khi đính kèm bản scan.', 'warning');
+            return;
+          }
+          d.transmittalSheet.scanFile = {
+            name: file.name,
+            driveName,
+            fileId: res.fileId || '',
+            url: res.webViewLink || '',
+            drivePath: res.drivePath || '',
+            uploadedAt: new Date().toISOString(),
+          };
+          if (typeof onSaveDoc === 'function') await onSaveDoc(d, false);
+          window.showToast?.(`Đã đính kèm bản scan "${file.name}" lên Drive!`, 'success');
+          renderManager();
+        } catch (err) {
+          window.showToast?.(`Lỗi upload bản scan: ${err?.message || err}`, 'error');
+        }
+      });
     });
 
     modal.querySelectorAll('.trm-edit').forEach((btn) => {

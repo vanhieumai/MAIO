@@ -13,8 +13,8 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.2';
-import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.7';
-import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=1.6';
+import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.8';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=1.7';
 
 export class ContractsManager {
   constructor() {
@@ -3102,23 +3102,26 @@ export class ContractsManager {
     return `MAIO_Data / ${prjSegs.join(' / ')}`;
   }
 
-  async uploadCommentSheetToDrive({ contract, fileName, wordHtml }) {
+  async uploadCommentSheetToDrive({ contract, fileName, wordHtml, blob: customBlob, mimeType, category = 'CMT', hscl_folder = 'Correspondence/CMT' }) {
     const gdriveSvc = window.__MAIO_GDRIVE_SERVICE__;
     if (!gdriveSvc || !gdriveSvc.isSignedIn()) return { uploaded: false, reason: 'not_signed_in' };
     const curPrjId = this.currentProjectId || 'CHC1';
     const safePrjId = String(curPrjId).replace(/[\/\\?%*:|"<>]/g, '_');
     const segs = this.getDrivePathSegmentsForDoc({
       contract_id: contract?.id || 'UNASSIGNED',
-      category: 'CMT',
-      hscl_folder: 'Correspondence/CMT',
+      category,
+      hscl_folder,
     });
     const folderId = await gdriveSvc.ensureFolderPath(['01_QuanLy_DuAn', `DuAn_${safePrjId}`, ...segs]);
     if (!folderId) return { uploaded: false, reason: 'no_folder' };
-    const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
-    const uploadedFile = await gdriveSvc.uploadBinaryFile(fileName, blob, 'application/msword', folderId);
+    const uploadMime = mimeType || customBlob?.type || 'application/msword';
+    const blob = customBlob || new Blob(['\ufeff', wordHtml], { type: 'application/msword' });
+    const uploadedFile = await gdriveSvc.uploadBinaryFile(fileName, blob, uploadMime, folderId);
+    const webViewLink = uploadedFile?.id ? `https://drive.google.com/file/d/${uploadedFile.id}/view` : '';
     return {
       uploaded: true,
       fileId: uploadedFile?.id || '',
+      webViewLink,
       drivePath: `MAIO_Data / 01_QuanLy_DuAn / DuAn_${safePrjId} / ${segs.join(' / ')} / ${fileName}`,
     };
   }
@@ -13627,7 +13630,8 @@ export class ContractsManager {
           this.showToast('Đã xóa Phiếu kiểm tra HS và đồng bộ dữ liệu.', 'info');
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
-        onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
+        onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
+          this.uploadCommentSheetToDrive({ contract, fileName, wordHtml, blob, mimeType, category: 'CMT', hscl_folder: 'Correspondence/CMT' }),
         onSyncTvgsCode: async (newCode) => {
           if (project && newCode && String(project.supcon_code || '').toUpperCase() !== newCode) {
             project.supcon_code = newCode;
@@ -13662,7 +13666,8 @@ export class ContractsManager {
           this.showToast('Đã xóa Phiếu giao nhận và đồng bộ dữ liệu.', 'info');
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
-        onUploadToDrive: ({ contract, fileName, wordHtml }) => this.uploadCommentSheetToDrive({ contract, fileName, wordHtml }),
+        onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
+          this.uploadCommentSheetToDrive({ contract, fileName, wordHtml, blob, mimeType, category: 'TRN', hscl_folder: 'Correspondence/TRN' }),
         onSyncTvgsCode: async (newCode) => {
           if (project && newCode && String(project.supcon_code || '').toUpperCase() !== newCode) {
             project.supcon_code = newCode;

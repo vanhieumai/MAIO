@@ -304,7 +304,7 @@ export function buildCommentSheetPrintableHtml(cs, assets) {
   `;
 }
 
-export function openCommentSheetModal({ doc, contract, project, receivedDate = '', allDocs = [], contracts = [], onSaveDoc }) {
+export function openCommentSheetModal({ doc, contract, project, receivedDate = '', allDocs = [], contracts = [], onSaveDoc, onUploadScan }) {
   document.getElementById('cpms-comment-sheet-modal')?.remove();
   const assets = loadSavedAssets();
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -474,6 +474,21 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
                   </label>
                   ${assets.picSignature ? `<button type="button" class="button button-outline button-sm cs-clear-asset" data-asset-key="picSignature" title="Xóa Chữ ký" style="padding:4px 6px; color:var(--danger);">&times;</button>` : ''}
                 </div>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:6px; border-top:1px dashed var(--border-color); flex-wrap:wrap;">
+                <label class="button button-outline button-sm" style="margin:0; cursor:pointer; font-size:0.74rem; padding:4px 10px; color:#059669; border-color:#a7f3d0;">
+                  <i class="fa-solid fa-paperclip"></i> Đính kèm bản scan (Lưu Drive)
+                  <input type="file" id="cs-file-scan" accept=".pdf,image/*,.doc,.docx" style="display:none;">
+                </label>
+                ${cs.scanFile?.name ? `
+                  <div style="display:inline-flex; align-items:center; gap:6px; font-size:0.75rem; min-width:0;">
+                    <i class="fa-brands fa-google-drive" style="color:#059669;"></i>
+                    ${cs.scanFile.url
+                      ? `<a href="${esc(cs.scanFile.url)}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(cs.scanFile.drivePath || cs.scanFile.name)}">${esc(cs.scanFile.name)}</a>`
+                      : `<span style="color:#059669; font-weight:700; max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(cs.scanFile.name)}</span>`}
+                    <button type="button" id="cs-clear-scan" title="Xóa bản scan đính kèm" style="background:none; border:none; padding:0 4px; cursor:pointer; color:var(--danger); font-weight:700;">&times;</button>
+                  </div>
+                ` : `<span style="font-size:0.72rem; color:var(--text-muted);">Chưa đính kèm bản scan</span>`}
               </div>
             </div>
 
@@ -652,6 +667,41 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
         const k = btn.getAttribute('data-asset-key');
         if (k) { delete assets[k]; saveAssets(assets); renderModal(); }
       });
+    });
+
+    modal.querySelector('#cs-file-scan')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (typeof onUploadScan !== 'function') {
+        showNotify('Chức năng tải bản scan lên Drive chưa sẵn sàng.', 'warning');
+        return;
+      }
+      try {
+        showNotify(`Đang tải bản scan "${file.name}" lên Google Drive...`, 'info');
+        const res = await onUploadScan(file, cs);
+        if (!res?.uploaded) {
+          showNotify('Vui lòng đăng nhập Google Drive trước khi đính kèm bản scan.', 'warning');
+          return;
+        }
+        cs.scanFile = {
+          name: file.name,
+          driveName: res.driveName || file.name,
+          fileId: res.fileId || '',
+          url: res.webViewLink || '',
+          drivePath: res.drivePath || '',
+          uploadedAt: new Date().toISOString(),
+        };
+        if (typeof onSaveDoc === 'function') await onSaveDoc(cs, assets);
+        renderModal();
+      } catch (err) {
+        showNotify(`Lỗi upload bản scan: ${err?.message || err}`, 'error');
+      }
+    });
+
+    modal.querySelector('#cs-clear-scan')?.addEventListener('click', async () => {
+      delete cs.scanFile;
+      if (typeof onSaveDoc === 'function') await onSaveDoc(cs, assets);
+      renderModal();
     });
 
     modal.querySelector('#cs-btn-close')?.addEventListener('click', () => modal.remove());
@@ -841,8 +891,15 @@ export function openCommentSheetManagerModal({
                     ${e.cs.driveFileId
                       ? `<span style="color:#059669; font-weight:700; font-size:0.74rem;"><i class="fa-solid fa-check"></i> Đã lưu</span>`
                       : `<span style="color:var(--text-muted); font-size:0.74rem;">Chưa sync</span>`}
+                    ${e.cs.scanFile?.name
+                      ? `<div style="margin-top:2px;"><a href="${esc(e.cs.scanFile.url || '#')}" target="_blank" style="color:#0284c7; font-size:0.71rem; font-weight:700; text-decoration:underline;" title="${esc(e.cs.scanFile.name)}"><i class="fa-solid fa-paperclip"></i> Bản scan</a></div>`
+                      : ''}
                   </td>
                   <td style="text-align:right; white-space:nowrap;">
+                    <label class="button button-outline button-sm" style="margin:0; cursor:pointer; color:#059669; border-color:#a7f3d0;" title="Đính kèm bản scan lên Drive">
+                      <i class="fa-solid fa-paperclip"></i>
+                      <input type="file" class="csm-scan-input" data-doc-id="${esc(e.doc.id)}" accept=".pdf,image/*,.doc,.docx" style="display:none;">
+                    </label>
                     <button type="button" class="button button-outline button-sm csm-edit" data-doc-id="${esc(e.doc.id)}" title="Mở / Sửa phiếu"><i class="fa-solid fa-pen-to-square"></i></button>
                     <button type="button" class="button button-outline button-sm csm-print" data-doc-id="${esc(e.doc.id)}" style="color:#dc2626;" title="Xuất PDF / In"><i class="fa-solid fa-file-pdf"></i></button>
                     <button type="button" class="button button-outline button-sm csm-word" data-doc-id="${esc(e.doc.id)}" style="color:#0284c7;" title="Tải Word"><i class="fa-solid fa-file-word"></i></button>
@@ -885,6 +942,20 @@ export function openCommentSheetManagerModal({
       }
     });
 
+    const uploadScanFileForCs = async (file, csData, contractObj) => {
+      if (typeof onUploadToDrive !== 'function' || !contractObj) return { uploaded: false };
+      const extMatch = String(file.name || '').match(/(\.[a-z0-9]+)$/i);
+      const ext = extMatch ? extMatch[1] : '.pdf';
+      const driveName = `${(csData.refNo || 'Ban_nhan_xet').replace(/[^a-zA-Z0-9_.-]/g, '_')}_Scan${ext}`;
+      const res = await onUploadToDrive({
+        contract: contractObj,
+        fileName: driveName,
+        blob: file,
+        mimeType: file.type || 'application/octet-stream',
+      });
+      return { ...res, driveName };
+    };
+
     const openEditorFor = (docObj, contractObj, isNewDoc) => {
       const recDate = typeof getReceivedDate === 'function' ? getReceivedDate(docObj, contractObj) : '';
       openCommentSheetModal({
@@ -894,6 +965,7 @@ export function openCommentSheetManagerModal({
         receivedDate: recDate,
         allDocs,
         contracts,
+        onUploadScan: (file, csData) => uploadScanFileForCs(file, csData, contractObj),
         onSaveDoc: async (csData, assets) => {
           docObj.commentSheet = csData;
           if (isNewDoc) {
@@ -945,6 +1017,37 @@ export function openCommentSheetManagerModal({
         version: '1',
       };
       openEditorFor(targetDoc, c, !useSelectedDoc);
+    });
+
+    modal.querySelectorAll('.csm-scan-input').forEach((inp) => {
+      inp.addEventListener('change', async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        const docObj = allDocs.find((d) => d.id === inp.getAttribute('data-doc-id'));
+        if (!docObj?.commentSheet) return;
+        const cObj = ctrMap.get(docObj.contract_id) || selectedContract || usableContracts[0] || null;
+        try {
+          showNotify(`Đang tải bản scan "${file.name}" lên Google Drive...`, 'info');
+          const res = await uploadScanFileForCs(file, docObj.commentSheet, cObj);
+          if (!res?.uploaded) {
+            showNotify('Vui lòng đăng nhập Google Drive trước khi đính kèm bản scan.', 'warning');
+            return;
+          }
+          docObj.commentSheet.scanFile = {
+            name: file.name,
+            driveName: res.driveName || file.name,
+            fileId: res.fileId || '',
+            url: res.webViewLink || '',
+            drivePath: res.drivePath || '',
+            uploadedAt: new Date().toISOString(),
+          };
+          if (typeof onSaveDoc === 'function') await onSaveDoc(docObj, false);
+          showNotify(`Đã đính kèm bản scan "${file.name}" lên Drive!`, 'success');
+          renderManager();
+        } catch (err) {
+          showNotify(`Lỗi upload bản scan: ${err?.message || err}`, 'error');
+        }
+      });
     });
 
     modal.querySelectorAll('.csm-edit').forEach((btn) => {
