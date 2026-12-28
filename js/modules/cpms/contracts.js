@@ -12897,6 +12897,7 @@ export class ContractsManager {
               <table class="data-table reminder-data-table">
                 <thead>
                   <tr>
+                    <th style="text-align: center; width: 42px;">STT</th>
                     <th style="text-align: left; width: 190px; max-width: 205px;">HĐ / Đối tác</th>
                     <th style="text-align: center; width: 58px;">Type</th>
                     <th style="text-align: center; width: 84px;">Số đợt/hiệu</th>
@@ -13357,13 +13358,13 @@ export class ContractsManager {
 
   buildReminderRowsHtml(filteredDocs) {
     if (!filteredDocs || filteredDocs.length === 0) {
-      return `<tr><td colspan="6" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
+      return `<tr><td colspan="7" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
           <i class="fa-solid fa-clipboard-check" style="font-size: 2rem; color: #10b981; margin-bottom: 8px; display: block;"></i>
           Không có hồ sơ nào cần xử lý trong bộ lọc hiện tại.
         </td></tr>`;
     }
     return filteredDocs
-      .map((d) => {
+      .map((d, idx) => {
         const c = this.contracts.find((item) => item.id === d.contract_id);
         const isRowOrphan = !c;
         const partyBText = c?.company_b || c?.company_a || '[Chưa gắn hợp đồng]';
@@ -13388,6 +13389,7 @@ export class ContractsManager {
 
         return `
           <tr class="reminder-table-row ${groupClass} ${isSelected ? 'selected' : ''}" data-doc-id="${d.id}" style="cursor: pointer;">
+            <td style="text-align: center; font-weight: 600; color: var(--text-muted); font-size: 0.8rem;">${idx + 1}</td>
             <td class="reminder-col-party" style="max-width: 205px;" title="${contractSub} — ${partyBText}">
               <div class="reminder-party-cell" style="max-width: 195px;">
                 <span class="reminder-contract-sub">${contractSub}</span>

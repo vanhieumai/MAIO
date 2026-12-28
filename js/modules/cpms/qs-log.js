@@ -511,7 +511,8 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     const carriedOver = list.filter((d) => d.isCarriedOver).length;
     const received = list.filter((d) => d.isReceivedInPeriod).length;
     const completed = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && d.isDoneInPeriod).length;
-    const remaining = Math.max(0, carriedOver + received - completed);
+    const returnedInPeriod = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && !d.isDoneInPeriod && d.isReturnedDoc).length;
+    const remaining = Math.max(0, carriedOver + received - completed - returnedInPeriod);
     return { carriedOver, received, completed, remaining };
   };
 
