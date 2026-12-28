@@ -1783,11 +1783,25 @@ export class ContractsManager {
   getCompanyCodeColor(code) {
     const s = String(code || '').trim().toUpperCase();
     if (!s) return 'var(--text-muted)';
+    // Bảng 24 màu độ tương phản cao, sắp xen kẽ nóng - lạnh để các mã đứng cạnh không trùng màu
     const palette = [
-      '#2563eb', '#059669', '#d97706', '#7c3aed',
-      '#e11d48', '#0891b2', '#ea580c', '#4f46e5',
-      '#0d9488', '#c026d3', '#15803d', '#0369a1',
+      '#1d4ed8', '#dc2626', '#059669', '#d97706', '#7c3aed', '#0891b2',
+      '#db2777', '#65a30d', '#ea580c', '#4338ca', '#0d9488', '#be123c',
+      '#0284c7', '#b45309', '#9333ea', '#15803d', '#e11d48', '#0f766e',
+      '#c2410c', '#6d28d9', '#0369a1', '#a21caf', '#4d7c0f', '#991b1b',
     ];
+    const uniqueCodes = Array.from(new Set(
+      (this.contracts || [])
+        .flatMap((c) => [c?.code_b, c?.code_a, c?.company_code])
+        .map((v) => String(v || '').trim().toUpperCase())
+        .filter(Boolean)
+    )).sort();
+    const idx = uniqueCodes.indexOf(s);
+    if (idx >= 0) {
+      if (idx < palette.length) return palette[idx];
+      const hue = Math.round((idx * 137.508) % 360);
+      return `hsl(${hue}, 76%, 36%)`;
+    }
     let hash = 0;
     for (let i = 0; i < s.length; i++) {
       hash = ((hash << 5) - hash) + s.charCodeAt(i);
