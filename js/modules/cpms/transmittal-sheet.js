@@ -624,8 +624,8 @@ export function openTransmittalModal({
         <div style="display:flex; flex-direction:column; gap:10px; min-width:0;">
           <div class="card" style="padding:12px 14px;">
             <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px; color:var(--primary);">1. Thông tin chung &amp; Đối tác</div>
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:7px 10px; border-radius:8px; border:1px solid #bae6fd; background:#f0f9ff; margin-bottom:10px;">
-              <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:0.8rem; font-weight:700; color:#0369a1; margin:0;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:7px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.4); background:rgba(14,165,233,0.12); margin-bottom:10px;">
+              <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:0.8rem; font-weight:700; color:#0284c7; margin:0;">
                 <input type="checkbox" id="tr-send-tvgs" ${state.sendToTvgs ? 'checked' : ''}>
                 <span>Giao nhận với Tư vấn giám sát (TVGS)</span>
               </label>
@@ -724,7 +724,7 @@ export function openTransmittalModal({
         </div>
 
         <!-- Cột phải: Xem trước bản in -->
-        <div class="card" style="padding:14px; overflow:auto; background:#ffffff; color:#111827;">
+        <div class="tr-preview-paper" style="padding:14px; overflow:auto; background:#ffffff; color:#111827; border:1px solid var(--border-color); border-radius:10px;">
           <div style="font-size:0.76rem; font-weight:700; color:#64748b; margin-bottom:8px; text-transform:uppercase;">Xem trước bản in (A4)</div>
           <div id="tr-preview-box"></div>
         </div>

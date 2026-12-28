@@ -4191,6 +4191,13 @@ html[data-theme="dark"] .overview-detail-table tbody td {
   border-bottom-color: #1e293b !important;
 }
 
+/* Giữ nguyên tờ giấy trắng chữ rõ cho xem trước bản in A4 ở Dark Mode */
+html[data-theme="dark"] .tr-preview-paper,
+html[data-theme="dark"] #cs-preview-sheet {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
 html[data-theme="dark"] .dashboard-progress-track {
   background: #1e293b !important;
   border-color: #334155 !important;
