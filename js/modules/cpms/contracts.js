@@ -1780,6 +1780,22 @@ export class ContractsManager {
       .toLowerCase();
   }
 
+  getCompanyCodeColor(code) {
+    const s = String(code || '').trim().toUpperCase();
+    if (!s) return 'var(--text-muted)';
+    const palette = [
+      '#2563eb', '#059669', '#d97706', '#7c3aed',
+      '#e11d48', '#0891b2', '#ea580c', '#4f46e5',
+      '#0d9488', '#c026d3', '#15803d', '#0369a1',
+    ];
+    let hash = 0;
+    for (let i = 0; i < s.length; i++) {
+      hash = ((hash << 5) - hash) + s.charCodeAt(i);
+      hash |= 0;
+    }
+    return palette[Math.abs(hash) % palette.length];
+  }
+
   getCompanyCodeByName(name, group = 'B') {
     if (!name || typeof name !== 'string') return '';
     const n = name.trim();
@@ -13321,7 +13337,9 @@ export class ContractsManager {
           : '';
         const partyBHtml = isRowOrphan
           ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
-          : (partyCode || partyBText);
+          : (partyCode
+            ? `<span style="color: ${this.getCompanyCodeColor(partyCode)}; font-weight: 800; letter-spacing: 0.02em;">${partyCode}</span>`
+            : partyBText);
         const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
         const shortSeq = this.getDocShortSequence(d, c);
         const recDate = this.formatDate(this.getDocReceivedDate(d, c));

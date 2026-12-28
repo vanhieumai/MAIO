@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=31.8';
+import { contractsManager } from './modules/cpms/contracts.js?v=31.9';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=2.8';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.6';
@@ -4336,6 +4336,7 @@ class App {
       .filter((d) => !contractsManager.isDocCompleted(d))
       .slice()
       .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
+    const escInline = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     pendingDocs.forEach((d) => {
       const c = contractMap.get(d.contract_id);
       const isGrpA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
@@ -4345,12 +4346,19 @@ class App {
           ? (c.code_b || c.code_a || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'A'))
           : (c.code_b || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'B')))
         : '';
+      const partyLabel = partyCode || partyName;
+      const codeColor = partyCode ? contractsManager.getCompanyCodeColor(partyCode) : 'var(--text-main)';
+      const restParts = [c?.contract_no, d.title].filter(Boolean).map(escInline);
+      const subtitleHtml = partyLabel
+        ? `<strong style="color: ${codeColor}; font-weight: 800;">${escInline(partyLabel)}</strong>${restParts.length ? ` • ${restParts.join(' • ')}` : ''}`
+        : (restParts.join(' • ') || 'Hồ sơ đang chờ xử lý');
       items.push({
         id: `cpms-${d.id}`,
         module: 'cpms',
         moduleLabel: 'Dự án',
         title: d.doc_no || d.title || 'Hồ sơ chưa xử lý',
-        subtitle: [c?.contract_no, partyCode || partyName, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
+        subtitle: [partyLabel, c?.contract_no, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
+        subtitleHtml,
         statusText: d.status || 'Pending',
         searchText: [
           d.doc_no, d.title, d.name, d.category, d.other_doctype, d.sub_type1, d.sub_type2,
@@ -4659,7 +4667,7 @@ class App {
             <span class="global-todo-status">${esc(it.statusText)}</span>
           </div>
           <div class="global-todo-item-title">${esc(it.title)}</div>
-          <div class="global-todo-item-sub">${esc(it.subtitle)}</div>
+          <div class="global-todo-item-sub">${it.subtitleHtml || esc(it.subtitle)}</div>
         </button>
       `).join('');
 
