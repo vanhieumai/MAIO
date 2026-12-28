@@ -449,7 +449,7 @@ export function buildTransmittalPrintableHtml(tr, assets = {}, qaqcSync = null) 
           <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:108px;">
             <div style="color:#0284c7; font-style:italic; margin-bottom:28px;">Chữ ký :</div>
             <div style="text-align:center; font-weight:600; font-size:12px; min-height:18px; line-height:18px; margin-bottom:22px;">${esc(tr.receiverSignName || tr.recipientName || '') || '&nbsp;'}</div>
-            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${tr.receiveDate ? esc(fmtDateVN(tr.receiveDate)) : ''}</span></div>
+            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${(String(tr.receiverSignName || tr.recipientName || '').trim() && tr.receiveDate) ? esc(fmtDateVN(tr.receiveDate)) : ''}</span></div>
           </td>
         </tr>
       </table>
@@ -889,6 +889,7 @@ export function openTransmittalModal({
   modal.querySelector('#tr-recipient-name')?.addEventListener('input', (e) => {
     state.recipientName = e.target.value;
     state.receiverSignName = e.target.value;
+    state.receiveDate = String(e.target.value || '').trim() ? (state.receiveDate || state.issueDate || todayIso) : '';
     const signEl = modal.querySelector('#tr-receiver-sign');
     if (signEl) signEl.value = state.receiverSignName;
     refreshPreview();
