@@ -1155,15 +1155,18 @@ export function renderQsWorkLogTab(mgr, container) {
     ws1.getCell('A1').value = `TỔNG HỢP NHẬT KÝ HỒ SƠ QS (${periodTitle})`;
     ws1.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
     ws1.getCell('A1').alignment = { horizontal: 'center' };
+    ws1.getRow(1).height = 24;
     const rH0 = ws1.addRow(['Tuần', 'HS TT với CĐT (Nhóm A)', '', '', '', 'HS TT Nhà thầu phụ (Nhóm B)', '', '', '', 'Hồ sơ khác', '', '', '', 'Tổng cộng', '', '', '']);
-    ws1.mergeCells('A2:A3');
-    ws1.mergeCells('B2:E2');
-    ws1.mergeCells('F2:I2');
-    ws1.mergeCells('J2:M2');
-    ws1.mergeCells('N2:Q2');
-    rH0.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
     const rH1 = ws1.addRow(['', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại']);
-    rH1.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 9, bold: true }; c.alignment = { horizontal: 'center', wrapText: true }; });
+    ws1.mergeCells(`A${rH0.number}:A${rH1.number}`);
+    ws1.mergeCells(`B${rH0.number}:E${rH0.number}`);
+    ws1.mergeCells(`F${rH0.number}:I${rH0.number}`);
+    ws1.mergeCells(`J${rH0.number}:M${rH0.number}`);
+    ws1.mergeCells(`N${rH0.number}:Q${rH0.number}`);
+    rH0.height = 22;
+    rH1.height = 22;
+    rH0.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+    rH1.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 9, bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
     weekBuckets.forEach((wbk) => {
       const r = ws1.addRow([
         wbk.label,
@@ -1183,22 +1186,25 @@ export function renderQsWorkLogTab(mgr, container) {
     ]);
     rTot.eachCell((c, col) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
     ws1.addRow([]);
-    const rCdt = ws1.addRow([`HS TT đã hoàn thành với CĐT (Nhóm A - ${summary.cdtDoneByType.total} bộ): ${summary.cdtDoneLabels.join('; ') || 'Không có'}`]);
-    ws1.mergeCells(`A${rCdt.number}:Q${rCdt.number}`);
-    rCdt.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
-    rCdt.getCell(1).alignment = { wrapText: true };
-    const rNtp = ws1.addRow([`HS TT đã hoàn thành với NTP (Nhóm B - ${summary.ntpDoneCount} bộ): ${summary.ntpDoneLabels.join('; ') || 'Không có'}`]);
-    ws1.mergeCells(`A${rNtp.number}:Q${rNtp.number}`);
-    rNtp.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
-    rNtp.getCell(1).alignment = { wrapText: true };
-    const rVo = ws1.addRow([`HS phát sinh (VO) đã hoàn thành (${summary.voDoneByGroup.total} bộ - Nhóm A: ${summary.voDoneByGroup.A} | Nhóm B: ${summary.voDoneByGroup.B}): ${summary.voDoneLabels.join('; ') || 'Không có'}`]);
-    ws1.mergeCells(`A${rVo.number}:Q${rVo.number}`);
-    rVo.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
-    rVo.getCell(1).alignment = { wrapText: true };
-    const rRet = ws1.addRow([`HS thanh toán đã trả lại nhà thầu (${summary.returnedPaymentCount} bộ): ${summary.returnedPaymentLabels.join('; ') || 'Không có'} | Yêu cầu làm lại (${summary.revisionPaymentCount} bộ): ${summary.revisionPaymentLabels.join('; ') || 'Không có'}`]);
-    ws1.mergeCells(`A${rRet.number}:Q${rRet.number}`);
-    rRet.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
-    rRet.getCell(1).alignment = { wrapText: true };
+    const setMergedWrapRowHeight = (row, text, totalWidth = 180) => {
+      const usableCharsPerLine = Math.max(40, Math.floor(totalWidth * 0.85));
+      const lines = String(text || '').split(/\r?\n/).reduce((sum, part) => {
+        return sum + Math.max(1, Math.ceil(part.length / usableCharsPerLine));
+      }, 0);
+      row.height = Math.max(20, lines * 16 + 6);
+    };
+    const addMergedSummaryRow = (text) => {
+      const r = ws1.addRow([text]);
+      ws1.mergeCells(`A${r.number}:Q${r.number}`);
+      r.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
+      r.getCell(1).alignment = { wrapText: true, vertical: 'middle' };
+      setMergedWrapRowHeight(r, text);
+      return r;
+    };
+    addMergedSummaryRow(`HS TT đã hoàn thành với CĐT (Nhóm A - ${summary.cdtDoneByType.total} bộ): ${summary.cdtDoneLabels.join('; ') || 'Không có'}`);
+    addMergedSummaryRow(`HS TT đã hoàn thành với NTP (Nhóm B - ${summary.ntpDoneCount} bộ): ${summary.ntpDoneLabels.join('; ') || 'Không có'}`);
+    addMergedSummaryRow(`HS phát sinh (VO) đã hoàn thành (${summary.voDoneByGroup.total} bộ - Nhóm A: ${summary.voDoneByGroup.A} | Nhóm B: ${summary.voDoneByGroup.B}): ${summary.voDoneLabels.join('; ') || 'Không có'}`);
+    addMergedSummaryRow(`HS thanh toán đã trả lại nhà thầu (${summary.returnedPaymentCount} bộ): ${summary.returnedPaymentLabels.join('; ') || 'Không có'} | Yêu cầu làm lại (${summary.revisionPaymentCount} bộ): ${summary.revisionPaymentLabels.join('; ') || 'Không có'}`);
 
     const ws2 = wb.addWorksheet('Nhật ký chi tiết');
     ws2.columns = [{ width: 13 }, { width: 13 }, { width: 15 }, { width: 13 }, { width: 14 }, { width: 24 }, { width: 22 }, { width: 26 }, { width: 32 }, { width: 18 }, { width: 24 }];
