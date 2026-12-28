@@ -9,7 +9,7 @@ import { maioOpen } from './core/maio-open.js?v=1.1';
 import { contractsManager } from './modules/cpms/contracts.js?v=33.5';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.5';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
-import { officeManager } from './modules/office/office.js?v=11.6';
+import { officeManager } from './modules/office/office.js?v=11.7';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.8';
 import { libraryManager } from './modules/qaqc/library.js?v=7.3';
 

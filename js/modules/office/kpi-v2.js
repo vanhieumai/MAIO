@@ -2657,41 +2657,38 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       </table>
     `;
 
-    const sec1Html = `
-      <table class="kv2-sec1-tbl" style="font-size:8.4pt; table-layout:fixed;">
-        ${col12Group}
-        <thead>
-          <tr class="pdf-sec-row"><td colspan="12">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</td></tr>
-          <tr>
-            <th>STT</th><th>Công việc / chỉ tiêu</th><th>Loại</th><th>ĐVT</th>
-            <th>Kế hoạch</th><th>Thực hiện</th><th>Trọng số</th>
-            <th>% hoàn thành</th><th>Điểm</th><th>Trễ hạn</th>
-            <th>File đính kèm (nếu có)</th><th>Ghi chú / nguyên nhân chưa đạt</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${itemRows.map((r, i) => `
-            <tr>
-              <td style="text-align:center;">${i + 1}</td>
-              <td>${escapeHtml(r.title || '')}</td>
-              <td style="text-align:center;">${escapeHtml(r.category || 'Chính')}</td>
-              <td style="text-align:center;">${escapeHtml(r.unit || '')}</td>
-              <td style="text-align:center;">${fmtNumVN(r.plan, 2)}</td>
-              <td style="text-align:center;">${fmtNumVN(r.actual, 2)}</td>
-              <td style="text-align:center;">${Number(r.weight) || 0}%</td>
-              <td style="text-align:center;">${fmtNumVN(r.pct, 1)}%</td>
-              <td style="text-align:center; font-weight:bold;">${fmtNumVN(r.score, 2)}</td>
-              <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
-              <td>${escapeHtml(r.attachment || '')}</td>
-              <td style="white-space:pre-line;">${escapeHtml(r.note || '')}</td>
-            </tr>
-          `).join('')}
-          <tr class="pdf-hdr">
-            <td colspan="6">Cộng</td>
-            <td>${st.totalWeight}%</td><td></td><td>${fmtNumVN(st.completionScore, 2)}</td><td>${st.lateCount}</td><td colspan="2"></td>
-          </tr>
-        </tbody>
-      </table>
+    const sec1TitleRowHtml = `<tr class="pdf-sec-row"><td colspan="12">I. CÔNG VIỆC, NHIỆM VỤ ĐÃ THỰC HIỆN TRONG KỲ (được chấm điểm)</td></tr>`;
+    const sec1ColHeadHtml = `
+      <tr>
+        <th>STT</th><th>Công việc / chỉ tiêu</th><th>Loại</th><th>ĐVT</th>
+        <th>Kế hoạch</th><th>Thực hiện</th><th>Trọng số</th>
+        <th>% hoàn thành</th><th>Điểm</th><th>Trễ hạn</th>
+        <th>File đính kèm (nếu có)</th><th>Ghi chú / nguyên nhân chưa đạt</th>
+      </tr>
+    `;
+    const sec1HeadHtml = `<thead>${sec1TitleRowHtml}${sec1ColHeadHtml}</thead>`;
+    const sec1ContHeadHtml = `<thead>${sec1ColHeadHtml}</thead>`;
+    const sec1RowHtmls = itemRows.map((r, i) => `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td>${escapeHtml(r.title || '')}</td>
+        <td style="text-align:center;">${escapeHtml(r.category || 'Chính')}</td>
+        <td style="text-align:center;">${escapeHtml(r.unit || '')}</td>
+        <td style="text-align:center;">${fmtNumVN(r.plan, 2)}</td>
+        <td style="text-align:center;">${fmtNumVN(r.actual, 2)}</td>
+        <td style="text-align:center;">${Number(r.weight) || 0}%</td>
+        <td style="text-align:center;">${fmtNumVN(r.pct, 1)}%</td>
+        <td style="text-align:center; font-weight:bold;">${fmtNumVN(r.score, 2)}</td>
+        <td style="text-align:center;">${escapeHtml(r.late || 'Không')}</td>
+        <td>${escapeHtml(r.attachment || '')}</td>
+        <td style="white-space:pre-line;">${escapeHtml(r.note || '')}</td>
+      </tr>
+    `);
+    const sec1TotalRowHtml = `
+      <tr class="pdf-hdr">
+        <td colspan="6">Cộng</td>
+        <td>${st.totalWeight}%</td><td></td><td>${fmtNumVN(st.completionScore, 2)}</td><td>${st.lateCount}</td><td colspan="2"></td>
+      </tr>
     `;
 
     const sec2Html = `
@@ -2769,61 +2766,151 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       </div>
     `;
 
-    return { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml };
+    return { headerTopHtml, sec1HeadHtml, sec1ContHeadHtml, sec1RowHtmls, sec1TotalRowHtml, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml };
   };
 
   const paginateEmpPagesSmart = (slotEl, emp) => {
-    const { headerTopHtml, sec1Html, sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml } = buildEmpPageHtml(emp);
-    const fullSec3Html = `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${sec3HeadHtml}<tbody>${nextRowHtmls.join('')}${sec3TotalRowHtml}</tbody></table>`;
-    const singleHtml = `<div class="pdf-page">${headerTopHtml}${sec1Html}${sec2Html}${fullSec3Html}${sigBlockHtml}</div>`;
+    const {
+      headerTopHtml, sec1HeadHtml, sec1ContHeadHtml, sec1RowHtmls, sec1TotalRowHtml,
+      sec2Html, sec3HeadHtml, sec3ContHeadHtml, nextRowHtmls, sec3TotalRowHtml, sigBlockHtml,
+    } = buildEmpPageHtml(emp);
+
+    const buildSec1Table = (headHtml, rowsHtml, includeTotal) =>
+      `<table class="kv2-sec1-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec1TotalRowHtml : ''}</tbody></table>`;
+    const buildSec3Table = (headHtml, rowsHtml, includeTotal) =>
+      `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec3TotalRowHtml : ''}</tbody></table>`;
+
+    const fullSec1Html = buildSec1Table(sec1HeadHtml, sec1RowHtmls.join(''), true);
+    const fullSec3Html = buildSec3Table(sec3HeadHtml, nextRowHtmls.join(''), true);
+    const singleHtml = `<div class="pdf-page">${headerTopHtml}${fullSec1Html}${sec2Html}${fullSec3Html}${sigBlockHtml}</div>`;
+
     slotEl.innerHTML = singleHtml;
     const pEl = slotEl.querySelector('.pdf-page');
     const paperH = (pEl.getBoundingClientRect().width * 210) / 297 || 793;
-    if (pEl.scrollHeight <= paperH - 6) {
+    if (pEl.scrollHeight <= paperH - 14) {
       return [singleHtml];
     }
 
-    // Nếu vượt quá 1 trang: phân trang thông minh để không cắt ngang chữ ký và luôn giữ phần cuối bảng III đi cùng chữ ký ở trang 2
+    const measureH = (bodyHtml) => {
+      slotEl.innerHTML = `<div class="pdf-page">${bodyHtml}</div>`;
+      return slotEl.querySelector('.pdf-page').scrollHeight;
+    };
+
+    const stretchPage = (bodyHtml, clsName) => {
+      slotEl.innerHTML = `<div class="pdf-page">${bodyHtml}</div>`;
+      const mEl = slotEl.querySelector('.pdf-page');
+      const rows = mEl.querySelectorAll('table tr').length || 10;
+      const remainPx = Math.max(0, (paperH - 22) - mEl.scrollHeight);
+      const maxPad = Math.min(6, Math.max(0, Math.floor(remainPx / (rows * 2))));
+      for (let pad = maxPad; pad >= 1; pad--) {
+        const styleTag = `<style>.${clsName} th, .${clsName} td { padding-top: ${2.5 + pad}px !important; padding-bottom: ${2.5 + pad}px !important; }</style>`;
+        const candidate = `${styleTag}<div class="pdf-page ${clsName}">${bodyHtml}</div>`;
+        slotEl.innerHTML = candidate;
+        if (slotEl.querySelector('.pdf-page').scrollHeight <= paperH - 14) {
+          return candidate;
+        }
+      }
+      return `<div class="pdf-page">${bodyHtml}</div>`;
+    };
+
+    // Kiểm tra xem phần đầu + toàn bộ Bảng I có vừa trang 1 không
+    if (measureH(`${headerTopHtml}${fullSec1Html}`) > paperH - 16) {
+      // Bảng I bị tràn quá trang 1: tách Bảng I để giữ ít nhất 1 dòng dữ liệu + dòng Cộng sang trang 2
+      let split1 = 0;
+      for (let k = Math.max(0, sec1RowHtmls.length - 1); k >= 1; k--) {
+        const part1 = buildSec1Table(sec1HeadHtml, sec1RowHtmls.slice(0, k).join(''), false);
+        if (measureH(`${headerTopHtml}${part1}`) <= paperH - 16) {
+          split1 = k;
+          break;
+        }
+      }
+      const p1Body = split1 > 0
+        ? `${headerTopHtml}${buildSec1Table(sec1HeadHtml, sec1RowHtmls.slice(0, split1).join(''), false)}`
+        : headerTopHtml;
+      const page1Html = stretchPage(p1Body, 'kv2-p1-stretch');
+
+      const sec1Rest = buildSec1Table(
+        split1 > 0 ? sec1ContHeadHtml : sec1HeadHtml,
+        sec1RowHtmls.slice(split1).join(''),
+        true
+      );
+      const p2FullBody = `${sec1Rest}${sec2Html}${fullSec3Html}${sigBlockHtml}`;
+      if (measureH(p2FullBody) <= paperH - 14) {
+        return [page1Html, `<div class="pdf-page">${p2FullBody}</div>`];
+      }
+
+      // Nếu phần còn lại vẫn vượt quá trang 2: tách tiếp Bảng III (hoặc Bảng II + III) sang trang 3
+      let split3 = nextRowHtmls.length;
+      for (let k = nextRowHtmls.length - 1; k >= 0; k--) {
+        const p3Part = k > 0 ? buildSec3Table(sec3HeadHtml, nextRowHtmls.slice(0, k).join(''), false) : '';
+        if (measureH(`${sec1Rest}${sec2Html}${p3Part}`) <= paperH - 16) {
+          split3 = k;
+          break;
+        }
+        split3 = k;
+      }
+      if (split3 >= nextRowHtmls.length && nextRowHtmls.length > 0) {
+        split3 = nextRowHtmls.length - 1;
+      }
+
+      let p2Body = '';
+      let p3Prefix = '';
+      if (split3 === 0) {
+        if (measureH(`${sec1Rest}${sec2Html}`) <= paperH - 16) {
+          p2Body = `${sec1Rest}${sec2Html}`;
+          p3Prefix = '';
+        } else {
+          p2Body = sec1Rest;
+          p3Prefix = sec2Html;
+        }
+      } else {
+        p2Body = `${sec1Rest}${sec2Html}${buildSec3Table(sec3HeadHtml, nextRowHtmls.slice(0, split3).join(''), false)}`;
+        p3Prefix = '';
+      }
+      const page2Html = stretchPage(p2Body, 'kv2-p2-stretch');
+      const p3Sec3 = buildSec3Table(
+        split3 > 0 ? sec3ContHeadHtml : sec3HeadHtml,
+        nextRowHtmls.slice(split3).join(''),
+        true
+      );
+      return [page1Html, page2Html, `<div class="pdf-page">${p3Prefix}${p3Sec3}${sigBlockHtml}</div>`];
+    }
+
+    // Trường hợp Bảng I vừa trọn trong trang 1: thử đặt Bảng II và đầu Bảng III vào trang 1
     let splitNextIdx = nextRowHtmls.length;
     for (let k = nextRowHtmls.length - 1; k >= 0; k--) {
-      const part3 = k > 0
-        ? `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, k).join('')}</tbody></table>`
-        : '';
-      slotEl.innerHTML = `<div class="pdf-page">${headerTopHtml}${sec1Html}${sec2Html}${part3}</div>`;
-      const testEl = slotEl.querySelector('.pdf-page');
-      if (testEl.scrollHeight <= paperH - 12) {
+      const part3 = k > 0 ? buildSec3Table(sec3HeadHtml, nextRowHtmls.slice(0, k).join(''), false) : '';
+      if (measureH(`${headerTopHtml}${fullSec1Html}${sec2Html}${part3}`) <= paperH - 16) {
         splitNextIdx = k;
         break;
       }
       splitNextIdx = k;
     }
-
-    // Luôn chừa ít nhất 1 dòng của bảng III sang trang 2 cùng với dòng Cộng trọng số dự kiến & Chữ ký
     if (splitNextIdx >= nextRowHtmls.length && nextRowHtmls.length > 0) {
       splitNextIdx = nextRowHtmls.length - 1;
     }
 
-    const p1Sec3 = splitNextIdx > 0
-      ? `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${sec3HeadHtml}<tbody>${nextRowHtmls.slice(0, splitNextIdx).join('')}</tbody></table>`
-      : '';
-    const p1BodyBase = splitNextIdx === 0
-      ? `${headerTopHtml}${sec1Html}`
-      : `${headerTopHtml}${sec1Html}${sec2Html}${p1Sec3}`;
+    let p1BodyBase = '';
+    let p2Prefix = '';
+    if (splitNextIdx === 0) {
+      if (measureH(`${headerTopHtml}${fullSec1Html}${sec2Html}`) <= paperH - 16) {
+        p1BodyBase = `${headerTopHtml}${fullSec1Html}${sec2Html}`;
+        p2Prefix = '';
+      } else {
+        p1BodyBase = `${headerTopHtml}${fullSec1Html}`;
+        p2Prefix = sec2Html;
+      }
+    } else {
+      p1BodyBase = `${headerTopHtml}${fullSec1Html}${sec2Html}${buildSec3Table(sec3HeadHtml, nextRowHtmls.slice(0, splitNextIdx).join(''), false)}`;
+      p2Prefix = '';
+    }
 
-    // Đo khoảng trống còn lại của trang 1 để kéo dãn đều các dòng bảng cho cân đối
-    slotEl.innerHTML = `<div class="pdf-page">${p1BodyBase}</div>`;
-    const p1Measure = slotEl.querySelector('.pdf-page');
-    const p1Rows = p1Measure.querySelectorAll('table tr').length || 10;
-    const remainPx = Math.max(0, (paperH - 16) - p1Measure.scrollHeight);
-    const extraPad = Math.min(6, Math.max(0, Math.floor(remainPx / (p1Rows * 2))));
-    const p1Style = extraPad > 0 ? `<style>.kv2-p1-stretch th, .kv2-p1-stretch td { padding-top: ${2.5 + extraPad}px !important; padding-bottom: ${2.5 + extraPad}px !important; }</style>` : '';
-
-    const p2Prefix = splitNextIdx === 0 ? sec2Html : '';
+    const page1Html = stretchPage(p1BodyBase, 'kv2-p1-stretch');
     const p2Sec3Head = splitNextIdx > 0 ? sec3ContHeadHtml : sec3HeadHtml;
-    const p2Sec3 = `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${p2Sec3Head}<tbody>${nextRowHtmls.slice(splitNextIdx).join('')}${sec3TotalRowHtml}</tbody></table>`;
+    const p2Sec3 = buildSec3Table(p2Sec3Head, nextRowHtmls.slice(splitNextIdx).join(''), true);
 
     return [
-      `${p1Style}<div class="pdf-page kv2-p1-stretch">${p1BodyBase}</div>`,
+      page1Html,
       `<div class="pdf-page">${p2Prefix}${p2Sec3}${sigBlockHtml}</div>`,
     ];
   };
