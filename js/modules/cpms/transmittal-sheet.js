@@ -200,8 +200,34 @@ function parseSupportingItems(doc, contract) {
   });
 
   if (rows.length === 0) {
+    const codeUp = String(doc?.doc_no || doc?.title || doc?.name || '').toUpperCase();
+    const tokens = codeUp.split(/[.\-_\/\s]+/).filter(Boolean);
+    const hasTok = (kw) => tokens.some((t) => t === kw || new RegExp(`^${kw}\\d+$`).test(t));
+    let dtype = String(doc?.category || doc?.doc_type || doc?.type || '').toUpperCase().trim();
+    if (hasTok('FS')) dtype = 'FS';
+    else if (hasTok('TT')) dtype = 'TT';
+    else if (hasTok('VT')) dtype = 'VT';
+    else if (hasTok('VO')) dtype = 'VO';
+    else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
+    const typeTitleMap = {
+      IPC: 'Hồ sơ thanh toán định kỳ',
+      TT: 'Hồ sơ thanh toán',
+      VT: 'Hồ sơ thanh toán vật tư',
+      FS: 'Hồ sơ quyết toán',
+      VO: 'Hồ sơ phát sinh',
+    };
+    let desc = doc?.title || doc?.name || 'Hồ sơ đệ trình';
+    if (typeTitleMap[dtype]) {
+      const seqM = String(doc?.doc_no || '').match(/(\d+)\s*$/);
+      const seqStr = seqM ? String(Number(seqM[1])).padStart(2, '0') : '';
+      const withSeq = seqStr ? `${typeTitleMap[dtype]} đợt ${seqStr}` : typeTitleMap[dtype];
+      const ctrNo = String(contract?.contract_no || doc?.contract_no || '').trim();
+      const appM = ctrNo.match(/^APP[\s\-_]*(\d+)$/i);
+      const ctrText = ctrNo ? (appM ? `Phụ lục hợp đồng số ${Number(appM[1])}` : `Hợp đồng số ${ctrNo}`) : '';
+      desc = ctrText ? `${withSeq} - ${ctrText}` : withSeq;
+    }
     rows.push({
-      description: doc?.title || doc?.name || 'Hồ sơ đệ trình',
+      description: desc,
       status: 'Gốc',
       copies: '1',
       note: '',

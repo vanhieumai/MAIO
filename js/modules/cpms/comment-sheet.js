@@ -316,8 +316,40 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   const partyBFull = String(contract?.company_b || contract?.company_a || '').trim();
   const contractNumber = String(contract?.contract_no || contract?.contract_number || contract?.code || doc?.contract_no || '').trim();
   const contractScope = String(contract?.scope_of_work || contract?.scope || doc?.scope || '').trim();
-  const docDisplayTitle = String(doc?.title || doc?.name || doc?.doc_no || 'Hồ sơ đệ trình').trim();
   const docDisplayCode = String(doc?.doc_no || doc?.id || '').trim();
+
+  const buildStandardSubmissionTitle = () => {
+    const codeUp = String(doc?.doc_no || doc?.title || doc?.name || '').toUpperCase();
+    const tokens = codeUp.split(/[.\-_\/\s]+/).filter(Boolean);
+    const hasTok = (kw) => tokens.some((t) => t === kw || new RegExp(`^${kw}\\d+$`).test(t));
+    let dtype = String(doc?.category || doc?.doc_type || doc?.type || '').toUpperCase().trim();
+    if (hasTok('FS')) dtype = 'FS';
+    else if (hasTok('TT')) dtype = 'TT';
+    else if (hasTok('VT')) dtype = 'VT';
+    else if (hasTok('VO')) dtype = 'VO';
+    else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
+
+    const typeTitleMap = {
+      IPC: 'Hồ sơ thanh toán định kỳ',
+      TT: 'Hồ sơ thanh toán',
+      VT: 'Hồ sơ thanh toán vật tư',
+      FS: 'Hồ sơ quyết toán',
+      VO: 'Hồ sơ phát sinh',
+    };
+    const baseLabel = typeTitleMap[dtype];
+    if (!baseLabel) return String(doc?.title || doc?.name || doc?.doc_no || 'Hồ sơ đệ trình').trim();
+
+    const seqMatch = String(doc?.doc_no || '').match(/(\d+)\s*$/);
+    const seqStr = seqMatch ? String(Number(seqMatch[1])).padStart(2, '0') : '';
+    const withSeq = seqStr ? `${baseLabel} đợt ${seqStr}` : baseLabel;
+
+    if (!contractNumber) return withSeq;
+    const appM = contractNumber.match(/^APP[\s\-_]*(\d+)$/i);
+    const ctrText = appM ? `Phụ lục hợp đồng số ${Number(appM[1])}` : `Hợp đồng số ${contractNumber}`;
+    return `${withSeq} - ${ctrText}`;
+  };
+
+  const docDisplayTitle = buildStandardSubmissionTitle();
 
   const saved = doc?.commentSheet && typeof doc.commentSheet === 'object' ? doc.commentSheet : null;
   const seqNo = saved?.seqNo || computeNextSeqForPartyB(partyBCode, doc?.id, allDocs, contracts);
@@ -760,9 +792,6 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   };
 
   document.body.appendChild(modal);
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.remove();
-  });
   renderModal();
 }
 
@@ -1101,8 +1130,5 @@ export function openCommentSheetManagerModal({
   };
 
   document.body.appendChild(modal);
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.remove();
-  });
   renderManager();
 }
