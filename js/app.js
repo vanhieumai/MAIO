@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=32.5';
+import { contractsManager } from './modules/cpms/contracts.js?v=32.6';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.1';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.6';
@@ -580,6 +580,22 @@ class App {
       gdrive.signOut();
       window.location.reload();
     }
+  }
+
+  openReminderForDoc(docId) {
+    if (!docId) return;
+    const doc = (contractsManager.documents || []).find((d) => d.id === docId);
+    if (doc && (contractsManager.isDocCompleted(doc) || contractsManager.isDocCanceledOrReturned?.(doc))) {
+      contractsManager.reminderShowCompleted = true;
+    }
+    contractsManager.reminderOnlyUnassigned = false;
+    contractsManager.reminderDocType = 'ALL';
+    contractsManager.reminderCategory = 'ALL';
+    contractsManager.reminderSearchTerm = '';
+    contractsManager.selectedReminderDocId = docId;
+    contractsManager._scrollReminderToSelected = true;
+    if (this.currentView !== 'cpms') this.switchView('cpms');
+    this.switchCpmsTab('reminder');
   }
 
   switchView(viewName) {

@@ -13063,6 +13063,13 @@ export class ContractsManager {
     this.bindReminderRowEvents(container);
     this.bindReminderDetailEvents(selectedDoc, targetContract, locLink, drvLink, driveDocPath);
     this.bindReminderFilterEvents(container);
+    if (this._scrollReminderToSelected) {
+      this._scrollReminderToSelected = false;
+      requestAnimationFrame(() => {
+        const selRow = container.querySelector('.reminder-table-row.selected');
+        if (selRow) selRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
   }
 
   bindReminderRowEvents(container = document.getElementById('reminder-layout-container')) {
