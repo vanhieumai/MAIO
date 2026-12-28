@@ -532,12 +532,18 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     .map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A'))
     .sort(sortNatural);
 
-  // Thống kê hồ sơ thanh toán ĐÃ TRẢ LẠI NHÀ THẦU & YÊU CẦU LÀM LẠI (Đang YC sửa)
-  const paymentDocsInPeriod = groupedAll.filter((d) => ['IPC', 'TT', 'VT', 'FS'].includes(d.docType));
-  const returnedPaymentList = paymentDocsInPeriod.filter((d) => d.isReturnedDoc);
-  const revisionPaymentList = paymentDocsInPeriod.filter((d) => !d.isReturnedDoc && (d.isRevisionInPeriod || d.isRevisionDoc));
-  const returnedPaymentLabels = returnedPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A')).sort(sortNatural);
-  const revisionPaymentLabels = revisionPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, d.group !== 'A')).sort(sortNatural);
+  // Chỉ thống kê hồ sơ thanh toán NHÓM B (Nhà thầu phụ) phát sinh trả lại / yêu cầu làm lại TRONG khoảng thời gian được chọn
+  const inRangeKeys = new Set(inRange.map((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`)));
+  const ntpPaymentActiveInPeriod = groupedAll.filter((d) =>
+    d.group !== 'A'
+    && d.kpiGroups.has('ntp_check')
+    && ['IPC', 'TT', 'VT', 'FS'].includes(d.docType)
+    && inRangeKeys.has(d.key)
+  );
+  const returnedPaymentList = ntpPaymentActiveInPeriod.filter((d) => d.isReturnedDoc);
+  const revisionPaymentList = ntpPaymentActiveInPeriod.filter((d) => !d.isReturnedDoc && d.isRevisionInPeriod);
+  const returnedPaymentLabels = returnedPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, true)).sort(sortNatural);
+  const revisionPaymentLabels = revisionPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, true)).sort(sortNatural);
 
   const fsCount = new Set(inRange.filter((e) => e.docType === 'FS').map((e) => e.docId || e.docCode)).size;
   const voCount = new Set(inRange.filter((e) => e.docType === 'VO').map((e) => e.docId || e.docCode)).size;
@@ -758,7 +764,7 @@ export function renderQsWorkLogTab(mgr, container) {
       <div class="office-card" style="padding:10px 14px; background:rgba(225, 29, 72, 0.05); border:1px solid rgba(225, 29, 72, 0.25); display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
           <div style="font-size:0.82rem; font-weight:700; color:#be123c;">
-            <i class="fa-solid fa-rotate-left"></i> Hồ sơ thanh toán đã trả lại nhà thầu &amp; yêu cầu làm lại:
+            <i class="fa-solid fa-rotate-left"></i> Hồ sơ thanh toán đã trả lại nhà thầu &amp; yêu cầu làm lại (Nhóm B):
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
             <span class="badge" style="background:#fff; border:1px solid #fda4af; color:#be123c;">Đã trả lại: <strong>${summary.returnedPaymentCount}</strong></span>
