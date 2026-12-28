@@ -7,10 +7,6 @@
 const STORAGE_ASSETS_KEY = 'maio_comment_sheet_assets_v1';
 
 function showNotify(msg, type = 'info') {
-  if (typeof window.showToast === 'function') {
-    window.showToast(msg, type);
-    return;
-  }
   const old = document.getElementById('maio-tr-toast');
   if (old) old.remove();
   const el = document.createElement('div');
@@ -1015,7 +1011,36 @@ export function openTransmittalModal({
     showNotify('Đã lưu Biên bản chuyển giao hồ sơ!', 'success');
   };
 
-  modal.querySelector('#tr-btn-save')?.addEventListener('click', persistSave);
+  modal.querySelector('#tr-btn-save')?.addEventListener('click', async () => {
+    const saveBtn = modal.querySelector('#tr-btn-save');
+    const oldHtml = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang lưu...';
+    }
+    try {
+      await persistSave();
+      if (saveBtn) {
+        saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Đã lưu';
+        saveBtn.style.background = '#059669';
+        saveBtn.style.borderColor = '#059669';
+        setTimeout(() => {
+          if (document.body.contains(saveBtn)) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = oldHtml;
+            saveBtn.style.background = '';
+            saveBtn.style.borderColor = '';
+          }
+        }, 1800);
+      }
+    } catch (err) {
+      showNotify(`Lỗi khi lưu phiếu: ${err?.message || err}`, 'error');
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = oldHtml;
+      }
+    }
+  });
 
   modal.querySelector('#tr-btn-print')?.addEventListener('click', () => {
     const qSync = loadQaqcSyncData(project?.id || state.projectCode, contract, state.toCompany);
