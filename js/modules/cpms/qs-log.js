@@ -470,15 +470,31 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   // Lọc lại các thao tác trong kỳ để hiển thị cột Nội dung công việc chi tiết đúng kỳ
   const inRangeByKey = new Map();
   groupEventsByDoc(inRange).forEach((g) => inRangeByKey.set(g.key, g));
+  const allHistByKey = new Map();
+  events.forEach((e) => {
+    if (e.source !== 'history') return;
+    const k = e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`;
+    if (!allHistByKey.has(k)) allHistByKey.set(k, []);
+    allHistByKey.get(k).push(e);
+  });
+
   const groupedAll = periodDocs.map((d) => {
     const gIn = inRangeByKey.get(d.key);
-    const hasRevisionInPeriod = Boolean(
-      inRange.some((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`) === d.key && e.isRevisionEvent)
-      || (d.isRevisionDoc && d.isReceivedInPeriod)
+    const docHist = (allHistByKey.get(d.key) || []).slice().sort((a, b) =>
+      `${a.date} ${a.time || '00:00'}`.localeCompare(`${b.date} ${b.time || '00:00'}`)
+    );
+    const latestHist = docHist.length ? docHist[docHist.length - 1] : null;
+    const revInRange = inRange.some((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`) === d.key && e.isRevisionEvent);
+    // Chỉ tính Yêu cầu làm lại nếu chưa hoàn thành/trả lại VÀ chưa có cập nhật mới hơn sau lần YC sửa
+    const isActiveRevision = Boolean(
+      !d.isCompleted && !d.isDoneInPeriod && !d.isReturnedDoc && (
+        (revInRange && (!latestHist || latestHist.isRevisionEvent))
+        || (d.isRevisionDoc && d.isReceivedInPeriod && (!latestHist || latestHist.isRevisionEvent))
+      )
     );
     return gIn
-      ? { ...gIn, isCompleted: d.isDoneInPeriod, isCarriedOver: d.isCarriedOver, isReceivedInPeriod: d.isReceivedInPeriod, isReturnedDoc: d.isReturnedDoc, isRevisionInPeriod: hasRevisionInPeriod }
-      : { ...d, isCompleted: d.isDoneInPeriod, isRevisionInPeriod: hasRevisionInPeriod };
+      ? { ...gIn, isCompleted: d.isDoneInPeriod, isCarriedOver: d.isCarriedOver, isReceivedInPeriod: d.isReceivedInPeriod, isReturnedDoc: d.isReturnedDoc, isRevisionInPeriod: isActiveRevision }
+      : { ...d, isCompleted: d.isDoneInPeriod, isRevisionInPeriod: isActiveRevision };
   });
 
   const calcStats = (list) => {
@@ -541,7 +557,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     && inRangeKeys.has(d.key)
   );
   const returnedPaymentList = ntpPaymentActiveInPeriod.filter((d) => d.isReturnedDoc);
-  const revisionPaymentList = ntpPaymentActiveInPeriod.filter((d) => !d.isReturnedDoc && d.isRevisionInPeriod);
+  const revisionPaymentList = ntpPaymentActiveInPeriod.filter((d) => !d.isReturnedDoc && !d.isCompleted && d.isRevisionInPeriod);
   const returnedPaymentLabels = returnedPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, true)).sort(sortNatural);
   const revisionPaymentLabels = revisionPaymentList.map((d) => formatCompletedPaymentSummaryItem(d, true)).sort(sortNatural);
 
