@@ -314,7 +314,8 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   const partyACode = extractShortCode(contract, 'a');
   const partyBCode = extractShortCode(contract, 'b');
   const partyBFull = String(contract?.company_b || contract?.company_a || '').trim();
-  const contractNumber = String(contract?.contract_number || contract?.code || '').trim();
+  const contractNumber = String(contract?.contract_no || contract?.contract_number || contract?.code || doc?.contract_no || '').trim();
+  const contractScope = String(contract?.scope_of_work || contract?.scope || doc?.scope || '').trim();
   const docDisplayTitle = String(doc?.title || doc?.name || doc?.doc_no || 'Hồ sơ đệ trình').trim();
   const docDisplayCode = String(doc?.doc_no || doc?.id || '').trim();
 
@@ -383,22 +384,32 @@ export function openCommentSheetModal({ doc, contract, project, receivedDate = '
   const renderModal = () => {
     modal.innerHTML = `
       <div class="modal-container" style="width:96vw; max-width:1260px; height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
-        <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--bg-card);">
+        <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:12px; background:var(--bg-card); flex-wrap:wrap;">
           <div style="min-width:0;">
-            <h3 style="margin:0; font-size:1.02rem; display:flex; align-items:center; gap:8px;">
+            <h3 style="margin:0; font-size:1rem; display:flex; align-items:center; gap:8px;">
               <i class="fa-solid fa-file-circle-check" style="color:var(--primary);"></i>
               <span>Phiếu kiểm tra hồ sơ (Bản nhận xét / Comment Sheet)</span>
             </h3>
-            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:520px;">Hồ sơ: <strong>${esc(docDisplayCode)}</strong> — ${esc(docDisplayTitle)}</span>
-              ${cs.contractNumber ? `
-                <span style="display:inline-flex; align-items:center; gap:5px; padding:1px 7px; border-radius:6px; background:var(--bg-card-subtle); border:1px solid var(--border-color); color:var(--text-main); font-size:0.74rem;">
-                  <span>Số HĐ: <strong id="cs-contract-no-text">${esc(cs.contractNumber)}</strong></span>
-                  <button type="button" id="cs-btn-copy-contract" title="Copy số hợp đồng" style="background:none; border:none; padding:0 2px; cursor:pointer; color:var(--primary); font-size:0.74rem;"><i class="fa-regular fa-copy"></i></button>
-                </span>
-              ` : ''}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:460px;">
+              Hồ sơ: <strong>${esc(docDisplayCode)}</strong> — ${esc(docDisplayTitle)}
             </div>
           </div>
+          ${(cs.contractNumber || contractScope) ? `
+            <div style="flex:1; min-width:220px; max-width:420px; padding:5px 10px; border-radius:8px; background:var(--bg-card-subtle); border:1px solid var(--border-color); display:flex; flex-direction:column; gap:2px; font-size:0.75rem;">
+              ${cs.contractNumber ? `
+                <div style="display:flex; align-items:center; gap:6px; color:var(--text-main);">
+                  <span style="color:var(--text-muted);">Số HĐ:</span>
+                  <strong id="cs-contract-no-text" style="color:var(--primary);">${esc(cs.contractNumber)}</strong>
+                  <button type="button" id="cs-btn-copy-contract" title="Copy số hợp đồng" style="background:none; border:none; padding:0 2px; cursor:pointer; color:var(--primary); font-size:0.74rem;"><i class="fa-regular fa-copy"></i></button>
+                </div>
+              ` : ''}
+              ${contractScope ? `
+                <div style="color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(contractScope)}">
+                  <span style="color:var(--text-muted);">Hạng mục:</span> <strong>${esc(contractScope)}</strong>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
           <div style="display:flex; gap:8px; flex-wrap:wrap; flex-shrink:0;">
             <button type="button" id="cs-btn-save" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu phiếu</button>
             <button type="button" id="cs-btn-print" class="button button-outline button-sm" style="color:#dc2626; border-color:#fecaca;"><i class="fa-solid fa-file-pdf"></i> Xuất PDF / In</button>
