@@ -728,73 +728,73 @@ export function renderQsWorkLogTab(mgr, container) {
       </div>
 
       <!-- Liệt kê các hồ sơ thanh toán ĐÃ HOÀN THÀNH của Nhóm A và Nhóm B -->
-      <div class="office-card" style="padding:10px 14px; background:rgba(5, 150, 105, 0.06); border:1px solid rgba(5, 150, 105, 0.25); display:flex; flex-direction:column; gap:8px;">
+      <div class="office-card" style="padding:10px 14px; background:rgba(16, 185, 129, 0.08); border:1px solid rgba(16, 185, 129, 0.28); display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-          <div style="font-size:0.82rem; font-weight:700; color:#047857;">
+          <div style="font-size:0.82rem; font-weight:700; color:#10b981;">
             <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Chủ đầu tư (Nhóm A): <strong>${summary.cdtDoneByType.total} bộ</strong>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
-            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">IPC: <strong>${summary.cdtDoneByType.IPC}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">TT: <strong>${summary.cdtDoneByType.TT}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">VT: <strong>${summary.cdtDoneByType.VT}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #6ee7b7; color:#065f46;">FS: <strong>${summary.cdtDoneByType.FS}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(16,185,129,0.4); color:#10b981;">IPC: <strong>${summary.cdtDoneByType.IPC}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(16,185,129,0.4); color:#10b981;">TT: <strong>${summary.cdtDoneByType.TT}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(16,185,129,0.4); color:#10b981;">VT: <strong>${summary.cdtDoneByType.VT}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(16,185,129,0.4); color:#10b981;">FS: <strong>${summary.cdtDoneByType.FS}</strong></span>
             ${summary.cdtDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.cdtDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm A"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
           </div>
         </div>
-        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(5,150,105,0.3); line-height:1.45;">
+        <div style="font-size:0.8rem; color:var(--text-main); background:var(--bg-card-subtle); padding:6px 10px; border-radius:6px; border:1px dashed rgba(16,185,129,0.35); line-height:1.45;">
           ${summary.cdtDoneLabels.length ? esc(summary.cdtDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm A hoàn thành trong kỳ.</span>'}
         </div>
 
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
-          <div style="font-size:0.82rem; font-weight:700; color:#0e7490;">
+          <div style="font-size:0.82rem; font-weight:700; color:#0ea5e9;">
             <i class="fa-solid fa-circle-check"></i> Hồ sơ thanh toán đã hoàn thành với Nhà thầu phụ (Nhóm B): <strong>${summary.ntpDoneCount} bộ</strong>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
-            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">IPC: <strong>${summary.ntpDoneByType.IPC}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">TT: <strong>${summary.ntpDoneByType.TT}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">VT: <strong>${summary.ntpDoneByType.VT}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #67e8f9; color:#0e7490;">FS: <strong>${summary.ntpDoneByType.FS}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(14,165,233,0.4); color:#0ea5e9;">IPC: <strong>${summary.ntpDoneByType.IPC}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(14,165,233,0.4); color:#0ea5e9;">TT: <strong>${summary.ntpDoneByType.TT}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(14,165,233,0.4); color:#0ea5e9;">VT: <strong>${summary.ntpDoneByType.VT}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(14,165,233,0.4); color:#0ea5e9;">FS: <strong>${summary.ntpDoneByType.FS}</strong></span>
             ${summary.ntpDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.ntpDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Nhóm B"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
           </div>
         </div>
-        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(8,145,178,0.3); line-height:1.45;">
+        <div style="font-size:0.8rem; color:var(--text-main); background:var(--bg-card-subtle); padding:6px 10px; border-radius:6px; border:1px dashed rgba(14,165,233,0.35); line-height:1.45;">
           ${summary.ntpDoneLabels.length ? esc(summary.ntpDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ thanh toán Nhóm B hoàn thành trong kỳ.</span>'}
         </div>
 
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:2px;">
-          <div style="font-size:0.82rem; font-weight:700; color:#b45309;">
+          <div style="font-size:0.82rem; font-weight:700; color:#f59e0b;">
             <i class="fa-solid fa-circle-check"></i> Hồ sơ phát sinh (VO) đã hoàn thành: <strong>${summary.voDoneByGroup.total} bộ</strong>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
-            <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Nhóm A: <strong>${summary.voDoneByGroup.A}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #fcd34d; color:#92400e;">Nhóm B: <strong>${summary.voDoneByGroup.B}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(245,158,11,0.4); color:#f59e0b;">Nhóm A: <strong>${summary.voDoneByGroup.A}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(245,158,11,0.4); color:#f59e0b;">Nhóm B: <strong>${summary.voDoneByGroup.B}</strong></span>
             ${summary.voDoneLabels.length ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc(summary.voDoneLabels.join('; '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách VO"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
           </div>
         </div>
-        <div style="font-size:0.8rem; color:var(--text-main); background:rgba(255,255,255,0.65); padding:6px 10px; border-radius:6px; border:1px dashed rgba(217,119,6,0.35); line-height:1.45;">
+        <div style="font-size:0.8rem; color:var(--text-main); background:var(--bg-card-subtle); padding:6px 10px; border-radius:6px; border:1px dashed rgba(245,158,11,0.35); line-height:1.45;">
           ${summary.voDoneLabels.length ? esc(summary.voDoneLabels.join('; ')) : '<span style="color:var(--text-muted);">Chưa có hồ sơ VO hoàn thành trong kỳ.</span>'}
         </div>
       </div>
 
       <!-- Thống kê hồ sơ thanh toán ĐÃ TRẢ LẠI NHÀ THẦU & YÊU CẦU LÀM LẠI -->
-      <div class="office-card" style="padding:10px 14px; background:rgba(225, 29, 72, 0.05); border:1px solid rgba(225, 29, 72, 0.25); display:flex; flex-direction:column; gap:8px;">
+      <div class="office-card" style="padding:10px 14px; background:rgba(244, 63, 94, 0.07); border:1px solid rgba(244, 63, 94, 0.28); display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-          <div style="font-size:0.82rem; font-weight:700; color:#be123c;">
+          <div style="font-size:0.82rem; font-weight:700; color:#f43f5e;">
             <i class="fa-solid fa-rotate-left"></i> Hồ sơ thanh toán đã trả lại nhà thầu &amp; yêu cầu làm lại (Nhóm B):
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.78rem; align-items:center;">
-            <span class="badge" style="background:#fff; border:1px solid #fda4af; color:#be123c;">Đã trả lại: <strong>${summary.returnedPaymentCount}</strong></span>
-            <span class="badge" style="background:#fff; border:1px solid #fdba74; color:#c2410c;">Yêu cầu làm lại (YC sửa): <strong>${summary.revisionPaymentCount}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(244,63,94,0.4); color:#f43f5e;">Đã trả lại: <strong>${summary.returnedPaymentCount}</strong></span>
+            <span class="badge" style="background:var(--bg-card); border:1px solid rgba(249,115,22,0.4); color:#f97316;">Yêu cầu làm lại (YC sửa): <strong>${summary.revisionPaymentCount}</strong></span>
             ${(summary.returnedPaymentLabels.length || summary.revisionPaymentLabels.length) ? `<button type="button" class="button button-outline button-sm btn-qs-copy-list" data-copy-text="${esc([summary.returnedPaymentLabels.length ? `Trả lại: ${summary.returnedPaymentLabels.join('; ')}` : '', summary.revisionPaymentLabels.length ? `YC làm lại: ${summary.revisionPaymentLabels.join('; ')}` : ''].filter(Boolean).join(' | '))}" style="padding:2px 8px; font-size:0.74rem;" title="Copy danh sách Trả lại / Yêu cầu làm lại"><i class="fa-regular fa-copy"></i> Copy</button>` : ''}
           </div>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:8px; font-size:0.8rem;">
-          <div style="background:rgba(255,255,255,0.7); padding:6px 10px; border-radius:6px; border:1px dashed rgba(225,29,72,0.3); line-height:1.45;">
-            <strong style="color:#be123c;">Đã trả lại (${summary.returnedPaymentCount} bộ):</strong>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:8px; font-size:0.8rem; color:var(--text-main);">
+          <div style="background:var(--bg-card-subtle); padding:6px 10px; border-radius:6px; border:1px dashed rgba(244,63,94,0.35); line-height:1.45;">
+            <strong style="color:#f43f5e;">Đã trả lại (${summary.returnedPaymentCount} bộ):</strong>
             ${summary.returnedPaymentLabels.length ? esc(summary.returnedPaymentLabels.join('; ')) : '<span style="color:var(--text-muted);">Không có</span>'}
           </div>
-          <div style="background:rgba(255,255,255,0.7); padding:6px 10px; border-radius:6px; border:1px dashed rgba(234,88,12,0.3); line-height:1.45;">
-            <strong style="color:#c2410c;">Yêu cầu làm lại (${summary.revisionPaymentCount} bộ):</strong>
+          <div style="background:var(--bg-card-subtle); padding:6px 10px; border-radius:6px; border:1px dashed rgba(249,115,22,0.35); line-height:1.45;">
+            <strong style="color:#f97316;">Yêu cầu làm lại (${summary.revisionPaymentCount} bộ):</strong>
             ${summary.revisionPaymentLabels.length ? esc(summary.revisionPaymentLabels.join('; ')) : '<span style="color:var(--text-muted);">Không có</span>'}
           </div>
         </div>
