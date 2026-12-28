@@ -848,42 +848,42 @@ export function renderQsWorkLogTab(mgr, container) {
               ${weekBuckets.map((wb) => `
                 <tr>
                   <td><strong>${esc(wb.label)}</strong></td>
-                  <td style="text-align:center; color:#64748b;">${wb.cdtStats.carriedOver}</td>
-                  <td style="text-align:center; color:#2563eb; font-weight:600;">${wb.cdtStats.received}</td>
-                  <td style="text-align:center; color:#047857; font-weight:600;">${wb.cdtStats.completed}</td>
-                  <td style="text-align:center; color:#d97706;">${wb.cdtStats.remaining}</td>
-                  <td style="text-align:center; color:#64748b;">${wb.ntpStats.carriedOver}</td>
-                  <td style="text-align:center; color:#0891b2; font-weight:600;">${wb.ntpStats.received}</td>
-                  <td style="text-align:center; color:#047857; font-weight:600;">${wb.ntpStats.completed}</td>
-                  <td style="text-align:center; color:#d97706;">${wb.ntpStats.remaining}</td>
-                  <td style="text-align:center; color:#64748b;">${wb.otherStats.carriedOver}</td>
-                  <td style="text-align:center; color:#475569; font-weight:600;">${wb.otherStats.received}</td>
-                  <td style="text-align:center; color:#047857; font-weight:600;">${wb.otherStats.completed}</td>
-                  <td style="text-align:center; color:#d97706;">${wb.otherStats.remaining}</td>
-                  <td style="text-align:center; color:#64748b; font-weight:700;">${wb.totalStats.carriedOver}</td>
-                  <td style="text-align:center; font-weight:700;">${wb.totalStats.received}</td>
-                  <td style="text-align:center; font-weight:700; color:#047857;">${wb.totalStats.completed}</td>
-                  <td style="text-align:center; font-weight:700; color:#d97706;">${wb.totalStats.remaining}</td>
+                  <td style="text-align:center; color:#94a3b8;">${wb.cdtStats.carriedOver}</td>
+                  <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.cdtStats.received}</td>
+                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.cdtStats.completed}</td>
+                  <td style="text-align:center; color:#f59e0b;">${wb.cdtStats.remaining}</td>
+                  <td style="text-align:center; color:#94a3b8;">${wb.ntpStats.carriedOver}</td>
+                  <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.ntpStats.received}</td>
+                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.ntpStats.completed}</td>
+                  <td style="text-align:center; color:#f59e0b;">${wb.ntpStats.remaining}</td>
+                  <td style="text-align:center; color:#94a3b8;">${wb.otherStats.carriedOver}</td>
+                  <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.otherStats.received}</td>
+                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.otherStats.completed}</td>
+                  <td style="text-align:center; color:#f59e0b;">${wb.otherStats.remaining}</td>
+                  <td style="text-align:center; color:#94a3b8; font-weight:700;">${wb.totalStats.carriedOver}</td>
+                  <td style="text-align:center; color:#0ea5e9; font-weight:700;">${wb.totalStats.received}</td>
+                  <td style="text-align:center; color:#10b981; font-weight:700;">${wb.totalStats.completed}</td>
+                  <td style="text-align:center; color:#f59e0b; font-weight:700;">${wb.totalStats.remaining}</td>
                 </tr>
               `).join('')}
               <tr style="background:var(--bg-card-subtle); font-weight:800;">
                 <td>Tổng cả kỳ (${esc(periodTitle)})</td>
-                <td style="text-align:center; color:#64748b;">${summary.cdtStats.carriedOver}</td>
-                <td style="text-align:center; color:#2563eb;">${summary.cdtStats.received}</td>
-                <td style="text-align:center; color:#047857;">${summary.cdtStats.completed}</td>
-                <td style="text-align:center; color:#d97706;">${summary.cdtStats.remaining}</td>
-                <td style="text-align:center; color:#64748b;">${summary.ntpStats.carriedOver}</td>
-                <td style="text-align:center; color:#0891b2;">${summary.ntpStats.received}</td>
-                <td style="text-align:center; color:#047857;">${summary.ntpStats.completed}</td>
-                <td style="text-align:center; color:#d97706;">${summary.ntpStats.remaining}</td>
-                <td style="text-align:center; color:#64748b;">${summary.otherStats.carriedOver}</td>
-                <td style="text-align:center; color:#475569;">${summary.otherStats.received}</td>
-                <td style="text-align:center; color:#047857;">${summary.otherStats.completed}</td>
-                <td style="text-align:center; color:#d97706;">${summary.otherStats.remaining}</td>
-                <td style="text-align:center; color:#64748b;">${summary.totalStats.carriedOver}</td>
-                <td style="text-align:center;">${summary.totalStats.received}</td>
-                <td style="text-align:center; color:#047857;">${summary.totalStats.completed}</td>
-                <td style="text-align:center; color:#d97706;">${summary.totalStats.remaining}</td>
+                <td style="text-align:center; color:#94a3b8;">${summary.cdtStats.carriedOver}</td>
+                <td style="text-align:center; color:#0ea5e9;">${summary.cdtStats.received}</td>
+                <td style="text-align:center; color:#10b981;">${summary.cdtStats.completed}</td>
+                <td style="text-align:center; color:#f59e0b;">${summary.cdtStats.remaining}</td>
+                <td style="text-align:center; color:#94a3b8;">${summary.ntpStats.carriedOver}</td>
+                <td style="text-align:center; color:#0ea5e9;">${summary.ntpStats.received}</td>
+                <td style="text-align:center; color:#10b981;">${summary.ntpStats.completed}</td>
+                <td style="text-align:center; color:#f59e0b;">${summary.ntpStats.remaining}</td>
+                <td style="text-align:center; color:#94a3b8;">${summary.otherStats.carriedOver}</td>
+                <td style="text-align:center; color:#0ea5e9;">${summary.otherStats.received}</td>
+                <td style="text-align:center; color:#10b981;">${summary.otherStats.completed}</td>
+                <td style="text-align:center; color:#f59e0b;">${summary.otherStats.remaining}</td>
+                <td style="text-align:center; color:#94a3b8;">${summary.totalStats.carriedOver}</td>
+                <td style="text-align:center; color:#0ea5e9;">${summary.totalStats.received}</td>
+                <td style="text-align:center; color:#10b981;">${summary.totalStats.completed}</td>
+                <td style="text-align:center; color:#f59e0b;">${summary.totalStats.remaining}</td>
               </tr>
             </tbody>
           </table>
