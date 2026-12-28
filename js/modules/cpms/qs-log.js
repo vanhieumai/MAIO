@@ -511,9 +511,9 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     const carriedOver = list.filter((d) => d.isCarriedOver).length;
     const received = list.filter((d) => d.isReceivedInPeriod).length;
     const completed = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && d.isDoneInPeriod).length;
-    const returnedInPeriod = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && !d.isDoneInPeriod && d.isReturnedDoc).length;
-    const remaining = Math.max(0, carriedOver + received - completed - returnedInPeriod);
-    return { carriedOver, received, completed, remaining };
+    const returned = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && !d.isDoneInPeriod && d.isReturnedDoc).length;
+    const remaining = Math.max(0, carriedOver + received - completed - returned);
+    return { carriedOver, received, completed, returned, remaining };
   };
 
   const cdtList = periodDocs.filter((d) => d.kpiGroups.has('cdt_ipc'));
@@ -821,27 +821,31 @@ export function renderQsWorkLogTab(mgr, container) {
             <thead>
               <tr>
                 <th rowspan="2" style="vertical-align:middle; min-width:110px;">Tuần</th>
-                <th colspan="4" style="text-align:center; background:rgba(37,99,235,0.08); color:#1d4ed8;">HS TT với CĐT (Nhóm A)</th>
-                <th colspan="4" style="text-align:center; background:rgba(8,145,178,0.08); color:#0e7490;">HS TT Nhà thầu phụ (Nhóm B)</th>
-                <th colspan="4" style="text-align:center; background:rgba(217,119,6,0.08); color:#b45309;">Hồ sơ khác</th>
-                <th colspan="4" style="text-align:center; background:rgba(5,150,105,0.08); color:#047857;">Tổng cộng</th>
+                <th colspan="5" style="text-align:center; background:rgba(37,99,235,0.08); color:#1d4ed8;">HS TT với CĐT (Nhóm A)</th>
+                <th colspan="5" style="text-align:center; background:rgba(8,145,178,0.08); color:#0e7490;">HS TT Nhà thầu phụ (Nhóm B)</th>
+                <th colspan="5" style="text-align:center; background:rgba(217,119,6,0.08); color:#b45309;">Hồ sơ khác</th>
+                <th colspan="5" style="text-align:center; background:rgba(5,150,105,0.08); color:#047857;">Tổng cộng</th>
               </tr>
               <tr>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
                 <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
                 <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
                 <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
                 <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
               </tr>
             </thead>
@@ -852,18 +856,22 @@ export function renderQsWorkLogTab(mgr, container) {
                   <td style="text-align:center; color:#94a3b8;">${wb.cdtStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.cdtStats.received}</td>
                   <td style="text-align:center; color:#10b981; font-weight:600;">${wb.cdtStats.completed}</td>
+                  <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.cdtStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.cdtStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8;">${wb.ntpStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.ntpStats.received}</td>
                   <td style="text-align:center; color:#10b981; font-weight:600;">${wb.ntpStats.completed}</td>
+                  <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.ntpStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.ntpStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8;">${wb.otherStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.otherStats.received}</td>
                   <td style="text-align:center; color:#10b981; font-weight:600;">${wb.otherStats.completed}</td>
+                  <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.otherStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.otherStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8; font-weight:700;">${wb.totalStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:700;">${wb.totalStats.received}</td>
                   <td style="text-align:center; color:#10b981; font-weight:700;">${wb.totalStats.completed}</td>
+                  <td style="text-align:center; color:#ef4444; font-weight:700;">${wb.totalStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b; font-weight:700;">${wb.totalStats.remaining}</td>
                 </tr>
               `).join('')}
@@ -872,18 +880,22 @@ export function renderQsWorkLogTab(mgr, container) {
                 <td style="text-align:center; color:#94a3b8;">${summary.cdtStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.cdtStats.received}</td>
                 <td style="text-align:center; color:#10b981;">${summary.cdtStats.completed}</td>
+                <td style="text-align:center; color:#ef4444;">${summary.cdtStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.cdtStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.ntpStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.ntpStats.received}</td>
                 <td style="text-align:center; color:#10b981;">${summary.ntpStats.completed}</td>
+                <td style="text-align:center; color:#ef4444;">${summary.ntpStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.ntpStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.otherStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.otherStats.received}</td>
                 <td style="text-align:center; color:#10b981;">${summary.otherStats.completed}</td>
+                <td style="text-align:center; color:#ef4444;">${summary.otherStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.otherStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.totalStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.totalStats.received}</td>
                 <td style="text-align:center; color:#10b981;">${summary.totalStats.completed}</td>
+                <td style="text-align:center; color:#ef4444;">${summary.totalStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.totalStats.remaining}</td>
               </tr>
             </tbody>
@@ -1151,19 +1163,19 @@ export function renderQsWorkLogTab(mgr, container) {
     const fillHdr = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDEEBF7' } };
 
     const ws1 = wb.addWorksheet('Tổng hợp Tuần & Tháng');
-    ws1.columns = [{ width: 20 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }];
-    ws1.mergeCells('A1:Q1');
+    ws1.columns = [{ width: 20 }, ...Array.from({ length: 20 }, () => ({ width: 10 }))];
+    ws1.mergeCells('A1:U1');
     ws1.getCell('A1').value = `TỔNG HỢP NHẬT KÝ HỒ SƠ QS (${periodTitle})`;
     ws1.getCell('A1').font = { name: 'Times New Roman', size: 12, bold: true };
     ws1.getCell('A1').alignment = { horizontal: 'center' };
     ws1.getRow(1).height = 24;
-    const rH0 = ws1.addRow(['Tuần', 'HS TT với CĐT (Nhóm A)', '', '', '', 'HS TT Nhà thầu phụ (Nhóm B)', '', '', '', 'Hồ sơ khác', '', '', '', 'Tổng cộng', '', '', '']);
-    const rH1 = ws1.addRow(['', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Còn lại']);
+    const rH0 = ws1.addRow(['Tuần', 'HS TT với CĐT (Nhóm A)', '', '', '', '', 'HS TT Nhà thầu phụ (Nhóm B)', '', '', '', '', 'Hồ sơ khác', '', '', '', '', 'Tổng cộng', '', '', '', '']);
+    const rH1 = ws1.addRow(['', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Trả lại', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Trả lại', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Trả lại', 'Còn lại', 'Lũy kế', 'Tiếp nhận', 'Hoàn thành', 'Trả lại', 'Còn lại']);
     ws1.mergeCells(`A${rH0.number}:A${rH1.number}`);
-    ws1.mergeCells(`B${rH0.number}:E${rH0.number}`);
-    ws1.mergeCells(`F${rH0.number}:I${rH0.number}`);
-    ws1.mergeCells(`J${rH0.number}:M${rH0.number}`);
-    ws1.mergeCells(`N${rH0.number}:Q${rH0.number}`);
+    ws1.mergeCells(`B${rH0.number}:F${rH0.number}`);
+    ws1.mergeCells(`G${rH0.number}:K${rH0.number}`);
+    ws1.mergeCells(`L${rH0.number}:P${rH0.number}`);
+    ws1.mergeCells(`Q${rH0.number}:U${rH0.number}`);
     rH0.height = 22;
     rH1.height = 22;
     rH0.eachCell((c) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
@@ -1171,23 +1183,23 @@ export function renderQsWorkLogTab(mgr, container) {
     weekBuckets.forEach((wbk) => {
       const r = ws1.addRow([
         wbk.label,
-        wbk.cdtStats.carriedOver, wbk.cdtStats.received, wbk.cdtStats.completed, wbk.cdtStats.remaining,
-        wbk.ntpStats.carriedOver, wbk.ntpStats.received, wbk.ntpStats.completed, wbk.ntpStats.remaining,
-        wbk.otherStats.carriedOver, wbk.otherStats.received, wbk.otherStats.completed, wbk.otherStats.remaining,
-        wbk.totalStats.carriedOver, wbk.totalStats.received, wbk.totalStats.completed, wbk.totalStats.remaining,
+        wbk.cdtStats.carriedOver, wbk.cdtStats.received, wbk.cdtStats.completed, wbk.cdtStats.returned, wbk.cdtStats.remaining,
+        wbk.ntpStats.carriedOver, wbk.ntpStats.received, wbk.ntpStats.completed, wbk.ntpStats.returned, wbk.ntpStats.remaining,
+        wbk.otherStats.carriedOver, wbk.otherStats.received, wbk.otherStats.completed, wbk.otherStats.returned, wbk.otherStats.remaining,
+        wbk.totalStats.carriedOver, wbk.totalStats.received, wbk.totalStats.completed, wbk.totalStats.returned, wbk.totalStats.remaining,
       ]);
       r.eachCell((c, col) => { c.border = borderAll; c.font = { name: 'Times New Roman', size: 10 }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
     });
     const rTot = ws1.addRow([
       `Tổng (${periodTitle})`,
-      summary.cdtStats.carriedOver, summary.cdtStats.received, summary.cdtStats.completed, summary.cdtStats.remaining,
-      summary.ntpStats.carriedOver, summary.ntpStats.received, summary.ntpStats.completed, summary.ntpStats.remaining,
-      summary.otherStats.carriedOver, summary.otherStats.received, summary.otherStats.completed, summary.otherStats.remaining,
-      summary.totalStats.carriedOver, summary.totalStats.received, summary.totalStats.completed, summary.totalStats.remaining,
+      summary.cdtStats.carriedOver, summary.cdtStats.received, summary.cdtStats.completed, summary.cdtStats.returned, summary.cdtStats.remaining,
+      summary.ntpStats.carriedOver, summary.ntpStats.received, summary.ntpStats.completed, summary.ntpStats.returned, summary.ntpStats.remaining,
+      summary.otherStats.carriedOver, summary.otherStats.received, summary.otherStats.completed, summary.otherStats.returned, summary.otherStats.remaining,
+      summary.totalStats.carriedOver, summary.totalStats.received, summary.totalStats.completed, summary.totalStats.returned, summary.totalStats.remaining,
     ]);
     rTot.eachCell((c, col) => { c.fill = fillHdr; c.border = borderAll; c.font = { name: 'Times New Roman', size: 10, bold: true }; c.alignment = { horizontal: col === 1 ? 'left' : 'center' }; });
     ws1.addRow([]);
-    const setMergedWrapRowHeight = (row, text, totalWidth = 180) => {
+    const setMergedWrapRowHeight = (row, text, totalWidth = 220) => {
       const usableCharsPerLine = Math.max(40, Math.floor(totalWidth * 0.85));
       const lines = String(text || '').split(/\r?\n/).reduce((sum, part) => {
         return sum + Math.max(1, Math.ceil(part.length / usableCharsPerLine));
@@ -1196,7 +1208,7 @@ export function renderQsWorkLogTab(mgr, container) {
     };
     const addMergedSummaryRow = (text) => {
       const r = ws1.addRow([text]);
-      ws1.mergeCells(`A${r.number}:Q${r.number}`);
+      ws1.mergeCells(`A${r.number}:U${r.number}`);
       r.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true };
       r.getCell(1).alignment = { wrapText: true, vertical: 'middle' };
       setMergedWrapRowHeight(r, text);
