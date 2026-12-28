@@ -13313,16 +13313,21 @@ export class ContractsManager {
         const c = this.contracts.find((item) => item.id === d.contract_id);
         const isRowOrphan = !c;
         const partyBText = c?.company_b || c?.company_a || '[Chưa gắn hợp đồng]';
+        const isGroupA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
+        const partyCode = c
+          ? (isGroupA
+            ? (c.code_b || c.code_a || c.company_code || this.getCompanyCodeByName(partyBText, 'A'))
+            : (c.code_b || c.company_code || this.getCompanyCodeByName(partyBText, 'B')))
+          : '';
         const partyBHtml = isRowOrphan
           ? `<span style="color: #dc2626; font-weight: 600;">[Chưa gắn hợp đồng]</span>`
-          : partyBText;
+          : (partyCode || partyBText);
         const contractSub = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Không có mã HĐ');
         const shortSeq = this.getDocShortSequence(d, c);
         const recDate = this.formatDate(this.getDocReceivedDate(d, c));
         const rawCompleted = this.getDocCompletedDate(d, c);
         const completedDate = rawCompleted ? this.formatDate(rawCompleted) : '—';
         const isSelected = d.id === this.selectedReminderDocId;
-        const isGroupA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
         const groupClass = isRowOrphan ? '' : (isGroupA ? 'is-group-a' : 'is-group-b');
 
         return `

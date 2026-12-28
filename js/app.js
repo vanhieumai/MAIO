@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=31.6';
+import { contractsManager } from './modules/cpms/contracts.js?v=31.7';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=2.8';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.6';
@@ -4338,12 +4338,19 @@ class App {
       .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
     pendingDocs.forEach((d) => {
       const c = contractMap.get(d.contract_id);
+      const isGrpA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
+      const partyName = c?.company_b || c?.company_a || '';
+      const partyCode = c
+        ? (isGrpA
+          ? (c.code_b || c.code_a || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'A'))
+          : (c.code_b || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'B')))
+        : '';
       items.push({
         id: `cpms-${d.id}`,
         module: 'cpms',
         moduleLabel: 'Dự án',
         title: d.doc_no || d.title || 'Hồ sơ chưa xử lý',
-        subtitle: [c?.contract_no, c?.company_b || c?.company_a, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
+        subtitle: [c?.contract_no, partyCode || partyName, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
         statusText: d.status || 'Pending',
         searchText: [
           d.doc_no, d.title, d.name, d.category, d.other_doctype, d.sub_type1, d.sub_type2,
