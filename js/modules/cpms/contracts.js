@@ -78,6 +78,7 @@ export class ContractsManager {
         display: flex;
         align-items: center;
         gap: 8px;
+        pointer-events: none;
         transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         opacity: 0;
         transform: translateY(10px);

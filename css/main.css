@@ -1652,7 +1652,7 @@ body {
   position: fixed;
   right: 16px;
   bottom: 18px;
-  z-index: 950;
+  z-index: 1035;
   display: inline-flex;
   align-items: center;
   gap: 7px;
