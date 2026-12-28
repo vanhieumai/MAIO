@@ -4337,6 +4337,46 @@ class App {
       .slice()
       .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
     const escInline = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const formatShortDocTitle = (doc, ctr, partyCode, isGrpA) => {
+      const rawCode = String(doc.doc_no || doc.title || doc.name || '').trim();
+      const codeUp = rawCode.toUpperCase();
+      const tokens = codeUp.split(/[.\-_\/\s]+/).filter(Boolean);
+      const hasTok = (kw) => tokens.some((t) => t === kw || new RegExp(`^${kw}\\d+$`).test(t));
+
+      let dtype = String(doc.category || doc.doc_type || doc.type || '').toUpperCase().trim();
+      if (hasTok('FS')) dtype = 'FS';
+      else if (hasTok('TT')) dtype = 'TT';
+      else if (hasTok('VT')) dtype = 'VT';
+      else if (hasTok('VO')) dtype = 'VO';
+      else if (hasTok('NOTE')) dtype = 'NOTE';
+      else if (hasTok('CV')) dtype = 'CV';
+      else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
+      else if (!dtype || dtype === 'OTHER') dtype = 'HS';
+
+      const srcText = `${ctr?.contract_no || ''} ${rawCode}`;
+      let appLabel = '';
+      const appMatch = srcText.match(/\b(?:APP|PLHD|PLHĐ|PHỤ\s*LỤC|PHU\s*LUC)[\s\-_.:]*(\d{1,3})\b/i);
+      if (appMatch) appLabel = `PLHD ${appMatch[1].padStart(2, '0')}`;
+      else {
+        const pkgMatch = srcText.match(/\bPKG[\s\-_.:]*(\d{1,3})\b/i);
+        if (pkgMatch) appLabel = `PKG ${pkgMatch[1].padStart(2, '0')}`;
+      }
+
+      const seqMatch = rawCode.match(/(\d+)\s*$/);
+      const seqStr = seqMatch ? String(Number(seqMatch[1])).padStart(2, '0') : '';
+      const docLabel = seqStr ? `${dtype} ${seqStr}` : (rawCode || dtype);
+
+      const prefixParts = [];
+      if (!isGrpA && partyCode) prefixParts.push(partyCode);
+      if (appLabel) prefixParts.push(appLabel);
+      const bracketText = prefixParts.length ? `[${prefixParts.join(' - ')}]` : '';
+      return {
+        plain: bracketText ? `${bracketText} ${docLabel}` : docLabel,
+        bracketText,
+        docLabel,
+      };
+    };
+
     pendingDocs.forEach((d) => {
       const c = contractMap.get(d.contract_id);
       const isGrpA = c ? (c.group === 'A' || String(c.id || '').startsWith('A-')) : false;
@@ -4346,19 +4386,20 @@ class App {
           ? (c.code_b || c.code_a || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'A'))
           : (c.code_b || c.company_code || contractsManager.getCompanyCodeByName(partyName, 'B')))
         : '';
-      const partyLabel = partyCode || partyName;
-      const codeColor = partyCode ? contractsManager.getCompanyCodeColor(partyCode) : 'var(--text-main)';
-      const restParts = [c?.contract_no, d.title].filter(Boolean).map(escInline);
-      const subtitleHtml = partyLabel
-        ? `<strong style="color: ${codeColor}; font-weight: 800;">${escInline(partyLabel)}</strong>${restParts.length ? ` • ${restParts.join(' • ')}` : ''}`
-        : (restParts.join(' • ') || 'Hồ sơ đang chờ xử lý');
+      const codeColor = partyCode ? contractsManager.getCompanyCodeColor(partyCode) : 'var(--primary)';
+      const fmt = formatShortDocTitle(d, c, partyCode, isGrpA);
+      const titleHtml = fmt.bracketText
+        ? `<span style="color: ${codeColor}; font-weight: 800;">${escInline(fmt.bracketText)}</span> <span>${escInline(fmt.docLabel)}</span>`
+        : escInline(fmt.docLabel);
+      const contractNoText = c?.contract_no || (d.contract_id ? `Mã cũ: ${d.contract_id}` : 'Chưa gắn hợp đồng');
       items.push({
         id: `cpms-${d.id}`,
         module: 'cpms',
         moduleLabel: 'Dự án',
-        title: d.doc_no || d.title || 'Hồ sơ chưa xử lý',
-        subtitle: [partyLabel, c?.contract_no, d.title].filter(Boolean).join(' • ') || 'Hồ sơ đang chờ xử lý',
-        subtitleHtml,
+        title: fmt.plain,
+        titleHtml,
+        subtitle: contractNoText,
+        subtitleHtml: escInline(contractNoText),
         statusText: d.status || 'Pending',
         searchText: [
           d.doc_no, d.title, d.name, d.category, d.other_doctype, d.sub_type1, d.sub_type2,
@@ -4666,7 +4707,7 @@ class App {
             <span class="global-todo-mod-tag mod-${it.module}">${esc(it.moduleLabel)}</span>
             <span class="global-todo-status">${esc(it.statusText)}</span>
           </div>
-          <div class="global-todo-item-title">${esc(it.title)}</div>
+          <div class="global-todo-item-title">${it.titleHtml || esc(it.title)}</div>
           <div class="global-todo-item-sub">${it.subtitleHtml || esc(it.subtitle)}</div>
         </button>
       `).join('');
