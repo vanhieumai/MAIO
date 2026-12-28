@@ -4158,6 +4158,39 @@ html[data-theme="dark"] .badge-doc-cancel,
 html[data-theme="dark"] .badge-doc-canceled { background: rgba(220, 38, 38, 0.2) !important; color: #fca5a5 !important; border-color: rgba(248, 113, 113, 0.4) !important; }
 html[data-theme="dark"] .badge-doc-default { background: rgba(71, 85, 105, 0.25) !important; color: #cbd5e1 !important; border-color: rgba(148, 163, 184, 0.35) !important; }
 
+/* Dark Mode cho Popup Tổng thể Bảng thu chi */
+html[data-theme="dark"] .overview-kpi-card {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+html[data-theme="dark"] .overview-kpi-card:hover {
+  background: #273549 !important;
+  border-color: #475569 !important;
+}
+html[data-theme="dark"] .overview-kpi-value {
+  color: #f8fafc !important;
+}
+html[data-theme="dark"] .overview-detail-table-wrap,
+html[data-theme="dark"] .overview-detail-table {
+  background: #0f172a !important;
+  border-color: #334155 !important;
+}
+html[data-theme="dark"] .overview-detail-table thead th {
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-bottom-color: #334155 !important;
+}
+html[data-theme="dark"] .overview-detail-table tbody tr {
+  background: #0f172a !important;
+}
+html[data-theme="dark"] .overview-detail-table tbody tr:hover {
+  background-color: #1e293b !important;
+}
+html[data-theme="dark"] .overview-detail-table tbody td {
+  color: #e2e8f0 !important;
+  border-bottom-color: #1e293b !important;
+}
+
 html[data-theme="dark"] .dashboard-progress-track {
   background: #1e293b !important;
   border-color: #334155 !important;

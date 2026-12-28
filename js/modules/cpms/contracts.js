@@ -12228,11 +12228,11 @@ export class ContractsManager {
     modal.className = 'modal-overlay';
     modal.style.zIndex = '10005';
     modal.innerHTML = `
-      <div class="modal-container" style="max-width: 1100px; width: 95vw; background: #ffffff; border-radius: 12px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); overflow: hidden; cursor: default; display: flex; flex-direction: column; height: 88vh; max-height: 88vh;">
-        <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-bottom: 1px solid #e2e8f0; padding: 12px 18px;">
+      <div class="modal-container" style="max-width: 1100px; width: 95vw; background: var(--bg-card); border-radius: 12px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); overflow: hidden; cursor: default; display: flex; flex-direction: column; height: 88vh; max-height: 88vh;">
+        <div class="modal-header" style="flex-shrink: 0; background: var(--bg-card-subtle); border-bottom: 1px solid var(--border-color); padding: 12px 18px;">
           <div style="display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-table-list" style="color: var(--primary); font-size: 1.1rem;"></i>
-            <h3 class="modal-title" style="font-size: 1.05rem; margin: 0; color: #0f172a;">
+            <h3 class="modal-title" style="font-size: 1.05rem; margin: 0; color: var(--text-main);">
               Tổng thể Bảng thu chi: <span style="color: var(--primary);">${contract.contract_no || contract.id}</span>
               ${contract.scope_of_work ? `<small style="font-size: 0.82rem; color: var(--text-muted); font-weight: normal; margin-left: 6px;">— ${contract.scope_of_work}</small>` : ''}
             </h3>
@@ -12240,16 +12240,16 @@ export class ContractsManager {
           <button class="button button-outline btn-close-submodal" style="padding: 4px 8px;"><i class="fa-solid fa-xmark"></i></button>
         </div>
 
-        <div class="modal-body" style="padding: 16px 20px; background: #ffffff; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;">
+        <div class="modal-body" style="padding: 16px 20px; background: var(--bg-card); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;">
           <!-- Banner đối tác & Thông tin Hợp đồng -->
-          <div style="flex-shrink: 0; background: #f8fafc; padding: 8px 12px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div style="flex-shrink: 0; background: var(--bg-card-subtle); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-              <i class="fa-solid fa-building" style="color: #64748b; font-size: 0.95rem;"></i>
-              <span style="font-size: 0.78rem; color: #64748b; font-weight: 600;">${partnerRole}:</span>
-              <strong style="font-size: 0.88rem; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${partnerName}">${partnerName}</strong>
+              <i class="fa-solid fa-building" style="color: var(--text-muted); font-size: 0.95rem;"></i>
+              <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">${partnerRole}:</span>
+              <strong style="font-size: 0.88rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${partnerName}">${partnerName}</strong>
             </div>
-            <div style="display: flex; align-items: center; gap: 12px; font-size: 0.78rem; color: #64748b;">
-              ${contract.signing_date ? `<span><i class="fa-regular fa-calendar" style="margin-right: 4px;"></i> Ngày ký: <strong style="color: #334155;">${this.formatDate(contract.signing_date)}</strong></span>` : ''}
+            <div style="display: flex; align-items: center; gap: 12px; font-size: 0.78rem; color: var(--text-muted);">
+              ${contract.signing_date ? `<span><i class="fa-regular fa-calendar" style="margin-right: 4px;"></i> Ngày ký: <strong style="color: var(--text-main);">${this.formatDate(contract.signing_date)}</strong></span>` : ''}
               <span class="badge ${contract.status === 'Completed' ? 'badge-success' : (contract.status === 'Cancel' ? 'badge-danger' : 'badge-primary')}" style="font-size: 0.72rem; padding: 2px 7px;">
                 ${contract.status || 'Active'}
               </span>
