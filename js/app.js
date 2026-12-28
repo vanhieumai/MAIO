@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=33.3';
+import { contractsManager } from './modules/cpms/contracts.js?v=33.4';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.4';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.6';
@@ -2530,10 +2530,37 @@ class App {
         result.projectData.drive_synced = true;
         result.projectData.sync_schema_version = '7.1';
         result.projectData.drive_synced_at = matchedItem?.modifiedTime || '';
+        const prevDocsBeforeOpen = await db.getAll('documents');
+        const prevHistOpenMap = new Map(
+          (prevDocsBeforeOpen || [])
+            .filter((pd) => Array.isArray(pd.process_history) && pd.process_history.length > 0)
+            .map((pd) => [pd.id, pd.process_history])
+        );
+        const prevCsOpenMap = new Map(
+          (prevDocsBeforeOpen || [])
+            .filter((pd) => pd.commentSheet && typeof pd.commentSheet === 'object')
+            .map((pd) => [pd.id, pd.commentSheet])
+        );
+        const prevTrOpenMap = new Map(
+          (prevDocsBeforeOpen || [])
+            .filter((pd) => pd.transmittalSheet && typeof pd.transmittalSheet === 'object')
+            .map((pd) => [pd.id, pd.transmittalSheet])
+        );
         await db.put('projects', result.projectData);
         for (const c of (result.contracts || [])) await db.put('contracts', c);
         for (const p of (result.payments || [])) await db.put('payments', p);
-        for (const d of (result.documents || [])) await db.put('documents', d);
+        for (const d of (result.documents || [])) {
+          if ((!Array.isArray(d.process_history) || d.process_history.length === 0) && prevHistOpenMap.has(d.id)) {
+            d.process_history = prevHistOpenMap.get(d.id);
+          }
+          if (!d.commentSheet && prevCsOpenMap.has(d.id)) {
+            d.commentSheet = prevCsOpenMap.get(d.id);
+          }
+          if (!d.transmittalSheet && prevTrOpenMap.has(d.id)) {
+            d.transmittalSheet = prevTrOpenMap.get(d.id);
+          }
+          await db.put('documents', d);
+        }
         targetId = result.projectData.id;
       } else {
         const snapshotData = await gdrive.readJsonFile(fileId);
@@ -3439,6 +3466,15 @@ class App {
       for (const d of (parsedLocal.documents || [])) {
         const nextDoc = { ...d, project_id: targetProject.id };
         const prevDoc = prevDocById.get(d.id);
+        if ((!Array.isArray(nextDoc.process_history) || nextDoc.process_history.length === 0) && Array.isArray(prevDoc?.process_history) && prevDoc.process_history.length > 0) {
+          nextDoc.process_history = prevDoc.process_history;
+        }
+        if (!nextDoc.commentSheet && prevDoc?.commentSheet && typeof prevDoc.commentSheet === 'object') {
+          nextDoc.commentSheet = prevDoc.commentSheet;
+        }
+        if (!nextDoc.transmittalSheet && prevDoc?.transmittalSheet && typeof prevDoc.transmittalSheet === 'object') {
+          nextDoc.transmittalSheet = prevDoc.transmittalSheet;
+        }
         if (!nextDoc.drive_link && prevDoc?.drive_link) {
           nextDoc.drive_link = prevDoc.drive_link;
           if (prevDoc.drive_file_id) nextDoc.drive_file_id = prevDoc.drive_file_id;

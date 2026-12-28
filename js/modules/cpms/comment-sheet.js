@@ -1036,6 +1036,7 @@ export function openCommentSheetManagerModal({
       const useSelectedDoc = Boolean(selectedDoc && !selectedDoc.commentSheet && selectedDoc.contract_id === c?.id);
       const targetDoc = useSelectedDoc ? selectedDoc : {
         id: `DOC-CMT-${Date.now()}`,
+        project_id: project?.id || c?.project_id || '',
         contract_id: c?.id || 'UNASSIGNED',
         category: 'CMT',
         hscl_folder: 'Correspondence/CMT',

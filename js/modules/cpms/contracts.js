@@ -13,7 +13,7 @@
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.3';
-import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=2.9';
+import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=3.0';
 import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.4';
 
 export class ContractsManager {
@@ -787,6 +787,19 @@ export class ContractsManager {
 
       if (changed) {
         await db.put('payments', p);
+      }
+    }
+    // Tự động khôi phục project_id cho các phiếu (CommentSheet/Transmittal) bị thiếu project_id khi tạo mới trước đây
+    const prjContractIds = new Set(this.contracts.map((c) => c.id));
+    for (const d of allDocs) {
+      if (
+        d &&
+        !d.project_id &&
+        (prjContractIds.has(d.contract_id) ||
+          ((!d.contract_id || d.contract_id === 'UNASSIGNED') && (d.commentSheet || d.transmittalSheet)))
+      ) {
+        d.project_id = this.currentProjectId;
+        await db.put('documents', d);
       }
     }
     this._allDocumentIds = new Set(allDocs.map((d) => String(d?.id || '').trim()).filter(Boolean));
@@ -13622,6 +13635,7 @@ export class ContractsManager {
         contracts: this.contracts || [],
         getReceivedDate: (d, c) => this.getDocReceivedDate(d, c),
         onSaveDoc: async (docObj, isNewDoc) => {
+          if (!docObj.project_id) docObj.project_id = this.currentProjectId;
           if (isNewDoc) {
             await db.put('documents', docObj);
             if (!this.documents.some((x) => x.id === docObj.id)) this.documents.unshift(docObj);
@@ -13658,6 +13672,7 @@ export class ContractsManager {
         allDocs: this.documents || [],
         contracts: this.contracts || [],
         onSaveDoc: async (docObj, isNewDoc) => {
+          if (!docObj.project_id) docObj.project_id = this.currentProjectId;
           if (isNewDoc) {
             await db.put('documents', docObj);
             if (!this.documents.some((x) => x.id === docObj.id)) this.documents.unshift(docObj);
