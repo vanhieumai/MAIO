@@ -2623,7 +2623,11 @@ class App {
           const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
           const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.1');
           const result = await CPMSImporterExporter.importCPMSFile(fileObj);
-          const prevDocs = await db.getAll('documents');
+          const [prevContracts, prevPayments, prevDocs] = await Promise.all([
+            db.getAll('contracts'),
+            db.getAll('payments'),
+            db.getAll('documents'),
+          ]);
           const prevHistMap = new Map(
             (prevDocs || [])
               .filter((pd) => Array.isArray(pd.process_history) && pd.process_history.length > 0)
@@ -2637,6 +2641,21 @@ class App {
           result.projectData.drive_synced_at = matched.modifiedTime;
           result.projectData.updated_at = matched.modifiedTime;
           await db.put('projects', result.projectData);
+
+          // Xóa các bản ghi thuộc dự án này đã bị xóa trên Drive để đồng bộ chính xác giữa các thiết bị
+          const newContractIds = new Set((result.contracts || []).map((c) => c.id));
+          const newPaymentIds = new Set((result.payments || []).map((p) => p.id));
+          const newDocIds = new Set((result.documents || []).map((d) => d.id));
+          for (const oc of (prevContracts || [])) {
+            if (oc.project_id === projectId && !newContractIds.has(oc.id)) await db.delete('contracts', oc.id);
+          }
+          for (const op of (prevPayments || [])) {
+            if (op.project_id === projectId && !newPaymentIds.has(op.id)) await db.delete('payments', op.id);
+          }
+          for (const od of (prevDocs || [])) {
+            if (od.project_id === projectId && !newDocIds.has(od.id)) await db.delete('documents', od.id);
+          }
+
           for (const c of (result.contracts || [])) await db.put('contracts', c);
           for (const p of (result.payments || [])) await db.put('payments', p);
           for (const d of (result.documents || [])) {
@@ -2676,6 +2695,7 @@ class App {
         }
         await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
         await this.updateDashboardStats();
+        this.renderGlobalTodoPanel();
         this.updateProjectSourceBadge();
         contractsManager.showLocalSaveStatus('Đã tự động cập nhật dữ liệu mới nhất từ Google Drive Online!');
       }
