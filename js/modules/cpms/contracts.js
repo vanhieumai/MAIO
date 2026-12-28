@@ -5738,11 +5738,11 @@ export class ContractsManager {
                             return `
                         <tr class="doc-item-row" data-doc-id="${d.id}" data-doc-category="${(d.category || 'Hồ sơ').trim()}" data-received-time="${completedTime}" style="cursor: pointer;" title="${rowTitle}">
                           <td style="padding: 6px 4px; text-align: center; white-space: nowrap; vertical-align: middle;"><div style="display: flex; justify-content: center; align-items: center;">${this.getDocumentCategoryBadgeHtml(d.category)}</div></td>
-                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: #1e293b; text-align: center; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
+                          <td style="padding: 6px 5px; white-space: normal; word-break: break-word; line-height: 1.3; font-size: 0.76rem; color: var(--text-main); text-align: center; font-weight: ${isFullContractNo ? '500' : '700'};" title="${escAttr(d.doc_no || '—')}">${escAttr(shortDocNo)}</td>
                           <td style="padding: 6px 8px; vertical-align: middle;" title="${escAttr((d.title || '—') + (cleanNote ? '\nGhi chú: ' + cleanNote : ''))}">
                             <div style="display: flex; align-items: flex-start; gap: 6px;">
-                              <div style="flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; line-height: 1.35; color: #0f172a;">${d.title || '—'}</div>
-                              ${cleanNote ? `<span style="flex-shrink: 0; margin-top: 1px; padding: 1px 5px; border-radius: 4px; background: #fffbeb; border: 1px solid #fde68a; color: #b45309; font-size: 0.68rem; font-weight: 600;" title="Ghi chú: ${escAttr(cleanNote)}"><i class="fa-regular fa-note-sticky"></i></span>` : ''}
+                              <div style="flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; line-height: 1.35; color: var(--text-main);">${d.title || '—'}</div>
+                              ${cleanNote ? `<span style="flex-shrink: 0; margin-top: 1px; padding: 1px 5px; border-radius: 4px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #f59e0b; font-size: 0.68rem; font-weight: 600;" title="Ghi chú: ${escAttr(cleanNote)}"><i class="fa-regular fa-note-sticky"></i></span>` : ''}
                             </div>
                           </td>
                           <td style="padding: 4px 5px; overflow: hidden;" title="${escAttr(d.supporting_docs || '')}">${this.formatAttachmentsHtml(d.supporting_docs, true)}</td>
@@ -5753,11 +5753,11 @@ export class ContractsManager {
                               <!-- Link Local thu gọn -->
                               ${(d.local_link || (!String(d.file_link || '').startsWith('http') && d.file_link)) ? `
                                 <div style="display: flex; align-items: center; gap: 3px; font-size: 0.7rem;" title="${escAttr(d.local_link || d.file_link)}">
-                                  <i class="fa-solid fa-file" style="color: #64748b; font-size: 0.68rem; flex-shrink: 0;"></i>
-                                  <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 0.7rem; color: #1e293b; flex: 1; min-width: 0;">
+                                  <i class="fa-solid fa-file" style="color: var(--text-muted); font-size: 0.68rem; flex-shrink: 0;"></i>
+                                  <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; font-size: 0.7rem; color: var(--text-main); flex: 1; min-width: 0;">
                                     ${this.getBaseName(d.local_link || d.file_link)}
                                   </span>
-                                  <button class="button button-outline btn-copy-doc-local" data-path="${encodeURIComponent(d.local_link || d.file_link)}" style="padding: 0 3px; font-size: 0.62rem; border-color: #cbd5e1; height: 17px; line-height: 1; flex-shrink: 0;" title="Sao chép đường dẫn file">
+                                  <button class="button button-outline btn-copy-doc-local" data-path="${encodeURIComponent(d.local_link || d.file_link)}" style="padding: 0 3px; font-size: 0.62rem; border-color: var(--border-color); height: 17px; line-height: 1; flex-shrink: 0;" title="Sao chép đường dẫn file">
                                     <i class="fa-regular fa-copy"></i>
                                   </button>
                                 </div>
@@ -5765,7 +5765,7 @@ export class ContractsManager {
                               <!-- Link Drive Online thu gọn -->
                               ${(d.drive_link || (String(d.file_link || '').startsWith('http') && d.file_link)) ? `
                                 <div>
-                                  <a href="${d.drive_link || d.file_link}" target="_blank" style="padding: 1px 5px; font-size: 0.66rem; color: #0284c7; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 3px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; height: 17px; line-height: 1;">
+                                  <a href="${d.drive_link || d.file_link}" target="_blank" style="padding: 1px 5px; font-size: 0.66rem; color: #0ea5e9; background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(14, 165, 233, 0.4); border-radius: 3px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; height: 17px; line-height: 1;">
                                     <i class="fa-brands fa-google-drive" style="font-size: 0.66rem;"></i> Drive
                                   </a>
                                 </div>
@@ -5776,11 +5776,11 @@ export class ContractsManager {
                           <td style="white-space: nowrap; text-align: center; padding: 4px 6px;">
                             <div style="display: flex; gap: 6px; align-items: center; justify-content: center;">
                               <!-- Mở tệp tin -->
-                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #0284c7; border-color: #7dd3fc; background: #f0f9ff; display: inline-flex; align-items: center; justify-content: center;" title="Mở file tài liệu này">
+                              <button class="button button-outline btn-open-doc-file" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #0ea5e9; border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.12); display: inline-flex; align-items: center; justify-content: center;" title="Mở file tài liệu này">
                                 <i class="fa-solid fa-file-arrow-up"></i>
                               </button>
                               <!-- Mở thư mục -->
-                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #d97706; border-color: #fcd34d; background: #fffbeb; display: inline-flex; align-items: center; justify-content: center;" title="Mở thư mục chứa file">
+                              <button class="button button-outline btn-open-doc-folder" data-doc-id="${d.id}" style="padding: 5px 10px; min-width: 34px; height: 30px; font-size: 0.9rem; color: #f59e0b; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); display: inline-flex; align-items: center; justify-content: center;" title="Mở thư mục chứa file">
                                 <i class="fa-solid fa-folder-open"></i>
                               </button>
                             </div>
@@ -13459,11 +13459,11 @@ export class ContractsManager {
     const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (compact) {
       return `<div style="display:flex;flex-wrap:wrap;gap:3px;">${parts
-        .map((p) => `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:0.71rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
+        .map((p) => `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:var(--bg-card-subtle);border:1px solid var(--border-color);color:var(--text-main);font-size:0.71rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
         .join('')}</div>`;
     }
     return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${parts
-      .map((p) => `<span style="display:inline-block;padding:2px 7px;border-radius:5px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.76rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
+      .map((p) => `<span style="display:inline-block;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:#10b981;font-size:0.76rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
       .join('')}</div>`;
   }
 
