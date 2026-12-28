@@ -547,6 +547,22 @@
   font-size: 12px;
 }
 
+html[data-theme="dark"] .hscl-a4-page,
+html[data-theme="dark"] .hscl-a4-page h1,
+html[data-theme="dark"] .hscl-a4-page h2,
+html[data-theme="dark"] .hscl-a4-page h3,
+html[data-theme="dark"] .hscl-a4-page h4,
+html[data-theme="dark"] .hscl-a4-page p,
+html[data-theme="dark"] .hscl-a4-page div,
+html[data-theme="dark"] .hscl-a4-page span,
+html[data-theme="dark"] .hscl-a4-page strong,
+html[data-theme="dark"] .hscl-a4-page b,
+html[data-theme="dark"] .hscl-a4-page th,
+html[data-theme="dark"] .hscl-a4-page td,
+html[data-theme="dark"] .hscl-a4-page li {
+  color: #111827 !important;
+}
+
 /* Responsive */
 @media (max-width: 1180px) {
   .hscl-kpi-grid {
