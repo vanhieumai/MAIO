@@ -618,6 +618,22 @@ export class CPMSImporterExporter {
             if (Array.isArray(arr)) parsedProcessHistory = arr;
           }
         } catch (_) {}
+        let parsedCommentSheet = null;
+        try {
+          const rawCs = String(r[23] || '').trim();
+          if (rawCs) {
+            const obj = JSON.parse(rawCs);
+            if (obj && typeof obj === 'object') parsedCommentSheet = obj;
+          }
+        } catch (_) {}
+        let parsedTransmittalSheet = null;
+        try {
+          const rawTr = String(r[24] || '').trim();
+          if (rawTr) {
+            const obj = JSON.parse(rawTr);
+            if (obj && typeof obj === 'object') parsedTransmittalSheet = obj;
+          }
+        } catch (_) {}
 
         documents.push({
           id: docId,
@@ -645,6 +661,8 @@ export class CPMSImporterExporter {
           sub_type1: String(r[18] || ''),
           sub_type2: String(r[19] || ''),
           process_history: parsedProcessHistory,
+          ...(parsedCommentSheet ? { commentSheet: parsedCommentSheet } : {}),
+          ...(parsedTransmittalSheet ? { transmittalSheet: parsedTransmittalSheet } : {}),
         });
       }
     }
@@ -1237,7 +1255,7 @@ export class CPMSImporterExporter {
       'DocumentID', 'ContractID', 'Hồ sơ', 'Số', 'Tên hồ sơ', 'Link', 'Từ ngày',
       'Đến ngày', 'Tiếp nhận', 'Trả lại', 'Người nhận lại', 'Số lượng', 'Hồ sơ kèm theo',
       'Lần', 'Tình trạng', 'Ghi chú', 'Issuer', 'Recipients', 'SubType1', 'SubType2',
-      'DriveLink', 'RelativePath', 'ProcessHistory'
+      'DriveLink', 'RelativePath', 'ProcessHistory', 'CommentSheet', 'TransmittalSheet'
     ];
     const docRows = [docHeaders];
     allDocs.forEach(d => {
@@ -1264,7 +1282,9 @@ export class CPMSImporterExporter {
         d.sub_type2 || '',
         d.drive_link || '',
         d.relative_path || '',
-        Array.isArray(d.process_history) && d.process_history.length > 0 ? JSON.stringify(d.process_history) : ''
+        Array.isArray(d.process_history) && d.process_history.length > 0 ? JSON.stringify(d.process_history) : '',
+        d.commentSheet && typeof d.commentSheet === 'object' ? JSON.stringify(d.commentSheet) : '',
+        d.transmittalSheet && typeof d.transmittalSheet === 'object' ? JSON.stringify(d.transmittalSheet) : ''
       ]);
     });
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(docRows), 'DOCUMENT_TRACKER');
