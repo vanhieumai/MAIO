@@ -531,13 +531,22 @@ export function openTransmittalModal({
   const defaultTvgsAddress = /artelia/i.test(defaultTvgsName) ? 'VP tư vấn Artelia' : '';
   const defaultTvgsRep = tvgsContract?.rep_b || '';
 
+  const cdtContract = projectContracts.find((c) => String(c.group || '').toUpperCase() === 'A') || null;
+  const defaultCdtCode = String(project?.client_code || (cdtContract ? extractShortCode(cdtContract, 'a') : '') || 'VEC').trim().toUpperCase();
+  const defaultCdtName = cdtContract?.company_a || project?.client || 'Chủ đầu tư';
+  const defaultCdtAddress = cdtContract?.address_a || project?.location || '';
+  const defaultCdtRep = cdtContract?.rep_a || '';
+
   // Thông tin đối tác của Tổng thầu (không chọn TVGS)
   const defaultIssuedBy = isGroupA
     ? (contract?.company_b || 'Công ty Cổ phần Đầu tư Xây dựng và Kỹ thuật VNCN E&C')
     : (contract?.company_a || 'Công ty Cổ phần Đầu tư Xây dựng và Kỹ thuật VNCN E&C');
+  const defaultMainconAddress = (isGroupA ? contract?.address_b : contract?.address_a) || project?.location || '';
+  const defaultMainconRep = (isGroupA ? contract?.rep_b : contract?.rep_a) || '';
   const defaultPartnerCompany = isGroupA
     ? (contract?.company_a || '')
     : (contract?.company_b || '');
+  const defaultPartnerRole = existing?.partnerRole || (existing?.sendToTvgs ? 'tvgs' : (isGroupA ? 'cdt' : 'subcon'));
   const defaultPartnerAddress = isGroupA
     ? (contract?.address_a || project?.location || '')
     : (contract?.address_b || '');
@@ -554,7 +563,8 @@ export function openTransmittalModal({
     partyACode,
     partyBCode,
     seqNo,
-    sendToTvgs: Boolean(existing?.sendToTvgs),
+    partnerRole: defaultPartnerRole,
+    sendToTvgs: defaultPartnerRole === 'tvgs' || Boolean(existing?.sendToTvgs),
     tvgsCode: existing?.tvgsCode || defaultTvgsCode,
     partnerLogo: existing?.partnerLogo || qaqcInitSync.partnerLogo || '',
     issuedBy: existing?.issuedBy || defaultIssuedBy,
@@ -624,11 +634,25 @@ export function openTransmittalModal({
         <div style="display:flex; flex-direction:column; gap:10px; min-width:0;">
           <div class="card" style="padding:12px 14px;">
             <div style="font-weight:700; font-size:0.84rem; margin-bottom:8px; color:var(--primary);">1. Thông tin chung &amp; Đối tác</div>
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:7px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.4); background:rgba(14,165,233,0.12); margin-bottom:10px;">
-              <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:0.8rem; font-weight:700; color:#0284c7; margin:0;">
-                <input type="checkbox" id="tr-send-tvgs" ${state.sendToTvgs ? 'checked' : ''}>
-                <span>Giao nhận với Tư vấn giám sát (TVGS)</span>
-              </label>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.4); background:rgba(14,165,233,0.12); margin-bottom:10px;">
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px;">
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:0.78rem; font-weight:700; color:#0284c7; margin:0;">
+                  <input type="checkbox" class="tr-partner-role-cb" data-role="cdt" ${state.partnerRole === 'cdt' ? 'checked' : ''}>
+                  <span>Chủ đầu tư</span>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:0.78rem; font-weight:700; color:#0284c7; margin:0;">
+                  <input type="checkbox" class="tr-partner-role-cb" data-role="tvgs" ${state.partnerRole === 'tvgs' ? 'checked' : ''}>
+                  <span>TVGS</span>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:0.78rem; font-weight:700; color:#0284c7; margin:0;">
+                  <input type="checkbox" class="tr-partner-role-cb" data-role="maincon" ${state.partnerRole === 'maincon' ? 'checked' : ''}>
+                  <span>Tổng thầu</span>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:0.78rem; font-weight:700; color:#0284c7; margin:0;">
+                  <input type="checkbox" class="tr-partner-role-cb" data-role="subcon" ${state.partnerRole === 'subcon' ? 'checked' : ''}>
+                  <span>Nhà thầu TC</span>
+                </label>
+              </div>
               <div id="tr-tvgs-code-wrap" style="display:${state.sendToTvgs ? 'inline-flex' : 'none'}; align-items:center; gap:6px;">
                 <span style="font-size:0.74rem; color:#0369a1; font-weight:600; white-space:nowrap;">Mã TVGS:</span>
                 <input type="text" id="tr-tvgs-code" list="tr-tvgs-list" class="form-control font-mono" value="${esc(state.tvgsCode)}" style="width:120px; height:26px; padding:2px 7px; font-size:0.76rem; font-weight:700; text-transform:uppercase;">
@@ -891,44 +915,59 @@ export function openTransmittalModal({
     if (refInput) refInput.placeholder = state.sendToTvgs ? 'Nhập số BB thủ công...' : '';
   };
 
-  modal.querySelector('#tr-send-tvgs')?.addEventListener('change', (e) => {
-    const checked = Boolean(e.target.checked);
-    state.sendToTvgs = checked;
-    if (checked) {
-      contractorSnapshot = {
-        partyBCode: state.partyBCode,
-        toCompany: state.toCompany,
-        toAddress: state.toAddress,
-        recipientName: state.recipientName,
-        refNo: state.refNo,
-      };
-      const tvCode = String(state.tvgsCode || defaultTvgsCode).trim().toUpperCase();
-      state.tvgsCode = tvCode;
-      state.partyBCode = tvCode;
-      state.toCompany = defaultTvgsName;
-      state.toAddress = defaultTvgsAddress;
-      if (!state.recipientName && defaultTvgsRep) state.recipientName = defaultTvgsRep;
-      state.refNo = buildTvgsPrefix(tvCode);
-    } else {
-      state.partyBCode = contractorSnapshot.partyBCode || partyBCode;
-      state.toCompany = contractorSnapshot.toCompany;
-      state.toAddress = contractorSnapshot.toAddress;
-      state.recipientName = contractorSnapshot.recipientName;
-      state.refNo = contractorSnapshot.refNo || autoRefNo;
-    }
+  modal.querySelectorAll('.tr-partner-role-cb').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const role = cb.getAttribute('data-role') || 'subcon';
+      // Giữ luôn có 1 đối tượng giao nhận được chọn (radio-like checkboxes)
+      modal.querySelectorAll('.tr-partner-role-cb').forEach((other) => {
+        other.checked = other === cb;
+      });
+      state.partnerRole = role;
+      state.sendToTvgs = role === 'tvgs';
 
-    const setVal = (sel, v) => {
-      const el = modal.querySelector(sel);
-      if (el) el.value = v || '';
-    };
-    setVal('#tr-to-company', state.toCompany);
-    setVal('#tr-to-address', state.toAddress);
-    setVal('#tr-recipient-name', state.recipientName);
-    setVal('#tr-ref-no', state.refNo);
-    setVal('#tr-tvgs-code', state.tvgsCode);
-    syncTvgsUi();
-    refreshPreview();
-    if (checked) modal.querySelector('#tr-ref-no')?.focus();
+      if (role === 'tvgs') {
+        const tvCode = String(state.tvgsCode || defaultTvgsCode).trim().toUpperCase();
+        state.tvgsCode = tvCode;
+        state.partyBCode = tvCode;
+        state.toCompany = defaultTvgsName;
+        state.toAddress = defaultTvgsAddress;
+        state.recipientName = defaultTvgsRep || '';
+        state.refNo = buildTvgsPrefix(tvCode);
+      } else if (role === 'cdt') {
+        const seqCdt = computeNextSeqForPartyB(defaultCdtCode, doc.id, allDocs, contracts);
+        state.partyBCode = defaultCdtCode;
+        state.toCompany = defaultCdtName;
+        state.toAddress = defaultCdtAddress;
+        state.recipientName = defaultCdtRep;
+        state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: defaultCdtCode, seqNo: seqCdt });
+      } else if (role === 'maincon') {
+        const seqMc = computeNextSeqForPartyB(mainconCode, doc.id, allDocs, contracts);
+        state.partyBCode = mainconCode;
+        state.toCompany = defaultIssuedBy;
+        state.toAddress = defaultMainconAddress;
+        state.recipientName = defaultMainconRep;
+        state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: mainconCode, seqNo: seqMc });
+      } else {
+        state.partyBCode = contractorSnapshot.partyBCode || partnerCode;
+        state.toCompany = contractorSnapshot.toCompany;
+        state.toAddress = contractorSnapshot.toAddress;
+        state.recipientName = contractorSnapshot.recipientName;
+        state.refNo = contractorSnapshot.refNo || autoRefNo;
+      }
+
+      const setVal = (sel, v) => {
+        const el = modal.querySelector(sel);
+        if (el) el.value = v || '';
+      };
+      setVal('#tr-to-company', state.toCompany);
+      setVal('#tr-to-address', state.toAddress);
+      setVal('#tr-recipient-name', state.recipientName);
+      setVal('#tr-ref-no', state.refNo);
+      setVal('#tr-tvgs-code', state.tvgsCode);
+      syncTvgsUi();
+      refreshPreview();
+      if (role === 'tvgs') modal.querySelector('#tr-ref-no')?.focus();
+    });
   });
 
   modal.querySelector('#tr-tvgs-code')?.addEventListener('input', (e) => {
