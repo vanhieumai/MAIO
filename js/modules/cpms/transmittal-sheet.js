@@ -441,15 +441,15 @@ export function buildTransmittalPrintableHtml(tr, assets = {}, qaqcSync = null) 
           <td style="width:50%; border:1px solid #334155; text-align:center; padding:6px; font-weight:700; color:#0284c7; font-size:12px;">NGƯỜI NHẬN</td>
         </tr>
         <tr>
-          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:104px;">
-            <div style="color:#0284c7; font-style:italic; margin-bottom:24px;">Chữ ký :</div>
-            <div style="text-align:center; font-weight:600; font-size:12px; margin-bottom:24px;">${esc(tr.senderSignName || tr.preparedBy || '')}</div>
+          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:108px;">
+            <div style="color:#0284c7; font-style:italic; margin-bottom:28px;">Chữ ký :</div>
+            <div style="text-align:center; font-weight:600; font-size:12px; min-height:18px; line-height:18px; margin-bottom:22px;">${esc(tr.senderSignName || tr.preparedBy || '') || '&nbsp;'}</div>
             <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${esc(fmtDateVN(tr.issueDate))}</span></div>
           </td>
-          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:104px;">
-            <div style="color:#0284c7; font-style:italic; margin-bottom:24px;">Chữ ký :</div>
-            <div style="text-align:center; font-weight:600; font-size:12px; margin-bottom:24px;">${esc(tr.receiverSignName || tr.recipientName || '')}</div>
-            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${esc(fmtDateVN(tr.receiveDate || tr.issueDate))}</span></div>
+          <td style="border:1px solid #334155; padding:8px 10px; vertical-align:top; height:108px;">
+            <div style="color:#0284c7; font-style:italic; margin-bottom:28px;">Chữ ký :</div>
+            <div style="text-align:center; font-weight:600; font-size:12px; min-height:18px; line-height:18px; margin-bottom:22px;">${esc(tr.receiverSignName || tr.recipientName || '') || '&nbsp;'}</div>
+            <div style="color:#0284c7; font-style:italic;">Ngày: <span style="color:#dc2626; font-style:normal; font-weight:600;">${tr.receiveDate ? esc(fmtDateVN(tr.receiveDate)) : ''}</span></div>
           </td>
         </tr>
       </table>
@@ -591,7 +591,7 @@ export function openTransmittalModal({
     receiverSignName: (existing ? existing.recipientName : (defaultPartnerRole === 'tvgs' ? defaultTvgsRep : defaultPartnerRep))
       ? (existing?.receiverSignName || existing?.recipientName || '')
       : '',
-    receiveDate: toIsoDate(existing?.receiveDate) || issueDate,
+    receiveDate: existing?.receiveDate ? toIsoDate(existing.receiveDate) : '',
   };
 
   document.getElementById('tr-sheet-modal')?.remove();
