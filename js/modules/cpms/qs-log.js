@@ -190,6 +190,9 @@ export function collectQsWorkEvents(mgr) {
       ? (typeof mgr?.getDocCompletedDate === 'function' ? mgr.getDocCompletedDate(doc, ctr) : (doc.return_date || doc.due_date || doc.completed_date || doc.processed_date))
       : doc.completed_date;
     const doneDate = (isDoneStatus || doc.completed_date) ? toIsoDate(rawCompleted || doc.completed_date || doc.return_date || doc.due_date || doc.processed_date) : '';
+    const returnedDate = isReturnedStatus
+      ? (toIsoDate(doc.return_date || doc.completed_date || (typeof mgr?.getDocCompletedDate === 'function' ? mgr.getDocCompletedDate(doc, ctr) : '')) || '')
+      : '';
 
     hist.forEach((h) => {
       const iso = toIsoDate(h.timestamp);
@@ -220,6 +223,7 @@ export function collectQsWorkEvents(mgr) {
         hardDate,
         actualReceiveDate,
         doneDate,
+        returnedDate,
         status: doc.status || '',
         note: h.note || doc.note || '',
       });
@@ -253,6 +257,7 @@ export function collectQsWorkEvents(mgr) {
         hardDate,
         actualReceiveDate,
         doneDate,
+        returnedDate,
         status: doc.status || '',
         note: doc.note || '',
       });
@@ -282,6 +287,7 @@ export function collectQsWorkEvents(mgr) {
         hardDate,
         actualReceiveDate,
         doneDate,
+        returnedDate,
         status: doc.status || '',
         note: doc.note || '',
       });
@@ -368,6 +374,7 @@ function groupEventsByDoc(events) {
     const hardDate = asc.find((x) => x.hardDate)?.hardDate || '';
     const actualReceiveDate = asc.find((x) => x.actualReceiveDate)?.actualReceiveDate || '';
     const doneDate = asc.find((x) => x.doneDate)?.doneDate || '';
+    const returnedDate = asc.find((x) => x.returnedDate)?.returnedDate || (isReturnedDoc ? latest.date : '');
     const processingDays = actualReceiveDate
       ? diffDaysIso(actualReceiveDate, (isCompleted && doneDate) ? doneDate : todayIso())
       : null;
@@ -382,6 +389,7 @@ function groupEventsByDoc(events) {
       hardDate,
       actualReceiveDate,
       doneDate,
+      returnedDate,
       processingDays,
       docId: latest.docId || '',
       docCode: latest.docCode || '',
@@ -446,11 +454,12 @@ function summarizeEventsForRange(events, fromIso, toIso) {
   allDocs.forEach((d) => {
     const recDate = [d.softDate, d.hardDate, d.actualReceiveDate].filter(Boolean).sort()[0] || d.firstDate || '';
     const doneDate = d.doneDate || '';
-    // Hồ sơ đã trả lại / hủy từ kỳ trước không tính là tồn đọng lũy kế sang kỳ sau
+    const retDate = d.returnedDate || d.date || recDate;
+    // Hồ sơ đã hoàn thành hoặc đã trả lại từ kỳ trước không tính là tồn đọng lũy kế sang kỳ sau
     const isCarriedOver = Boolean(
-      !d.isReturnedDoc
-      && recDate && recDate < fromIso
+      recDate && recDate < fromIso
       && (!d.isCompleted || !doneDate || doneDate >= fromIso)
+      && (!d.isReturnedDoc || !retDate || retDate >= fromIso)
     );
     const isReceivedInPeriod = Boolean(recDate && recDate >= fromIso && recDate <= toIso);
     const hasActivityInPeriod = inRange.some((e) => (e.docId ? `doc:${e.docId}` : `code:${e.docCode || e.id}`) === d.key);
@@ -463,9 +472,18 @@ function summarizeEventsForRange(events, fromIso, toIso) {
         || (isReceivedInPeriod && (!doneDate || doneDate < recDate))
       )
     );
+    const isReturnedInPeriod = Boolean(
+      (isCarriedOver || isReceivedInPeriod)
+      && !isDoneInPeriod
+      && d.isReturnedDoc
+      && (
+        (retDate && retDate >= fromIso && retDate <= toIso)
+        || (!d.returnedDate && hasActivityInPeriod)
+      )
+    );
 
-    // Trong bảng nhật ký: hiển thị hồ sơ đang xử lý; hồ sơ đã hoàn thành hoặc đã trả lại chỉ hiển thị khi phát sinh/hoàn thành trong kỳ được chọn
-    if (d.isReturnedDoc && !isReceivedInPeriod && !hasActivityInPeriod) return;
+    // Trong bảng nhật ký: hiển thị hồ sơ đang xử lý; hồ sơ đã hoàn thành hoặc đã trả lại chỉ hiển thị khi phát sinh/hoàn thành/trả lại trong kỳ được chọn
+    if (d.isReturnedDoc && !isReceivedInPeriod && !isReturnedInPeriod && !hasActivityInPeriod) return;
     if (d.isCompleted && !isDoneInPeriod && doneDate && doneDate < fromIso) return;
 
     periodDocs.push({
@@ -474,6 +492,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
       isCarriedOver,
       isReceivedInPeriod,
       isDoneInPeriod,
+      isReturnedInPeriod,
     });
   });
 
@@ -511,7 +530,7 @@ function summarizeEventsForRange(events, fromIso, toIso) {
     const carriedOver = list.filter((d) => d.isCarriedOver).length;
     const received = list.filter((d) => d.isReceivedInPeriod).length;
     const completed = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && d.isDoneInPeriod).length;
-    const returned = list.filter((d) => (d.isCarriedOver || d.isReceivedInPeriod) && !d.isDoneInPeriod && d.isReturnedDoc).length;
+    const returned = list.filter((d) => d.isReturnedInPeriod).length;
     const remaining = Math.max(0, carriedOver + received - completed - returned);
     return { carriedOver, received, completed, returned, remaining };
   };
