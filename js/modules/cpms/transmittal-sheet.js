@@ -87,6 +87,8 @@ function loadQaqcSyncData(projectId = '', contract = null, toCompany = '') {
     result.generalContractorLogo = String(cfg.generalContractorLogo || '').trim();
 
     const isGroupA = String(contract?.group || 'B').toUpperCase() === 'A';
+  const contractNumber = String(contract?.contract_no || contract?.contract_number || contract?.code || doc?.contract_no || '').trim();
+  const contractScope = String(contract?.scope_of_work || contract?.scope || doc?.scope || '').trim();
     if (isGroupA && result.investorLogo) {
       result.partnerLogo = result.investorLogo;
     } else {
@@ -454,6 +456,8 @@ export function openTransmittalModal({
   const assets = loadSavedAssets();
 
   const isGroupA = String(contract?.group || 'B').toUpperCase() === 'A';
+  const contractNumber = String(contract?.contract_no || contract?.contract_number || contract?.code || doc?.contract_no || '').trim();
+  const contractScope = String(contract?.scope_of_work || contract?.scope || doc?.scope || '').trim();
   const rawCodeA = extractShortCode(contract, 'a') || 'CLI';
   const rawCodeB = extractShortCode(contract, 'b') || 'NT';
   // Tổng thầu (Maincon) là Bên B ở HĐ Nhóm A và Bên A ở HĐ Nhóm B
@@ -562,10 +566,26 @@ export function openTransmittalModal({
   modal.className = 'modal-overlay';
   modal.innerHTML = `
     <div class="modal-container" style="width:96vw; max-width:1280px; max-height:92vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
-      <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:var(--bg-card);">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-card);">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
           <h3 style="margin:0; font-size:1rem;"><i class="fa-solid fa-paper-plane" style="color:#0284c7;"></i> Biên bản chuyển giao hồ sơ (Phiếu giao nhận)</h3>
           <span id="tr-header-ref-badge" class="badge" style="background:#e0f2fe; color:#0369a1; font-family:monospace;">${esc(state.refNo)}</span>
+          ${(contractNumber || contractScope) ? `
+            <div style="padding:4px 10px; border-radius:8px; background:var(--bg-card-subtle); border:1px solid var(--border-color); display:flex; flex-direction:column; gap:1px; font-size:0.74rem; max-width:360px;">
+              ${contractNumber ? `
+                <div style="display:flex; align-items:center; gap:5px; color:var(--text-main);">
+                  <span style="color:var(--text-muted);">Số HĐ:</span>
+                  <strong style="color:var(--primary);">${esc(contractNumber)}</strong>
+                  <button type="button" id="tr-btn-copy-contract" title="Copy số hợp đồng" style="background:none; border:none; padding:0 2px; cursor:pointer; color:var(--primary); font-size:0.72rem;"><i class="fa-regular fa-copy"></i></button>
+                </div>
+              ` : ''}
+              ${contractScope ? `
+                <div style="color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(contractScope)}">
+                  <span style="color:var(--text-muted);">Hạng mục:</span> <strong>${esc(contractScope)}</strong>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="tr-btn-assets" class="button button-outline button-sm" title="Cài đặt Logo Dự án / Tư vấn / Nhà thầu"><i class="fa-solid fa-images"></i> Logo</button>
@@ -675,6 +695,14 @@ export function openTransmittalModal({
     </div>
   `;
   document.body.appendChild(modal);
+
+  modal.querySelector('#tr-btn-copy-contract')?.addEventListener('click', async () => {
+    if (!contractNumber) return;
+    try {
+      await navigator.clipboard.writeText(contractNumber);
+      onToast?.(`Đã copy số HĐ: ${contractNumber}`, 'success');
+    } catch (_) {}
+  });
 
   const previewEl = modal.querySelector('#tr-preview-box');
   const itemsEditor = modal.querySelector('#tr-items-editor');
@@ -1024,6 +1052,14 @@ export function openTransmittalManagerModal({
   modal.id = 'tr-manager-modal';
   modal.className = 'modal-overlay';
   document.body.appendChild(modal);
+
+  modal.querySelector('#tr-btn-copy-contract')?.addEventListener('click', async () => {
+    if (!contractNumber) return;
+    try {
+      await navigator.clipboard.writeText(contractNumber);
+      onToast?.(`Đã copy số HĐ: ${contractNumber}`, 'success');
+    } catch (_) {}
+  });
 
   const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
   const filter = { q: '', contractor: '' };
