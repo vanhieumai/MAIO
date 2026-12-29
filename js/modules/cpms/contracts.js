@@ -13277,6 +13277,10 @@ export class ContractsManager {
               <div class="reminder-field-label"><i class="fa-brands fa-google-drive" style="color: #0284c7; margin-right: 2px;"></i> Link Drive</div>
               <div class="reminder-field-value reminder-field-link">${driveLinkHtml}</div>
             </div>
+            <div class="reminder-field-row">
+              <div class="reminder-field-label"><i class="fa-solid fa-file-signature" style="color: #059669; margin-right: 2px;"></i> Phiếu đính kèm</div>
+              <div class="reminder-field-value">${this.buildSelectedDocSheetsHtml(selectedDoc)}</div>
+            </div>
           </div>
           <div class="reminder-detail-actions ${isOrphanDoc ? 'is-orphan-actions' : ''}" style="display: grid; grid-template-columns: repeat(${isOrphanDoc ? 3 : 4}, minmax(0, 1fr)); gap: 8px; width: 100%;">
             <button type="button" id="btn-reminder-goto" class="button button-primary" ${isOrphanDoc ? 'disabled style="opacity: 0.5; cursor: not-allowed; justify-content: center; white-space: nowrap; padding: 7px 6px;"' : 'style="justify-content: center; white-space: nowrap; padding: 7px 6px;"'} title="${isOrphanDoc ? 'Tài liệu chưa gắn hợp đồng, vui lòng gán hợp đồng trước' : 'Mở chi tiết Hợp đồng và trỏ đến hồ sơ này'}">
