@@ -469,6 +469,7 @@ export function openTransmittalModal({
   project,
   allDocs = [],
   contracts = [],
+  initialPartnerRole = '',
   onSave,
   onUploadToDrive,
   onSyncTvgsCode,
@@ -546,7 +547,11 @@ export function openTransmittalModal({
   const defaultPartnerCompany = isGroupA
     ? (contract?.company_a || '')
     : (contract?.company_b || '');
-  const defaultPartnerRole = existing?.partnerRole || (existing?.sendToTvgs ? 'tvgs' : (isGroupA ? 'cdt' : 'subcon'));
+  const defaultPartnerRole = existing?.partnerRole || (existing?.sendToTvgs ? 'tvgs' : (initialPartnerRole || (isGroupA ? 'cdt' : 'subcon')));
+  const isInitTvgs = !existing && defaultPartnerRole === 'tvgs';
+  const initPartyBCode = isInitTvgs ? defaultTvgsCode : partyBCode;
+  const initSeqNo = isInitTvgs ? computeNextSeqForPartyB(defaultTvgsCode, doc.id, allDocs, contracts) : seqNo;
+  const initAutoRefNo = formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode: initPartyBCode, seqNo: initSeqNo });
   const defaultPartnerAddress = isGroupA
     ? (contract?.address_a || project?.location || '')
     : (contract?.address_b || '');
@@ -554,15 +559,15 @@ export function openTransmittalModal({
     ? (contract?.rep_a || '')
     : (contract?.rep_b || '');
 
-  const qaqcInitSync = loadQaqcSyncData(project?.id || projectCode, contract, existing?.toCompany || defaultPartnerCompany);
+  const qaqcInitSync = loadQaqcSyncData(project?.id || projectCode, contract, existing?.toCompany || (isInitTvgs ? defaultTvgsName : defaultPartnerCompany));
 
   const state = {
     projectTitle: existing?.projectTitle || (qaqcInitSync.projectName || project?.name || 'WESTLAKE RESIDENTIAL PROJECT').toUpperCase(),
     projectAddress: existing?.projectAddress || qaqcInitSync.location || project?.location || 'Phu Thuong , Xuan La, Tay Ho, Hanoi',
     projectCode,
     partyACode,
-    partyBCode,
-    seqNo,
+    partyBCode: initPartyBCode,
+    seqNo: initSeqNo,
     partnerRole: defaultPartnerRole,
     sendToTvgs: defaultPartnerRole === 'tvgs' || Boolean(existing?.sendToTvgs),
     tvgsCode: existing?.tvgsCode || defaultTvgsCode,
@@ -570,9 +575,9 @@ export function openTransmittalModal({
     issuedBy: existing?.issuedBy || defaultIssuedBy,
     preparedBy: existing?.preparedBy || 'Mai Văn Hiếu',
     issueDate,
-    refNo: existing?.refNo || autoRefNo,
-    toCompany: existing?.toCompany || (existing?.sendToTvgs ? defaultTvgsName : defaultPartnerCompany),
-    toAddress: existing?.toAddress ?? (existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
+    refNo: existing?.refNo || initAutoRefNo,
+    toCompany: existing?.toCompany || (isInitTvgs || existing?.sendToTvgs ? defaultTvgsName : defaultPartnerCompany),
+    toAddress: existing?.toAddress ?? (isInitTvgs || existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
     recipientName: existing?.recipientName ?? (existing?.sendToTvgs ? defaultTvgsRep : defaultPartnerRep),
     ccText: existing?.ccText ?? 'C/C',
     items: Array.isArray(existing?.items) && existing.items.length > 0
@@ -936,12 +941,13 @@ export function openTransmittalModal({
 
       if (role === 'tvgs') {
         const tvCode = String(state.tvgsCode || defaultTvgsCode).trim().toUpperCase();
+        const seqTvgs = computeNextSeqForPartyB(tvCode, doc.id, allDocs, contracts);
         state.tvgsCode = tvCode;
         state.partyBCode = tvCode;
         state.toCompany = defaultTvgsName;
         state.toAddress = defaultTvgsAddress;
         state.recipientName = defaultTvgsRep || '';
-        state.refNo = buildTvgsPrefix(tvCode);
+        state.refNo = `${buildTvgsPrefix(tvCode)}${String(Math.max(1, Number(seqTvgs || 1))).padStart(3, '0')}`;
       } else if (role === 'cdt') {
         const seqCdt = computeNextSeqForPartyB(defaultCdtCode, doc.id, allDocs, contracts);
         state.partyBCode = defaultCdtCode;
@@ -1290,6 +1296,9 @@ export function openTransmittalManagerModal({
                 <i class="fa-brands fa-google-drive" style="color:#2563eb;"></i> Tạo thư mục HSCL
               </button>
             ` : ''}
+            <button type="button" id="trm-btn-new-tvgs" class="button button-outline button-sm" style="border-color:#0284c7; color:#0284c7;" title="Lập nhanh Biên bản chuyển giao giữa Tổng thầu và Tư vấn giám sát (TVGS)">
+              <i class="fa-solid fa-user-tie"></i> + BB Tổng thầu ↔ TVGS
+            </button>
             <button type="button" id="trm-btn-new" class="button button-primary button-sm">
               <i class="fa-solid fa-plus"></i> Tạo Phiếu giao nhận mới
             </button>
@@ -1388,13 +1397,14 @@ export function openTransmittalManagerModal({
       if (c && typeof onEnsureHsclFolders === 'function') await onEnsureHsclFolders(c);
     });
 
-    const openEditorFor = (targetDoc, targetContract, isNewDoc = false) => {
+    const openEditorFor = (targetDoc, targetContract, isNewDoc = false, initialPartnerRole = '') => {
       openTransmittalModal({
         doc: targetDoc,
         contract: targetContract,
         project,
         allDocs,
         contracts,
+        initialPartnerRole,
         onSave: async (savedTr, savedDoc) => {
           if (typeof onSaveDoc === 'function') await onSaveDoc(savedDoc, isNewDoc);
           renderManager();
@@ -1404,26 +1414,30 @@ export function openTransmittalManagerModal({
       });
     };
 
+    const createNewTransmittalDoc = (c, titlePrefix = 'Biên bản chuyển giao hồ sơ') => ({
+      id: `DOC-${Date.now()}-TRM`,
+      contract_id: c?.id || '',
+      project_id: project?.id || c?.project_id || '',
+      category: 'Other',
+      other_doctype: 'TRM',
+      title: `${titlePrefix} - ${c?.company_b || c?.contract_no || ''}`,
+      status: 'Approved',
+      start_date: new Date().toISOString().slice(0, 10),
+    });
+
+    modal.querySelector('#trm-btn-new-tvgs')?.addEventListener('click', () => {
+      const c = getChosenContract();
+      const newDoc = createNewTransmittalDoc(c, 'Biên bản chuyển giao Tổng thầu - TVGS');
+      openEditorFor(newDoc, c, true, 'tvgs');
+    });
+
     modal.querySelector('#trm-btn-new')?.addEventListener('click', () => {
       const c = getChosenContract();
       if (selectedDoc && (!c || selectedDoc.contract_id === c.id) && !selectedDoc.transmittalSheet) {
         openEditorFor(selectedDoc, c || selectedContract, false);
         return;
       }
-      if (selectedDoc && !selectedDoc.transmittalSheet) {
-        openEditorFor(selectedDoc, ctrMap.get(selectedDoc.contract_id) || c, false);
-        return;
-      }
-      const newDoc = {
-        id: `DOC-${Date.now()}-TRM`,
-        contract_id: c?.id || '',
-        project_id: project?.id || c?.project_id || '',
-        category: 'Other',
-        other_doctype: 'TRM',
-        title: `Biên bản chuyển giao hồ sơ - ${c?.company_b || c?.contract_no || ''}`,
-        status: 'Processing',
-        start_date: new Date().toISOString().slice(0, 10),
-      };
+      const newDoc = createNewTransmittalDoc(c);
       openEditorFor(newDoc, c, true);
     });
 
