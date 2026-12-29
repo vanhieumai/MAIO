@@ -83,8 +83,6 @@ function loadQaqcSyncData(projectId = '', contract = null, toCompany = '') {
     result.generalContractorLogo = String(cfg.generalContractorLogo || '').trim();
 
     const isGroupA = String(contract?.group || 'B').toUpperCase() === 'A';
-  const contractNumber = String(contract?.contract_no || contract?.contract_number || contract?.code || doc?.contract_no || '').trim();
-  const contractScope = String(contract?.scope_of_work || contract?.scope || doc?.scope || '').trim();
     if (isGroupA && result.investorLogo) {
       result.partnerLogo = result.investorLogo;
     } else {
@@ -1085,6 +1083,9 @@ export function openTransmittalModal({
 
   const persistSave = async () => {
     const saved = { ...state, updatedAt: new Date().toISOString() };
+    if (typeof saved.partnerLogo === 'string' && saved.partnerLogo.startsWith('data:') && saved.partnerLogo.length > 512) {
+      delete saved.partnerLogo;
+    }
     doc.transmittalSheet = saved;
     if (saved.sendToTvgs && saved.tvgsCode && typeof onSyncTvgsCode === 'function') {
       await onSyncTvgsCode(String(saved.tvgsCode).trim().toUpperCase());

@@ -1283,8 +1283,20 @@ export class CPMSImporterExporter {
         d.drive_link || '',
         d.relative_path || '',
         Array.isArray(d.process_history) && d.process_history.length > 0 ? JSON.stringify(d.process_history) : '',
-        d.commentSheet && typeof d.commentSheet === 'object' ? JSON.stringify(d.commentSheet) : '',
-        d.transmittalSheet && typeof d.transmittalSheet === 'object' ? JSON.stringify(d.transmittalSheet) : ''
+        (() => {
+          if (!d.commentSheet || typeof d.commentSheet !== 'object') return '';
+          const clone = { ...d.commentSheet };
+          if (typeof clone.partnerLogo === 'string' && clone.partnerLogo.length > 1000) delete clone.partnerLogo;
+          const s = JSON.stringify(clone);
+          return s.length <= 32700 ? s : '';
+        })(),
+        (() => {
+          if (!d.transmittalSheet || typeof d.transmittalSheet !== 'object') return '';
+          const clone = { ...d.transmittalSheet };
+          if (typeof clone.partnerLogo === 'string' && clone.partnerLogo.length > 1000) delete clone.partnerLogo;
+          const s = JSON.stringify(clone);
+          return s.length <= 32700 ? s : '';
+        })()
       ]);
     });
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(docRows), 'DOCUMENT_TRACKER');
