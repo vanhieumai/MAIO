@@ -576,7 +576,7 @@ export function openTransmittalModal({
     refNo: existing?.refNo || initAutoRefNo,
     toCompany: existing?.toCompany || (isInitTvgs || existing?.sendToTvgs ? defaultTvgsName : defaultPartnerCompany),
     toAddress: existing?.toAddress ?? (isInitTvgs || existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
-    recipientName: existing?.recipientName ?? (existing?.sendToTvgs ? defaultTvgsRep : defaultPartnerRep),
+    recipientName: existing?.recipientName ?? '',
     ccText: existing?.ccText ?? 'C/C',
     items: Array.isArray(existing?.items) && existing.items.length > 0
       ? normalizeTransmittalItems(existing.items)
@@ -591,7 +591,7 @@ export function openTransmittalModal({
     },
     remarks: existing?.remarks || '',
     senderSignName: existing?.senderSignName || existing?.preparedBy || 'Mai Văn Hiếu',
-    receiverSignName: (existing ? existing.recipientName : (defaultPartnerRole === 'tvgs' ? defaultTvgsRep : defaultPartnerRep))
+    receiverSignName: existing?.recipientName
       ? (existing?.receiverSignName || existing?.recipientName || '')
       : '',
     receiveDate: existing?.receiveDate ? toIsoDate(existing.receiveDate) : '',
@@ -944,27 +944,23 @@ export function openTransmittalModal({
         state.partyBCode = tvCode;
         state.toCompany = defaultTvgsName;
         state.toAddress = defaultTvgsAddress;
-        state.recipientName = defaultTvgsRep || '';
         state.refNo = `${buildTvgsPrefix(tvCode)}${String(Math.max(1, Number(seqTvgs || 1))).padStart(3, '0')}`;
       } else if (role === 'cdt') {
         const seqCdt = computeNextSeqForPartyB(defaultCdtCode, doc.id, allDocs, contracts);
         state.partyBCode = defaultCdtCode;
         state.toCompany = defaultCdtName;
         state.toAddress = defaultCdtAddress;
-        state.recipientName = defaultCdtRep;
         state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: defaultCdtCode, seqNo: seqCdt });
       } else if (role === 'maincon') {
         const seqMc = computeNextSeqForPartyB(mainconCode, doc.id, allDocs, contracts);
         state.partyBCode = mainconCode;
         state.toCompany = defaultIssuedBy;
         state.toAddress = defaultMainconAddress;
-        state.recipientName = defaultMainconRep;
         state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: mainconCode, seqNo: seqMc });
       } else {
         state.partyBCode = contractorSnapshot.partyBCode || partnerCode;
         state.toCompany = contractorSnapshot.toCompany;
         state.toAddress = contractorSnapshot.toAddress;
-        state.recipientName = contractorSnapshot.recipientName;
         state.refNo = contractorSnapshot.refNo || autoRefNo;
       }
 
@@ -972,11 +968,8 @@ export function openTransmittalModal({
         const el = modal.querySelector(sel);
         if (el) el.value = v || '';
       };
-      state.receiverSignName = state.recipientName || '';
       setVal('#tr-to-company', state.toCompany);
       setVal('#tr-to-address', state.toAddress);
-      setVal('#tr-recipient-name', state.recipientName);
-      setVal('#tr-receiver-sign', state.receiverSignName);
       setVal('#tr-ref-no', state.refNo);
       setVal('#tr-tvgs-code', state.tvgsCode);
       syncTvgsUi();
@@ -994,13 +987,10 @@ export function openTransmittalModal({
       if (matchedTv) {
         state.toCompany = matchedTv.name;
         state.toAddress = matchedTv.address;
-        if (matchedTv.rep) state.recipientName = matchedTv.rep;
         const cEl = modal.querySelector('#tr-to-company');
         const aEl = modal.querySelector('#tr-to-address');
-        const rEl = modal.querySelector('#tr-recipient-name');
         if (cEl) cEl.value = state.toCompany;
         if (aEl) aEl.value = state.toAddress;
-        if (rEl && matchedTv.rep) rEl.value = state.recipientName;
       }
       const curRef = String(state.refNo || '');
       const m = curRef.match(/^(\d{6}\.[^.]+\.[^.]+\.TRM\.)([^.]*)(\..*)$/);
