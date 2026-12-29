@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="css/main.css?v=6.4">
+  <link rel="stylesheet" href="css/main.css?v=6.5">
   <link rel="stylesheet" href="css/modules/cpms.css?v=12.1">
   <link rel="stylesheet" href="css/modules/finance.css?v=1.5">
   <link rel="stylesheet" href="css/modules/office.css?v=1.3">
@@ -135,8 +135,31 @@
       </div>
     </div>
 
-    <!-- Workspace Layout (Main + Global Pending Tasks Sidebar) -->
+    <!-- Workspace Layout (Left Icon Rail + Main + Global Pending Tasks Sidebar) -->
     <div class="app-workspace-layout">
+      <!-- Mini Sidebar chỉ hiện icon trên màn hình ngang (desktop) -->
+      <aside id="left-icon-rail" class="left-icon-rail" aria-label="Menu phân hệ nhanh">
+        <button type="button" class="left-rail-item active" data-view="cpms" title="Quản lý dự án" aria-label="Quản lý dự án">
+          <i class="fa-solid fa-file-contract"></i>
+        </button>
+        <button type="button" class="left-rail-item" data-view="qaqc" title="Quản lý chất lượng" aria-label="Quản lý chất lượng">
+          <i class="fa-solid fa-clipboard-check"></i>
+        </button>
+        <button type="button" class="left-rail-item" data-view="office" title="Quản lý văn phòng" aria-label="Quản lý văn phòng">
+          <i class="fa-solid fa-laptop-file"></i>
+        </button>
+        <button type="button" class="left-rail-item" data-view="finance" title="Quản lý tài chính" aria-label="Quản lý tài chính">
+          <i class="fa-solid fa-wallet"></i>
+        </button>
+        <button type="button" class="left-rail-item" data-view="library" title="Thư viện" aria-label="Thư viện">
+          <i class="fa-solid fa-book-open"></i>
+        </button>
+        <div class="left-rail-divider"></div>
+        <button type="button" class="left-rail-item" data-view="settings" title="Cài đặt hệ thống" aria-label="Cài đặt hệ thống">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+      </aside>
+
       <!-- Main Content -->
       <main class="main-content">
       <!-- 1. PHÂN HỆ QUẢN LÝ DỰ ÁN (CORE) -->
@@ -753,6 +776,6 @@
   <script src="gdrive-config.js?v=2.0"></script>
   
   <!-- File khởi tạo ứng dụng -->
-  <script type="module" src="js/app.js?v=69.1"></script>
+  <script type="module" src="js/app.js?v=69.2"></script>
 </body>
 </html>

@@ -501,8 +501,8 @@ class App {
       }
     });
 
-    // Click chuyển phân hệ từ Drawer Menu
-    document.querySelectorAll('.mobile-nav-item').forEach((item) => {
+    // Click chuyển phân hệ từ Drawer Menu & Left Icon Rail
+    document.querySelectorAll('.mobile-nav-item, .left-rail-item').forEach((item) => {
       item.addEventListener('click', () => {
         const targetView = item.getAttribute('data-view');
         this.switchView(targetView);
@@ -619,7 +619,7 @@ class App {
       }
     });
 
-    document.querySelectorAll('.mobile-nav-item').forEach((item) => {
+    document.querySelectorAll('.mobile-nav-item, .left-rail-item').forEach((item) => {
       if (item.getAttribute('data-view') === viewName) {
         item.classList.add('active');
       } else {
