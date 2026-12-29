@@ -576,7 +576,7 @@ export function openTransmittalModal({
     refNo: existing?.refNo || initAutoRefNo,
     toCompany: existing?.toCompany || (isInitTvgs || existing?.sendToTvgs ? defaultTvgsName : defaultPartnerCompany),
     toAddress: existing?.toAddress ?? (isInitTvgs || existing?.sendToTvgs ? defaultTvgsAddress : defaultPartnerAddress),
-    recipientName: existing?.recipientName ?? '',
+    recipientName: existing?.recipientName ?? String(doc?.recipient || '').trim(),
     ccText: existing?.ccText ?? 'C/C',
     items: Array.isArray(existing?.items) && existing.items.length > 0
       ? normalizeTransmittalItems(existing.items)
@@ -591,10 +591,12 @@ export function openTransmittalModal({
     },
     remarks: existing?.remarks || '',
     senderSignName: existing?.senderSignName || existing?.preparedBy || 'Mai Văn Hiếu',
-    receiverSignName: existing?.recipientName
-      ? (existing?.receiverSignName || existing?.recipientName || '')
+    receiverSignName: (existing?.recipientName ?? String(doc?.recipient || '').trim())
+      ? (existing?.receiverSignName || existing?.recipientName || String(doc?.recipient || '').trim())
       : '',
-    receiveDate: existing?.receiveDate ? toIsoDate(existing.receiveDate) : '',
+    receiveDate: existing?.receiveDate
+      ? toIsoDate(existing.receiveDate)
+      : ((existing?.recipientName ?? String(doc?.recipient || '').trim()) ? issueDate : ''),
   };
 
   document.getElementById('tr-sheet-modal')?.remove();

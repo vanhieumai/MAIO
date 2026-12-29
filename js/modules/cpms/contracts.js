@@ -14,7 +14,7 @@ import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.3';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=3.0';
-import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.9';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=3.0';
 
 export class ContractsManager {
   constructor() {
@@ -10002,7 +10002,37 @@ export class ContractsManager {
         lan_val: editDoc?.lan_val || 1,
       };
 
+      const prevRecipient = String(editDoc?.recipient || '').trim();
+      const nextRecipient = docData.recipient;
+      const shouldSyncRecipient = (nextRecipient && (nextRecipient !== prevRecipient)) || (nextRecipient === '' && prevRecipient !== '');
+      const syncTrRecipient = (trObj) => {
+        if (!trObj || typeof trObj !== 'object') return false;
+        if (shouldSyncRecipient || (nextRecipient && !String(trObj.recipientName || '').trim())) {
+          trObj.recipientName = nextRecipient;
+          trObj.receiverSignName = nextRecipient;
+          trObj.receiveDate = nextRecipient
+            ? (trObj.receiveDate || parsedDueDate || trObj.issueDate || new Date().toISOString().slice(0, 10))
+            : '';
+          trObj.updatedAt = new Date().toISOString();
+          return true;
+        }
+        return false;
+      };
+      syncTrRecipient(docData.transmittalSheet);
+
       await db.put('documents', docData);
+      for (const linkedDoc of (this.documents || [])) {
+        if (
+          linkedDoc &&
+          linkedDoc.id !== docData.id &&
+          linkedDoc.transmittalSheet &&
+          (linkedDoc.transmittalSheet.sourceDocId === docData.id || linkedDoc.source_doc_id === docData.id)
+        ) {
+          if (syncTrRecipient(linkedDoc.transmittalSheet)) {
+            await db.put('documents', linkedDoc);
+          }
+        }
+      }
       this._allDocumentIds?.add(docData.id);
       closeSubModal();
 
