@@ -269,10 +269,18 @@ class App {
           const onlineList = await this.refreshOnlineDriveProjects(true);
           contractsManager.updateProjectSelectorUI();
           if (onlineList.length > 0 && !this.pendingSyncAction) {
-            if (!contractsManager.projects || contractsManager.projects.length === 0) {
-              await this.openOnlineDriveProject(onlineList[0].fileId, onlineList[0].projectId);
+            const curId = contractsManager.currentProjectId || contractsManager.projects?.[0]?.id || '';
+            const curPrjObj = (contractsManager.projects || []).find((p) => p.id === curId);
+            const curCode = String(curPrjObj?.code || '').trim().toUpperCase();
+            const matchedOnline = onlineList.find((item) =>
+              item.projectId === curId ||
+              (curPrjObj?.linked_online_file_id && (item.fileId === curPrjObj.linked_online_file_id || item.cpmsFileId === curPrjObj.linked_online_file_id)) ||
+              (curCode && String(item.projectCode || '').trim().toUpperCase() === curCode)
+            );
+            if (!contractsManager.projects || contractsManager.projects.length === 0 || !matchedOnline) {
+              await this.openOnlineDriveProject(onlineList[0].cpmsFileId || onlineList[0].fileId, onlineList[0].projectId);
             } else {
-              await this.checkDriveProjectUpdates(contractsManager.currentProjectId || contractsManager.projects[0].id, {
+              await this.checkDriveProjectUpdates(curId, {
                 force: true,
                 allowPopupRefresh: true,
                 forcePull: true,
@@ -2512,13 +2520,9 @@ class App {
     }
     try {
       contractsManager.showLocalSaveStatus('Đang tải dữ liệu dự án từ Google Drive...');
-      const matchedItem = (this.onlineDriveProjects || []).find((o) => o.fileId === fileId);
+      const matchedItem = (this.onlineDriveProjects || []).find((o) => o.fileId === fileId || o.cpmsFileId === fileId || (projectId && o.projectId === projectId));
       let targetId = projectId;
-      const snapMs = matchedItem?.snapshotModifiedTime ? new Date(matchedItem.snapshotModifiedTime).getTime() : 0;
-      const cpmsMs = matchedItem?.cpmsModifiedTime ? new Date(matchedItem.cpmsModifiedTime).getTime() : 0;
-      const preferCpms = Boolean(
-        matchedItem?.cpmsFileId && (matchedItem?.sourceType === 'cpms' || cpmsMs > snapMs + 3000)
-      );
+      const preferCpms = Boolean(matchedItem?.cpmsFileId || matchedItem?.sourceType === 'cpms');
 
       if (preferCpms) {
         const blob = await gdrive.downloadBlobFile(matchedItem.cpmsFileId || fileId);
@@ -2530,6 +2534,8 @@ class App {
         result.projectData.drive_synced = true;
         result.projectData.sync_schema_version = '7.1';
         result.projectData.drive_synced_at = matchedItem?.modifiedTime || '';
+        result.projectData.drive_cpms_synced_at = matchedItem?.cpmsModifiedTime || matchedItem?.modifiedTime || '';
+        result.projectData.linked_online_file_id = matchedItem?.cpmsFileId || fileId;
         const prevDocsBeforeOpen = await db.getAll('documents');
         const prevHistOpenMap = new Map(
           (prevDocsBeforeOpen || [])
@@ -2624,7 +2630,10 @@ class App {
       if (!gdrive.isSignedIn()) {
         if (!allowPopupRefresh) return;
         const refreshed = await gdrive.trySilentRefreshToken();
-        if (!refreshed || !gdrive.isSignedIn()) return;
+        if (!refreshed || !gdrive.isSignedIn()) {
+          contractsManager.showToast?.('Phiên Google Drive đã hết hạn, vui lòng đăng nhập lại để đồng bộ dữ liệu Online mới nhất.', 'warning');
+          return;
+        }
       }
 
       const onlineList = await this.refreshOnlineDriveProjects(allowPopupRefresh);
@@ -2645,23 +2654,31 @@ class App {
         curPrj.linked_online_file_id,
         ...(Array.isArray(curPrj.linked_online_file_ids) ? curPrj.linked_online_file_ids : []),
       ].filter(Boolean));
-      const matched = onlineList.find((item) => linkedIds.has(item.projectId) || linkedIds.has(item.fileId) || linkedIds.has(item.cpmsFileId));
+      const curCode = String(curPrj.code || '').trim().toUpperCase();
+      let matched = onlineList.find((item) => linkedIds.has(item.projectId) || linkedIds.has(item.fileId) || linkedIds.has(item.cpmsFileId));
+      if (!matched && curCode) {
+        matched = onlineList.find((item) => String(item.projectCode || '').trim().toUpperCase() === curCode);
+      }
+      if (!matched && onlineList.length === 1 && (contractsManager.projects || []).length === 1) {
+        matched = onlineList[0];
+      }
       if (!matched || !matched.modifiedTime) return;
 
       const driveMs = new Date(matched.modifiedTime).getTime();
+      const cpmsMs = matched.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : driveMs;
+      const effectiveDriveMs = Math.max(driveMs, cpmsMs);
       const localMs = new Date(curPrj.updated_at || curPrj.source_file_updated || curPrj.created_at || 0).getTime();
 
-      // Drive luôn là nguồn mới nhất: khi vừa đăng nhập (forcePull) hoặc Drive mới hơn/khác mốc đồng bộ -> kéo từ Drive về Local
+      // Drive (.cpms) luôn là nguồn dữ liệu online mặc định khi đã đăng nhập Google Drive
       const needsSchemaUpgrade = curPrj.sync_schema_version !== '7.1';
+      const needsOnlineSwitch = curPrj.data_origin !== 'online';
+      const cpmsStampChanged = Boolean(matched.cpmsFileId && curPrj.drive_cpms_synced_at !== (matched.cpmsModifiedTime || matched.modifiedTime));
       const shouldPullFromDrive = forcePull
-        ? (needsSchemaUpgrade || driveMs > localMs + 1000 || curPrj.drive_synced_at !== matched.modifiedTime)
-        : (needsSchemaUpgrade || driveMs > localMs + 3000);
+        ? (needsSchemaUpgrade || needsOnlineSwitch || cpmsStampChanged || effectiveDriveMs > localMs + 1000 || curPrj.drive_synced_at !== matched.modifiedTime)
+        : (needsSchemaUpgrade || needsOnlineSwitch || cpmsStampChanged || effectiveDriveMs > localMs + 3000);
 
       if (shouldPullFromDrive) {
-        const snapMs = matched.snapshotModifiedTime ? new Date(matched.snapshotModifiedTime).getTime() : 0;
-        const cpmsMs = matched.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : 0;
-
-        if (matched.cpmsFileId && (matched.sourceType === 'cpms' || cpmsMs > snapMs + 3000)) {
+        if (matched.cpmsFileId) {
           const blob = await gdrive.downloadBlobFile(matched.cpmsFileId);
           const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
           const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.3');
@@ -2692,8 +2709,11 @@ class App {
           result.projectData.pending_drive_sync = false;
           result.projectData.sync_schema_version = '7.1';
           result.projectData.drive_synced_at = matched.modifiedTime;
+          result.projectData.drive_cpms_synced_at = matched.cpmsModifiedTime || matched.modifiedTime;
+          result.projectData.linked_online_file_id = matched.cpmsFileId || matched.fileId;
           result.projectData.updated_at = matched.modifiedTime;
           await db.put('projects', result.projectData);
+          if (result.projectData.id) contractsManager.currentProjectId = result.projectData.id;
 
           // Xóa các bản ghi thuộc dự án này đã bị xóa trên Drive để đồng bộ chính xác giữa các thiết bị
           const newContractIds = new Set((result.contracts || []).map((c) => c.id));
