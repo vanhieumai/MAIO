@@ -674,7 +674,7 @@ export class CPMSImporterExporter {
       id: resolvedId,
       code: resolvedCode,
       client_code: clientCode || 'CLI',
-      maincon_code: mainconCode || 'EC',
+      maincon_code: (mainconCode && mainconCode.toUpperCase() !== 'VNCN') ? mainconCode : 'EC',
       supcon_code: supconCode || 'ART',
       name: projectName,
       client: clientName,
@@ -803,7 +803,8 @@ export class CPMSImporterExporter {
         /tư vấn giám sát|tvgs|artelia/i.test(`${c.company_b || ''} ${c.scope_of_work || ''}`)
     );
     let prjClientCode = String(project.client_code || 'CLI').trim().toUpperCase() || 'CLI';
-    let prjMainConCode = String(project.maincon_code || 'VEC').trim().toUpperCase() || 'VEC';
+    let prjMainConCode = String(project.maincon_code || 'EC').trim().toUpperCase() || 'EC';
+    if (prjMainConCode === 'VNCN') prjMainConCode = 'EC';
     const prjSupConCode = String(
       project.supcon_code || tvgsContract?.code_b || tvgsContract?.company_code || 'ART'
     ).trim().toUpperCase() || 'ART';

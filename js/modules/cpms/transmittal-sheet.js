@@ -482,9 +482,9 @@ export function openTransmittalModal({
   const rawCodeA = extractShortCode(contract, 'a') || 'CLI';
   const rawCodeB = extractShortCode(contract, 'b') || 'NT';
   // Tổng thầu (Maincon) là Bên B ở HĐ Nhóm A và Bên A ở HĐ Nhóm B
-  const mainconCode = isGroupA
-    ? (String(project?.maincon_code || rawCodeB || 'EC').trim().toUpperCase())
-    : (String(rawCodeA || project?.maincon_code || 'EC').trim().toUpperCase());
+    const mainconCode = isGroupA
+      ? (String((rawCodeB && rawCodeB !== 'NT' ? rawCodeB : '') || (project?.maincon_code && project.maincon_code !== 'VNCN' ? project.maincon_code : '') || 'EC').trim().toUpperCase())
+      : (String((rawCodeA && rawCodeA !== 'CLI' ? rawCodeA : '') || (project?.maincon_code && project.maincon_code !== 'VNCN' ? project.maincon_code : '') || 'EC').trim().toUpperCase());
   const partnerCode = isGroupA ? rawCodeA : rawCodeB;
 
   const partyACode = existing?.partyACode || mainconCode;

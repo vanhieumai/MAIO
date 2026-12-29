@@ -14,7 +14,7 @@ import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.3';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=3.0';
-import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.7';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.8';
 
 export class ContractsManager {
   constructor() {
@@ -807,6 +807,67 @@ export class ContractsManager {
     this.documents = allDocs.filter(
       (d) => d.project_id === this.currentProjectId
     );
+
+    // Tự động chuẩn hóa dữ liệu cũ có mã tổng thầu 'VNCN' sang 'EC'
+    let migratedVncnToEc = false;
+    const replaceVncnToken = (str) => String(str || '').replace(/\.VNCN\./g, '.EC.');
+    const curPrjObj = (this.projects || []).find((p) => p.id === this.currentProjectId);
+    if (curPrjObj && String(curPrjObj.maincon_code || '').trim().toUpperCase() === 'VNCN') {
+      curPrjObj.maincon_code = 'EC';
+      await db.put('projects', curPrjObj);
+      migratedVncnToEc = true;
+    }
+    for (const c of this.contracts) {
+      let cChanged = false;
+      if (String(c.code_a || '').trim().toUpperCase() === 'VNCN') { c.code_a = 'EC'; cChanged = true; }
+      if (String(c.code_b || '').trim().toUpperCase() === 'VNCN') { c.code_b = 'EC'; cChanged = true; }
+      if (String(c.company_code || '').trim().toUpperCase() === 'VNCN') { c.company_code = 'EC'; cChanged = true; }
+      if (cChanged) {
+        await db.put('contracts', c);
+        migratedVncnToEc = true;
+      }
+    }
+    for (const d of this.documents) {
+      let dChanged = false;
+      if (typeof d.doc_no === 'string' && d.doc_no.includes('.VNCN.')) { d.doc_no = replaceVncnToken(d.doc_no); dChanged = true; }
+      if (typeof d.title === 'string' && d.title.includes('.VNCN.')) { d.title = replaceVncnToken(d.title); dChanged = true; }
+      if (typeof d.name === 'string' && d.name.includes('.VNCN.')) { d.name = replaceVncnToken(d.name); dChanged = true; }
+      if (d.transmittalSheet && typeof d.transmittalSheet === 'object') {
+        const tr = d.transmittalSheet;
+        if (String(tr.partyACode || '').trim().toUpperCase() === 'VNCN') { tr.partyACode = 'EC'; dChanged = true; }
+        if (String(tr.partyBCode || '').trim().toUpperCase() === 'VNCN') { tr.partyBCode = 'EC'; dChanged = true; }
+        if (typeof tr.refNo === 'string' && tr.refNo.includes('.VNCN.')) { tr.refNo = replaceVncnToken(tr.refNo); dChanged = true; }
+        if (Array.isArray(tr.items)) {
+          tr.items.forEach((it) => {
+            if (it && typeof it.refNo === 'string' && it.refNo.includes('.VNCN.')) {
+              it.refNo = replaceVncnToken(it.refNo);
+              dChanged = true;
+            }
+          });
+        }
+      }
+      if (d.commentSheet && typeof d.commentSheet === 'object') {
+        const cs = d.commentSheet;
+        if (String(cs.partyACode || '').trim().toUpperCase() === 'VNCN') { cs.partyACode = 'EC'; dChanged = true; }
+        if (String(cs.partyBCode || '').trim().toUpperCase() === 'VNCN') { cs.partyBCode = 'EC'; dChanged = true; }
+        if (typeof cs.refNo === 'string' && cs.refNo.includes('.VNCN.')) { cs.refNo = replaceVncnToken(cs.refNo); dChanged = true; }
+        if (Array.isArray(cs.submissions)) {
+          cs.submissions.forEach((sub) => {
+            if (sub && typeof sub.refNo === 'string' && sub.refNo.includes('.VNCN.')) {
+              sub.refNo = replaceVncnToken(sub.refNo);
+              dChanged = true;
+            }
+          });
+        }
+      }
+      if (dChanged) {
+        await db.put('documents', d);
+        migratedVncnToEc = true;
+      }
+    }
+    if (migratedVncnToEc) {
+      setTimeout(() => this.syncToLocalFile(false), 600);
+    }
 
     // Tự động kiểm tra và di chuyển/bổ sung dữ liệu supporting_docs cho các hồ sơ chưa có
     const docsNeedingMigration = this.documents.filter((d) => !String(d.supporting_docs || '').trim());
@@ -1849,7 +1910,7 @@ export class ContractsManager {
     }
 
     // Mapping từ điển chuẩn CPMS Plus cho các nhà thầu / đối tác Bên B
-    if (lower.includes('vncn') || lower.includes('xây dựng và kỹ thuật vncn')) return 'VNCN';
+    if (lower.includes('vncn') || lower.includes('xây dựng và kỹ thuật vncn')) return 'EC';
     if (lower.includes('coteccons') || lower.includes('ctc')) return 'CTC';
     if (lower.includes('khang đạt') || lower.includes('kd')) return 'KD';
     if (lower.includes('nam sông hồng') || lower.includes('nsh')) return 'NSH';
@@ -8656,7 +8717,8 @@ export class ContractsManager {
   // ==========================================
   getContractPartyCodes(contract) {
     const curPrj = (this.projects || []).find((p) => p.id === (contract?.project_id || this.currentProjectId));
-    const rawMaincon = String(curPrj?.maincon_code || '').trim().toUpperCase();
+    const rawMainconRaw = String(curPrj?.maincon_code || '').trim().toUpperCase();
+    const rawMaincon = rawMainconRaw === 'VNCN' ? 'EC' : rawMainconRaw;
     const contractorText = String(curPrj?.contractor || '').trim().toUpperCase();
     const mainconCode = rawMaincon || (/^[A-Z0-9_-]{2,12}$/.test(contractorText) ? contractorText : 'EC');
     const clientCode = String(curPrj?.client_code || 'CLI').trim().toUpperCase();
