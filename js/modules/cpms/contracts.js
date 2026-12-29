@@ -866,7 +866,7 @@ export class ContractsManager {
       }
     }
     if (migratedVncnToEc) {
-      setTimeout(() => this.syncToLocalFile(false), 600);
+      setTimeout(() => this.syncToLocalFile(false, { skipDriveUpload: true }), 600);
     }
 
     // Tự động kiểm tra và di chuyển/bổ sung dữ liệu supporting_docs cho các hồ sơ chưa có

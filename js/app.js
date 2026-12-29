@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=34.3';
+import { contractsManager } from './modules/cpms/contracts.js?v=34.4';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.8';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.7';
@@ -2640,15 +2640,6 @@ class App {
       const curPrj = (contractsManager.projects || []).find((p) => p.id === projectId);
       if (!curPrj) return;
 
-      if (curPrj.pending_drive_sync) {
-        try {
-          await contractsManager.saveProjectCPMSOnline();
-          return;
-        } catch (pushErr) {
-          console.warn('Không thể đẩy thay đổi Local đang chờ lên Drive:', pushErr);
-        }
-      }
-
       const linkedIds = new Set([
         projectId,
         curPrj.linked_online_file_id,
@@ -2662,12 +2653,28 @@ class App {
       if (!matched && onlineList.length === 1 && (contractsManager.projects || []).length === 1) {
         matched = onlineList[0];
       }
-      if (!matched || !matched.modifiedTime) return;
 
-      const driveMs = new Date(matched.modifiedTime).getTime();
-      const cpmsMs = matched.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : driveMs;
+      const driveMs = matched?.modifiedTime ? new Date(matched.modifiedTime).getTime() : 0;
+      const cpmsMs = matched?.cpmsModifiedTime ? new Date(matched.cpmsModifiedTime).getTime() : driveMs;
       const effectiveDriveMs = Math.max(driveMs, cpmsMs);
       const localMs = new Date(curPrj.updated_at || curPrj.source_file_updated || curPrj.created_at || 0).getTime();
+      const driveAppearsNewer = Boolean(
+        matched && (
+          effectiveDriveMs > localMs + 1000 ||
+          (curPrj.drive_synced_at && matched.modifiedTime && curPrj.drive_synced_at !== matched.modifiedTime && effectiveDriveMs >= localMs)
+        )
+      );
+
+      if (curPrj.pending_drive_sync && !driveAppearsNewer && !forcePull) {
+        try {
+          await contractsManager.saveProjectCPMSOnline();
+          return;
+        } catch (pushErr) {
+          console.warn('Không thể đẩy thay đổi Local đang chờ lên Drive:', pushErr);
+        }
+      }
+
+      if (!matched || !matched.modifiedTime) return;
 
       // Drive (.cpms) luôn là nguồn dữ liệu online mặc định khi đã đăng nhập Google Drive
       const needsSchemaUpgrade = curPrj.sync_schema_version !== '7.1';
