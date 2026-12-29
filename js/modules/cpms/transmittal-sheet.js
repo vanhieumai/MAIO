@@ -1083,6 +1083,7 @@ export function openTransmittalModal({
 
   const persistSave = async () => {
     const saved = { ...state, updatedAt: new Date().toISOString() };
+    if (doc?.source_doc_id && !saved.sourceDocId) saved.sourceDocId = doc.source_doc_id;
     if (typeof saved.partnerLogo === 'string' && saved.partnerLogo.startsWith('data:') && saved.partnerLogo.length > 512) {
       delete saved.partnerLogo;
     }
@@ -1399,6 +1400,9 @@ export function openTransmittalManagerModal({
     });
 
     const openEditorFor = (targetDoc, targetContract, isNewDoc = false, initialPartnerRole = '') => {
+      if (isNewDoc && selectedDoc && (!targetContract || selectedDoc.contract_id === targetContract.id)) {
+        targetDoc.source_doc_id = selectedDoc.id;
+      }
       openTransmittalModal({
         doc: targetDoc,
         contract: targetContract,

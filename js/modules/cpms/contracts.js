@@ -14,7 +14,7 @@ import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
 import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.3';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=3.0';
-import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.6';
+import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=2.7';
 
 export class ContractsManager {
   constructor() {
@@ -13021,6 +13021,14 @@ export class ContractsManager {
                   </div>
                   <div class="reminder-field-value reminder-field-link">${driveLinkHtml}</div>
                 </div>
+
+                <!-- PHIẾU KIỂM TRA HS & PHIẾU GIAO NHẬN CỦA HỒ SƠ ĐANG CHỌN -->
+                <div class="reminder-field-row">
+                  <div class="reminder-field-label">
+                    <i class="fa-solid fa-file-signature" style="color: #059669; margin-right: 2px;"></i> Phiếu đính kèm
+                  </div>
+                  <div class="reminder-field-value">${this.buildSelectedDocSheetsHtml(selectedDoc)}</div>
+                </div>
               </div>
 
               <!-- FOOTER THAO TÁC (ACTIONS) -->
@@ -13356,6 +13364,74 @@ export class ContractsManager {
     `;
   }
 
+  buildSelectedDocSheetsHtml(selectedDoc) {
+    if (!selectedDoc) return '—';
+    const docNoNorm = String(selectedDoc.doc_no || '').trim().toLowerCase();
+    const matchText = (val) => docNoNorm && String(val || '').toLowerCase().includes(docNoNorm);
+
+    const csMatches = (this.documents || []).filter((d) => {
+      if (!d || !d.commentSheet || typeof d.commentSheet !== 'object') return false;
+      if (d.id === selectedDoc.id) return true;
+      if (d.commentSheet.sourceDocId === selectedDoc.id || d.source_doc_id === selectedDoc.id) return true;
+      if (d.contract_id === selectedDoc.contract_id && docNoNorm) {
+        const subs = Array.isArray(d.commentSheet.submissions) ? d.commentSheet.submissions : [];
+        if (subs.some((s) => matchText(s?.refNo) || matchText(s?.title))) return true;
+      }
+      return false;
+    });
+
+    const trMatches = (this.documents || []).filter((d) => {
+      if (!d || !d.transmittalSheet || typeof d.transmittalSheet !== 'object') return false;
+      if (d.id === selectedDoc.id) return true;
+      if (d.transmittalSheet.sourceDocId === selectedDoc.id || d.source_doc_id === selectedDoc.id) return true;
+      if (d.contract_id === selectedDoc.contract_id && docNoNorm) {
+        const items = Array.isArray(d.transmittalSheet.items) ? d.transmittalSheet.items : [];
+        if (items.some((it) => matchText(it?.refNo) || matchText(it?.description))) return true;
+      }
+      return false;
+    });
+
+    if (csMatches.length === 0 && trMatches.length === 0) {
+      return '<span style="color: var(--text-muted); font-size: 0.79rem;">Chưa có phiếu kiểm tra / giao nhận cho hồ sơ này</span>';
+    }
+
+    const pills = [];
+    csMatches.forEach((d) => {
+      const cs = d.commentSheet;
+      const dt = cs.issueDate ? this.formatDate(cs.issueDate) : '';
+      const scanBadge = cs.scanFile?.name ? ' · <span style="color:#047857;">✓ Scan</span>' : '';
+      pills.push(`
+        <button type="button" class="reminder-doc-cs-pill" data-doc-id="${d.id}" title="Bấm để mở Phiếu kiểm tra hồ sơ (${cs.refNo || ''})"
+          style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:6px; border:1px solid #a7f3d0; background:#ecfdf5; color:#065f46; font-size:0.76rem; font-weight:600; cursor:pointer;">
+          <i class="fa-solid fa-file-circle-check" style="color:#059669;"></i>
+          <span>P.KTra:</span>
+          <span class="font-mono" style="font-weight:700;">${cs.refNo || 'Chưa có số'}</span>
+          ${dt ? `<span style="opacity:0.78;">(${dt})</span>` : ''}
+          ${scanBadge}
+        </button>
+      `);
+    });
+
+    trMatches.forEach((d) => {
+      const tr = d.transmittalSheet;
+      const dt = tr.issueDate ? this.formatDate(tr.issueDate) : '';
+      const partner = tr.partyBCode ? `[${tr.partyBCode}] ` : '';
+      const scanBadge = tr.scanFile?.name ? ' · <span style="color:#0369a1;">✓ Scan</span>' : '';
+      pills.push(`
+        <button type="button" class="reminder-doc-tr-pill" data-doc-id="${d.id}" title="Bấm để mở Phiếu giao nhận (${tr.refNo || ''} — ${tr.toCompany || ''})"
+          style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:6px; border:1px solid #bae6fd; background:#f0f9ff; color:#075985; font-size:0.76rem; font-weight:600; cursor:pointer;">
+          <i class="fa-solid fa-paper-plane" style="color:#0284c7;"></i>
+          <span>P.Giao nhận:</span>
+          <span class="font-mono" style="font-weight:700;">${partner}${tr.refNo || 'Chưa có số'}</span>
+          ${dt ? `<span style="opacity:0.78;">(${dt})</span>` : ''}
+          ${scanBadge}
+        </button>
+      `);
+    });
+
+    return `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">${pills.join('')}</div>`;
+  }
+
   buildReminderRowsHtml(filteredDocs) {
     if (!filteredDocs || filteredDocs.length === 0) {
       return `<tr><td colspan="7" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
@@ -13646,12 +13722,14 @@ export class ContractsManager {
             await db.put('documents', docObj);
           }
           await this.syncToLocalFile(false);
+          this.renderReminder();
         },
         onDeleteCommentSheet: async (docObj) => {
           delete docObj.commentSheet;
           await db.put('documents', docObj);
           await this.syncToLocalFile(false);
           this.showToast('Đã xóa Phiếu kiểm tra HS và đồng bộ dữ liệu.', 'info');
+          this.renderReminder();
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
@@ -13683,12 +13761,14 @@ export class ContractsManager {
             await db.put('documents', docObj);
           }
           await this.syncToLocalFile(false);
+          this.renderReminder();
         },
         onDeleteTransmittal: async (docObj) => {
           delete docObj.transmittalSheet;
           await db.put('documents', docObj);
           await this.syncToLocalFile(false);
           this.showToast('Đã xóa Phiếu giao nhận và đồng bộ dữ liệu.', 'info');
+          this.renderReminder();
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
@@ -13700,6 +13780,64 @@ export class ContractsManager {
             await this.syncToLocalFile(false);
           }
         },
+      });
+    });
+
+    document.querySelectorAll('.reminder-doc-cs-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const docId = btn.getAttribute('data-doc-id');
+        const targetDocObj = (this.documents || []).find((d) => d.id === docId);
+        if (!targetDocObj?.commentSheet) return;
+        const cObj = (this.contracts || []).find((c) => c.id === targetDocObj.contract_id) || targetContract;
+        const project = (this.projects || []).find((p) => p.id === this.currentProjectId) || null;
+        openCommentSheetModal({
+          doc: targetDocObj,
+          contract: cObj,
+          project,
+          receivedDate: this.getDocReceivedDate(targetDocObj, cObj),
+          allDocs: this.documents || [],
+          contracts: this.contracts || [],
+          onSaveDoc: async (csData) => {
+            targetDocObj.commentSheet = csData;
+            if (!targetDocObj.project_id) targetDocObj.project_id = this.currentProjectId;
+            await db.put('documents', targetDocObj);
+            await this.syncToLocalFile(false);
+            this.showToast('Đã lưu Phiếu kiểm tra HS!', 'success');
+            this.renderReminder();
+          },
+        });
+      });
+    });
+
+    document.querySelectorAll('.reminder-doc-tr-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const docId = btn.getAttribute('data-doc-id');
+        const targetDocObj = (this.documents || []).find((d) => d.id === docId);
+        if (!targetDocObj?.transmittalSheet) return;
+        const cObj = (this.contracts || []).find((c) => c.id === targetDocObj.contract_id) || targetContract;
+        const project = (this.projects || []).find((p) => p.id === this.currentProjectId) || null;
+        openTransmittalModal({
+          doc: targetDocObj,
+          contract: cObj,
+          project,
+          allDocs: this.documents || [],
+          contracts: this.contracts || [],
+          onSave: async (savedTr, savedDoc) => {
+            if (!savedDoc.project_id) savedDoc.project_id = this.currentProjectId;
+            await db.put('documents', savedDoc);
+            await this.syncToLocalFile(false);
+            this.renderReminder();
+          },
+          onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
+            this.uploadCommentSheetToDrive({ contract, fileName, wordHtml, blob, mimeType, category: 'TRN', hscl_folder: 'Correspondence/TRN' }),
+          onSyncTvgsCode: async (newCode) => {
+            if (project && newCode && String(project.supcon_code || '').toUpperCase() !== newCode) {
+              project.supcon_code = newCode;
+              await db.put('projects', project);
+              await this.syncToLocalFile(false);
+            }
+          },
+        });
       });
     });
 
