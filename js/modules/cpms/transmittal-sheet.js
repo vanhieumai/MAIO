@@ -155,8 +155,65 @@ function formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode
   return `${yymmdd}.${(projectCode || 'CHC1').toUpperCase()}.${(partyACode || 'EC').toUpperCase()}.TRM.${(partyBCode || 'NT').toUpperCase()}.${seqStr}`;
 }
 
-function parseSupportingItems(doc, contract) {
-  const refLabel = doc?.title || doc?.doc_no || `Hồ sơ hợp đồng số: ${contract?.contract_no || ''}`.trim();
+function formatPaymentItemRefLabel(doc, contract, contracts = []) {
+  const codeUp = String(doc?.doc_no || doc?.title || doc?.name || '').toUpperCase();
+  const tokens = codeUp.split(/[.\-_/\s]+/).filter(Boolean);
+  const hasTok = (kw) => tokens.some((t) => t === kw || new RegExp(`^${kw}\\d+$`).test(t));
+  let dtype = String(doc?.category || doc?.doc_type || doc?.type || '').toUpperCase().trim();
+  if (!['IPC', 'TT', 'VT', 'FS'].includes(dtype)) {
+    if (hasTok('FS')) dtype = 'FS';
+    else if (hasTok('TT')) dtype = 'TT';
+    else if (hasTok('VT')) dtype = 'VT';
+    else if (hasTok('IPC') || codeUp.includes('IPC')) dtype = 'IPC';
+  }
+
+  const typeTitleMap = {
+    IPC: 'Hồ sơ thanh toán định kỳ',
+    TT: 'Hồ sơ thanh toán',
+    VT: 'Hồ sơ thanh toán vật tư',
+    FS: 'Hồ sơ quyết toán',
+  };
+  if (!typeTitleMap[dtype]) {
+    return doc?.title || doc?.doc_no || `Hồ sơ hợp đồng số: ${contract?.contract_no || ''}`.trim();
+  }
+
+  const seqM = String(doc?.doc_no || '').match(/(\d+)\s*$/);
+  const seqStr = seqM ? String(Number(seqM[1])).padStart(2, '0') : '';
+  const headPart = seqStr ? `${typeTitleMap[dtype]} ${seqStr}` : typeTitleMap[dtype];
+
+  let rootContract = null;
+  if (contract?.parent_id && Array.isArray(contracts) && contracts.length > 0) {
+    const cMap = new Map(contracts.map((x) => [x.id, x]));
+    let cur = contract;
+    let guard = 0;
+    while (cur?.parent_id && cMap.has(cur.parent_id) && guard < 10) {
+      cur = cMap.get(cur.parent_id);
+      guard++;
+    }
+    if (cur && cur.id !== contract.id) rootContract = cur;
+  }
+
+  const ctrNo = String(contract?.contract_no || doc?.contract_no || '').trim();
+  const rootNo = String(rootContract?.contract_no || '').trim();
+  const appM = ctrNo.match(/^APP[\s\-_]*(\d+)$/i);
+  const pkgM = ctrNo.match(/^PKG[\s\-_]*(\d+)$/i);
+
+  let ctrLabel = '';
+  if (appM) {
+    ctrLabel = `Phụ lục hợp đồng số ${Number(appM[1])}`;
+    if (rootNo && rootNo !== ctrNo) ctrLabel += ` của Hợp đồng ${rootNo}`;
+  } else if (pkgM) {
+    ctrLabel = `Gói thầu số ${Number(pkgM[1])}`;
+    if (rootNo && rootNo !== ctrNo) ctrLabel += ` của Hợp đồng ${rootNo}`;
+  } else if (ctrNo) {
+    ctrLabel = rootNo && rootNo !== ctrNo ? `${ctrNo} của Hợp đồng ${rootNo}` : `Hợp đồng ${ctrNo}`;
+  }
+
+  return ctrLabel ? `${headPart} - ${ctrLabel}` : headPart;
+}
+
+function parseSupportingItems(doc, contract, contracts = []) {
+  const refLabel = formatPaymentItemRefLabel(doc, contract, contracts);
   const raw = String(doc?.supporting_docs || '').trim();
   if (!raw) {
     return [{
@@ -580,7 +637,7 @@ export function openTransmittalModal({
     ccText: existing?.ccText ?? 'C/C',
     items: Array.isArray(existing?.items) && existing.items.length > 0
       ? normalizeTransmittalItems(existing.items)
-      : parseSupportingItems(doc, contract),
+      : parseSupportingItems(doc, contract, contracts),
     purposes: {
       forInfo: Boolean(existing?.purposes?.forInfo),
       forAction: Boolean(existing?.purposes?.forAction),
