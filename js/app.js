@@ -11,7 +11,7 @@ import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.9';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.10';
 import { qaqcManager } from './modules/qaqc/qaqc.js?v=8.8';
-import { libraryManager } from './modules/qaqc/library.js?v=7.3';
+import { libraryManager } from './modules/qaqc/library.js?v=7.4';
 
 window.officeManager = officeManager;
 

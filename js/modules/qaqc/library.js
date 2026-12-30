@@ -5,6 +5,7 @@
  */
 
 import { qaqcManager } from './qaqc.js?v=8.7';
+import { libraryContractsManager } from './library-contracts.js?v=1.0';
 
 class LibraryManager {
   constructor() {
@@ -69,6 +70,11 @@ class LibraryManager {
           window.app?.switchView('qaqc');
         });
       });
+      return;
+    }
+
+    if (this.activeTab === 'contracts') {
+      libraryContractsManager.render(root);
       return;
     }
 

@@ -1,0 +1,1086 @@
+/**
+ * MAIO — Phân hệ Thư viện > Hợp đồng
+ * Quản lý kho mẫu hợp đồng và soạn thảo / xuất hợp đồng với các đơn vị khác.
+ */
+
+import { db } from '../../core/db.js?v=5.4';
+import { gdrive } from '../../core/gdrive.js?v=7.0';
+
+const STORAGE_KEY = 'maio_lib_contracts_v1';
+const DRIVE_FILE_NAME = 'library_contracts.json';
+
+const PLACEHOLDER_VARS = [
+  { key: '{{SO_HD}}', label: 'Số hợp đồng' },
+  { key: '{{NGAY_KY}}', label: 'Ngày ký (DD/MM/YYYY)' },
+  { key: '{{NGAY_KY_CHU}}', label: 'Ngày ... tháng ... năm ...' },
+  { key: '{{TEN_DU_AN}}', label: 'Tên dự án / Công trình' },
+  { key: '{{DIA_DIEM}}', label: 'Địa điểm thực hiện' },
+  { key: '{{PHAM_VI}}', label: 'Phạm vi công việc' },
+  { key: '{{GIA_TRI_HD}}', label: 'Giá trị HĐ (VNĐ)' },
+  { key: '{{TIEN_DO}}', label: 'Tiến độ thực hiện' },
+  { key: '{{BAO_HANH}}', label: 'Thời hạn bảo hành' },
+  { key: '{{BEN_A}}', label: 'Tên Bên A' },
+  { key: '{{DIA_CHI_A}}', label: 'Địa chỉ Bên A' },
+  { key: '{{MST_A}}', label: 'MST Bên A' },
+  { key: '{{DAI_DIEN_A}}', label: 'Đại diện Bên A' },
+  { key: '{{CHUC_VU_A}}', label: 'Chức vụ Bên A' },
+  { key: '{{STK_A}}', label: 'Số TK Bên A' },
+  { key: '{{NGAN_HANG_A}}', label: 'Ngân hàng Bên A' },
+  { key: '{{BEN_B}}', label: 'Tên Bên B' },
+  { key: '{{DIA_CHI_B}}', label: 'Địa chỉ Bên B' },
+  { key: '{{MST_B}}', label: 'MST Bên B' },
+  { key: '{{DAI_DIEN_B}}', label: 'Đại diện Bên B' },
+  { key: '{{CHUC_VU_B}}', label: 'Chức vụ Bên B' },
+  { key: '{{STK_B}}', label: 'Số TK Bên B' },
+  { key: '{{NGAN_HANG_B}}', label: 'Ngân hàng Bên B' },
+];
+
+function getDefaultTemplates() {
+  return [
+    {
+      id: 'tpl-thi-cong',
+      name: 'Hợp đồng Thi công xây dựng (Chuẩn)',
+      category: 'Thi công',
+      isDefault: true,
+      updatedAt: new Date().toISOString(),
+      body: `HỢP ĐỒNG THI CÔNG XÂY DỰNG
+Số: {{SO_HD}}
+
+- Căn cứ Bộ luật Dân sự số 91/2015/QH13 ngày 24/11/2015;
+- Căn cứ Luật Xây dựng số 50/2014/QH13 và Luật sửa đổi, bổ sung một số điều của Luật Xây dựng số 62/2020/QH14;
+- Căn cứ nhu cầu và năng lực của hai bên.
+
+Hôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm có:
+
+BÊN GIAO THẦU (BÊN A): {{BEN_A}}
+- Địa chỉ: {{DIA_CHI_A}}
+- Mã số thuế: {{MST_A}}
+- Tài khoản số: {{STK_A}} tại {{NGAN_HANG_A}}
+- Đại diện: {{DAI_DIEN_A}} — Chức vụ: {{CHUC_VU_A}}
+
+BÊN NHẬN THẦU (BÊN B): {{BEN_B}}
+- Địa chỉ: {{DIA_CHI_B}}
+- Mã số thuế: {{MST_B}}
+- Tài khoản số: {{STK_B}} tại {{NGAN_HANG_B}}
+- Đại diện: {{DAI_DIEN_B}} — Chức vụ: {{CHUC_VU_B}}
+
+Hai bên thống nhất ký kết Hợp đồng thi công xây dựng với các điều khoản sau:
+
+ĐIỀU 1. NỘI DUNG VÀ PHẠM VI CÔNG VIỆC
+Bên A giao và Bên B nhận thực hiện gói thầu: "{{PHAM_VI}}" thuộc công trình: {{TEN_DU_AN}}, tại địa điểm: {{DIA_DIEM}}.
+
+ĐIỀU 2. GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN
+2.1. Tổng giá trị hợp đồng (đã bao gồm VAT): {{GIA_TRI_HD}}.
+2.2. Hình thức thanh toán: Chuyển khoản theo đợt nghiệm thu khối lượng hoàn thành thực tế có xác nhận của Tư vấn giám sát và Bên A.
+
+ĐIỀU 3. TIẾN ĐỘ VÀ THỜI HẠN BẢO HÀNH
+3.1. Tiến độ thực hiện: {{TIEN_DO}}.
+3.2. Thời hạn bảo hành công trình: {{BAO_HANH}} kể từ ngày ký biên bản nghiệm thu bàn giao đưa vào sử dụng.
+
+ĐIỀU 4. QUYỀN VÀ NGHĨA VỤ CỦA CÁC BÊN
+4.1. Bên A có trách nhiệm bàn giao mặt bằng, phối hợp nghiệm thu và thanh toán đúng hạn cho Bên B.
+4.2. Bên B cam kết thi công đúng hồ sơ thiết kế, tiêu chuẩn kỹ thuật, đảm bảo an toàn lao động, vệ sinh môi trường và tiến độ đã cam kết.
+
+ĐIỀU 5. ĐIỀU KHOẢN CHUNG
+Hợp đồng này có hiệu lực kể từ ngày {{NGAY_KY}} và được lập thành 04 (bốn) bản có giá trị pháp lý như nhau, mỗi bên giữ 02 (hai) bản.`,
+    },
+    {
+      id: 'tpl-cung-cap',
+      name: 'Hợp đồng Mua bán / Cung cấp vật tư, thiết bị',
+      category: 'Cung cấp vật tư',
+      isDefault: true,
+      updatedAt: new Date().toISOString(),
+      body: `HỢP ĐỒNG MUA BÁN VẬT TƯ / THIẾT BỊ
+Số: {{SO_HD}}
+
+- Căn cứ Bộ luật Dân sự số 91/2015/QH13 và Luật Thương mại số 36/2005/QH11;
+- Căn cứ nhu cầu cung cấp vật tư/thiết bị cho công trình {{TEN_DU_AN}}.
+
+Hôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm:
+
+BÊN MUA (BÊN A): {{BEN_A}}
+- Địa chỉ: {{DIA_CHI_A}} | MST: {{MST_A}}
+- Tài khoản: {{STK_A}} tại {{NGAN_HANG_A}}
+- Đại diện: {{DAI_DIEN_A}} — Chức vụ: {{CHUC_VU_A}}
+
+BÊN BÁN (BÊN B): {{BEN_B}}
+- Địa chỉ: {{DIA_CHI_B}} | MST: {{MST_B}}
+- Tài khoản: {{STK_B}} tại {{NGAN_HANG_B}}
+- Đại diện: {{DAI_DIEN_B}} — Chức vụ: {{CHUC_VU_B}}
+
+Hai bên thỏa thuận ký kết Hợp đồng với các điều khoản sau:
+
+ĐIỀU 1. HÀNG HÓA, SỐ LƯỢNG VÀ ĐỊA ĐIỂM GIAO NHẬN
+1.1. Bên B cung cấp cho Bên A: {{PHAM_VI}} phục vụ dự án {{TEN_DU_AN}}.
+1.2. Địa điểm giao hàng: {{DIA_DIEM}}.
+1.3. Hàng hóa mới 100%, đúng quy cách, xuất xứ và đầy đủ chứng chỉ CO/CQ theo quy định.
+
+ĐIỀU 2. GIÁ TRỊ HỢP ĐỒNG VÀ THANH TOÁN
+2.1. Tổng giá trị hợp đồng: {{GIA_TRI_HD}}.
+2.2. Thanh toán bằng chuyển khoản sau khi Bên B giao đủ hàng, xuất hóa đơn GTGT hợp lệ và hoàn tất biên bản nghiệm thu vật liệu đầu vào.
+
+ĐIỀU 3. THỜI GIAN GIAO HÀNG VÀ BẢO HÀNH
+3.1. Thời gian giao hàng: {{TIEN_DO}}.
+3.2. Bảo hành hàng hóa: {{BAO_HANH}} kể từ ngày bàn giao nghiệm thu.
+
+ĐIỀU 4. HIỆU LỰC HỢP ĐỒNG
+Hợp đồng có hiệu lực từ ngày {{NGAY_KY}}, được lập thành 04 bản, mỗi bên giữ 02 bản có giá trị pháp lý như nhau.`,
+    },
+    {
+      id: 'tpl-tu-van',
+      name: 'Hợp đồng Tư vấn / Dịch vụ kỹ thuật',
+      category: 'Tư vấn / Dịch vụ',
+      isDefault: true,
+      updatedAt: new Date().toISOString(),
+      body: `HỢP ĐỒNG TƯ VẤN / DỊCH VỤ
+Số: {{SO_HD}}
+
+Hôm nay, {{NGAY_KY_CHU}}, tại {{DIA_DIEM}}, chúng tôi gồm:
+
+BÊN SỬ DỤNG DỊCH VỤ (BÊN A): {{BEN_A}}
+- Địa chỉ: {{DIA_CHI_A}} | MST: {{MST_A}}
+- Tài khoản: {{STK_A}} tại {{NGAN_HANG_A}}
+- Đại diện: {{DAI_DIEN_A}} — Chức vụ: {{CHUC_VU_A}}
+
+BÊN CUNG CẤP DỊCH VỤ (BÊN B): {{BEN_B}}
+- Địa chỉ: {{DIA_CHI_B}} | MST: {{MST_B}}
+- Tài khoản: {{STK_B}} tại {{NGAN_HANG_B}}
+- Đại diện: {{DAI_DIEN_B}} — Chức vụ: {{CHUC_VU_B}}
+
+ĐIỀU 1. NỘI DUNG DỊCH VỤ
+Bên B thực hiện công việc tư vấn / dịch vụ: "{{PHAM_VI}}" cho dự án {{TEN_DU_AN}}.
+
+ĐIỀU 2. GIÁ TRỊ VÀ THANH TOÁN
+Tổng giá trị dịch vụ: {{GIA_TRI_HD}}, thanh toán theo tiến độ bàn giao hồ sơ/sản phẩm được Bên A nghiệm thu.
+
+ĐIỀU 3. TIẾN ĐỘ THỰC HIỆN
+Thời gian thực hiện: {{TIEN_DO}}. Bảo hành sản phẩm tư vấn: {{BAO_HANH}}.
+
+ĐIỀU 4. ĐIỀU KHOẢN THI HÀNH
+Hợp đồng có hiệu lực từ ngày {{NGAY_KY}}, lập thành 04 bản có giá trị như nhau, mỗi bên giữ 02 bản.`,
+    },
+    {
+      id: 'tpl-phu-luc',
+      name: 'Phụ lục Hợp đồng (Điều chỉnh / Bổ sung)',
+      category: 'Phụ lục',
+      isDefault: true,
+      updatedAt: new Date().toISOString(),
+      body: `PHỤ LỤC HỢP ĐỒNG
+Số: {{SO_HD}}
+
+Hôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm:
+
+BÊN A: {{BEN_A}}
+- Địa chỉ: {{DIA_CHI_A}} | MST: {{MST_A}}
+- Đại diện: {{DAI_DIEN_A}} — Chức vụ: {{CHUC_VU_A}}
+
+BÊN B: {{BEN_B}}
+- Địa chỉ: {{DIA_CHI_B}} | MST: {{MST_B}}
+- Đại diện: {{DAI_DIEN_B}} — Chức vụ: {{CHUC_VU_B}}
+
+Hai bên thống nhất ký kết Phụ lục Hợp đồng thuộc dự án {{TEN_DU_AN}} (Địa điểm: {{DIA_DIEM}}) với các nội dung điều chỉnh / bổ sung sau:
+
+ĐIỀU 1. NỘI DUNG ĐIỀU CHỈNH, BỔ SUNG
+{{PHAM_VI}}
+
+ĐIỀU 2. GIÁ TRỊ PHỤ LỤC
+Giá trị điều chỉnh / bổ sung: {{GIA_TRI_HD}}.
+
+ĐIỀU 3. TIẾN ĐỘ VÀ HIỆU LỰC
+- Tiến độ thực hiện: {{TIEN_DO}}.
+- Phụ lục này là bộ phận không tách rời của Hợp đồng gốc, có hiệu lực từ ngày {{NGAY_KY}} và được lập thành 04 bản có giá trị pháp lý như nhau.`,
+    },
+  ];
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatVnd(val) {
+  const num = Number(String(val ?? '').replace(/[^\d.-]/g, ''));
+  if (!Number.isFinite(num) || num === 0) return '0 ₫';
+  return `${num.toLocaleString('vi-VN')} ₫`;
+}
+
+function formatDateDdMmYyyy(isoOrStr) {
+  if (!isoOrStr) {
+    const d = new Date();
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  }
+  const m = String(isoOrStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return String(isoOrStr);
+}
+
+function formatDateVietnameseWords(isoOrStr) {
+  const ddmmyyyy = formatDateDdMmYyyy(isoOrStr);
+  const parts = ddmmyyyy.split('/');
+  if (parts.length === 3) {
+    return `ngày ${parts[0]} tháng ${parts[1]} năm ${parts[2]}`;
+  }
+  return ddmmyyyy;
+}
+
+function showToast(msg, type = 'info') {
+  if (window.app && typeof window.app.showToast === 'function') {
+    window.app.showToast(msg, type);
+    return;
+  }
+  const colors = { success: '#059669', error: '#dc2626', warning: '#d97706', info: '#2563eb' };
+  const el = document.createElement('div');
+  el.style.cssText = `position:fixed; top:18px; right:18px; z-index:99999; padding:10px 16px; border-radius:8px; color:#fff; font-weight:600; font-size:0.85rem; background:${colors[type] || colors.info}; box-shadow:0 8px 24px rgba(0,0,0,0.2);`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+class LibraryContractsManager {
+  constructor() {
+    this.subTab = 'drafts'; // 'drafts' | 'templates'
+    this.data = this.loadLocal();
+    this.activeDraftId = this.data.drafts[0]?.id || null;
+    this.activeTemplateId = this.data.templates[0]?.id || null;
+    this.previewMode = 'preview'; // 'preview' | 'edit'
+    this.searchTerm = '';
+    this.cpmsPartnersCache = [];
+  }
+
+  loadLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          templates: Array.isArray(parsed.templates) && parsed.templates.length > 0 ? parsed.templates : getDefaultTemplates(),
+          drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+        };
+      }
+    } catch (_) {}
+    return { templates: getDefaultTemplates(), drafts: [] };
+  }
+
+  saveLocal() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch (err) {
+      console.warn('Lưu library_contracts thất bại:', err);
+    }
+  }
+
+  async syncToDrive(silent = true) {
+    if (!gdrive.isSignedIn()) {
+      if (!silent) showToast('Vui lòng đăng nhập Google Drive trước khi đồng bộ.', 'warning');
+      return false;
+    }
+    try {
+      const folderId = await gdrive.ensureFolderPath(['04_ThuVien', 'HopDong']);
+      await gdrive.saveJsonFile(DRIVE_FILE_NAME, {
+        updatedAt: new Date().toISOString(),
+        templates: this.data.templates,
+        drafts: this.data.drafts,
+      }, folderId);
+      if (!silent) showToast('Đã đồng bộ kho Hợp đồng lên Google Drive!', 'success');
+      return true;
+    } catch (err) {
+      if (!silent) showToast(`Lỗi đồng bộ Drive: ${err.message}`, 'error');
+      return false;
+    }
+  }
+
+  async pullFromDrive() {
+    if (!gdrive.isSignedIn()) {
+      showToast('Vui lòng đăng nhập Google Drive để tải dữ liệu.', 'warning');
+      return;
+    }
+    try {
+      const folderId = await gdrive.ensureFolderPath(['04_ThuVien', 'HopDong']);
+      const files = await gdrive.listFolderContents(folderId);
+      const target = (files || []).find((f) => f.name === DRIVE_FILE_NAME);
+      if (!target) {
+        showToast('Chưa có dữ liệu Hợp đồng thư viện trên Drive.', 'info');
+        return;
+      }
+      const remote = await gdrive.readJsonFile(target.id);
+      if (remote && (Array.isArray(remote.templates) || Array.isArray(remote.drafts))) {
+        if (Array.isArray(remote.templates) && remote.templates.length > 0) this.data.templates = remote.templates;
+        if (Array.isArray(remote.drafts)) this.data.drafts = remote.drafts;
+        this.activeDraftId = this.data.drafts[0]?.id || null;
+        this.activeTemplateId = this.data.templates[0]?.id || null;
+        this.saveLocal();
+        showToast('Đã tải dữ liệu Hợp đồng từ Google Drive!', 'success');
+      }
+    } catch (err) {
+      showToast(`Lỗi tải từ Drive: ${err.message}`, 'error');
+    }
+  }
+
+  async getProjectDefaults() {
+    let projectName = '';
+    let location = '';
+    let companyA = 'Công ty Cổ phần Đầu tư Xây dựng và Kỹ thuật VNCN E&C';
+    let addressA = '';
+    let taxA = '';
+    let repA = '';
+    let roleA = 'Tổng Giám đốc';
+    let bankAccountA = '';
+    let bankNameA = '';
+
+    try {
+      const projects = await db.getAll('projects');
+      const curPrj = projects.find((p) => p.id === db.activeProjectId) || projects[0];
+      if (curPrj) {
+        projectName = curPrj.name || curPrj.code || '';
+        location = curPrj.location || '';
+      }
+      const contracts = await db.getAll('contracts');
+      const prjContracts = curPrj ? contracts.filter((c) => c.project_id === curPrj.id) : contracts;
+      const groupBRoot = prjContracts.find((c) => c.group === 'B' && !c.parent_id);
+      const groupARoot = prjContracts.find((c) => c.group === 'A' && !c.parent_id);
+      if (groupBRoot) {
+        companyA = groupBRoot.company_a || companyA;
+        taxA = groupBRoot.tax_code_a || '';
+        repA = groupBRoot.rep_a || '';
+      } else if (groupARoot) {
+        companyA = groupARoot.company_b || companyA;
+        taxA = groupARoot.tax_code || '';
+        repA = groupARoot.rep_b || '';
+        bankAccountA = groupARoot.bank_account || '';
+        bankNameA = groupARoot.bank_name || '';
+      }
+    } catch (_) {}
+
+    return { projectName, location, companyA, addressA, taxA, repA, roleA, bankAccountA, bankNameA };
+  }
+
+  async loadCpmsPartners() {
+    try {
+      const contracts = await db.getAll('contracts');
+      const map = new Map();
+      (contracts || []).forEach((c) => {
+        const isGroupA = c.group === 'A';
+        const name = String(isGroupA ? (c.company_a || '') : (c.company_b || '')).trim();
+        if (!name) return;
+        const tax = String(isGroupA ? (c.tax_code_a || '') : (c.tax_code || '')).trim();
+        const key = `${name.toLowerCase()}|${tax}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            name,
+            tax,
+            rep: String(isGroupA ? (c.rep_a || '') : (c.rep_b || '')).trim(),
+            bankAccount: String(isGroupA ? '' : (c.bank_account || '')).trim(),
+            bankName: String(isGroupA ? '' : (c.bank_name || '')).trim(),
+            code: String(isGroupA ? (c.code_a || '') : (c.code_b || c.company_code || '')).trim(),
+            scope: String(c.scope_of_work || '').trim(),
+          });
+        }
+      });
+      this.cpmsPartnersCache = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    } catch (_) {
+      this.cpmsPartnersCache = [];
+    }
+    return this.cpmsPartnersCache;
+  }
+
+  async createNewDraft(templateId = null) {
+    const tpl = this.data.templates.find((t) => t.id === templateId) || this.data.templates[0];
+    const def = await this.getProjectDefaults();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const seq = String(this.data.drafts.length + 1).padStart(2, '0');
+    const draft = {
+      id: `DRAFT-${Date.now()}`,
+      templateId: tpl?.id || '',
+      title: `Hợp đồng mới #${seq}`,
+      contractNo: `${seq}/${new Date().getFullYear()}/HĐKT/EC`,
+      signDate: todayIso,
+      projectName: def.projectName,
+      location: def.location,
+      scope: '',
+      contractValue: 0,
+      duration: 'Theo tiến độ dự án',
+      warranty: '12 tháng',
+      companyA: def.companyA,
+      addressA: def.addressA,
+      taxA: def.taxA,
+      repA: def.repA,
+      roleA: def.roleA,
+      bankAccountA: def.bankAccountA,
+      bankNameA: def.bankNameA,
+      companyB: '',
+      addressB: '',
+      taxB: '',
+      repB: '',
+      roleB: 'Giám đốc',
+      bankAccountB: '',
+      bankNameB: '',
+      customBody: '',
+      updatedAt: new Date().toISOString(),
+    };
+    this.data.drafts.unshift(draft);
+    this.activeDraftId = draft.id;
+    this.previewMode = 'preview';
+    this.saveLocal();
+    return draft;
+  }
+
+  mergeTemplate(draft) {
+    if (!draft) return '';
+    if (draft.customBody && draft.customBody.trim()) return draft.customBody;
+    const tpl = this.data.templates.find((t) => t.id === draft.templateId) || this.data.templates[0];
+    let text = String(tpl?.body || '');
+    const map = {
+      '{{SO_HD}}': draft.contractNo || '....../HĐKT',
+      '{{NGAY_KY}}': formatDateDdMmYyyy(draft.signDate),
+      '{{NGAY_KY_CHU}}': formatDateVietnameseWords(draft.signDate),
+      '{{TEN_DU_AN}}': draft.projectName || '........................',
+      '{{DIA_DIEM}}': draft.location || '........................',
+      '{{PHAM_VI}}': draft.scope || '........................',
+      '{{GIA_TRI_HD}}': formatVnd(draft.contractValue),
+      '{{TIEN_DO}}': draft.duration || '........................',
+      '{{BAO_HANH}}': draft.warranty || '12 tháng',
+      '{{BEN_A}}': draft.companyA || '........................',
+      '{{DIA_CHI_A}}': draft.addressA || '........................',
+      '{{MST_A}}': draft.taxA || '........................',
+      '{{DAI_DIEN_A}}': draft.repA || '........................',
+      '{{CHUC_VU_A}}': draft.roleA || '........................',
+      '{{STK_A}}': draft.bankAccountA || '........................',
+      '{{NGAN_HANG_A}}': draft.bankNameA || '........................',
+      '{{BEN_B}}': draft.companyB || '........................',
+      '{{DIA_CHI_B}}': draft.addressB || '........................',
+      '{{MST_B}}': draft.taxB || '........................',
+      '{{DAI_DIEN_B}}': draft.repB || '........................',
+      '{{CHUC_VU_B}}': draft.roleB || '........................',
+      '{{STK_B}}': draft.bankAccountB || '........................',
+      '{{NGAN_HANG_B}}': draft.bankNameB || '........................',
+    };
+    Object.entries(map).forEach(([k, v]) => {
+      text = text.split(k).join(v);
+    });
+    return text;
+  }
+
+  buildPrintableHtml(draft) {
+    const bodyText = this.mergeTemplate(draft);
+    const linesHtml = bodyText
+      .split(/\r?\n/)
+      .map((line, idx) => {
+        const t = line.trim();
+        if (!t) return '<div style="height:8px;"></div>';
+        if (idx === 0 || /^(HỢP ĐỒNG|PHỤ LỤC HỢP ĐỒNG)/.test(t)) {
+          return `<div style="text-align:center; font-weight:700; font-size:15pt; margin:6px 0 4px;">${escHtml(t)}</div>`;
+        }
+        if (/^Số:/.test(t)) {
+          return `<div style="text-align:center; font-style:italic; margin-bottom:10px;">${escHtml(t)}</div>`;
+        }
+        if (/^(ĐIỀU\s+\d+|BÊN\s+)/.test(t)) {
+          return `<div style="font-weight:700; margin-top:10px; margin-bottom:4px;">${escHtml(t)}</div>`;
+        }
+        return `<div style="text-align:justify; margin-bottom:4px; line-height:1.5;">${escHtml(t)}</div>`;
+      })
+      .join('');
+
+    return `
+      <div style="font-family:'Times New Roman', serif; font-size:12pt; color:#0f172a; line-height:1.5;">
+        <div style="text-align:center; font-weight:700; font-size:12pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+        <div style="text-align:center; font-weight:700; font-size:12pt; text-decoration:underline; margin-bottom:14px;">Độc lập - Tự do - Hạnh phúc</div>
+        ${linesHtml}
+        <table style="width:100%; border-collapse:collapse; margin-top:26px;">
+          <tr>
+            <td style="width:50%; text-align:center; vertical-align:top;">
+              <div style="font-weight:700;">ĐẠI DIỆN BÊN A</div>
+              <div style="font-style:italic; font-size:10.5pt; color:#475569;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+              <div style="height:64px;"></div>
+              <div style="font-weight:700;">${escHtml(draft.repA || '')}</div>
+            </td>
+            <td style="width:50%; text-align:center; vertical-align:top;">
+              <div style="font-weight:700;">ĐẠI DIỆN BÊN B</div>
+              <div style="font-style:italic; font-size:10.5pt; color:#475569;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+              <div style="height:64px;"></div>
+              <div style="font-weight:700;">${escHtml(draft.repB || '')}</div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  exportDraftToWord(draft) {
+    if (!draft) return;
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${escHtml(draft.contractNo || 'HopDong')}</title>
+<style>@page { size: A4; margin: 2cm 2cm 2cm 2.5cm; } body { font-family: "Times New Roman", serif; }</style>
+</head><body>${this.buildPrintableHtml(draft)}</body></html>`;
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeNo = String(draft.contractNo || draft.title || 'HopDong').replace(/[\\/:*?"<>|]/g, '_');
+    a.href = url;
+    a.download = `${safeNo}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Đã xuất file Word: ${safeNo}.doc`, 'success');
+  }
+
+  printDraftToPdf(draft) {
+    if (!draft) return;
+    const win = window.open('', '_blank', 'width=900,height=750');
+    if (!win) {
+      showToast('Trình duyệt đang chặn cửa sổ bật lên (Popup). Vui lòng cho phép để in/xuất PDF.', 'warning');
+      return;
+    }
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escHtml(draft.contractNo || 'HopDong')}</title>
+      <style>@page { size: A4; margin: 20mm 18mm 20mm 22mm; } body { margin:0; padding:12px; background:#fff; }</style>
+      </head><body>${this.buildPrintableHtml(draft)}</body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 300);
+  }
+
+  async render(root) {
+    if (!root) return;
+    if (this.data.drafts.length === 0 && this.subTab === 'drafts') {
+      await this.createNewDraft();
+    }
+
+    const activeDraft = this.data.drafts.find((d) => d.id === this.activeDraftId) || this.data.drafts[0] || null;
+    const activeTpl = this.data.templates.find((t) => t.id === this.activeTemplateId) || this.data.templates[0] || null;
+
+    root.innerHTML = `
+      <div class="card" style="padding:14px 16px; margin-bottom:12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="button button-sm ${this.subTab === 'drafts' ? 'button-primary' : 'button-outline'}" data-lib-contract-sub="drafts">
+            <i class="fa-solid fa-file-signature"></i> Soạn &amp; Quản lý Hợp đồng (${this.data.drafts.length})
+          </button>
+          <button type="button" class="button button-sm ${this.subTab === 'templates' ? 'button-primary' : 'button-outline'}" data-lib-contract-sub="templates">
+            <i class="fa-solid fa-layer-group"></i> Kho Mẫu Hợp đồng (${this.data.templates.length})
+          </button>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btn-lib-ctr-pull-drive" class="button button-outline button-sm" title="Tải kho mẫu &amp; hợp đồng từ Google Drive">
+            <i class="fa-solid fa-cloud-arrow-down" style="color:#0284c7;"></i> Tải từ Drive
+          </button>
+          <button type="button" id="btn-lib-ctr-push-drive" class="button button-outline button-sm" title="Lưu kho mẫu &amp; hợp đồng lên Google Drive">
+            <i class="fa-solid fa-cloud-arrow-up" style="color:#059669;"></i> Đồng bộ Drive
+          </button>
+        </div>
+      </div>
+
+      ${this.subTab === 'drafts' ? this.renderDraftsView(activeDraft) : this.renderTemplatesView(activeTpl)}
+    `;
+
+    this.bindEvents(root, activeDraft, activeTpl);
+  }
+
+  renderDraftsView(activeDraft) {
+    const q = this.searchTerm.trim().toLowerCase();
+    const filteredDrafts = this.data.drafts.filter((d) => {
+      if (!q) return true;
+      return `${d.contractNo} ${d.title} ${d.companyB} ${d.scope}`.toLowerCase().includes(q);
+    });
+
+    return `
+      <div style="display:grid; grid-template-columns: minmax(260px, 310px) 1fr; gap:14px; align-items:start;">
+        <!-- Cột trái: Danh sách hợp đồng đã soạn -->
+        <div class="card" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+          <button type="button" id="btn-lib-ctr-new-draft" class="button button-primary button-sm" style="width:100%;">
+            <i class="fa-solid fa-plus"></i> Tạo Hợp đồng mới
+          </button>
+          <input type="text" id="inp-lib-ctr-search" class="form-control" placeholder="Tìm số HĐ, đối tác, phạm vi..." value="${escHtml(this.searchTerm)}" style="font-size:0.82rem;">
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:68vh; overflow-y:auto;">
+            ${filteredDrafts.length === 0
+              ? `<div style="text-align:center; padding:24px 8px; color:var(--text-muted); font-size:0.82rem;">Chưa có hợp đồng nào phù hợp.</div>`
+              : filteredDrafts.map((d) => {
+                  const isAct = activeDraft && d.id === activeDraft.id;
+                  return `
+                    <div class="lib-ctr-draft-item" data-id="${escHtml(d.id)}" style="padding:9px 10px; border-radius:8px; cursor:pointer; border:1px solid ${isAct ? 'var(--primary)' : 'var(--border)'}; background:${isAct ? 'rgba(37,99,235,0.08)' : 'var(--bg-card)'};">
+                      <div style="font-weight:700; font-size:0.83rem; color:${isAct ? 'var(--primary)' : 'var(--text-main)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${escHtml(d.contractNo || d.title || 'Chưa có số HĐ')}
+                      </div>
+                      <div style="font-size:0.76rem; color:var(--text-main); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        ${escHtml(d.companyB || 'Chưa chọn Bên B')}
+                      </div>
+                      <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
+                        <span>${escHtml(formatDateDdMmYyyy(d.signDate))}</span>
+                        <span style="font-weight:700; color:#059669;">${escHtml(formatVnd(d.contractValue))}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+          </div>
+        </div>
+
+        <!-- Cột phải: Thông tin & Xem trước -->
+        ${activeDraft ? `
+          <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
+            <div class="card" style="padding:14px 16px;">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+                <div style="font-weight:800; font-size:0.95rem; color:var(--primary);">
+                  <i class="fa-solid fa-pen-ruler"></i> Thông tin Hợp đồng
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                  <button type="button" id="btn-lib-ctr-save-draft" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu</button>
+                  <button type="button" id="btn-lib-ctr-export-word" class="button button-outline button-sm"><i class="fa-solid fa-file-word" style="color:#2563eb;"></i> Xuất Word</button>
+                  <button type="button" id="btn-lib-ctr-print-pdf" class="button button-outline button-sm"><i class="fa-solid fa-file-pdf" style="color:#dc2626;"></i> Xuất PDF / In</button>
+                  <button type="button" id="btn-lib-ctr-delete-draft" class="button button-outline button-sm" style="color:#dc2626; border-color:#fca5a5;"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Mẫu hợp đồng áp dụng</label>
+                  <select id="sel-lib-ctr-template" class="form-control">
+                    ${this.data.templates.map((t) => `<option value="${escHtml(t.id)}" ${t.id === activeDraft.templateId ? 'selected' : ''}>[${escHtml(t.category)}] ${escHtml(t.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Số hợp đồng</label>
+                  <input type="text" class="form-control lib-ctr-field" data-field="contractNo" value="${escHtml(activeDraft.contractNo)}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Ngày ký</label>
+                  <input type="date" class="form-control lib-ctr-field" data-field="signDate" value="${escHtml(activeDraft.signDate)}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Giá trị hợp đồng (VNĐ)</label>
+                  <input type="number" class="form-control lib-ctr-field" data-field="contractValue" value="${Number(activeDraft.contractValue) || 0}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Tên dự án / Công trình</label>
+                  <input type="text" class="form-control lib-ctr-field" data-field="projectName" value="${escHtml(activeDraft.projectName)}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Địa điểm</label>
+                  <input type="text" class="form-control lib-ctr-field" data-field="location" value="${escHtml(activeDraft.location)}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Tiến độ thực hiện</label>
+                  <input type="text" class="form-control lib-ctr-field" data-field="duration" value="${escHtml(activeDraft.duration)}">
+                </div>
+                <div>
+                  <label class="form-label" style="font-size:0.76rem; font-weight:700;">Thời hạn bảo hành</label>
+                  <input type="text" class="form-control lib-ctr-field" data-field="warranty" value="${escHtml(activeDraft.warranty)}">
+                </div>
+              </div>
+
+              <div style="margin-top:10px;">
+                <label class="form-label" style="font-size:0.76rem; font-weight:700;">Phạm vi công việc / Nội dung gói thầu</label>
+                <textarea class="form-control lib-ctr-field" data-field="scope" rows="2" placeholder="Nhập nội dung công việc, cung cấp vật tư hoặc điều chỉnh...">${escHtml(activeDraft.scope)}</textarea>
+              </div>
+
+              <!-- Thông tin 2 bên -->
+              <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:12px; margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
+                <div style="padding:10px; border-radius:8px; background:var(--bg-card-subtle); border:1px solid var(--border);">
+                  <div style="font-weight:800; font-size:0.82rem; color:#1d4ed8; margin-bottom:8px;">BÊN A (Bên giao thầu / Bên mua)</div>
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <input type="text" class="form-control lib-ctr-field" data-field="companyA" placeholder="Tên đơn vị Bên A" value="${escHtml(activeDraft.companyA)}">
+                    <input type="text" class="form-control lib-ctr-field" data-field="addressA" placeholder="Địa chỉ Bên A" value="${escHtml(activeDraft.addressA)}">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                      <input type="text" class="form-control lib-ctr-field" data-field="taxA" placeholder="Mã số thuế" value="${escHtml(activeDraft.taxA)}">
+                      <input type="text" class="form-control lib-ctr-field" data-field="daiDienA" data-alias="repA" placeholder="Người đại diện" value="${escHtml(activeDraft.repA)}">
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                      <input type="text" class="form-control lib-ctr-field" data-field="roleA" placeholder="Chức vụ" value="${escHtml(activeDraft.roleA)}">
+                      <input type="text" class="form-control lib-ctr-field" data-field="bankAccountA" placeholder="Số tài khoản" value="${escHtml(activeDraft.bankAccountA)}">
+                    </div>
+                    <input type="text" class="form-control lib-ctr-field" data-field="bankNameA" placeholder="Ngân hàng" value="${escHtml(activeDraft.bankNameA)}">
+                  </div>
+                </div>
+
+                <div style="padding:10px; border-radius:8px; background:var(--bg-card-subtle); border:1px solid var(--border);">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
+                    <span style="font-weight:800; font-size:0.82rem; color:#047857;">BÊN B (Đối tác / Đơn vị khác)</span>
+                    <button type="button" id="btn-lib-ctr-pick-partner" class="button button-outline button-sm" style="padding:2px 8px; font-size:0.74rem;">
+                      <i class="fa-solid fa-address-book"></i> Chọn ĐV từ CPMS
+                    </button>
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <input type="text" class="form-control lib-ctr-field" data-field="companyB" placeholder="Tên đơn vị Bên B" value="${escHtml(activeDraft.companyB)}">
+                    <input type="text" class="form-control lib-ctr-field" data-field="addressB" placeholder="Địa chỉ Bên B" value="${escHtml(activeDraft.addressB)}">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                      <input type="text" class="form-control lib-ctr-field" data-field="taxB" placeholder="Mã số thuế" value="${escHtml(activeDraft.taxB)}">
+                      <input type="text" class="form-control lib-ctr-field" data-field="repB" placeholder="Người đại diện" value="${escHtml(activeDraft.repB)}">
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                      <input type="text" class="form-control lib-ctr-field" data-field="roleB" placeholder="Chức vụ" value="${escHtml(activeDraft.roleB)}">
+                      <input type="text" class="form-control lib-ctr-field" data-field="bankAccountB" placeholder="Số tài khoản" value="${escHtml(activeDraft.bankAccountB)}">
+                    </div>
+                    <input type="text" class="form-control lib-ctr-field" data-field="bankNameB" placeholder="Ngân hàng" value="${escHtml(activeDraft.bankNameB)}">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Xem trước / Chỉnh sửa nội dung -->
+            <div class="card" style="padding:14px 16px;">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <button type="button" class="button button-sm ${this.previewMode === 'preview' ? 'button-primary' : 'button-outline'}" data-lib-ctr-pmode="preview">
+                    <i class="fa-solid fa-eye"></i> Xem trước bản in
+                  </button>
+                  <button type="button" class="button button-sm ${this.previewMode === 'edit' ? 'button-primary' : 'button-outline'}" data-lib-ctr-pmode="edit">
+                    <i class="fa-solid fa-pen"></i> Sửa trực tiếp nội dung
+                  </button>
+                </div>
+                ${activeDraft.customBody ? `<button type="button" id="btn-lib-ctr-reset-body" class="button button-outline button-sm" style="font-size:0.75rem;"><i class="fa-solid fa-rotate-left"></i> Nạp lại từ mẫu</button>` : ''}
+              </div>
+
+              ${this.previewMode === 'preview'
+                ? `<div id="lib-ctr-preview-pane" style="padding:22px 28px; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; max-height:600px; overflow-y:auto;">${this.buildPrintableHtml(activeDraft)}</div>`
+                : `<textarea id="txt-lib-ctr-custom-body" class="form-control" rows="18" style="font-family:'Times New Roman', serif; font-size:0.95rem; line-height:1.55;">${escHtml(this.mergeTemplate(activeDraft))}</textarea>`}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  renderTemplatesView(activeTpl) {
+    return `
+      <div style="display:grid; grid-template-columns: minmax(250px, 300px) 1fr; gap:14px; align-items:start;">
+        <!-- Cột trái: Danh sách mẫu -->
+        <div class="card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+          <button type="button" id="btn-lib-tpl-new" class="button button-primary button-sm" style="width:100%;">
+            <i class="fa-solid fa-plus"></i> Thêm mẫu hợp đồng mới
+          </button>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:68vh; overflow-y:auto;">
+            ${this.data.templates.map((t) => {
+              const isAct = activeTpl && t.id === activeTpl.id;
+              return `
+                <div class="lib-ctr-tpl-item" data-id="${escHtml(t.id)}" style="padding:9px 10px; border-radius:8px; cursor:pointer; border:1px solid ${isAct ? 'var(--primary)' : 'var(--border)'}; background:${isAct ? 'rgba(37,99,235,0.08)' : 'var(--bg-card)'};">
+                  <div style="font-weight:700; font-size:0.83rem; color:${isAct ? 'var(--primary)' : 'var(--text-main)'};">${escHtml(t.name)}</div>
+                  <div style="font-size:0.73rem; color:var(--text-muted); margin-top:2px;">Phân loại: ${escHtml(t.category || 'Chung')}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <button type="button" id="btn-lib-tpl-restore-defaults" class="button button-outline button-sm" style="font-size:0.76rem; margin-top:4px;">
+            <i class="fa-solid fa-rotate"></i> Khôi phục mẫu mặc định
+          </button>
+        </div>
+
+        <!-- Cột phải: Chi tiết mẫu -->
+        ${activeTpl ? `
+          <div class="card" style="padding:14px 16px; display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+              <div style="font-weight:800; font-size:0.95rem; color:var(--primary);">
+                <i class="fa-solid fa-file-contract"></i> Chỉnh sửa Mẫu Hợp đồng
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="btn-lib-tpl-use" class="button button-sm" style="background:#059669; color:#fff;"><i class="fa-solid fa-file-circle-plus"></i> Tạo HĐ từ mẫu này</button>
+                <button type="button" id="btn-lib-tpl-duplicate" class="button button-outline button-sm"><i class="fa-solid fa-copy"></i> Nhân bản</button>
+                <button type="button" id="btn-lib-tpl-save" class="button button-primary button-sm"><i class="fa-solid fa-floppy-disk"></i> Lưu mẫu</button>
+                <button type="button" id="btn-lib-tpl-delete" class="button button-outline button-sm" style="color:#dc2626; border-color:#fca5a5;"><i class="fa-solid fa-trash-can"></i></button>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 2fr 1fr; gap:10px;">
+              <div>
+                <label class="form-label" style="font-size:0.76rem; font-weight:700;">Tên mẫu hợp đồng</label>
+                <input type="text" id="inp-lib-tpl-name" class="form-control" value="${escHtml(activeTpl.name)}">
+              </div>
+              <div>
+                <label class="form-label" style="font-size:0.76rem; font-weight:700;">Phân loại</label>
+                <input type="text" id="inp-lib-tpl-cat" class="form-control" value="${escHtml(activeTpl.category)}" placeholder="VD: Thi công, Vật tư, Phụ lục...">
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:0.76rem; font-weight:700; margin-bottom:5px; color:var(--text-muted);">
+                Bấm để chèn biến tự động vào nội dung mẫu:
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                ${PLACEHOLDER_VARS.map((v) => `
+                  <button type="button" class="button button-outline button-sm btn-lib-tpl-var" data-var="${escHtml(v.key)}" title="${escHtml(v.label)}" style="padding:2px 7px; font-size:0.72rem; font-family:monospace;">
+                    ${escHtml(v.key)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="form-label" style="font-size:0.76rem; font-weight:700;">Nội dung mẫu</label>
+              <textarea id="txt-lib-tpl-body" class="form-control" rows="18" style="font-family:'Times New Roman', serif; font-size:0.95rem; line-height:1.55;">${escHtml(activeTpl.body)}</textarea>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  openPartnerPickerModal(activeDraft, root) {
+    document.getElementById('modal-lib-ctr-partners')?.remove();
+    const partners = this.cpmsPartnersCache;
+    const modal = document.createElement('div');
+    modal.id = 'modal-lib-ctr-partners';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;';
+
+    modal.innerHTML = `
+      <div class="card" style="width:min(760px, 100%); max-height:85vh; display:flex; flex-direction:column; padding:0; overflow:hidden;">
+        <div style="padding:12px 16px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--bg-card-subtle);">
+          <div style="font-weight:800; font-size:0.95rem;"><i class="fa-solid fa-address-book" style="color:var(--primary);"></i> Chọn đơn vị từ danh sách Hợp đồng CPMS (${partners.length})</div>
+          <button type="button" id="btn-close-lib-partner-modal" class="button button-outline button-sm"><i class="fa-solid fa-xmark"></i> Đóng</button>
+        </div>
+        <div style="padding:10px 16px; border-bottom:1px solid var(--border);">
+          <input type="text" id="inp-lib-partner-filter" class="form-control" placeholder="Tìm tên công ty, MST, mã đơn vị...">
+        </div>
+        <div id="lib-partner-list-body" style="padding:10px 16px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const renderList = (kw = '') => {
+      const box = modal.querySelector('#lib-partner-list-body');
+      const q = kw.trim().toLowerCase();
+      const filtered = partners.filter((p) => !q || `${p.name} ${p.tax} ${p.code} ${p.rep}`.toLowerCase().includes(q));
+      if (filtered.length === 0) {
+        box.innerHTML = `<div style="text-align:center; padding:24px; color:var(--text-muted);">Không tìm thấy đơn vị nào trong dữ liệu CPMS hiện tại.</div>`;
+        return;
+      }
+      box.innerHTML = filtered.map((p, idx) => `
+        <div class="lib-partner-pick-row" data-idx="${idx}" style="padding:10px 12px; border:1px solid var(--border); border-radius:8px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div style="min-width:0;">
+            <div style="font-weight:700; font-size:0.86rem;">${p.code ? `<span class="badge badge-primary" style="margin-right:6px;">${escHtml(p.code)}</span>` : ''}${escHtml(p.name)}</div>
+            <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">
+              MST: ${escHtml(p.tax || '—')} • Đại diện: ${escHtml(p.rep || '—')} • TK: ${escHtml(p.bankAccount || '—')}
+            </div>
+          </div>
+          <button type="button" class="button button-primary button-sm">Chọn</button>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('.lib-partner-pick-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          const picked = filtered[Number(row.getAttribute('data-idx'))];
+          if (picked && activeDraft) {
+            activeDraft.companyB = picked.name;
+            if (picked.tax) activeDraft.taxB = picked.tax;
+            if (picked.rep) activeDraft.repB = picked.rep;
+            if (picked.bankAccount) activeDraft.bankAccountB = picked.bankAccount;
+            if (picked.bankName) activeDraft.bankNameB = picked.bankName;
+            activeDraft.updatedAt = new Date().toISOString();
+            this.saveLocal();
+            modal.remove();
+            showToast(`Đã điền thông tin đơn vị: ${picked.name}`, 'success');
+            this.render(root);
+          }
+        });
+      });
+    };
+
+    renderList();
+    modal.querySelector('#inp-lib-partner-filter')?.addEventListener('input', (e) => renderList(e.target.value));
+    modal.querySelector('#btn-close-lib-partner-modal')?.addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+  }
+
+  bindEvents(root, activeDraft, activeTpl) {
+    root.querySelectorAll('[data-lib-contract-sub]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.subTab = btn.getAttribute('data-lib-contract-sub') || 'drafts';
+        this.render(root);
+      });
+    });
+
+    root.querySelector('#btn-lib-ctr-push-drive')?.addEventListener('click', () => this.syncToDrive(false));
+    root.querySelector('#btn-lib-ctr-pull-drive')?.addEventListener('click', async () => {
+      await this.pullFromDrive();
+      this.render(root);
+    });
+
+    if (this.subTab === 'drafts') {
+      root.querySelector('#btn-lib-ctr-new-draft')?.addEventListener('click', async () => {
+        await this.createNewDraft();
+        this.render(root);
+      });
+
+      root.querySelector('#inp-lib-ctr-search')?.addEventListener('input', (e) => {
+        this.searchTerm = e.target.value || '';
+        this.render(root);
+        const inp = root.querySelector('#inp-lib-ctr-search');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+      });
+
+      root.querySelectorAll('.lib-ctr-draft-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          this.activeDraftId = el.getAttribute('data-id');
+          this.render(root);
+        });
+      });
+
+      if (activeDraft) {
+        root.querySelector('#sel-lib-ctr-template')?.addEventListener('change', (e) => {
+          activeDraft.templateId = e.target.value;
+          activeDraft.updatedAt = new Date().toISOString();
+          this.saveLocal();
+          this.render(root);
+        });
+
+        root.querySelectorAll('.lib-ctr-field').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const f = inp.getAttribute('data-alias') || inp.getAttribute('data-field');
+            if (!f) return;
+            activeDraft[f] = f === 'contractValue' ? (Number(inp.value) || 0) : inp.value;
+            activeDraft.updatedAt = new Date().toISOString();
+            this.saveLocal();
+            const pv = root.querySelector('#lib-ctr-preview-pane');
+            if (pv) pv.innerHTML = this.buildPrintableHtml(activeDraft);
+          });
+        });
+
+        root.querySelectorAll('[data-lib-ctr-pmode]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.previewMode = btn.getAttribute('data-lib-ctr-pmode') || 'preview';
+            this.render(root);
+          });
+        });
+
+        root.querySelector('#txt-lib-ctr-custom-body')?.addEventListener('input', (e) => {
+          activeDraft.customBody = e.target.value;
+          activeDraft.updatedAt = new Date().toISOString();
+          this.saveLocal();
+        });
+
+        root.querySelector('#btn-lib-ctr-reset-body')?.addEventListener('click', () => {
+          activeDraft.customBody = '';
+          this.saveLocal();
+          this.render(root);
+          showToast('Đã nạp lại nội dung từ mẫu hợp đồng.', 'info');
+        });
+
+        root.querySelector('#btn-lib-ctr-pick-partner')?.addEventListener('click', async () => {
+          await this.loadCpmsPartners();
+          this.openPartnerPickerModal(activeDraft, root);
+        });
+
+        root.querySelector('#btn-lib-ctr-save-draft')?.addEventListener('click', async () => {
+          activeDraft.updatedAt = new Date().toISOString();
+          this.saveLocal();
+          showToast('Đã lưu hợp đồng!', 'success');
+          if (gdrive.isSignedIn()) await this.syncToDrive(true);
+          this.render(root);
+        });
+
+        root.querySelector('#btn-lib-ctr-export-word')?.addEventListener('click', () => this.exportDraftToWord(activeDraft));
+        root.querySelector('#btn-lib-ctr-print-pdf')?.addEventListener('click', () => this.printDraftToPdf(activeDraft));
+
+        root.querySelector('#btn-lib-ctr-delete-draft')?.addEventListener('click', () => {
+          if (!confirm(`Xóa hợp đồng "${activeDraft.contractNo || activeDraft.title}"?`)) return;
+          this.data.drafts = this.data.drafts.filter((d) => d.id !== activeDraft.id);
+          this.activeDraftId = this.data.drafts[0]?.id || null;
+          this.saveLocal();
+          showToast('Đã xóa hợp đồng.', 'info');
+          this.render(root);
+        });
+      }
+    } else {
+      root.querySelectorAll('.lib-ctr-tpl-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          this.activeTemplateId = el.getAttribute('data-id');
+          this.render(root);
+        });
+      });
+
+      root.querySelector('#btn-lib-tpl-new')?.addEventListener('click', () => {
+        const newTpl = {
+          id: `tpl-${Date.now()}`,
+          name: `Mẫu hợp đồng mới #${this.data.templates.length + 1}`,
+          category: 'Tùy chỉnh',
+          updatedAt: new Date().toISOString(),
+          body: `HỢP ĐỒNG ...\nSố: {{SO_HD}}\n\nHôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm:\nBÊN A: {{BEN_A}}\nBÊN B: {{BEN_B}}\n\nĐIỀU 1. NỘI DUNG\n{{PHAM_VI}}\n\nĐIỀU 2. GIÁ TRỊ\n{{GIA_TRI_HD}}`,
+        };
+        this.data.templates.unshift(newTpl);
+        this.activeTemplateId = newTpl.id;
+        this.saveLocal();
+        this.render(root);
+      });
+
+      root.querySelector('#btn-lib-tpl-restore-defaults')?.addEventListener('click', () => {
+        if (!confirm('Khôi phục lại 4 mẫu hợp đồng mặc định (không xóa các mẫu bạn tự tạo)?')) return;
+        const defaults = getDefaultTemplates();
+        defaults.forEach((def) => {
+          if (!this.data.templates.some((t) => t.id === def.id)) {
+            this.data.templates.push(def);
+          }
+        });
+        this.saveLocal();
+        showToast('Đã khôi phục mẫu mặc định!', 'success');
+        this.render(root);
+      });
+
+      if (activeTpl) {
+        root.querySelectorAll('.btn-lib-tpl-var').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const v = btn.getAttribute('data-var') || '';
+            const ta = root.querySelector('#txt-lib-tpl-body');
+            if (!ta) return;
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + v + ta.value.slice(end);
+            ta.focus();
+            ta.setSelectionRange(start + v.length, start + v.length);
+            activeTpl.body = ta.value;
+            this.saveLocal();
+          });
+        });
+
+        root.querySelector('#btn-lib-tpl-save')?.addEventListener('click', async () => {
+          activeTpl.name = root.querySelector('#inp-lib-tpl-name')?.value.trim() || activeTpl.name;
+          activeTpl.category = root.querySelector('#inp-lib-tpl-cat')?.value.trim() || 'Chung';
+          activeTpl.body = root.querySelector('#txt-lib-tpl-body')?.value || '';
+          activeTpl.updatedAt = new Date().toISOString();
+          this.saveLocal();
+          showToast('Đã lưu mẫu hợp đồng!', 'success');
+          if (gdrive.isSignedIn()) await this.syncToDrive(true);
+          this.render(root);
+        });
+
+        root.querySelector('#btn-lib-tpl-duplicate')?.addEventListener('click', () => {
+          const clone = {
+            ...activeTpl,
+            id: `tpl-${Date.now()}`,
+            name: `${activeTpl.name} (Bản sao)`,
+            isDefault: false,
+            updatedAt: new Date().toISOString(),
+          };
+          this.data.templates.unshift(clone);
+          this.activeTemplateId = clone.id;
+          this.saveLocal();
+          showToast('Đã nhân bản mẫu hợp đồng!', 'success');
+          this.render(root);
+        });
+
+        root.querySelector('#btn-lib-tpl-use')?.addEventListener('click', async () => {
+          await this.createNewDraft(activeTpl.id);
+          this.subTab = 'drafts';
+          this.render(root);
+        });
+
+        root.querySelector('#btn-lib-tpl-delete')?.addEventListener('click', () => {
+          if (this.data.templates.length <= 1) {
+            showToast('Cần giữ lại ít nhất 1 mẫu hợp đồng.', 'warning');
+            return;
+          }
+          if (!confirm(`Xóa mẫu "${activeTpl.name}"?`)) return;
+          this.data.templates = this.data.templates.filter((t) => t.id !== activeTpl.id);
+          this.activeTemplateId = this.data.templates[0]?.id || null;
+          this.saveLocal();
+          showToast('Đã xóa mẫu hợp đồng.', 'info');
+          this.render(root);
+        });
+      }
+    }
+  }
+}
+
+export const libraryContractsManager = new LibraryContractsManager();
