@@ -1628,8 +1628,23 @@ export function openTransmittalManagerModal({
         const did = btn.getAttribute('data-doc-id');
         const d = (allDocs || []).find((x) => x.id === did);
         if (!d) return;
-        if (typeof onDeleteTransmittal === 'function') await onDeleteTransmittal(d);
+        const refLabel = d.transmittalSheet?.refNo || d.doc_no || d.title || '';
+        if (!confirm(`Xóa Phiếu giao nhận "${refLabel}"?`)) return;
+
+        // Cập nhật giao diện ngay lập tức để không bị cảm giác đơ khi chờ đồng bộ Drive
+        const backupSheet = d.transmittalSheet;
+        delete d.transmittalSheet;
         renderManager();
+
+        if (typeof onDeleteTransmittal === 'function') {
+          try {
+            await onDeleteTransmittal(d);
+          } catch (err) {
+            d.transmittalSheet = backupSheet;
+            renderManager();
+            showNotify(`Lỗi khi xóa phiếu: ${err.message}`, 'error');
+          }
+        }
       });
     });
   };
