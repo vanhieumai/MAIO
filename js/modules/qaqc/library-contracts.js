@@ -683,6 +683,97 @@ class LibraryContractsManager {
     `;
   }
 
+  sanitizeWordPasteHtml(rawHtml) {
+    let html = String(rawHtml || '');
+    const fragMatch = html.match(/<!--StartFragment-->([\s\S]*?)<!--EndFragment-->/i);
+    if (fragMatch) html = fragMatch[1];
+
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+    const root = doc.body.firstElementChild;
+    if (!root) return '';
+
+    root.querySelectorAll('style, script, meta, link, title, xml').forEach((el) => el.remove());
+
+    // Loại bỏ các thẻ rác o:p của Office nhưng giữ nội dung
+    root.querySelectorAll('*').forEach((el) => {
+      const tag = el.tagName.toLowerCase();
+      if (tag.includes(':')) {
+        const parent = el.parentNode;
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        el.remove();
+        return;
+      }
+
+      el.removeAttribute('class');
+
+      if (tag === 'table') {
+        const rawBorderAttr = el.getAttribute('border');
+        const cells = Array.from(el.querySelectorAll('td, th'));
+        const hasCellBorder = cells.some((c) => {
+          const st = c.getAttribute('style') || '';
+          const bMatch = st.match(/border(?:-(?:top|right|bottom|left))?\s*:\s*([^;]+)/i);
+          if (!bMatch) return false;
+          const val = bMatch[1].trim().toLowerCase();
+          return val && !/^none\b|^0(?:px|pt)?\b/.test(val);
+        });
+        const isBordered = (rawBorderAttr && rawBorderAttr !== '0') || hasCellBorder;
+        el.removeAttribute('border');
+        el.removeAttribute('cellspacing');
+        el.removeAttribute('cellpadding');
+        el.removeAttribute('width');
+        el.setAttribute('data-bordered', isBordered ? '1' : '0');
+        el.setAttribute('style', 'width:100%; border-collapse:collapse; margin:8px 0;');
+        return;
+      }
+
+      // Chỉ giữ các style định dạng cốt lõi, bỏ sạch mso-* và font-family/background rác
+      const safeStyles = [];
+      const rawStyle = el.getAttribute('style') || '';
+      const getProp = (prop) => {
+        const m = rawStyle.match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, 'i'));
+        return m ? m[1].trim() : '';
+      };
+
+      const align = getProp('text-align') || el.getAttribute('align');
+      if (align && /^(left|center|right|justify)$/i.test(align)) {
+        safeStyles.push(`text-align:${align.toLowerCase()}`);
+      } else if (/^(p|div|h[1-6])$/i.test(tag)) {
+        safeStyles.push('text-align:left');
+      }
+
+      const fw = getProp('font-weight');
+      if (fw) {
+        safeStyles.push(`font-weight:${fw}`);
+      } else if (/^(p|div)$/i.test(tag)) {
+        safeStyles.push('font-weight:normal');
+      }
+
+      const fs = getProp('font-style');
+      if (fs && /italic/i.test(fs)) safeStyles.push('font-style:italic');
+
+      const td = getProp('text-decoration');
+      if (td && /underline/i.test(td)) safeStyles.push('text-decoration:underline');
+
+      const ml = getProp('margin-left');
+      if (ml && !/^0(px|pt|cm|in)?$/i.test(ml)) safeStyles.push(`margin-left:${ml}`);
+
+      const ti = getProp('text-indent');
+      if (ti && !/^0(px|pt|cm|in)?$/i.test(ti)) safeStyles.push(`text-indent:${ti}`);
+
+      if (tag === 'td' || tag === 'th') {
+        const table = el.closest('table');
+        const bordered = table?.getAttribute('data-bordered') === '1';
+        safeStyles.push(bordered ? 'border:1px solid #1e293b; padding:6px 8px; vertical-align:top' : 'border:none; padding:4px 6px; vertical-align:top');
+      }
+
+      el.removeAttribute('align');
+      if (safeStyles.length > 0) el.setAttribute('style', safeStyles.join('; ') + ';');
+      else el.removeAttribute('style');
+    });
+
+    return root.innerHTML;
+  }
+
   bindRichEditor(root, scopeId, editorEl, onHtmlChange) {
     if (!editorEl) return;
     let savedRange = null;
@@ -714,6 +805,24 @@ class LibraryContractsManager {
     editorEl.addEventListener('mouseup', saveSelection);
     editorEl.addEventListener('blur', saveSelection);
     editorEl.addEventListener('input', () => {
+      saveSelection();
+      onHtmlChange(editorEl.innerHTML);
+    });
+    editorEl.addEventListener('paste', (e) => {
+      const htmlData = e.clipboardData?.getData('text/html');
+      if (!htmlData) return;
+      e.preventDefault();
+      const cleaned = this.sanitizeWordPasteHtml(htmlData);
+      if (!cleaned) return;
+      const sel = window.getSelection();
+      const selectedText = sel ? sel.toString() : '';
+      const allText = (editorEl.innerText || '').trim();
+      const isReplacingAll = !allText || (selectedText && selectedText.trim().length >= allText.length - 2);
+      if (isReplacingAll) {
+        editorEl.innerHTML = cleaned;
+      } else {
+        document.execCommand('insertHTML', false, cleaned);
+      }
       saveSelection();
       onHtmlChange(editorEl.innerHTML);
     });
@@ -1425,7 +1534,7 @@ class LibraryContractsManager {
           name: `Mẫu hợp đồng mới #${this.data.templates.length + 1}`,
           category: 'Tùy chỉnh',
           updatedAt: new Date().toISOString(),
-          body: `HỢP ĐỒNG ...\nSố: {{SO_HD}}\n\nHôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm:\nBÊN A: {{BEN_A}}\nBÊN B: {{BEN_B}}\n\nĐIỀU 1. NỘI DUNG\n{{PHAM_VI}}\n\nĐIỀU 2. GIÁ TRỊ\n{{GIA_TRI_HD}}`,
+          body: `<div style="text-align:center; font-weight:bold; font-size:14pt;">HỢP ĐỒNG ...</div><div style="text-align:center; font-style:italic;">Số: {{SO_HD}}</div><div style="text-align:left; font-weight:normal;"><br></div><div style="text-align:left; font-weight:normal;">Hôm nay, {{NGAY_KY_CHU}}, chúng tôi gồm:</div><div style="text-align:left; font-weight:bold;">BÊN A: {{BEN_A}}</div><div style="text-align:left; font-weight:bold;">BÊN B: {{BEN_B}}</div><div style="text-align:left; font-weight:normal;"><br></div>`,
         };
         this.data.templates.unshift(newTpl);
         this.activeTemplateId = newTpl.id;
