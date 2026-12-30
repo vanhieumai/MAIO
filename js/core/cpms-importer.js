@@ -787,6 +787,55 @@ export class CPMSImporterExporter {
     const cpbList = rawContracts.filter(isCpbItem).sort(compareContractsByDate);
     const allContracts = [...groupAContracts, ...groupBContracts, ...cpbList];
 
+    // Chuẩn hóa ContractID khi xuất ra .cpms theo đúng cây parent_id:
+    // CPMS Plus (modGlobal.bas) xác định quan hệ cha-con bằng cách cắt phần "-XX" cuối cùng của ContractID.
+    // Nếu phụ lục đã được dịch chuyển sang hợp đồng cha khác trên MAIO nhưng giữ nguyên ID cũ,
+    // cần cấp lại ExportID dạng "<parentExportId>-XX" để CPMS Plus nhận đúng phân cấp phụ lục con.
+    const exportIdMap = new Map();
+    const nonCpbContracts = [...groupAContracts, ...groupBContracts];
+    const nonCpbIdSet = new Set(nonCpbContracts.map((c) => c.id));
+    const originalIdSet = new Set(allContracts.map((c) => c.id));
+    const usedExportIds = new Set();
+
+    nonCpbContracts.forEach((c) => {
+      const hasParentInTree = Boolean(c.parent_id && nonCpbIdSet.has(c.parent_id));
+      let expId = c.id;
+      if (!hasParentInTree) {
+        if (usedExportIds.has(expId)) {
+          let idx = 1;
+          while (usedExportIds.has(`${c.id}-${idx}`)) idx++;
+          expId = `${c.id}-${idx}`;
+        }
+      } else {
+        const parentExpId = exportIdMap.get(c.parent_id) || c.parent_id;
+        const prefix = `${parentExpId}-`;
+        const isDirectChildId =
+          typeof c.id === 'string' &&
+          c.id.startsWith(prefix) &&
+          c.id.length > prefix.length &&
+          !c.id.slice(prefix.length).includes('-');
+
+        if (isDirectChildId && !usedExportIds.has(c.id)) {
+          expId = c.id;
+        } else {
+          let seq = 1;
+          let candidate = '';
+          do {
+            candidate = `${parentExpId}-${String(seq).padStart(2, '0')}`;
+            seq++;
+          } while (usedExportIds.has(candidate) || (originalIdSet.has(candidate) && candidate !== c.id));
+          expId = candidate;
+        }
+      }
+      exportIdMap.set(c.id, expId);
+      usedExportIds.add(expId);
+    });
+
+    const mapExportId = (id) => {
+      if (!id) return id;
+      return exportIdMap.get(id) || id;
+    };
+
     const wb = window.XLSX.utils.book_new();
 
     // 1. Sheet PROJECT_SETTINGS (Khớp chính xác với cơ chế đọc metadata của CPMS Plus)
@@ -871,16 +920,19 @@ export class CPMSImporterExporter {
     contractRows.push(['GROUP-A', 'Hợp đồng với chủ đầu tư / Tổng thầu']);
     groupAContracts.forEach((c, idx) => {
       const seqOrder = idx + 1;
+      const expId = mapExportId(c.id);
+      const expParentId = c.parent_id ? mapExportId(c.parent_id) : '__ROOT__';
+      const expDisplayNo = c.display_no && c.display_no !== c.id ? c.display_no : expId;
       contractRows.push([
-        c.id, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
+        expId, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
         this.dateToExcelCell(c.signing_date), this.dateToExcelCell(c.end_date), c.status || 'Active',
         c.company_a || '', c.company_b || '', c.company_b2 || '', c.rep_b2 || '', c.scope_of_work || '', '', c.exchange_rate || 1.0,
         c.estimated_val || 0, c.contract_val || 0, c.rep_a || '', c.rep_b || '', c.category || '', c.payee || '',
-        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
-        formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
+        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', expDisplayNo, seqOrder,
+        formatCompanyCodeCell(c), c.tax_code || '', mapExportId(c.linked_contract_id || ''), c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
         (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0',
-        c.parent_id ? String(c.parent_id) : '__ROOT__',
+        expParentId,
         String(c.level ?? (c.parent_id ? 1 : 0)),
         c.group || 'A'
       ]);
@@ -890,16 +942,19 @@ export class CPMSImporterExporter {
     contractRows.push(['GROUP-B', 'Hợp đồng với thầu phụ / Nhà cung cấp']);
     groupBContracts.forEach((c, idx) => {
       const seqOrder = idx + 1;
+      const expId = mapExportId(c.id);
+      const expParentId = c.parent_id ? mapExportId(c.parent_id) : '__ROOT__';
+      const expDisplayNo = c.display_no && c.display_no !== c.id ? c.display_no : expId;
       contractRows.push([
-        c.id, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
+        expId, c.contract_no, c.contract_type || (c.parent_id ? 'Appendix' : 'MAIN'),
         this.dateToExcelCell(c.signing_date), this.dateToExcelCell(c.end_date), c.status || 'Active',
         c.company_a || '', c.company_b || '', c.company_b2 || '', c.rep_b2 || '', c.scope_of_work || '', '', c.exchange_rate || 1.0,
         c.estimated_val || 0, c.contract_val || 0, c.rep_a || '', c.rep_b || '', c.category || '', c.payee || '',
-        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', c.display_no || c.id || '', seqOrder,
-        formatCompanyCodeCell(c), c.tax_code || '', c.linked_contract_id || '', c.tax_code_a || '', c.tax_code_b2 || '',
+        c.bank_account || '', c.bank_name || '', c.contact_person_b || '', c.created_at || '', expDisplayNo, seqOrder,
+        formatCompanyCodeCell(c), c.tax_code || '', mapExportId(c.linked_contract_id || ''), c.tax_code_a || '', c.tax_code_b2 || '',
         (c.is_additive === true || c.is_additive === 1 || c.is_additive === '1' || (!c.parent_id && c.is_additive !== false)) ? '1' : '0',
         (c.is_provisional_val === true || c.is_provisional_val === 1 || c.is_provisional_val === '1') ? '1' : '0',
-        c.parent_id ? String(c.parent_id) : '__ROOT__',
+        expParentId,
         String(c.level ?? (c.parent_id ? 1 : 0)),
         c.group || 'B'
       ]);
@@ -1177,9 +1232,9 @@ export class CPMSImporterExporter {
         const cellZ = { t: 'n', f: `SUMIFS($Z:$Z,$A:$A,C${rowNum})`, v: paidAmt };
 
         payRows.push([
-          p.parent_id || '',                    // Col A: RowID
+          p.parent_id ? mapExportId(p.parent_id) : '', // Col A: RowID
           '',                                   // Col B: LedgerID (Rỗng để nhận diện là dòng Header)
-          p.contract_id,                        // Col C: ContractID
+          mapExportId(p.contract_id),           // Col C: ContractID
           p.contract_no || '',                  // Col D: ContractNo.
           p.item_index ? (Number(p.item_index) || '') : '', // Col E: ItemIndex
           p.item_name || '',                    // Col F: ItemName
@@ -1219,9 +1274,9 @@ export class CPMSImporterExporter {
         const cellZ = { t: 'n', f: `$G${rowNum}*M${rowNum}`, v: rate * paidAmt };
 
         payRows.push([
-          p.contract_id || p.parent_id || '',   // Col A: RowID (luôn là mã hợp đồng chứa giao dịch để SUMIFS cộng đúng)
+          mapExportId(p.contract_id || p.parent_id || ''), // Col A: RowID (luôn là mã hợp đồng chứa giao dịch để SUMIFS cộng đúng)
           p.id && !String(p.id).startsWith('HDR-') ? p.id : `LG-${rowNum}`, // Col B: LedgerID (Mã LG-...)
-          p.contract_id,                        // Col C: ContractID
+          mapExportId(p.contract_id),           // Col C: ContractID
           p.contract_no || '',                  // Col D: ContractNo.
           Number(p.item_index) || 0,            // Col E: ItemIndex
           p.item_name || '',                    // Col F: ItemName
@@ -1262,7 +1317,7 @@ export class CPMSImporterExporter {
     allDocs.forEach(d => {
       docRows.push([
         d.id,
-        d.contract_id,
+        d.contract_id ? mapExportId(d.contract_id) : '',
         d.category || '',
         d.doc_no || '',
         d.title || '',

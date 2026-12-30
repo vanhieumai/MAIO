@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=34.7';
+import { contractsManager } from './modules/cpms/contracts.js?v=34.8';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.9';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.7';
@@ -2527,7 +2527,7 @@ class App {
       if (preferCpms) {
         const blob = await gdrive.downloadBlobFile(matchedItem.cpmsFileId || fileId);
         const fileObj = new File([blob], matchedItem.cpmsFileName || matchedItem.fileName || `${projectId}.cpms`);
-        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.3');
+        const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.4');
         const result = await CPMSImporterExporter.importCPMSFile(fileObj);
         result.projectData.data_origin = 'online';
         result.projectData.source = 'drive_sync';
@@ -2678,7 +2678,7 @@ class App {
         if (matched.cpmsFileId) {
           const blob = await gdrive.downloadBlobFile(matched.cpmsFileId);
           const fileObj = new File([blob], matched.cpmsFileName || matched.fileName || `${projectId}.cpms`);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.3');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.4');
           const result = await CPMSImporterExporter.importCPMSFile(fileObj);
           const [prevContracts, prevPayments, prevDocs] = await Promise.all([
             db.getAll('contracts'),
@@ -3144,7 +3144,7 @@ class App {
       modal.querySelectorAll('.btn-pm-export').forEach((btn) => {
         btn.addEventListener('click', async () => {
           await switchToProject(btn.dataset.id);
-          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.3');
+          const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.4');
           const fileName = await CPMSImporterExporter.exportToCPMSFormat(btn.dataset.id, 'cpms');
           contractsManager.showToast(`Đã xuất file "${fileName}" thành công!`, 'success');
         });
@@ -3235,7 +3235,7 @@ class App {
 
       const file = await handle.getFile();
       contractsManager.showLocalSaveStatus(`Đang đọc dữ liệu từ "${handle.name}" để so sánh...`);
-      const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.3');
+      const { CPMSImporterExporter } = await import('./core/cpms-importer.js?v=7.4');
       const parsedLocal = await CPMSImporterExporter.importCPMSFile(file, { dryRun: true });
       contractsManager.showLocalSaveStatus('');
 

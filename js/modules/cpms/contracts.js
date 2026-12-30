@@ -12,7 +12,7 @@
 
 import { db } from '../../core/db.js?v=5.4';
 import { maioOpen } from '../../core/maio-open.js?v=1.1';
-import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.3';
+import { CPMSImporterExporter } from '../../core/cpms-importer.js?v=7.4';
 import { openCommentSheetModal, openCommentSheetManagerModal } from './comment-sheet.js?v=3.0';
 import { openTransmittalModal, openTransmittalManagerModal } from './transmittal-sheet.js?v=3.0';
 
