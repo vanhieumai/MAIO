@@ -13750,14 +13750,14 @@ export class ContractsManager {
             await db.put('documents', docObj);
           }
           await this.syncToLocalFile(false);
-          this.renderReminder();
+          this.renderRemindersTab();
         },
         onDeleteCommentSheet: async (docObj) => {
           delete docObj.commentSheet;
           await db.put('documents', docObj);
           await this.syncToLocalFile(false);
           this.showToast('Đã xóa Phiếu kiểm tra HS và đồng bộ dữ liệu.', 'info');
-          this.renderReminder();
+          this.renderRemindersTab();
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
@@ -13789,14 +13789,14 @@ export class ContractsManager {
             await db.put('documents', docObj);
           }
           await this.syncToLocalFile(false);
-          this.renderReminder();
+          this.renderRemindersTab();
         },
         onDeleteTransmittal: async (docObj) => {
           delete docObj.transmittalSheet;
           await db.put('documents', docObj);
           await this.syncToLocalFile(false);
           this.showToast('Đã xóa Phiếu giao nhận và đồng bộ dữ liệu.', 'info');
-          this.renderReminder();
+          this.renderRemindersTab();
         },
         onEnsureHsclFolders: (contract) => this.ensureContractHsclDriveFolders(contract),
         onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
@@ -13831,7 +13831,7 @@ export class ContractsManager {
             await db.put('documents', targetDocObj);
             await this.syncToLocalFile(false);
             this.showToast('Đã lưu Phiếu kiểm tra HS!', 'success');
-            this.renderReminder();
+            this.renderRemindersTab();
           },
         });
       });
@@ -13854,7 +13854,7 @@ export class ContractsManager {
             if (!savedDoc.project_id) savedDoc.project_id = this.currentProjectId;
             await db.put('documents', savedDoc);
             await this.syncToLocalFile(false);
-            this.renderReminder();
+            this.renderRemindersTab();
           },
           onUploadToDrive: ({ contract, fileName, wordHtml, blob, mimeType }) =>
             this.uploadCommentSheetToDrive({ contract, fileName, wordHtml, blob, mimeType, category: 'TRN', hscl_folder: 'Correspondence/TRN' }),
