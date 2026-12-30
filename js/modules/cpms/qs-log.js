@@ -848,22 +848,22 @@ export function renderQsWorkLogTab(mgr, container) {
               <tr>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
-                <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem; background:rgba(16,185,129,0.14); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">Hoàn thành</th>
                 <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
-                <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem; background:rgba(16,185,129,0.14); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">Hoàn thành</th>
                 <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
-                <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem; background:rgba(16,185,129,0.14); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">Hoàn thành</th>
                 <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
                 <th style="text-align:center; font-size:0.71rem;" title="Lũy kế kỳ trước chưa hoàn thành">Lũy kế</th>
                 <th style="text-align:center; font-size:0.71rem;">Tiếp nhận</th>
-                <th style="text-align:center; font-size:0.71rem;">Hoàn thành</th>
+                <th style="text-align:center; font-size:0.71rem; background:rgba(16,185,129,0.14); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">Hoàn thành</th>
                 <th style="text-align:center; font-size:0.71rem;">Trả lại</th>
                 <th style="text-align:center; font-size:0.71rem;">Còn lại</th>
               </tr>
@@ -874,22 +874,22 @@ export function renderQsWorkLogTab(mgr, container) {
                   <td><strong>${esc(wb.label)}</strong></td>
                   <td style="text-align:center; color:#94a3b8;">${wb.cdtStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.cdtStats.received}</td>
-                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.cdtStats.completed}</td>
+                  <td style="text-align:center; background:rgba(16,185,129,0.08); color:#059669; font-weight:700; border-left:1px solid rgba(16,185,129,0.18); border-right:1px solid rgba(16,185,129,0.18);">${wb.cdtStats.completed}</td>
                   <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.cdtStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.cdtStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8;">${wb.ntpStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.ntpStats.received}</td>
-                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.ntpStats.completed}</td>
+                  <td style="text-align:center; background:rgba(16,185,129,0.08); color:#059669; font-weight:700; border-left:1px solid rgba(16,185,129,0.18); border-right:1px solid rgba(16,185,129,0.18);">${wb.ntpStats.completed}</td>
                   <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.ntpStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.ntpStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8;">${wb.otherStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:600;">${wb.otherStats.received}</td>
-                  <td style="text-align:center; color:#10b981; font-weight:600;">${wb.otherStats.completed}</td>
+                  <td style="text-align:center; background:rgba(16,185,129,0.08); color:#059669; font-weight:700; border-left:1px solid rgba(16,185,129,0.18); border-right:1px solid rgba(16,185,129,0.18);">${wb.otherStats.completed}</td>
                   <td style="text-align:center; color:#ef4444; font-weight:600;">${wb.otherStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b;">${wb.otherStats.remaining}</td>
                   <td style="text-align:center; color:#94a3b8; font-weight:700;">${wb.totalStats.carriedOver}</td>
                   <td style="text-align:center; color:#0ea5e9; font-weight:700;">${wb.totalStats.received}</td>
-                  <td style="text-align:center; color:#10b981; font-weight:700;">${wb.totalStats.completed}</td>
+                  <td style="text-align:center; background:rgba(16,185,129,0.12); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.24); border-right:1px solid rgba(16,185,129,0.24);">${wb.totalStats.completed}</td>
                   <td style="text-align:center; color:#ef4444; font-weight:700;">${wb.totalStats.returned}</td>
                   <td style="text-align:center; color:#f59e0b; font-weight:700;">${wb.totalStats.remaining}</td>
                 </tr>
@@ -898,22 +898,22 @@ export function renderQsWorkLogTab(mgr, container) {
                 <td>Tổng cả kỳ (${esc(periodTitle)})</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.cdtStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.cdtStats.received}</td>
-                <td style="text-align:center; color:#10b981;">${summary.cdtStats.completed}</td>
+                <td style="text-align:center; background:rgba(16,185,129,0.16); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">${summary.cdtStats.completed}</td>
                 <td style="text-align:center; color:#ef4444;">${summary.cdtStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.cdtStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.ntpStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.ntpStats.received}</td>
-                <td style="text-align:center; color:#10b981;">${summary.ntpStats.completed}</td>
+                <td style="text-align:center; background:rgba(16,185,129,0.16); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">${summary.ntpStats.completed}</td>
                 <td style="text-align:center; color:#ef4444;">${summary.ntpStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.ntpStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.otherStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.otherStats.received}</td>
-                <td style="text-align:center; color:#10b981;">${summary.otherStats.completed}</td>
+                <td style="text-align:center; background:rgba(16,185,129,0.16); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.28); border-right:1px solid rgba(16,185,129,0.28);">${summary.otherStats.completed}</td>
                 <td style="text-align:center; color:#ef4444;">${summary.otherStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.otherStats.remaining}</td>
                 <td style="text-align:center; color:#94a3b8;">${summary.totalStats.carriedOver}</td>
                 <td style="text-align:center; color:#0ea5e9;">${summary.totalStats.received}</td>
-                <td style="text-align:center; color:#10b981;">${summary.totalStats.completed}</td>
+                <td style="text-align:center; background:rgba(16,185,129,0.18); color:#047857; font-weight:800; border-left:1px solid rgba(16,185,129,0.32); border-right:1px solid rgba(16,185,129,0.32);">${summary.totalStats.completed}</td>
                 <td style="text-align:center; color:#ef4444;">${summary.totalStats.returned}</td>
                 <td style="text-align:center; color:#f59e0b;">${summary.totalStats.remaining}</td>
               </tr>
