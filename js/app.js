@@ -6,7 +6,7 @@
 import { gdrive } from './core/gdrive.js?v=7.1';
 import { db } from './core/db.js?v=5.4';
 import { maioOpen } from './core/maio-open.js?v=1.1';
-import { contractsManager } from './modules/cpms/contracts.js?v=34.4';
+import { contractsManager } from './modules/cpms/contracts.js?v=34.5';
 import { renderQsWorkLogTab } from './modules/cpms/qs-log.js?v=3.8';
 import { financeManager } from './modules/finance/finance.js?v=8.4';
 import { officeManager } from './modules/office/office.js?v=11.7';
@@ -2574,13 +2574,9 @@ class App {
         targetId = projectId || snapshotData.active_project || snapshotData.data?.projects?.[0]?.id;
       }
 
-      let restoredHandle = null;
       if (targetId) {
         const allPrjs = await db.getAll('projects');
         const prj = allPrjs.find((p) => p.id === targetId);
-        restoredHandle = typeof db.getProjectFileHandle === 'function'
-          ? await db.getProjectFileHandle(targetId)
-          : null;
         if (prj) {
           prj.data_origin = 'online';
           prj.source = 'drive_sync';
@@ -2591,19 +2587,13 @@ class App {
           prj.linked_online_file_id = fileId;
           const prevLinked = Array.isArray(prj.linked_online_file_ids) ? prj.linked_online_file_ids : [];
           prj.linked_online_file_ids = Array.from(new Set([...prevLinked, fileId, projectId].filter(Boolean)));
-          if (!restoredHandle) {
-            prj.source_filename = '';
-          }
           await db.put('projects', prj);
         }
         contractsManager.currentProjectId = targetId;
       }
-      contractsManager.activeFileHandle = restoredHandle || null;
+      contractsManager.activeFileHandle = null;
       await contractsManager.loadData();
       contractsManager.render();
-      if (contractsManager.activeFileHandle) {
-        await contractsManager.syncToLocalFile(false, { skipDriveUpload: true });
-      }
       await this.updateDashboardStats();
       this.updateProjectSourceBadge();
       contractsManager.showLocalSaveStatus('Đã mở dự án từ Google Drive Online!');
@@ -3024,11 +3014,9 @@ class App {
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
                   ${!isActive ? `<button type="button" class="button button-primary button-sm btn-pm-switch" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-check"></i> Mở dự án</button>` : ''}
                   <button type="button" class="button button-outline button-sm btn-pm-edit" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-pen-to-square" style="color:#6366f1;"></i> Sửa thông tin</button>
-                  <button type="button" class="button button-outline button-sm btn-pm-open-folder" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-folder-open" style="color:#d97706;"></i> Mở thư mục CPMS</button>
                   <button type="button" class="button button-outline button-sm btn-pm-export" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-file-excel" style="color:#10b981;"></i> Xuất .cpms</button>
                   ${isDriveSignedIn && matchedOnline && isOnlineLinked ? `<button type="button" class="button button-outline button-sm btn-pm-compare" data-id="${p.id}" style="padding:5px 10px;font-size:0.78rem;white-space:nowrap;"><i class="fa-solid fa-code-compare" style="color:#2563eb;"></i> So sánh Online</button>` : ''}
-                  <button type="button" class="button button-outline button-sm btn-pm-pick-local" data-id="${p.id}" style="color:#0369a1;border-color:#7dd3fc;margin-left:auto;padding:5px 10px;font-size:0.78rem;white-space:nowrap;" title="Chọn file .cpms mới trên máy tính để so sánh và cập nhật cho dự án này"><i class="fa-solid fa-file-import"></i> Chọn data Local mới</button>
-                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;padding:5px 9px;font-size:0.78rem;" title="Gỡ dự án khỏi trình duyệt (không xóa file gốc)"><i class="fa-solid fa-trash-can"></i></button>
+                  <button type="button" class="button button-outline button-sm btn-pm-delete" data-id="${p.id}" style="color:var(--danger);border-color:#fca5a5;margin-left:auto;padding:5px 9px;font-size:0.78rem;" title="Gỡ dự án khỏi trình duyệt"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               </div>
             `;
@@ -3068,7 +3056,7 @@ class App {
           </div>
           <div style="padding:12px 18px;border-bottom:1px solid var(--border);background:var(--bg-app);display:flex;flex-wrap:wrap;gap:8px;">
             <button type="button" id="btn-pm-create" class="button button-primary button-sm"><i class="fa-solid fa-folder-plus"></i> Tạo dự án mới</button>
-            <button type="button" id="btn-pm-import" class="button button-outline button-sm"><i class="fa-solid fa-laptop-file" style="color:var(--primary);"></i> Dẫn file .cpms từ máy tính</button>
+            <button type="button" id="btn-pm-import" class="button button-outline button-sm"><i class="fa-solid fa-file-import" style="color:var(--primary);"></i> Nhập file .cpms / Excel</button>
             ${isDriveSignedIn ? `<button type="button" id="btn-pm-refresh-drive" class="button button-outline button-sm"><i class="fa-solid fa-rotate-right"></i> Quét lại Drive</button>` : ''}
           </div>
           <div style="padding:14px 18px;overflow-y:auto;flex:1;">

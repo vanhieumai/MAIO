@@ -235,90 +235,19 @@ export class ContractsManager {
       }
     }
 
-    if (!this.activeFileHandle && this.currentProjectId) {
-      const savedHandle = await db.getProjectFileHandle(this.currentProjectId);
-      if (savedHandle) {
-        this.activeFileHandle = savedHandle;
-      }
+    // Đã bỏ tính năng liên kết & tự ghi file .cpms Local; dữ liệu luôn lưu mặc định lên Google Drive Online
+    this.activeFileHandle = null;
+    if (isManual && !isDriveOnline) {
+      alert('Vui lòng đăng nhập Google Drive để đồng bộ dữ liệu Online, hoặc dùng nút "Xuất .cpms" khi cần tải file về máy tính.');
     }
-
-    if (!this.activeFileHandle) {
-      if (isManual && !isDriveOnline) {
-        alert('Chưa có liên kết tệp trực tiếp trên máy tính. Hãy bấm "Nhập dữ liệu CPMS (Dẫn file Local)" để chọn tệp trên máy tính trước.');
-      }
-      return isDriveOnline;
-    }
-
-    try {
-      if (typeof this.activeFileHandle.queryPermission === 'function') {
-        let perm = await this.activeFileHandle.queryPermission({ mode: 'readwrite' });
-        if (perm !== 'granted') {
-          try {
-            perm = await this.activeFileHandle.requestPermission({ mode: 'readwrite' });
-          } catch (_) {}
-        }
-        if (perm !== 'granted') {
-          this.showLocalSaveStatus(`Chờ cấp quyền ghi vào file "${this.activeFileHandle.name}"...`, true);
-          if (!this._pendingLocalFileWrite) {
-            this._pendingLocalFileWrite = true;
-            const retryWriteOnGesture = async () => {
-              this._pendingLocalFileWrite = false;
-              await this.syncToLocalFile(false, { skipDriveUpload: true });
-            };
-            window.addEventListener('pointerdown', retryWriteOnGesture, { once: true });
-          }
-          return false;
-        }
-      }
-
-      this._isSyncingLocalFile = true;
-      const buffer = await CPMSImporterExporter.buildCPMSBinaryBuffer(this.currentProjectId);
-      const writable = await this.activeFileHandle.createWritable();
-      await writable.write(buffer);
-      await writable.close();
-
-      try {
-        const updatedFile = await this.activeFileHandle.getFile();
-        this._lastKnownFileModified = updatedFile.lastModified || Date.now();
-      } catch (_) {
-        this._lastKnownFileModified = Date.now();
-      }
-
-      const curPrj = this.projects.find((p) => p.id === this.currentProjectId);
-      if (curPrj) {
-        curPrj.source_file_updated = new Date().toISOString();
-        await db.put('projects', curPrj);
-      }
-
-      this.showLocalSaveStatus(`Đã tự động lưu thay đổi vào file "${this.activeFileHandle.name}"!`);
-      return true;
-    } catch (err) {
-      console.warn('Lỗi lưu file local:', err);
-      this.showLocalSaveStatus(`Không thể ghi file "${this.activeFileHandle.name}": ${err.message}`, true);
-      return false;
-    } finally {
-      this._isSyncingLocalFile = false;
-    }
+    return isDriveOnline;
   }
 
   /**
-   * Theo dõi sự thay đổi của file .cpms trên máy tính (khi sửa từ trình duyệt khác hoặc Excel/CPMS Plus)
+   * (Đã tắt) Theo dõi file .cpms trên máy tính — hệ thống mặc định dùng dữ liệu Online trên Drive
    */
   startLocalFileWatcher() {
-    if (this._localFileWatcherStarted) return;
-    this._localFileWatcherStarted = true;
-
-    window.addEventListener('focus', () => {
-      this.checkExternalLocalFileUpdate();
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        this.checkExternalLocalFileUpdate();
-      }
-    });
-    setInterval(() => {
-      this.checkExternalLocalFileUpdate();
-    }, 4000);
+    return;
   }
 
   async checkExternalLocalFileUpdate() {
@@ -372,25 +301,21 @@ export class ContractsManager {
         });
 
         if (handle) {
-          this.activeFileHandle = handle;
+          this.activeFileHandle = null;
           const file = await handle.getFile();
-          this._lastKnownFileModified = file.lastModified || Date.now();
-          this.startLocalFileWatcher();
           const result = await CPMSImporterExporter.importCPMSFile(file);
           const existingPrj = (this.projects || []).find((p) => p.id === result.projectData.id);
-          result.projectData.data_origin = 'local';
+          result.projectData.data_origin = 'online';
+          result.projectData.source = 'drive_sync';
           if (existingPrj?.drive_synced) result.projectData.drive_synced = true;
           if (existingPrj?.drive_folder_id) result.projectData.drive_folder_id = existingPrj.drive_folder_id;
+          if (existingPrj?.linked_online_file_id) result.projectData.linked_online_file_id = existingPrj.linked_online_file_id;
           await db.put('projects', result.projectData);
-          await db.saveProjectFileHandle(result.projectData.id, handle);
           this.currentProjectId = result.projectData.id;
           await this.loadData();
           this.render();
-          this.showLocalSaveStatus(`Đã liên kết file "${handle.name}". Mọi chỉnh sửa sẽ tự động lưu vào file này!`);
-          // Sau khi dẫn file Local mới, nếu đang online Google Drive -> hỏi liên kết & so sánh với dự án Online
-          if (typeof window.__MAIO_APP__?.promptLinkLocalWithOnline === 'function') {
-            window.__MAIO_APP__.promptLinkLocalWithOnline(result.projectData);
-          }
+          await this.saveProjectCPMSOnline().catch(() => {});
+          this.showLocalSaveStatus(`Đã nhập dữ liệu từ "${handle.name}" và đồng bộ lên Google Drive Online!`);
           return;
         }
       } catch (err) {
@@ -555,25 +480,7 @@ export class ContractsManager {
     }
 
     this.updateProjectSelectorUI();
-
-    if (this.currentProjectId && !this.activeFileHandle) {
-      const savedFileHandle = await db.getProjectFileHandle(this.currentProjectId);
-      if (savedFileHandle) {
-        this.activeFileHandle = savedFileHandle;
-        if (!this._lastKnownFileModified && typeof savedFileHandle.queryPermission === 'function') {
-          try {
-            const p = await savedFileHandle.queryPermission({ mode: 'read' });
-            if (p === 'granted') {
-              const f = await savedFileHandle.getFile();
-              this._lastKnownFileModified = f.lastModified || 0;
-            }
-          } catch (_) {}
-        }
-      }
-    }
-    if (this.activeFileHandle) {
-      this.startLocalFileWatcher();
-    }
+    this.activeFileHandle = null;
 
     if (!this.currentProjectId) {
       this.contracts = [];
@@ -3303,17 +3210,12 @@ export class ContractsManager {
           <i class="fa-solid fa-circle-up" style="color: #06b6d4;"></i> Giải ngân cho bên B: <strong style="color: #0891b2;">${this.formatCurrency(totalPaidB)}</strong>
         </span>
         <span class="proj-meta-divider">|</span>
-        <span class="proj-meta-item" title="${this.activeFileHandle ? `File máy tính: ${this.activeFileHandle.name} (Tự động lưu khi sửa đổi)` : (activeFileName ? `File data local: ${activeFileName}` : 'Chưa liên kết file data CPMS local')}">
-          <i class="fa-solid fa-laptop-file" style="color: #6366f1;"></i> File Data Local: <strong style="color: ${this.activeFileHandle ? '#10b981' : (activeFileName ? 'var(--primary)' : 'var(--text-muted)')};">${activeFileName || 'Chưa liên kết'}</strong>
-          ${this.activeFileHandle ? '<span class="badge badge-success" style="font-size: 0.68rem; margin-left: 4px; padding: 1px 5px;"><i class="fa-solid fa-bolt"></i> Tự động lưu</span>' : ''}
+        <span class="proj-meta-item" title="Dữ liệu dự án mặc định đồng bộ trực tiếp với Google Drive Online">
+          <i class="fa-solid fa-cloud" style="color: #0284c7;"></i> Nguồn dữ liệu: <strong style="color: #059669;">Google Drive Online</strong>
+          <span class="badge badge-success" style="font-size: 0.68rem; margin-left: 4px; padding: 1px 5px;"><i class="fa-solid fa-bolt"></i> Mặc định Online</span>
         </span>
       </div>
       <div style="flex-shrink: 0; margin-left: auto; display: flex; gap: 6px;">
-        ${this.activeFileHandle ? `
-          <button id="btn-manual-sync-file" class="button button-outline" style="font-size: 0.75rem; padding: 4px 10px; height: 28px; color: #0284c7; border-color: #bae6fd;" title="Ghi đè thủ công ngay vào file máy tính">
-            <i class="fa-solid fa-floppy-disk"></i> Lưu file
-          </button>
-        ` : ''}
         <button id="btn-edit-project-info" class="button button-outline" style="font-size: 0.75rem; padding: 4px 10px; height: 28px;" title="Chỉnh sửa thông tin dự án">
           <i class="fa-solid fa-pen-to-square"></i> Sửa thông tin
         </button>
