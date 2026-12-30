@@ -594,7 +594,7 @@ class LibraryContractsManager {
       })
       .join('');
 
-    return `<table style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
+    return `<table data-bordered="1" style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
   }
 
   isHtmlContent(str) {
@@ -670,7 +670,8 @@ class LibraryContractsManager {
         <button type="button" class="${btnCls}" data-cmd="outdent" title="Giảm thụt lề" style="${btnSty}"><i class="fa-solid fa-outdent"></i></button>
         <button type="button" class="${btnCls}" data-cmd="indent" title="Tăng thụt lề" style="${btnSty}"><i class="fa-solid fa-indent"></i></button>
         <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
-        <button type="button" class="button button-outline button-sm rtf-insert-table" data-rtf-scope="${escHtml(scopeId)}" title="Chèn bảng mới" style="padding:3px 8px; height:28px; font-size:0.75rem; color:#0284c7; border-color:#7dd3fc;"><i class="fa-solid fa-table"></i> + Bảng</button>
+        <button type="button" class="button button-outline button-sm rtf-insert-table" data-rtf-scope="${escHtml(scopeId)}" title="Chèn bảng mới (có kẻ viền)" style="padding:3px 8px; height:28px; font-size:0.75rem; color:#0284c7; border-color:#7dd3fc;"><i class="fa-solid fa-table"></i> + Bảng</button>
+        <button type="button" class="button button-outline button-sm rtf-toggle-border" data-rtf-scope="${escHtml(scopeId)}" title="Bật / Tắt kẻ viền cho bảng đang chọn" style="padding:3px 8px; height:28px; font-size:0.74rem;"><i class="fa-solid fa-border-all"></i> Kẻ viền</button>
         <button type="button" class="button button-outline button-sm rtf-add-row" data-rtf-scope="${escHtml(scopeId)}" title="Thêm dòng vào bảng đang chọn" style="padding:3px 7px; height:28px; font-size:0.73rem;">+ Dòng</button>
         <button type="button" class="button button-outline button-sm rtf-add-col" data-rtf-scope="${escHtml(scopeId)}" title="Thêm cột vào bảng đang chọn" style="padding:3px 7px; height:28px; font-size:0.73rem;">+ Cột</button>
         <button type="button" class="button button-outline button-sm rtf-del-row" data-rtf-scope="${escHtml(scopeId)}" title="Xóa dòng đang chọn trong bảng" style="padding:3px 7px; height:28px; font-size:0.73rem; color:#dc2626;">- Dòng</button>
@@ -765,7 +766,7 @@ class LibraryContractsManager {
         }
         tbody += '</tr>';
       }
-      insertHtml(`<table style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead>${thead}</thead><tbody>${tbody}</tbody></table><div><br></div>`);
+      insertHtml(`<table data-bordered="1" style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead>${thead}</thead><tbody>${tbody}</tbody></table><div><br></div>`);
     });
 
     const getCurrentTableCell = () => {
@@ -777,6 +778,40 @@ class LibraryContractsManager {
       }
       return null;
     };
+
+    toolbar.querySelector('.rtf-toggle-border')?.addEventListener('mousedown', (e) => e.preventDefault());
+    toolbar.querySelector('.rtf-toggle-border')?.addEventListener('click', () => {
+      const cell = getCurrentTableCell();
+      const table = cell?.closest('table');
+      if (!table) {
+        showToast('Hãy đặt con trỏ vào trong bảng muốn bật/tắt kẻ viền.', 'warning');
+        return;
+      }
+      const firstCell = table.querySelector('td, th');
+      const curAttr = table.getAttribute('data-bordered');
+      const hasInlineBorder = firstCell && firstCell.style.border && !/none|0px/i.test(firstCell.style.border);
+      const isCurrentlyBordered = curAttr === '1' || (curAttr !== '0' && (hasInlineBorder || table.getAttribute('border') === '1'));
+      const nextBordered = !isCurrentlyBordered;
+
+      table.setAttribute('data-bordered', nextBordered ? '1' : '0');
+      if (nextBordered) {
+        table.style.borderCollapse = 'collapse';
+        table.removeAttribute('border');
+        table.querySelectorAll('td, th').forEach((c) => {
+          c.style.border = '1px solid #1e293b';
+          if (!c.style.padding) c.style.padding = '6px 8px';
+        });
+        showToast('Đã bật kẻ viền cho bảng.', 'success');
+      } else {
+        table.removeAttribute('border');
+        table.style.border = 'none';
+        table.querySelectorAll('td, th').forEach((c) => {
+          c.style.border = 'none';
+        });
+        showToast('Đã tắt kẻ viền (ẩn viền khi xuất bản in).', 'info');
+      }
+      onHtmlChange(editorEl.innerHTML);
+    });
 
     toolbar.querySelector('.rtf-add-row')?.addEventListener('mousedown', (e) => e.preventDefault());
     toolbar.querySelector('.rtf-add-row')?.addEventListener('click', () => {
@@ -867,9 +902,15 @@ class LibraryContractsManager {
     return `
       <div style="font-family:'Times New Roman', serif; font-size:12pt; color:#0f172a; line-height:1.5;">
         <style>
-          .lib-doc-body table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-          .lib-doc-body th, .lib-doc-body td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
-          .lib-doc-body th { background: #f8fafc; font-weight: 700; text-align: center; }
+          .lib-doc-body table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+          .lib-doc-body th, .lib-doc-body td { padding: 4px 6px; vertical-align: top; }
+          .lib-doc-body table[data-bordered="1"] th,
+          .lib-doc-body table[data-bordered="1"] td,
+          .lib-doc-body table[border="1"] th,
+          .lib-doc-body table[border="1"] td { border: 1px solid #1e293b; padding: 6px 8px; }
+          .lib-doc-body table[data-bordered="1"] th { background: #f8fafc; font-weight: 700; text-align: center; }
+          .lib-doc-body table[data-bordered="0"] th,
+          .lib-doc-body table[data-bordered="0"] td { border: none !important; }
         </style>
         ${mottoHtml}
         <div class="lib-doc-body">${bodyHtml}</div>
@@ -1104,7 +1145,13 @@ class LibraryContractsManager {
               ${this.previewMode === 'preview'
                 ? `<div id="lib-ctr-preview-pane" style="padding:22px 28px; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; max-height:600px; overflow-y:auto;">${this.buildPrintableHtml(activeDraft)}</div>`
                 : `${this.renderRichToolbarHtml('draft')}
-                   <div id="editor-lib-ctr-body" contenteditable="true" spellcheck="false" class="lib-doc-body" style="min-height:420px; max-height:600px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(this.mergeTemplate(activeDraft))}</div>`}
+                   <style>
+                     .lib-editor-live table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+                     .lib-editor-live td, .lib-editor-live th { border: 1px dashed #cbd5e1; padding: 4px 6px; vertical-align: top; }
+                     .lib-editor-live table[data-bordered="1"] td,
+                     .lib-editor-live table[data-bordered="1"] th { border: 1px solid #1e293b; padding: 6px 8px; }
+                   </style>
+                   <div id="editor-lib-ctr-body" contenteditable="true" spellcheck="false" class="lib-doc-body lib-editor-live" style="min-height:420px; max-height:600px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(this.mergeTemplate(activeDraft))}</div>`}
             </div>
           </div>
         ` : ''}
@@ -1178,7 +1225,13 @@ class LibraryContractsManager {
             <div>
               <label class="form-label" style="font-size:0.76rem; font-weight:700;">Nội dung mẫu</label>
               ${this.renderRichToolbarHtml('tpl')}
-              <div id="editor-lib-tpl-body" contenteditable="true" spellcheck="false" class="lib-doc-body" style="min-height:440px; max-height:640px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(activeTpl.body)}</div>
+              <style>
+                .lib-editor-live table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+                .lib-editor-live td, .lib-editor-live th { border: 1px dashed #cbd5e1; padding: 4px 6px; vertical-align: top; }
+                .lib-editor-live table[data-bordered="1"] td,
+                .lib-editor-live table[data-bordered="1"] th { border: 1px solid #1e293b; padding: 6px 8px; }
+              </style>
+              <div id="editor-lib-tpl-body" contenteditable="true" spellcheck="false" class="lib-doc-body lib-editor-live" style="min-height:440px; max-height:640px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(activeTpl.body)}</div>
             </div>
           </div>
         ` : ''}
