@@ -22,6 +22,7 @@ const PLACEHOLDER_VARS = [
   { key: '{{BEN_A}}', label: 'Tên Bên A' },
   { key: '{{DIA_CHI_A}}', label: 'Địa chỉ Bên A' },
   { key: '{{MST_A}}', label: 'MST Bên A' },
+  { key: '{{DIEN_THOAI_A}}', label: 'Điện thoại Bên A' },
   { key: '{{DAI_DIEN_A}}', label: 'Đại diện Bên A' },
   { key: '{{CHUC_VU_A}}', label: 'Chức vụ Bên A' },
   { key: '{{STK_A}}', label: 'Số TK Bên A' },
@@ -29,6 +30,7 @@ const PLACEHOLDER_VARS = [
   { key: '{{BEN_B}}', label: 'Tên Bên B' },
   { key: '{{DIA_CHI_B}}', label: 'Địa chỉ Bên B' },
   { key: '{{MST_B}}', label: 'MST Bên B' },
+  { key: '{{DIEN_THOAI_B}}', label: 'Điện thoại Bên B' },
   { key: '{{DAI_DIEN_B}}', label: 'Đại diện Bên B' },
   { key: '{{CHUC_VU_B}}', label: 'Chức vụ Bên B' },
   { key: '{{STK_B}}', label: 'Số TK Bên B' },
@@ -189,6 +191,97 @@ Giá trị điều chỉnh / bổ sung: {{GIA_TRI_HD}}.
 ĐIỀU 3. TIẾN ĐỘ VÀ HIỆU LỰC
 - Tiến độ thực hiện: {{TIEN_DO}}.
 - Phụ lục này là bộ phận không tách rời của Hợp đồng gốc, có hiệu lực từ ngày {{NGAY_KY}} và được lập thành 04 bản có giá trị pháp lý như nhau.`,
+    },
+    {
+      id: 'tpl-bao-ve',
+      name: 'Hợp đồng Cung cấp Dịch vụ Bảo vệ (Có bảng chốt & đơn giá)',
+      category: 'Dịch vụ bảo vệ',
+      isDefault: true,
+      updatedAt: new Date().toISOString(),
+      body: `HỢP ĐỒNG CUNG CẤP DỊCH VỤ BẢO VỆ
+Số: {{SO_HD}}
+
+Căn cứ Bộ Luật Dân sự ngày 24 tháng 11 năm 2015;
+Căn cứ Luật Doanh nghiệp ngày 17 tháng 06 năm 2020;
+Căn cứ Luật Thương mại ngày 14 tháng 06 năm 2005;
+Căn cứ Nghị định số 96/2016/NĐ-CP về điều kiện an ninh, trật tự đối với một số ngành nghề đầu tư kinh doanh có điều kiện;
+Căn cứ nhu cầu và khả năng của hai bên.
+
+Hôm nay, {{NGAY_KY_CHU}}, tại {{DIA_DIEM}}, sau khi thảo luận và xem xét, chúng tôi gồm:
+
+BÊN A: {{BEN_A}}
+- Địa chỉ: {{DIA_CHI_A}}
+- Mã số thuế: {{MST_A}}
+- Điện thoại: {{DIEN_THOAI_A}}
+- Người đại diện: {{DAI_DIEN_A}} — Chức vụ: {{CHUC_VU_A}}
+
+BÊN B: {{BEN_B}}
+- Địa chỉ: {{DIA_CHI_B}}
+- Mã số thuế: {{MST_B}}
+- Điện thoại: {{DIEN_THOAI_B}}
+- Người đại diện: {{DAI_DIEN_B}} — Chức vụ: {{CHUC_VU_B}}
+- Tài khoản: {{STK_B}} Tại {{NGAN_HANG_B}}
+
+Cùng đồng ý thoả thuận và ký kết hợp đồng bảo vệ với các điều khoản và điều kiện như sau:
+
+ĐIỀU 1: NỘI DUNG HỢP ĐỒNG
+1. Bên A đồng ý thuê và bên B đồng ý cung ứng dịch vụ bảo vệ tại Mục tiêu, địa chỉ: {{TEN_DU_AN}} tại {{DIA_DIEM}}.
+2. Dịch vụ bảo vệ được cung cấp liên tục 24 giờ/ngày, 07 ngày/tuần (bao gồm ngày nghỉ, ngày lễ, Tết) theo phương án bố trí ca trực của Bên B.
+Phương án bố trí các vị trí bảo vệ dự kiến như sau:
+
+| STT | Bảo vệ | Hình thức trực | Nhiệm vụ chính |
+|---|---|---|---|
+| 1 | Trực chốt | 24 giờ/ngày | Kiểm soát người, phương tiện, vật tư, thiết bị ra vào công trường; ghi chép đầy đủ vào sổ theo dõi; giám sát an ninh, trật tự tại khu vực được phân công; phối hợp xử lý các tình huống phát sinh. |
+| 2 | Ca trưởng (Tuần tra cơ động) | 24 giờ/ngày | Điều hành ca trực; tuần tra tại các vị trí có độ rủi ro cao 1 tiếng/1 lần; kiểm tra xe ra vào công trường (chụp ảnh biển số, trên/trong cabin, kiểm soát gầm xe, hàng hóa); kịp thời xử lý hoặc báo cáo Bên A và Bên B khi có vi phạm/sự cố. |
+
+3. Tiêu chuẩn nhân viên bảo vệ: Có lý lịch rõ ràng, sức khỏe tốt, trung thực, được đào tạo nghiệp vụ bảo vệ và PCCC, trang bị đầy đủ đồng phục có phản quang, mũ bảo hộ, giày chống đinh và công cụ hỗ trợ theo quy định.
+4. Trong quá trình thực hiện Hợp đồng, căn cứ nhu cầu thực tế của Dự án, Bên A có quyền đề nghị tăng hoặc giảm số lượng vị trí bảo vệ bằng văn bản hoặc Phụ lục Hợp đồng.
+
+ĐIỀU 2: PHẠM VI DỊCH VỤ
+1. Thực hiện các nhiệm vụ theo phương án bảo vệ Bên B lập và được Bên A chấp thuận.
+2. Kiểm soát toàn bộ khu vực bảo vệ nhằm phòng ngừa sự cố cháy nổ, tổ chức bắt giữ trường hợp tẩu tán tài sản, xử lý kịp thời các tình huống khẩn cấp.
+3. Kiểm tra, phát hiện các hành vi xâm phạm tài sản, sự lạm dụng hoặc phá hoại khu vực bảo vệ.
+
+ĐIỀU 3: THỜI GIAN LÀM VIỆC VÀ BỐ TRÍ LỰC LƯỢNG BẢO VỆ
+3.1. Bên B bố trí đầy đủ quân số theo từng ca trực, không bỏ vị trí; gửi trước danh sách nhân sự (họ tên, năm sinh, CCCD, ảnh, chức danh, SĐT) cho Bên A.
+3.2. Khi Bên A yêu cầu thay đổi nhân viên không đạt yêu cầu, Bên B phải thay thế trong vòng 48 giờ (hoặc 04 giờ nếu bỏ trống vị trí/tình huống khẩn cấp).
+3.3. Bên A đảm bảo các điều kiện làm việc tối thiểu (điện, nước, khu nghỉ ca, nhà vệ sinh, chiếu sáng).
+
+ĐIỀU 4: QUYỀN LỢI CỦA CÁC BÊN
+- Bên A có quyền không chấp nhận nhân viên vi phạm quy định, yêu cầu thay thế trong 48h và yêu cầu Bên B cung cấp hóa đơn, chứng từ hợp pháp.
+- Bên B có quyền kiểm tra, lưu giữ người/phương tiện nghi vấn vi phạm theo quy định pháp luật và báo ngay cho lãnh đạo Bên A, Công an địa phương.
+
+ĐIỀU 5: TRÁCH NHIỆM CỦA CÁC BÊN
+- Bên A chỉ định Chỉ huy trưởng dự án tiếp nhận báo cáo; tạo điều kiện mặt bằng, ánh sáng, nội quy an toàn và thanh toán đúng hạn.
+- Bên B duy trì an ninh trật tự 24/24; trang bị đầy đủ đồng phục, công cụ; kiểm soát 100% người và phương tiện ra vào công trường; chịu trách nhiệm bồi thường thiệt hại do lỗi trực tiếp của nhân viên Bên B.
+
+ĐIỀU 6: TRÁCH NHIỆM CÓ ĐIỀU KIỆN CỦA BÊN B
+Bên B chịu trách nhiệm bồi thường thiệt hại thực tế (có khấu trừ khấu hao) đối với tài sản đã được Bên A bàn giao bằng biên bản khi thiệt hại xảy ra trong phạm vi, thời gian trực và do lỗi trực tiếp của nhân viên Bên B; không chịu trách nhiệm trong trường hợp bất khả kháng hoặc khu vực Bên B không được tiếp cận.
+
+ĐIỀU 7: THỜI HẠN HỢP ĐỒNG
+1. Hợp đồng có hiệu lực {{TIEN_DO}} kể từ ngày ký.
+2. Trường hợp một bên có nhu cầu chấm dứt hợp đồng phải thông báo bằng văn bản trước 15 ngày.
+
+ĐIỀU 8: PHÍ DỊCH VỤ VÀ PHƯƠNG THỨC THANH TOÁN
+1. Bên A đồng ý thanh toán cho Bên B phí dịch vụ trong một tháng dự kiến (2 chốt) như sau:
+
+| STT | Vị trí | Kí hiệu | Số vị trí | Số giờ làm/ngày | Đơn giá (đ/tháng/vị trí) |
+|---|---|---|---|---|---|
+| 1 | Chốt 1 (2 bảo vệ) | A1 | 01-24h/24h | 24 | 23.000.000 |
+| 2 | Chốt 2 (2 bảo vệ) | A2 | 01-24h/24h | 24 | 23.000.000 |
+| Tổng thành tiền (Chưa VAT) | | | 02 vị trí 24h/24h | 48 | 46.000.000 |
+
+Giá trên chưa bao gồm VAT. Tổng giá trị hợp đồng tạm tính: {{GIA_TRI_HD}}.
+2. Thời gian thanh toán: Trong vòng 10 ngày làm việc kể từ ngày Bên A nhận đủ hồ sơ thanh toán hợp lệ (Đề nghị thanh toán, Biên bản xác nhận khối lượng, Hóa đơn GTGT hợp lệ).
+3. Phương thức thanh toán: Chuyển khoản vào tài khoản {{STK_B}} tại {{NGAN_HANG_B}}, người thụ hưởng: {{BEN_B}}.
+
+ĐIỀU 9: CHẤM DỨT HỢP ĐỒNG TRƯỚC THỜI HẠN
+Bên A có quyền đơn phương chấm dứt nếu Bên B thiếu trách nhiệm gây thiệt hại lớn; Bên B có quyền đơn phương chấm dứt nếu Bên A chậm thanh toán quá 01 tháng phí dịch vụ. Trường hợp đơn phương chấm dứt không báo trước 15 ngày phải chịu phạt tương đương 01 tháng thực hiện hợp đồng.
+
+ĐIỀU 10: ĐIỀU KHOẢN CHUNG
+1. Hai bên tuân thủ quy định về bất khả kháng, bảo mật và không chiêu hồi nhân sự của nhau trong thời hạn hợp đồng và 06 tháng sau khi hết hiệu lực.
+2. Mọi tranh chấp được giải quyết bằng thương lượng; nếu không thành sẽ đưa ra Tòa án có thẩm quyền tại Hà Nội giải quyết.
+Hợp đồng này được lập thành 05 bản, Bên A giữ 04 bản, Bên B giữ 01 bản có giá trị pháp lý như nhau./.`,
     },
   ];
 }
@@ -406,6 +499,7 @@ class LibraryContractsManager {
       companyA: def.companyA,
       addressA: def.addressA,
       taxA: def.taxA,
+      phoneA: '',
       repA: def.repA,
       roleA: def.roleA,
       bankAccountA: def.bankAccountA,
@@ -413,6 +507,7 @@ class LibraryContractsManager {
       companyB: '',
       addressB: '',
       taxB: '',
+      phoneB: '',
       repB: '',
       roleB: 'Giám đốc',
       bankAccountB: '',
@@ -445,6 +540,7 @@ class LibraryContractsManager {
       '{{BEN_A}}': draft.companyA || '........................',
       '{{DIA_CHI_A}}': draft.addressA || '........................',
       '{{MST_A}}': draft.taxA || '........................',
+      '{{DIEN_THOAI_A}}': draft.phoneA || '........................',
       '{{DAI_DIEN_A}}': draft.repA || '........................',
       '{{CHUC_VU_A}}': draft.roleA || '........................',
       '{{STK_A}}': draft.bankAccountA || '........................',
@@ -452,6 +548,7 @@ class LibraryContractsManager {
       '{{BEN_B}}': draft.companyB || '........................',
       '{{DIA_CHI_B}}': draft.addressB || '........................',
       '{{MST_B}}': draft.taxB || '........................',
+      '{{DIEN_THOAI_B}}': draft.phoneB || '........................',
       '{{DAI_DIEN_B}}': draft.repB || '........................',
       '{{CHUC_VU_B}}': draft.roleB || '........................',
       '{{STK_B}}': draft.bankAccountB || '........................',
@@ -463,32 +560,89 @@ class LibraryContractsManager {
     return text;
   }
 
-  buildPrintableHtml(draft) {
-    const bodyText = this.mergeTemplate(draft);
-    const linesHtml = bodyText
-      .split(/\r?\n/)
-      .map((line, idx) => {
-        const t = line.trim();
-        if (!t) return '<div style="height:8px;"></div>';
-        if (idx === 0 || /^(HỢP ĐỒNG|PHỤ LỤC HỢP ĐỒNG)/.test(t)) {
-          return `<div style="text-align:center; font-weight:700; font-size:15pt; margin:6px 0 4px;">${escHtml(t)}</div>`;
-        }
-        if (/^Số:/.test(t)) {
-          return `<div style="text-align:center; font-style:italic; margin-bottom:10px;">${escHtml(t)}</div>`;
-        }
-        if (/^(ĐIỀU\s+\d+|BÊN\s+)/.test(t)) {
-          return `<div style="font-weight:700; margin-top:10px; margin-bottom:4px;">${escHtml(t)}</div>`;
-        }
-        return `<div style="text-align:justify; margin-bottom:4px; line-height:1.5;">${escHtml(t)}</div>`;
+  renderMarkdownTable(tableLines) {
+    const parseCells = (row) =>
+      row
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((c) => c.trim());
+
+    const rows = tableLines.map(parseCells);
+    if (rows.length < 2) return '';
+    const isSep = rows[1].every((c) => /^:?-{2,}:?$/.test(c.replace(/\s+/g, '')));
+    const headerRow = rows[0];
+    const bodyRows = isSep ? rows.slice(2) : rows.slice(1);
+
+    const thHtml = headerRow
+      .map((c) => `<th style="border:1px solid #1e293b; padding:6px 8px; background:#f8fafc; font-weight:700; text-align:center; vertical-align:middle;">${escHtml(c)}</th>`)
+      .join('');
+
+    const trHtml = bodyRows
+      .map((r) => {
+        const isSumRow = r.some((c) => /^(tổng|cộng)/i.test(c));
+        const tds = headerRow
+          .map((_, idx) => {
+            const val = r[idx] ?? '';
+            const isShortCenter = val.length <= 16 && (/^\d+([.,]\d+)?$/.test(val) || /^A\d+$/i.test(val) || /^\d{2}-/.test(val));
+            const align = isShortCenter ? 'center' : (isSumRow && idx === 0 ? 'center' : 'left');
+            return `<td style="border:1px solid #1e293b; padding:6px 8px; text-align:${align}; vertical-align:top; ${isSumRow ? 'font-weight:700;' : ''}">${escHtml(val)}</td>`;
+          })
+          .join('');
+        return `<tr>${tds}</tr>`;
       })
       .join('');
 
-    return `
-      <div style="font-family:'Times New Roman', serif; font-size:12pt; color:#0f172a; line-height:1.5;">
-        <div style="text-align:center; font-weight:700; font-size:12pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-        <div style="text-align:center; font-weight:700; font-size:12pt; text-decoration:underline; margin-bottom:14px;">Độc lập - Tự do - Hạnh phúc</div>
-        ${linesHtml}
-        <table style="width:100%; border-collapse:collapse; margin-top:26px;">
+    return `<table style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
+  }
+
+  buildPrintableHtml(draft) {
+    const bodyText = this.mergeTemplate(draft);
+    const hasCustomMotto = /CỘNG HÒA XÃ HỘI|CỘNG HOÀ XÃ HỘI/i.test(bodyText);
+    const hasCustomSign = /ĐẠI DIỆN BÊN A/i.test(bodyText);
+
+    const rawLines = bodyText.split(/\r?\n/);
+    const chunks = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
+      if (line.trim().startsWith('|') && line.trim().includes('|', 1)) {
+        const tblLines = [];
+        while (i < rawLines.length && rawLines[i].trim().startsWith('|')) {
+          tblLines.push(rawLines[i]);
+          i++;
+        }
+        i--;
+        chunks.push(this.renderMarkdownTable(tblLines));
+        continue;
+      }
+
+      const t = line.trim();
+      if (!t) {
+        chunks.push('<div style="height:7px;"></div>');
+      } else if (/^(CỘNG HÒA|CỘNG HOÀ|Độc lập)/i.test(t)) {
+        chunks.push(`<div style="text-align:center; font-weight:700; font-size:12pt;">${escHtml(t)}</div>`);
+      } else if (i === 0 || /^(HỢP ĐỒNG|PHỤ LỤC HỢP ĐỒNG)/.test(t)) {
+        chunks.push(`<div style="text-align:center; font-weight:700; font-size:14.5pt; margin:8px 0 4px;">${escHtml(t)}</div>`);
+      } else if (/^Số:/.test(t)) {
+        chunks.push(`<div style="text-align:center; font-style:italic; font-weight:700; margin-bottom:10px;">${escHtml(t)}</div>`);
+      } else if (/^(ĐIỀU\s+\d+|BÊN\s+)/.test(t)) {
+        chunks.push(`<div style="font-weight:700; margin-top:10px; margin-bottom:4px;">${escHtml(t)}</div>`);
+      } else if (/^Căn cứ\s+/i.test(t)) {
+        chunks.push(`<div style="font-style:italic; text-align:justify; margin-bottom:3px; line-height:1.45;">${escHtml(t)}</div>`);
+      } else {
+        chunks.push(`<div style="text-align:justify; margin-bottom:4px; line-height:1.5;">${escHtml(t)}</div>`);
+      }
+    }
+
+    const mottoHtml = hasCustomMotto
+      ? ''
+      : `<div style="text-align:center; font-weight:700; font-size:12pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+         <div style="text-align:center; font-weight:700; font-size:12pt; text-decoration:underline; margin-bottom:14px;">Độc lập - Tự do - Hạnh phúc</div>`;
+
+    const signHtml = hasCustomSign
+      ? ''
+      : `<table style="width:100%; border-collapse:collapse; margin-top:26px;">
           <tr>
             <td style="width:50%; text-align:center; vertical-align:top;">
               <div style="font-weight:700;">ĐẠI DIỆN BÊN A</div>
@@ -503,7 +657,13 @@ class LibraryContractsManager {
               <div style="font-weight:700;">${escHtml(draft.repB || '')}</div>
             </td>
           </tr>
-        </table>
+        </table>`;
+
+    return `
+      <div style="font-family:'Times New Roman', serif; font-size:12pt; color:#0f172a; line-height:1.5;">
+        ${mottoHtml}
+        ${chunks.join('')}
+        ${signHtml}
       </div>
     `;
   }
@@ -792,8 +952,13 @@ class LibraryContractsManager {
             </div>
 
             <div>
-              <div style="font-size:0.76rem; font-weight:700; margin-bottom:5px; color:var(--text-muted);">
-                Bấm để chèn biến tự động vào nội dung mẫu:
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+                <span style="font-size:0.76rem; font-weight:700; color:var(--text-muted);">
+                  Bấm để chèn biến tự động hoặc bảng kẻ vào nội dung mẫu:
+                </span>
+                <button type="button" id="btn-lib-tpl-insert-table" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem; color:#0284c7; border-color:#7dd3fc;">
+                  <i class="fa-solid fa-table"></i> + Chèn bảng mẫu
+                </button>
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:5px;">
                 ${PLACEHOLDER_VARS.map((v) => `
@@ -1019,6 +1184,19 @@ class LibraryContractsManager {
       });
 
       if (activeTpl) {
+        root.querySelector('#btn-lib-tpl-insert-table')?.addEventListener('click', () => {
+          const ta = root.querySelector('#txt-lib-tpl-body');
+          if (!ta) return;
+          const sampleTable = `\n| STT | Hạng mục / Vị trí | ĐVT | Số lượng | Đơn giá | Thành tiền |\n|---|---|---|---|---|---|\n| 1 | Hạng mục 1 | Bộ | 1 | 0 | 0 |\n| Tổng cộng | | | | | 0 |\n`;
+          const start = ta.selectionStart ?? ta.value.length;
+          const end = ta.selectionEnd ?? ta.value.length;
+          ta.value = ta.value.slice(0, start) + sampleTable + ta.value.slice(end);
+          ta.focus();
+          ta.setSelectionRange(start + sampleTable.length, start + sampleTable.length);
+          activeTpl.body = ta.value;
+          this.saveLocal();
+        });
+
         root.querySelectorAll('.btn-lib-tpl-var').forEach((btn) => {
           btn.addEventListener('click', () => {
             const v = btn.getAttribute('data-var') || '';
