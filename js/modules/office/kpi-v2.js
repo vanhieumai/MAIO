@@ -480,6 +480,162 @@ function parseExcelNumber(val, isPercent = false) {
  * Đọc file KPI thô (.xlsx / .xls) chỉ gồm Mục I, II, III (hoặc cả phiếu mẫu)
  * và trả về { items, issues, nextPlan }
  */
+function parseKpiV2SheetRows(rows) {
+  let section = ''; // 'I' | 'II' | 'III'
+  let colMap = {};
+  const items = [];
+  const issues = [];
+  const nextPlan = [];
+  const meta = { empName: '', empCode: '' };
+
+  for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+    const r = rows[rIdx] || [];
+    const nonEmpty = r.map((c) => String(c ?? '').trim()).filter(Boolean);
+    if (nonEmpty.length === 0) continue;
+    const joined = normStr(nonEmpty.join(' '));
+
+    if (!section && rIdx < 16) {
+      for (let cIdx = 0; cIdx < r.length; cIdx++) {
+        const rawCell = String(r[cIdx] ?? '').trim();
+        if (!rawCell) continue;
+        const cNorm = normStr(rawCell);
+        const nextVal = String(r[cIdx + 1] ?? '').trim();
+        const mName = rawCell.match(/(?:họ\s*và\s*tên|họ\s*tên|cán\s*bộ|nhân\s*viên)\s*:\s*(.+)/i);
+        if (mName && mName[1].trim()) meta.empName = mName[1].trim();
+        else if (!meta.empName && /^(ho va ten|ho ten|can bo)$/.test(cNorm.replace(/:/g, '').trim()) && nextVal) {
+          meta.empName = nextVal;
+        }
+        const mCode = rawCell.match(/(?:mã\s*nv|mã\s*nhân\s*viên)\s*:\s*(.+)/i);
+        if (mCode && mCode[1].trim()) meta.empCode = mCode[1].trim();
+        else if (!meta.empCode && /^(ma nv|ma nhan vien)$/.test(cNorm.replace(/:/g, '').trim()) && nextVal) {
+          meta.empCode = nextVal;
+        }
+      }
+    }
+
+    if (/^i\.\s*cong viec/.test(joined) || joined.includes('i. cong viec, nhiem vu')) {
+      section = 'I';
+      colMap = {};
+      continue;
+    }
+    if (/^ii\.\s*kho khan/.test(joined) || joined.includes('ii. kho khan, vuong mac')) {
+      section = 'II';
+      colMap = {};
+      continue;
+    }
+    if (/^iii\.\s*ke hoach/.test(joined) || joined.includes('iii. ke hoach cong viec')) {
+      section = 'III';
+      colMap = {};
+      continue;
+    }
+    if (joined.includes('phong nhan su') || joined.includes('nguoi lap') || joined.includes('truong ban dau tu')) {
+      break;
+    }
+
+    if (!section && joined.includes('cong viec') && (joined.includes('trong so') || joined.includes('ke hoach'))) {
+      section = 'I';
+    }
+
+    if (section === 'I' && !colMap.detected && joined.includes('cong viec') && (joined.includes('ke hoach') || joined.includes('trong so'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('cong viec') || h.includes('chi tieu')) colMap.title = cIdx;
+        else if (h === 'loai' || h.includes('loai')) colMap.category = cIdx;
+        else if (h.includes('don vi') || h === 'dvt') colMap.unit = cIdx;
+        else if (h.includes('ke hoach')) colMap.plan = cIdx;
+        else if (h.includes('thuc hien')) colMap.actual = cIdx;
+        else if (h.includes('trong so')) colMap.weight = cIdx;
+        else if (h.includes('tre han')) colMap.late = cIdx;
+        else if (h.includes('dinh kem') || h.includes('file')) colMap.attachment = cIdx;
+        else if (h.includes('ghi chu') || h.includes('nguyen nhan')) colMap.note = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    if (section === 'II' && !colMap.detected && (joined.includes('kho khan') || joined.includes('kien nghi'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('kho khan') || h.includes('vuong mac')) colMap.issue = cIdx;
+        else if (h.includes('nguyen nhan')) colMap.cause = cIdx;
+        else if (h.includes('kien nghi') || h.includes('de xuat')) colMap.proposal = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    if (section === 'III' && !colMap.detected && joined.includes('cong viec') && (joined.includes('ke hoach') || joined.includes('trong so'))) {
+      r.forEach((cell, cIdx) => {
+        const h = normStr(cell);
+        if (!h) return;
+        if (h.includes('cong viec') || h.includes('chi tieu')) colMap.title = cIdx;
+        else if (h === 'loai' || h.includes('loai')) colMap.category = cIdx;
+        else if (h.includes('dvt') || h.includes('don vi')) colMap.unit = cIdx;
+        else if (h.includes('ke hoach')) colMap.plan = cIdx;
+        else if (h.includes('trong so')) colMap.weight = cIdx;
+        else if (h.includes('thoi han')) colMap.deadline = cIdx;
+        else if (h.includes('nguoi giao') || h.includes('phoi hop')) colMap.assigner = cIdx;
+        else if (h.includes('ghi chu')) colMap.note = cIdx;
+      });
+      colMap.detected = true;
+      continue;
+    }
+
+    if (joined.startsWith('cong') || joined.includes('cong trong so')) {
+      section = '';
+      colMap = {};
+      continue;
+    }
+
+    if (section === 'I' && colMap.detected) {
+      const title = String(r[colMap.title ?? 1] ?? '').trim();
+      if (!title || normStr(title) === 'cong') continue;
+      const catRaw = String(r[colMap.category] ?? 'Chính').trim();
+      const catNorm = normStr(catRaw);
+      const category = catNorm.includes('phat sinh') ? 'Phát sinh' : (catNorm.includes('phu') ? 'Phụ' : 'Chính');
+      const lateRaw = normStr(r[colMap.late]);
+      items.push({
+        title,
+        category,
+        unit: String(r[colMap.unit] ?? '').trim(),
+        plan: parseExcelNumber(r[colMap.plan]),
+        actual: parseExcelNumber(r[colMap.actual]),
+        weight: parseExcelNumber(r[colMap.weight], true),
+        late: lateRaw === 'co' ? 'Có' : 'Không',
+        attachment: String(r[colMap.attachment] ?? '').trim(),
+        note: String(r[colMap.note] ?? '').trim(),
+      });
+    } else if (section === 'II' && colMap.detected) {
+      const issue = String(r[colMap.issue ?? 1] ?? '').trim();
+      const cause = String(r[colMap.cause ?? 3] ?? '').trim();
+      const proposal = String(r[colMap.proposal ?? 9] ?? '').trim();
+      if (issue || cause || proposal) {
+        issues.push({ issue, cause, proposal });
+      }
+    } else if (section === 'III' && colMap.detected) {
+      const title = String(r[colMap.title ?? 1] ?? '').trim();
+      if (!title || normStr(title).startsWith('cong')) continue;
+      const catRaw = String(r[colMap.category] ?? 'Chính').trim();
+      const catNorm = normStr(catRaw);
+      const category = catNorm.includes('phat sinh') ? 'Phát sinh' : (catNorm.includes('phu') ? 'Phụ' : 'Chính');
+      nextPlan.push({
+        title,
+        category,
+        unit: String(r[colMap.unit] ?? '').trim(),
+        plan: parseExcelNumber(r[colMap.plan]),
+        weight: parseExcelNumber(r[colMap.weight], true),
+        deadline: formatExcelDateVN(r[colMap.deadline]),
+        assigner: String(r[colMap.assigner] ?? '').trim(),
+        note: String(r[colMap.note] ?? '').trim(),
+      });
+    }
+  }
+
+  return { items, issues, nextPlan, meta };
+}
+
 export async function parseRawKpiV2Excel(file) {
   if (!window.XLSX) throw new Error('Thư viện SheetJS (XLSX) chưa sẵn sàng.');
   const buf = await file.arrayBuffer();
@@ -639,6 +795,271 @@ export async function parseRawKpiV2Excel(file) {
   return { items, issues, nextPlan };
 }
 
+/**
+ * Nhập file Excel tổng hợp KPI Mẫu 2027 (nhiều thành viên cùng lúc, định dạng giống file xuất ra)
+ */
+export async function importBulkKpiV2Excel(file, periodObj, targetEmployees) {
+  if (!window.XLSX) throw new Error('Thư viện SheetJS (XLSX) chưa sẵn sàng.');
+  const buf = await file.arrayBuffer();
+  const wb = window.XLSX.read(buf, { type: 'array' });
+
+  // 1. Đọc nhận xét từ sheet TỔNG HỢP BỘ PHẬN (nếu có)
+  const summaryComments = new Map();
+  const sumSheetName = wb.SheetNames.find((n) => normStr(n).includes('tong hop'));
+  if (sumSheetName) {
+    const sumRows = window.XLSX.utils.sheet_to_json(wb.Sheets[sumSheetName], { header: 1, defval: '' });
+    let sumCol = null;
+    for (let rIdx = 0; rIdx < sumRows.length; rIdx++) {
+      const r = sumRows[rIdx] || [];
+      const joined = normStr(r.join(' '));
+      if (!sumCol && joined.includes('ho va ten') && (joined.includes('chuc danh') || joined.includes('diem'))) {
+        sumCol = {};
+        r.forEach((cell, cIdx) => {
+          const h = normStr(cell);
+          if (!h) return;
+          if (h.includes('ho va ten') || h === 'ho ten') sumCol.name = cIdx;
+          else if (h.includes('ma nv')) sumCol.code = cIdx;
+          else if (h.includes('nhan xet')) sumCol.comment = cIdx;
+        });
+        continue;
+      }
+      if (sumCol) {
+        if (joined.startsWith('diem binh quan') || joined.startsWith('tong cong')) break;
+        const nameVal = String(r[sumCol.name ?? 1] ?? '').trim();
+        const codeVal = sumCol.code !== undefined ? String(r[sumCol.code] ?? '').trim() : '';
+        const commentVal = sumCol.comment !== undefined ? String(r[sumCol.comment] ?? '').trim() : '';
+        if (nameVal && commentVal) summaryComments.set(normStr(nameVal), commentVal);
+        if (codeVal && commentVal) summaryComments.set(`CODE:${normStr(codeVal)}`, commentVal);
+      }
+    }
+  }
+
+  // 2. Khớp từng sheet cá nhân với nhân viên trong targetEmployees
+  const matchedIds = new Set();
+  const findMatchingEmployee = (sheetName, meta) => {
+    const cleanSheet = String(sheetName || '').replace(/\s*\(\d+\)\s*$/, '').trim();
+    const sNorm = normStr(cleanSheet);
+    const metaNameNorm = normStr(meta?.empName || '');
+    const metaCodeNorm = normStr(meta?.empCode || '');
+
+    if (metaCodeNorm) {
+      const byCode = targetEmployees.find((e) => !matchedIds.has(e.id) && normStr(e.code || '') === metaCodeNorm);
+      if (byCode) return byCode;
+    }
+    if (metaNameNorm) {
+      const byMetaName = targetEmployees.find((e) => !matchedIds.has(e.id) && normStr(e.name || '') === metaNameNorm);
+      if (byMetaName) return byMetaName;
+    }
+    const byExactSheet = targetEmployees.find((e) => !matchedIds.has(e.id) && normStr(e.name || '') === sNorm);
+    if (byExactSheet) return byExactSheet;
+
+    const byPrefix = targetEmployees.find((e) => {
+      if (matchedIds.has(e.id)) return false;
+      const eNorm = normStr(e.name || '');
+      return eNorm && sNorm.length >= 10 && (eNorm.startsWith(sNorm) || sNorm.startsWith(eNorm));
+    });
+    return byPrefix || null;
+  };
+
+  const importedRows = [];
+  const unmatchedSheets = [];
+  const emptySheets = [];
+
+  for (const sName of wb.SheetNames) {
+    const sNorm = normStr(sName);
+    if (sNorm.includes('tong hop') || sNorm.includes('huong dan') || sNorm.includes('thu vien')) {
+      continue;
+    }
+    const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '' });
+    const parsed = parseKpiV2SheetRows(rows);
+    const hasData = parsed.items.length > 0 || parsed.issues.length > 0 || parsed.nextPlan.length > 0;
+    const emp = findMatchingEmployee(sName, parsed.meta);
+
+    if (!emp) {
+      if (hasData) unmatchedSheets.push(sName);
+      continue;
+    }
+    if (!hasData) {
+      emptySheets.push({ sheetName: sName, empName: emp.name });
+      continue;
+    }
+
+    matchedIds.add(emp.id);
+    const form = periodObj.personalForms[emp.id];
+    if (parsed.items.length > 0) form.items = parsed.items;
+    if (parsed.issues.length > 0) form.issues = parsed.issues;
+    if (parsed.nextPlan.length > 0) form.nextPlan = parsed.nextPlan;
+    form.submitted = true;
+
+    const mgrComment =
+      (emp.code ? summaryComments.get(`CODE:${normStr(emp.code)}`) : '') ||
+      summaryComments.get(normStr(emp.name)) ||
+      '';
+    if (mgrComment) form.managerComment = mgrComment;
+
+    const st = computeKpiV2FormStats(form);
+    const hasZeroWeight = [...(form.items || []), ...(form.nextPlan || [])].some((x) => (Number(x.weight) || 0) <= 0);
+    importedRows.push({
+      empId: emp.id,
+      empName: emp.name,
+      role: emp.role || '',
+      sheetName: sName,
+      itemsCount: parsed.items.length,
+      issuesCount: parsed.issues.length,
+      nextPlanCount: parsed.nextPlan.length,
+      totalWeight: st.totalWeight,
+      lateCount: st.lateCount,
+      score: st.officialScore,
+      rank: st.rank,
+      hasZeroWeight,
+    });
+  }
+
+  const missingEmployees = targetEmployees
+    .filter((e) => !matchedIds.has(e.id))
+    .map((e) => ({ empId: e.id, empName: e.name, role: e.role || '' }));
+
+  return {
+    fileName: file.name,
+    totalEmployees: targetEmployees.length,
+    importedRows,
+    unmatchedSheets,
+    emptySheets,
+    missingEmployees,
+  };
+}
+
+/**
+ * Hiển thị Modal bảng thống kê chi tiết sau khi nhập file Excel tổng hợp KPI Mẫu 2027
+ */
+function openKpiV2ImportSummaryModal(result) {
+  document.getElementById('modal-kpiv2-import-summary')?.remove();
+
+  const rows = result.importedRows || [];
+  const totalImp = rows.length;
+  const totalTasksI = rows.reduce((s, r) => s + r.itemsCount, 0);
+  const totalTasksIII = rows.reduce((s, r) => s + r.nextPlanCount, 0);
+  const totalLate = rows.reduce((s, r) => s + r.lateCount, 0);
+  const avgScore = totalImp > 0 ? Math.round((rows.reduce((s, r) => s + r.score, 0) / totalImp) * 10) / 10 : 0;
+  const avgRank = totalImp > 0 ? getRankFromScore(avgScore) : '—';
+  const warnCount = rows.filter((r) => r.hasZeroWeight || Math.abs(r.totalWeight - 100) > 0.5).length;
+
+  const modal = document.createElement('div');
+  modal.id = 'modal-kpiv2-import-summary';
+  modal.className = 'modal-overlay';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;';
+
+  modal.innerHTML = `
+    <div class="office-card" style="width:min(980px, 100%); max-height:90vh; display:flex; flex-direction:column; padding:0; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--border-color); background:var(--bg-card-subtle);">
+        <div>
+          <div style="font-weight:800; font-size:1rem; color:var(--text-main);">
+            <i class="fa-solid fa-chart-column" style="color:#059669;"></i> Thống kê kết quả nhập Excel KPI tổng hợp
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">
+            Tệp: <strong>${escapeHtml(result.fileName)}</strong>
+          </div>
+        </div>
+        <button type="button" id="btn-close-kpiv2-import-modal" class="button button-outline button-sm">
+          <i class="fa-solid fa-xmark"></i> Đóng
+        </button>
+      </div>
+
+      <div style="padding:16px 18px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+          <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
+            <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Đã cập nhật</div>
+            <div style="font-size:1.15rem; font-weight:800; color:#059669; margin-top:2px;">
+              ${totalImp} / ${result.totalEmployees} <span style="font-size:0.8rem; font-weight:600;">thành viên</span>
+            </div>
+          </div>
+          <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
+            <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Điểm BQ nhóm đã nhập</div>
+            <div style="font-size:1.15rem; font-weight:800; color:#2563eb; margin-top:2px;">
+              ${avgScore.toFixed(1)} <span class="badge badge-info" style="font-size:0.75rem;">${escapeHtml(avgRank)}</span>
+            </div>
+          </div>
+          <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
+            <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Tổng việc đã nạp</div>
+            <div style="font-size:1.15rem; font-weight:800; color:var(--text-main); margin-top:2px;">
+              ${totalTasksI} <span style="font-size:0.76rem; font-weight:500; color:var(--text-muted);">Mục I</span> • ${totalTasksIII} <span style="font-size:0.76rem; font-weight:500; color:var(--text-muted);">Mục III</span>
+            </div>
+          </div>
+          <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
+            <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Trễ hạn / Cảnh báo TS</div>
+            <div style="font-size:1.15rem; font-weight:800; color:${totalLate > 0 || warnCount > 0 ? '#dc2626' : '#059669'}; margin-top:2px;">
+              ${totalLate} trễ hạn • ${warnCount} cảnh báo
+            </div>
+          </div>
+        </div>
+
+        <div class="att-table-wrap">
+          <table class="kpi-table">
+            <thead>
+              <tr>
+                <th style="width:42px; text-align:center;">STT</th>
+                <th>Họ và tên</th>
+                <th>Sheet nguồn</th>
+                <th style="text-align:center;">Mục I</th>
+                <th style="text-align:center;">Tổng TS</th>
+                <th style="text-align:center;">Mục II</th>
+                <th style="text-align:center;">Mục III</th>
+                <th style="text-align:center;">Điểm CT</th>
+                <th style="text-align:center;">Xếp loại</th>
+                <th style="text-align:center;">Trễ hạn</th>
+                <th>Kiểm tra</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.length === 0
+                ? `<tr><td colspan="11" style="text-align:center; padding:20px; color:var(--text-muted);">Không có thành viên nào được nạp dữ liệu từ file Excel.</td></tr>`
+                : rows.map((r, idx) => {
+                    const weightBad = Math.abs(r.totalWeight - 100) > 0.5;
+                    const notes = [];
+                    if (weightBad) notes.push(`Tổng TS ${r.totalWeight}% ≠ 100%`);
+                    if (r.hasZeroWeight) notes.push('Có việc TS = 0%');
+                    const statusHtml = notes.length > 0
+                      ? `<span style="color:#d97706; font-weight:600; font-size:0.76rem;"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(notes.join('; '))}</span>`
+                      : `<span style="color:#059669; font-weight:600; font-size:0.76rem;"><i class="fa-solid fa-circle-check"></i> Hợp lệ</span>`;
+                    return `
+                      <tr>
+                        <td style="text-align:center;">${idx + 1}</td>
+                        <td><strong>${escapeHtml(r.empName)}</strong></td>
+                        <td style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(r.sheetName)}</td>
+                        <td style="text-align:center;">${r.itemsCount}</td>
+                        <td style="text-align:center; font-weight:700; color:${weightBad ? '#d97706' : '#059669'};">${r.totalWeight}%</td>
+                        <td style="text-align:center;">${r.issuesCount}</td>
+                        <td style="text-align:center;">${r.nextPlanCount}</td>
+                        <td style="text-align:center; font-weight:800; color:#2563eb;">${r.score.toFixed(1)}</td>
+                        <td style="text-align:center;"><span class="badge ${r.rank === 'AA' || r.rank === 'A' ? 'badge-info' : (r.rank === 'B' ? 'badge-warning' : 'badge-danger')}">${escapeHtml(r.rank)}</span></td>
+                        <td style="text-align:center; font-weight:700; color:${r.lateCount > 0 ? '#dc2626' : 'var(--text-muted)'};">${r.lateCount}</td>
+                        <td>${statusHtml}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        ${(result.missingEmployees?.length > 0 || result.unmatchedSheets?.length > 0 || result.emptySheets?.length > 0) ? `
+          <div style="padding:10px 12px; border-radius:8px; border:1px solid #fde68a; background:#fffbeb; color:#92400e; font-size:0.78rem; display:flex; flex-direction:column; gap:4px;">
+            ${result.missingEmployees?.length > 0 ? `<div><strong>Chưa có dữ liệu trong file (${result.missingEmployees.length} người):</strong> ${escapeHtml(result.missingEmployees.map((e) => e.empName).join(', '))}</div>` : ''}
+            ${result.emptySheets?.length > 0 ? `<div><strong>Sheet khớp tên nhưng không có việc Mục I/II/III (${result.emptySheets.length}):</strong> ${escapeHtml(result.emptySheets.map((s) => s.sheetName).join(', '))}</div>` : ''}
+            ${result.unmatchedSheets?.length > 0 ? `<div><strong>Sheet không khớp nhân sự trong kỳ (${result.unmatchedSheets.length}):</strong> ${escapeHtml(result.unmatchedSheets.join(', '))}</div>` : ''}
+          </div>
+        ` : ''}
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+  const close = () => modal.remove();
+  modal.querySelector('#btn-close-kpiv2-import-modal')?.addEventListener('click', close);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+}
+
 export function renderKpiV2Tab(mgr, container) {
   if (!mgr.data.kpiV2) mgr.data.kpiV2 = { monthPeriods: {}, weekPeriods: {} };
   if (!mgr.data.kpiV2.monthPeriods) mgr.data.kpiV2.monthPeriods = {};
@@ -788,6 +1209,10 @@ export function renderKpiV2Tab(mgr, container) {
             : `<button type="button" id="btn-kpiv2-save-period" class="button button-primary button-sm">
                 <i class="fa-solid fa-floppy-disk"></i> ${isSaved ? 'Lưu &amp; Khóa' : 'Lưu kỳ KPI'}
               </button>`}
+          <input type="file" id="inp-kpiv2-bulk-excel" accept=".xlsx,.xlsm,.xls" style="display: none;">
+          <button type="button" id="btn-kpiv2-import-excel" class="button button-outline button-sm" style="color:#0284c7; border-color:#7dd3fc;" title="Nhập file Excel tổng hợp nhiều thành viên (cùng định dạng file xuất ra)">
+            <i class="fa-solid fa-file-import"></i> Nhập file Excel
+          </button>
           <button type="button" id="btn-kpiv2-export-excel" class="button button-sm" style="background:#059669; color:#fff;">
             <i class="fa-solid fa-file-excel"></i> Xuất file Excel
           </button>
@@ -1494,6 +1919,35 @@ export function renderKpiV2Tab(mgr, container) {
       bindRowDragSort('#kpiv2-sec3-tbody', activeForm.nextPlan);
     }
   }
+
+  const bulkInput = container.querySelector('#inp-kpiv2-bulk-excel');
+  container.querySelector('#btn-kpiv2-import-excel')?.addEventListener('click', () => {
+    if (isLocked) {
+      mgr.showToast('Kỳ KPI đang khóa. Vui lòng bấm "Chỉnh sửa" trước khi nhập file Excel.', 'warning');
+      return;
+    }
+    bulkInput?.click();
+  });
+  bulkInput?.addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const result = await importBulkKpiV2Excel(f, periodObj, targetEmployees);
+      if (result.importedRows.length === 0) {
+        mgr.showToast('Không nạp được dữ liệu thành viên nào từ file Excel.', 'warning');
+        openKpiV2ImportSummaryModal(result);
+        return;
+      }
+      mgr.saveLocal();
+      mgr.showToast(`Đã nhập KPI cho ${result.importedRows.length}/${result.totalEmployees} thành viên!`, 'success');
+      rerender();
+      openKpiV2ImportSummaryModal(result);
+    } catch (err) {
+      mgr.showToast(`Lỗi nhập file Excel tổng hợp: ${err.message}`, 'error');
+    } finally {
+      e.target.value = '';
+    }
+  });
 
   container.querySelector('#btn-kpiv2-export-excel')?.addEventListener('click', () => {
     exportKpiV2Excel(mgr, periodObj, targetEmployees);
