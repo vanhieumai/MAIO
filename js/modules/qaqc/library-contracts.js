@@ -597,12 +597,12 @@ class LibraryContractsManager {
     return `<table style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
   }
 
-  buildPrintableHtml(draft) {
-    const bodyText = this.mergeTemplate(draft);
-    const hasCustomMotto = /CỘNG HÒA XÃ HỘI|CỘNG HOÀ XÃ HỘI/i.test(bodyText);
-    const hasCustomSign = /ĐẠI DIỆN BÊN A/i.test(bodyText);
+  isHtmlContent(str) {
+    return /<(p|div|table|tr|td|th|ul|ol|li|b|strong|i|em|u|h[1-6]|br|span)\b/i.test(String(str || ''));
+  }
 
-    const rawLines = bodyText.split(/\r?\n/);
+  plainTextToHtmlBody(text) {
+    const rawLines = String(text || '').split(/\r?\n/);
     const chunks = [];
     for (let i = 0; i < rawLines.length; i++) {
       const line = rawLines[i];
@@ -616,24 +616,229 @@ class LibraryContractsManager {
         chunks.push(this.renderMarkdownTable(tblLines));
         continue;
       }
-
       const t = line.trim();
       if (!t) {
-        chunks.push('<div style="height:7px;"></div>');
+        chunks.push('<div><br></div>');
       } else if (/^(CỘNG HÒA|CỘNG HOÀ|Độc lập)/i.test(t)) {
-        chunks.push(`<div style="text-align:center; font-weight:700; font-size:12pt;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="text-align:center; font-weight:bold;">${escHtml(t)}</div>`);
       } else if (i === 0 || /^(HỢP ĐỒNG|PHỤ LỤC HỢP ĐỒNG)/.test(t)) {
-        chunks.push(`<div style="text-align:center; font-weight:700; font-size:14.5pt; margin:8px 0 4px;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="text-align:center; font-weight:bold; font-size:14pt; margin:8px 0 4px;">${escHtml(t)}</div>`);
       } else if (/^Số:/.test(t)) {
-        chunks.push(`<div style="text-align:center; font-style:italic; font-weight:700; margin-bottom:10px;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="text-align:center; font-style:italic; font-weight:bold; margin-bottom:10px;">${escHtml(t)}</div>`);
       } else if (/^(ĐIỀU\s+\d+|BÊN\s+)/.test(t)) {
-        chunks.push(`<div style="font-weight:700; margin-top:10px; margin-bottom:4px;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="font-weight:bold; margin-top:10px; margin-bottom:4px;">${escHtml(t)}</div>`);
       } else if (/^Căn cứ\s+/i.test(t)) {
-        chunks.push(`<div style="font-style:italic; text-align:justify; margin-bottom:3px; line-height:1.45;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="font-style:italic; text-align:justify; margin-bottom:3px;">${escHtml(t)}</div>`);
       } else {
-        chunks.push(`<div style="text-align:justify; margin-bottom:4px; line-height:1.5;">${escHtml(t)}</div>`);
+        chunks.push(`<div style="text-align:justify; margin-bottom:4px;">${escHtml(t)}</div>`);
       }
     }
+    return chunks.join('');
+  }
+
+  toEditorHtml(rawBody) {
+    const s = String(rawBody || '');
+    if (!s.trim()) return '<div><br></div>';
+    return this.isHtmlContent(s) ? s : this.plainTextToHtmlBody(s);
+  }
+
+  renderRichToolbarHtml(scopeId) {
+    const btnCls = 'button button-outline button-sm rtf-cmd-btn';
+    const btnSty = 'padding:3px 7px; font-size:0.76rem; min-width:28px; height:28px;';
+    return `
+      <div class="rtf-toolbar" data-rtf-scope="${escHtml(scopeId)}" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:6px 8px; background:var(--bg-card-subtle); border:1px solid var(--border); border-bottom:none; border-radius:8px 8px 0 0;">
+        <select class="form-control rtf-font-size" data-rtf-scope="${escHtml(scopeId)}" title="Cỡ chữ" style="width:auto; height:28px; padding:2px 6px; font-size:0.76rem;">
+          <option value="2">10pt</option>
+          <option value="3" selected>12pt</option>
+          <option value="4">14pt</option>
+          <option value="5">18pt</option>
+          <option value="6">24pt</option>
+        </select>
+        <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
+        <button type="button" class="${btnCls}" data-cmd="bold" title="In đậm (Ctrl+B)" style="${btnSty}"><b>B</b></button>
+        <button type="button" class="${btnCls}" data-cmd="italic" title="In nghiêng (Ctrl+I)" style="${btnSty}"><i>I</i></button>
+        <button type="button" class="${btnCls}" data-cmd="underline" title="Gạch chân (Ctrl+U)" style="${btnSty}"><u>U</u></button>
+        <input type="color" class="rtf-fore-color" data-rtf-scope="${escHtml(scopeId)}" value="#0f172a" title="Màu chữ" style="width:28px; height:28px; padding:1px; border:1px solid var(--border); border-radius:5px; cursor:pointer; background:transparent;">
+        <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
+        <button type="button" class="${btnCls}" data-cmd="justifyLeft" title="Căn trái" style="${btnSty}"><i class="fa-solid fa-align-left"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="justifyCenter" title="Căn giữa" style="${btnSty}"><i class="fa-solid fa-align-center"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="justifyRight" title="Căn phải" style="${btnSty}"><i class="fa-solid fa-align-right"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="justifyFull" title="Căn đều hai bên" style="${btnSty}"><i class="fa-solid fa-align-justify"></i></button>
+        <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
+        <button type="button" class="${btnCls}" data-cmd="insertUnorderedList" title="Danh sách gạch đầu dòng" style="${btnSty}"><i class="fa-solid fa-list-ul"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="insertOrderedList" title="Danh sách đánh số" style="${btnSty}"><i class="fa-solid fa-list-ol"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="outdent" title="Giảm thụt lề" style="${btnSty}"><i class="fa-solid fa-outdent"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="indent" title="Tăng thụt lề" style="${btnSty}"><i class="fa-solid fa-indent"></i></button>
+        <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
+        <button type="button" class="button button-outline button-sm rtf-insert-table" data-rtf-scope="${escHtml(scopeId)}" title="Chèn bảng mới" style="padding:3px 8px; height:28px; font-size:0.75rem; color:#0284c7; border-color:#7dd3fc;"><i class="fa-solid fa-table"></i> + Bảng</button>
+        <button type="button" class="button button-outline button-sm rtf-add-row" data-rtf-scope="${escHtml(scopeId)}" title="Thêm dòng vào bảng đang chọn" style="padding:3px 7px; height:28px; font-size:0.73rem;">+ Dòng</button>
+        <button type="button" class="button button-outline button-sm rtf-add-col" data-rtf-scope="${escHtml(scopeId)}" title="Thêm cột vào bảng đang chọn" style="padding:3px 7px; height:28px; font-size:0.73rem;">+ Cột</button>
+        <button type="button" class="button button-outline button-sm rtf-del-row" data-rtf-scope="${escHtml(scopeId)}" title="Xóa dòng đang chọn trong bảng" style="padding:3px 7px; height:28px; font-size:0.73rem; color:#dc2626;">- Dòng</button>
+        <span style="width:1px; height:18px; background:var(--border); margin:0 2px;"></span>
+        <button type="button" class="${btnCls}" data-cmd="undo" title="Hoàn tác" style="${btnSty}"><i class="fa-solid fa-rotate-left"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="redo" title="Làm lại" style="${btnSty}"><i class="fa-solid fa-rotate-right"></i></button>
+        <button type="button" class="${btnCls}" data-cmd="removeFormat" title="Xóa định dạng chữ" style="${btnSty}"><i class="fa-solid fa-eraser"></i></button>
+      </div>
+    `;
+  }
+
+  bindRichEditor(root, scopeId, editorEl, onHtmlChange) {
+    if (!editorEl) return;
+    let savedRange = null;
+    const saveSelection = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const rng = sel.getRangeAt(0);
+        if (editorEl.contains(rng.commonAncestorContainer)) {
+          savedRange = rng.cloneRange();
+        }
+      }
+    };
+    const restoreSelection = () => {
+      editorEl.focus();
+      if (savedRange) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+      }
+    };
+    const insertHtml = (html) => {
+      restoreSelection();
+      document.execCommand('insertHTML', false, html);
+      saveSelection();
+      onHtmlChange(editorEl.innerHTML);
+    };
+
+    editorEl.addEventListener('keyup', saveSelection);
+    editorEl.addEventListener('mouseup', saveSelection);
+    editorEl.addEventListener('blur', saveSelection);
+    editorEl.addEventListener('input', () => {
+      saveSelection();
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    const toolbar = root.querySelector(`.rtf-toolbar[data-rtf-scope="${scopeId}"]`);
+    if (!toolbar) return;
+
+    toolbar.querySelectorAll('.rtf-cmd-btn').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        restoreSelection();
+        const cmd = btn.getAttribute('data-cmd');
+        if (cmd) document.execCommand(cmd, false, null);
+        saveSelection();
+        onHtmlChange(editorEl.innerHTML);
+      });
+    });
+
+    toolbar.querySelector('.rtf-font-size')?.addEventListener('change', (e) => {
+      restoreSelection();
+      document.execCommand('fontSize', false, e.target.value);
+      saveSelection();
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    toolbar.querySelector('.rtf-fore-color')?.addEventListener('input', (e) => {
+      restoreSelection();
+      document.execCommand('foreColor', false, e.target.value);
+      saveSelection();
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    toolbar.querySelector('.rtf-insert-table')?.addEventListener('mousedown', (e) => e.preventDefault());
+    toolbar.querySelector('.rtf-insert-table')?.addEventListener('click', () => {
+      const dim = prompt('Nhập kích thước bảng (Số dòng x Số cột), ví dụ: 4x5', '4x5');
+      if (!dim) return;
+      const m = dim.trim().match(/^(\d+)\s*[xX*×,]\s*(\d+)$/);
+      const rows = Math.min(30, Math.max(1, m ? Number(m[1]) : 4));
+      const cols = Math.min(12, Math.max(1, m ? Number(m[2]) : 5));
+      let thead = '<tr>';
+      for (let c = 1; c <= cols; c++) {
+        thead += `<th style="border:1px solid #1e293b; padding:6px 8px; background:#f8fafc; font-weight:700; text-align:center;">Cột ${c}</th>`;
+      }
+      thead += '</tr>';
+      let tbody = '';
+      for (let r = 1; r < rows; r++) {
+        tbody += '<tr>';
+        for (let c = 1; c <= cols; c++) {
+          tbody += `<td style="border:1px solid #1e293b; padding:6px 8px;">&nbsp;</td>`;
+        }
+        tbody += '</tr>';
+      }
+      insertHtml(`<table style="width:100%; border-collapse:collapse; margin:10px 0; font-size:11pt;"><thead>${thead}</thead><tbody>${tbody}</tbody></table><div><br></div>`);
+    });
+
+    const getCurrentTableCell = () => {
+      const sel = window.getSelection();
+      let node = sel?.anchorNode || savedRange?.startContainer;
+      while (node && node !== editorEl) {
+        if (node.nodeName === 'TD' || node.nodeName === 'TH') return node;
+        node = node.parentNode;
+      }
+      return null;
+    };
+
+    toolbar.querySelector('.rtf-add-row')?.addEventListener('mousedown', (e) => e.preventDefault());
+    toolbar.querySelector('.rtf-add-row')?.addEventListener('click', () => {
+      const cell = getCurrentTableCell();
+      const tr = cell?.closest('tr');
+      const table = tr?.closest('table');
+      if (!tr || !table) {
+        showToast('Hãy đặt con trỏ vào trong một ô của bảng trước.', 'warning');
+        return;
+      }
+      const newTr = document.createElement('tr');
+      for (let i = 0; i < tr.cells.length; i++) {
+        const td = document.createElement('td');
+        td.style.cssText = 'border:1px solid #1e293b; padding:6px 8px;';
+        td.innerHTML = '&nbsp;';
+        newTr.appendChild(td);
+      }
+      tr.parentNode.insertBefore(newTr, tr.nextSibling);
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    toolbar.querySelector('.rtf-add-col')?.addEventListener('mousedown', (e) => e.preventDefault());
+    toolbar.querySelector('.rtf-add-col')?.addEventListener('click', () => {
+      const cell = getCurrentTableCell();
+      const table = cell?.closest('table');
+      if (!table) {
+        showToast('Hãy đặt con trỏ vào trong một ô của bảng trước.', 'warning');
+        return;
+      }
+      Array.from(table.rows).forEach((row, rIdx) => {
+        const el = document.createElement(rIdx === 0 && row.cells[0]?.nodeName === 'TH' ? 'th' : 'td');
+        el.style.cssText = rIdx === 0 && el.nodeName === 'TH'
+          ? 'border:1px solid #1e293b; padding:6px 8px; background:#f8fafc; font-weight:700; text-align:center;'
+          : 'border:1px solid #1e293b; padding:6px 8px;';
+        el.innerHTML = el.nodeName === 'TH' ? 'Cột mới' : '&nbsp;';
+        row.appendChild(el);
+      });
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    toolbar.querySelector('.rtf-del-row')?.addEventListener('mousedown', (e) => e.preventDefault());
+    toolbar.querySelector('.rtf-del-row')?.addEventListener('click', () => {
+      const cell = getCurrentTableCell();
+      const tr = cell?.closest('tr');
+      const table = tr?.closest('table');
+      if (!tr || !table) {
+        showToast('Hãy đặt con trỏ vào dòng cần xóa trong bảng.', 'warning');
+        return;
+      }
+      if (table.rows.length <= 1) table.remove();
+      else tr.remove();
+      onHtmlChange(editorEl.innerHTML);
+    });
+
+    return { insertHtml };
+  }
+
+  buildPrintableHtml(draft) {
+    const bodyText = this.mergeTemplate(draft);
+    const hasCustomMotto = /CỘNG HÒA XÃ HỘI|CỘNG HOÀ XÃ HỘI/i.test(bodyText);
+    const hasCustomSign = /ĐẠI DIỆN BÊN A/i.test(bodyText);
+    const bodyHtml = this.isHtmlContent(bodyText) ? bodyText : this.plainTextToHtmlBody(bodyText);
 
     const mottoHtml = hasCustomMotto
       ? ''
@@ -644,13 +849,13 @@ class LibraryContractsManager {
       ? ''
       : `<table style="width:100%; border-collapse:collapse; margin-top:26px;">
           <tr>
-            <td style="width:50%; text-align:center; vertical-align:top;">
+            <td style="width:50%; text-align:center; vertical-align:top; border:none;">
               <div style="font-weight:700;">ĐẠI DIỆN BÊN A</div>
               <div style="font-style:italic; font-size:10.5pt; color:#475569;">(Ký, ghi rõ họ tên và đóng dấu)</div>
               <div style="height:64px;"></div>
               <div style="font-weight:700;">${escHtml(draft.repA || '')}</div>
             </td>
-            <td style="width:50%; text-align:center; vertical-align:top;">
+            <td style="width:50%; text-align:center; vertical-align:top; border:none;">
               <div style="font-weight:700;">ĐẠI DIỆN BÊN B</div>
               <div style="font-style:italic; font-size:10.5pt; color:#475569;">(Ký, ghi rõ họ tên và đóng dấu)</div>
               <div style="height:64px;"></div>
@@ -661,8 +866,13 @@ class LibraryContractsManager {
 
     return `
       <div style="font-family:'Times New Roman', serif; font-size:12pt; color:#0f172a; line-height:1.5;">
+        <style>
+          .lib-doc-body table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+          .lib-doc-body th, .lib-doc-body td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
+          .lib-doc-body th { background: #f8fafc; font-weight: 700; text-align: center; }
+        </style>
         ${mottoHtml}
-        ${chunks.join('')}
+        <div class="lib-doc-body">${bodyHtml}</div>
         ${signHtml}
       </div>
     `;
@@ -893,7 +1103,8 @@ class LibraryContractsManager {
 
               ${this.previewMode === 'preview'
                 ? `<div id="lib-ctr-preview-pane" style="padding:22px 28px; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; max-height:600px; overflow-y:auto;">${this.buildPrintableHtml(activeDraft)}</div>`
-                : `<textarea id="txt-lib-ctr-custom-body" class="form-control" rows="18" style="font-family:'Times New Roman', serif; font-size:0.95rem; line-height:1.55;">${escHtml(this.mergeTemplate(activeDraft))}</textarea>`}
+                : `${this.renderRichToolbarHtml('draft')}
+                   <div id="editor-lib-ctr-body" contenteditable="true" class="lib-doc-body" style="min-height:420px; max-height:600px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(this.mergeTemplate(activeDraft))}</div>`}
             </div>
           </div>
         ` : ''}
@@ -952,13 +1163,8 @@ class LibraryContractsManager {
             </div>
 
             <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
-                <span style="font-size:0.76rem; font-weight:700; color:var(--text-muted);">
-                  Bấm để chèn biến tự động hoặc bảng kẻ vào nội dung mẫu:
-                </span>
-                <button type="button" id="btn-lib-tpl-insert-table" class="button button-outline button-sm" style="padding:2px 9px; font-size:0.74rem; color:#0284c7; border-color:#7dd3fc;">
-                  <i class="fa-solid fa-table"></i> + Chèn bảng mẫu
-                </button>
+              <div style="font-size:0.76rem; font-weight:700; color:var(--text-muted); margin-bottom:5px;">
+                Bấm để chèn biến tự động vào vị trí con trỏ (có thể dán trực tiếp từ Word để giữ nguyên bảng và định dạng):
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:5px;">
                 ${PLACEHOLDER_VARS.map((v) => `
@@ -971,7 +1177,8 @@ class LibraryContractsManager {
 
             <div>
               <label class="form-label" style="font-size:0.76rem; font-weight:700;">Nội dung mẫu</label>
-              <textarea id="txt-lib-tpl-body" class="form-control" rows="18" style="font-family:'Times New Roman', serif; font-size:0.95rem; line-height:1.55;">${escHtml(activeTpl.body)}</textarea>
+              ${this.renderRichToolbarHtml('tpl')}
+              <div id="editor-lib-tpl-body" contenteditable="true" class="lib-doc-body" style="min-height:440px; max-height:640px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(activeTpl.body)}</div>
             </div>
           </div>
         ` : ''}
@@ -1110,11 +1317,14 @@ class LibraryContractsManager {
           });
         });
 
-        root.querySelector('#txt-lib-ctr-custom-body')?.addEventListener('input', (e) => {
-          activeDraft.customBody = e.target.value;
-          activeDraft.updatedAt = new Date().toISOString();
-          this.saveLocal();
-        });
+        if (this.previewMode === 'edit') {
+          const draftEditor = root.querySelector('#editor-lib-ctr-body');
+          this.bindRichEditor(root, 'draft', draftEditor, (html) => {
+            activeDraft.customBody = html;
+            activeDraft.updatedAt = new Date().toISOString();
+            this.saveLocal();
+          });
+        }
 
         root.querySelector('#btn-lib-ctr-reset-body')?.addEventListener('click', () => {
           activeDraft.customBody = '';
@@ -1184,38 +1394,24 @@ class LibraryContractsManager {
       });
 
       if (activeTpl) {
-        root.querySelector('#btn-lib-tpl-insert-table')?.addEventListener('click', () => {
-          const ta = root.querySelector('#txt-lib-tpl-body');
-          if (!ta) return;
-          const sampleTable = `\n| STT | Hạng mục / Vị trí | ĐVT | Số lượng | Đơn giá | Thành tiền |\n|---|---|---|---|---|---|\n| 1 | Hạng mục 1 | Bộ | 1 | 0 | 0 |\n| Tổng cộng | | | | | 0 |\n`;
-          const start = ta.selectionStart ?? ta.value.length;
-          const end = ta.selectionEnd ?? ta.value.length;
-          ta.value = ta.value.slice(0, start) + sampleTable + ta.value.slice(end);
-          ta.focus();
-          ta.setSelectionRange(start + sampleTable.length, start + sampleTable.length);
-          activeTpl.body = ta.value;
+        const tplEditor = root.querySelector('#editor-lib-tpl-body');
+        const rtfApi = this.bindRichEditor(root, 'tpl', tplEditor, (html) => {
+          activeTpl.body = html;
           this.saveLocal();
         });
 
         root.querySelectorAll('.btn-lib-tpl-var').forEach((btn) => {
+          btn.addEventListener('mousedown', (e) => e.preventDefault());
           btn.addEventListener('click', () => {
             const v = btn.getAttribute('data-var') || '';
-            const ta = root.querySelector('#txt-lib-tpl-body');
-            if (!ta) return;
-            const start = ta.selectionStart ?? ta.value.length;
-            const end = ta.selectionEnd ?? ta.value.length;
-            ta.value = ta.value.slice(0, start) + v + ta.value.slice(end);
-            ta.focus();
-            ta.setSelectionRange(start + v.length, start + v.length);
-            activeTpl.body = ta.value;
-            this.saveLocal();
+            if (rtfApi && v) rtfApi.insertHtml(escHtml(v));
           });
         });
 
         root.querySelector('#btn-lib-tpl-save')?.addEventListener('click', async () => {
           activeTpl.name = root.querySelector('#inp-lib-tpl-name')?.value.trim() || activeTpl.name;
           activeTpl.category = root.querySelector('#inp-lib-tpl-cat')?.value.trim() || 'Chung';
-          activeTpl.body = root.querySelector('#txt-lib-tpl-body')?.value || '';
+          activeTpl.body = tplEditor ? tplEditor.innerHTML : activeTpl.body;
           activeTpl.updatedAt = new Date().toISOString();
           this.saveLocal();
           showToast('Đã lưu mẫu hợp đồng!', 'success');
