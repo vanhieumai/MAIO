@@ -5,7 +5,7 @@
  */
 
 import { qaqcManager } from './qaqc.js?v=8.7';
-import { libraryContractsManager } from './library-contracts.js?v=1.2';
+import { libraryContractsManager } from './library-contracts.js?v=1.3';
 
 class LibraryManager {
   constructor() {

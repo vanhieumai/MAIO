@@ -1104,7 +1104,7 @@ class LibraryContractsManager {
               ${this.previewMode === 'preview'
                 ? `<div id="lib-ctr-preview-pane" style="padding:22px 28px; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; max-height:600px; overflow-y:auto;">${this.buildPrintableHtml(activeDraft)}</div>`
                 : `${this.renderRichToolbarHtml('draft')}
-                   <div id="editor-lib-ctr-body" contenteditable="true" class="lib-doc-body" style="min-height:420px; max-height:600px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(this.mergeTemplate(activeDraft))}</div>`}
+                   <div id="editor-lib-ctr-body" contenteditable="true" spellcheck="false" class="lib-doc-body" style="min-height:420px; max-height:600px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(this.mergeTemplate(activeDraft))}</div>`}
             </div>
           </div>
         ` : ''}
@@ -1178,7 +1178,7 @@ class LibraryContractsManager {
             <div>
               <label class="form-label" style="font-size:0.76rem; font-weight:700;">Nội dung mẫu</label>
               ${this.renderRichToolbarHtml('tpl')}
-              <div id="editor-lib-tpl-body" contenteditable="true" class="lib-doc-body" style="min-height:440px; max-height:640px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(activeTpl.body)}</div>
+              <div id="editor-lib-tpl-body" contenteditable="true" spellcheck="false" class="lib-doc-body" style="min-height:440px; max-height:640px; overflow-y:auto; padding:18px 24px; background:#fff; color:#0f172a; border:1px solid var(--border); border-radius:0 0 8px 8px; font-family:'Times New Roman', serif; font-size:12pt; line-height:1.5; outline:none;">${this.toEditorHtml(activeTpl.body)}</div>
             </div>
           </div>
         ` : ''}
