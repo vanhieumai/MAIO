@@ -13545,15 +13545,46 @@ export class ContractsManager {
     if (!raw) return '<span style="color: #94a3b8;">—</span>';
     const parts = raw.split(/[|;]+/).map((s) => s.trim()).filter(Boolean);
     if (parts.length === 0) return '<span style="color: #94a3b8;">—</span>';
-    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const esc = (s) =>
+      String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const renderPart = (p) => {
+      const noteMatch = p.match(/^NOTE:\s*(.+)$/i);
+      const isUrl = /^https?:\/\/\S+$/i.test(p);
+
+      if (noteMatch) {
+        const noteBody = noteMatch[1].trim();
+        const isNoteUrl = /^https?:\/\/\S+$/i.test(noteBody);
+        if (compact) {
+          return `<span title="${esc(p)}" style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:0.71rem;font-weight:600;">${esc(isNoteUrl ? 'NOTE: Link' : p)}</span>`;
+        }
+        if (isNoteUrl) {
+          return `<a href="${esc(noteBody)}" target="_blank" rel="noopener noreferrer" title="${esc(noteBody)}" style="display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:2px 8px;border-radius:5px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:0.76rem;font-weight:600;text-decoration:none;overflow:hidden;"><span style="flex-shrink:0;">NOTE:</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;">${esc(noteBody)}</span><i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.68rem;flex-shrink:0;"></i></a>`;
+        }
+        return `<span title="${esc(p)}" style="display:inline-block;max-width:100%;padding:2px 7px;border-radius:5px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#b45309;font-size:0.76rem;font-weight:600;white-space:normal;word-break:break-word;overflow-wrap:anywhere;">${esc(p)}</span>`;
+      }
+
+      if (isUrl) {
+        if (compact) {
+          return `<span title="${esc(p)}" style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:var(--bg-card-subtle);border:1px solid var(--border-color);color:var(--primary);font-size:0.71rem;font-weight:600;">Link</span>`;
+        }
+        return `<a href="${esc(p)}" target="_blank" rel="noopener noreferrer" title="${esc(p)}" style="display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:2px 8px;border-radius:5px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:#10b981;font-size:0.76rem;font-weight:600;text-decoration:none;overflow:hidden;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;">${esc(p)}</span><i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.68rem;flex-shrink:0;"></i></a>`;
+      }
+
+      if (compact) {
+        return `<span title="${esc(p)}" style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:var(--bg-card-subtle);border:1px solid var(--border-color);color:var(--text-main);font-size:0.71rem;font-weight:600;">${esc(p)}</span>`;
+      }
+      return `<span style="display:inline-block;max-width:100%;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:#10b981;font-size:0.76rem;font-weight:600;white-space:normal;word-break:break-word;overflow-wrap:anywhere;">${esc(p)}</span>`;
+    };
+
     if (compact) {
-      return `<div style="display:flex;flex-wrap:wrap;gap:3px;">${parts
-        .map((p) => `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:var(--bg-card-subtle);border:1px solid var(--border-color);color:var(--text-main);font-size:0.71rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
-        .join('')}</div>`;
+      return `<div style="display:flex;flex-wrap:wrap;gap:3px;min-width:0;max-width:100%;">${parts.map(renderPart).join('')}</div>`;
     }
-    return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">${parts
-      .map((p) => `<span style="display:inline-block;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.38);color:#10b981;font-size:0.76rem;font-weight:600;white-space:nowrap;">${esc(p)}</span>`)
-      .join('')}</div>`;
+    return `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0;max-width:100%;">${parts.map(renderPart).join('')}</div>`;
   }
 
   buildLocalLinkRowHtml(locLink = '') {
