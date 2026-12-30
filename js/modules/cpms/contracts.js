@@ -12893,8 +12893,7 @@ export class ContractsManager {
                   <tr>
                     <th style="text-align: center; width: 42px;">STT</th>
                     <th style="text-align: left; width: 190px; max-width: 205px;">HĐ / Đối tác</th>
-                    <th style="text-align: center; width: 58px;">Type</th>
-                    <th style="text-align: center; width: 84px;">Số đợt/hiệu</th>
+                    <th style="text-align: center; width: 116px;">Loại / Số hiệu</th>
                     <th style="text-align: center; width: 86px;">Ngày nhận</th>
                     <th style="text-align: center; width: 86px;">Ngày HT</th>
                     <th style="text-align: center; width: 98px;">Tình trạng</th>
@@ -13432,7 +13431,7 @@ export class ContractsManager {
 
   buildReminderRowsHtml(filteredDocs) {
     if (!filteredDocs || filteredDocs.length === 0) {
-      return `<tr><td colspan="7" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
+      return `<tr><td colspan="6" style="text-align: center; padding: 40px 16px; color: var(--text-muted);">
           <i class="fa-solid fa-clipboard-check" style="font-size: 2rem; color: #10b981; margin-bottom: 8px; display: block;"></i>
           Không có hồ sơ nào cần xử lý trong bộ lọc hiện tại.
         </td></tr>`;
@@ -13471,17 +13470,17 @@ export class ContractsManager {
               </div>
             </td>
             <td style="text-align: center; white-space: nowrap;">
-              ${this.getDocumentCategoryBadgeHtml(d.category)}
-            </td>
-            <td style="text-align: center; white-space: nowrap;">
-              ${shortSeq === '—'
-                ? '<span style="color: #94a3b8;">—</span>'
-                : (() => {
-                    const parts = String(shortSeq).split('.');
-                    const mainPart = parts[0];
-                    const revPart = parts.slice(1).join('.');
-                    return `<span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-family: var(--font-mono, monospace); font-size: 0.84rem; font-weight: 800; letter-spacing: 0.02em;">${mainPart}${revPart ? `<span style="color: #d97706;">.${revPart}</span>` : ''}</span>`;
-                  })()}
+              <div style="display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+                ${this.getDocumentCategoryBadgeHtml(d.category)}
+                ${shortSeq === '—'
+                  ? '<span style="color: #94a3b8;">—</span>'
+                  : (() => {
+                      const parts = String(shortSeq).split('.');
+                      const mainPart = parts[0];
+                      const revPart = parts.slice(1).join('.');
+                      return `<span style="display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-family: var(--font-mono, monospace); font-size: 0.82rem; font-weight: 800; letter-spacing: 0.02em;">${mainPart}${revPart ? `<span style="color: #d97706;">.${revPart}</span>` : ''}</span>`;
+                    })()}
+              </div>
             </td>
             <td style="text-align: center; white-space: nowrap; font-size: 0.8rem; color: #475569;">
               ${recDate}
