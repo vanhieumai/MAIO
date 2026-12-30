@@ -910,7 +910,7 @@ export async function importBulkKpiV2Excel(file, periodObj, targetEmployees) {
       totalWeight: st.totalWeight,
       lateCount: st.lateCount,
       score: st.officialScore,
-      rank: st.rank,
+      rank: st.grade || 'CN',
       hasZeroWeight,
     });
   }
@@ -941,7 +941,7 @@ function openKpiV2ImportSummaryModal(result) {
   const totalTasksIII = rows.reduce((s, r) => s + r.nextPlanCount, 0);
   const totalLate = rows.reduce((s, r) => s + r.lateCount, 0);
   const avgScore = totalImp > 0 ? Math.round((rows.reduce((s, r) => s + r.score, 0) / totalImp) * 10) / 10 : 0;
-  const avgRank = totalImp > 0 ? getRankFromScore(avgScore) : '—';
+  const avgRank = totalImp > 0 ? getKpiV2Grade(avgScore, true) : '—';
   const warnCount = rows.filter((r) => r.hasZeroWeight || Math.abs(r.totalWeight - 100) > 0.5).length;
 
   const modal = document.createElement('div');
