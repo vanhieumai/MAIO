@@ -133,7 +133,7 @@ export function computeKpiV2FormStats(form) {
     return {
       ...it,
       pct: Math.round(pct * 10000) / 100,
-      score: Math.round(score * 10) / 10,
+      score: Math.round(score * 100) / 100,
     };
   });
 
@@ -142,9 +142,9 @@ export function computeKpiV2FormStats(form) {
   const rawAdj = Number(form?.managerAdj) || 0;
   const managerAdj = Math.max(-10, Math.min(10, rawAdj));
 
-  const completionRounded = Math.round(completionScore * 10) / 10;
-  const formulaScore = Math.max(0, Math.min(100, Math.round((completionRounded - 2 * lateCount - 5 * errorsCount - 2 * absentCount) * 10) / 10));
-  const officialScore = Math.max(0, Math.min(100, Math.round((formulaScore + managerAdj) * 10) / 10));
+  const completionRounded = Math.round(completionScore * 100) / 100;
+  const formulaScore = Math.max(0, Math.min(100, Math.round((completionRounded - 2 * lateCount - 5 * errorsCount - 2 * absentCount) * 100) / 100));
+  const officialScore = Math.max(0, Math.min(100, Math.round((formulaScore + managerAdj) * 100) / 100));
   const isWeightValid = Math.abs(totalWeight - 100) < 0.05;
   const isSubmitted = Boolean(form?.submitted) || items.some((x) => String(x.title || '').trim() !== '');
   const grade = getKpiV2Grade(officialScore, isSubmitted);
@@ -940,7 +940,7 @@ function openKpiV2ImportSummaryModal(result) {
   const totalTasksI = rows.reduce((s, r) => s + r.itemsCount, 0);
   const totalTasksIII = rows.reduce((s, r) => s + r.nextPlanCount, 0);
   const totalLate = rows.reduce((s, r) => s + r.lateCount, 0);
-  const avgScore = totalImp > 0 ? Math.round((rows.reduce((s, r) => s + r.score, 0) / totalImp) * 10) / 10 : 0;
+  const avgScore = totalImp > 0 ? Math.round((rows.reduce((s, r) => s + r.score, 0) / totalImp) * 100) / 100 : 0;
   const avgRank = totalImp > 0 ? getKpiV2Grade(avgScore, true) : '—';
   const warnCount = rows.filter((r) => r.hasZeroWeight || Math.abs(r.totalWeight - 100) > 0.5).length;
 
@@ -976,7 +976,7 @@ function openKpiV2ImportSummaryModal(result) {
           <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
             <div style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Điểm BQ nhóm đã nhập</div>
             <div style="font-size:1.15rem; font-weight:800; color:#2563eb; margin-top:2px;">
-              ${avgScore.toFixed(1)} <span class="badge badge-info" style="font-size:0.75rem;">${escapeHtml(avgRank)}</span>
+              ${avgScore.toFixed(2)} <span class="badge badge-info" style="font-size:0.75rem;">${escapeHtml(avgRank)}</span>
             </div>
           </div>
           <div style="padding:10px 12px; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-card-subtle);">
@@ -1030,7 +1030,7 @@ function openKpiV2ImportSummaryModal(result) {
                         <td style="text-align:center; font-weight:700; color:${weightBad ? '#d97706' : '#059669'};">${r.totalWeight}%</td>
                         <td style="text-align:center;">${r.issuesCount}</td>
                         <td style="text-align:center;">${r.nextPlanCount}</td>
-                        <td style="text-align:center; font-weight:800; color:#2563eb;">${r.score.toFixed(1)}</td>
+                        <td style="text-align:center; font-weight:800; color:#2563eb;">${r.score.toFixed(2)}</td>
                         <td style="text-align:center;"><span class="badge ${r.rank === 'AA' || r.rank === 'A' ? 'badge-info' : (r.rank === 'B' ? 'badge-warning' : 'badge-danger')}">${escapeHtml(r.rank)}</span></td>
                         <td style="text-align:center; font-weight:700; color:${r.lateCount > 0 ? '#dc2626' : 'var(--text-muted)'};">${r.lateCount}</td>
                         <td>${statusHtml}</td>
@@ -1162,7 +1162,7 @@ export function renderKpiV2Tab(mgr, container) {
   const submittedSummaries = empSummaries.filter((x) => x.st.isSubmitted);
   const notSubmittedCount = totalCount - submittedSummaries.length;
   const avgDeptScore = submittedSummaries.length > 0
-    ? Math.round((submittedSummaries.reduce((s, x) => s + x.st.officialScore, 0) / submittedSummaries.length) * 10) / 10
+    ? Math.round((submittedSummaries.reduce((s, x) => s + x.st.officialScore, 0) / submittedSummaries.length) * 100) / 100
     : 0;
   const deptGrade = submittedSummaries.length > 0 ? getKpiV2Grade(avgDeptScore, true) : '—';
   const totalLateTasks = empSummaries.reduce((s, x) => s + x.st.lateCount, 0);
@@ -1296,7 +1296,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td>${escapeHtml(emp.role || '')}</td>
                   <td style="text-align: center;">${escapeHtml(emp.empCode || '')}</td>
                   <td style="text-align: center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
-                  <td style="text-align: center; font-weight: 800; color: var(--primary);">${st.isSubmitted ? st.officialScore.toFixed(1) : '—'}</td>
+                  <td style="text-align: center; font-weight: 800; color: var(--primary);">${st.isSubmitted ? st.officialScore.toFixed(2) : '—'}</td>
                   <td style="text-align: center;"><span class="badge" style="${getKpiV2GradeBadgeStyle(st.grade)}">${escapeHtml(st.grade)}</span></td>
                   <td style="text-align: center; color:${st.lateCount > 0 ? '#dc2626' : 'inherit'}; font-weight:700;">${st.lateCount}</td>
                   <td><input type="text" class="kpi-input-inline kpiv2-dept-note" data-emp-id="${escapeHtml(emp.id)}" value="${escapeHtml(form.deptHeadNote || '')}" placeholder="Nhận xét..."></td>
@@ -1315,7 +1315,7 @@ export function renderKpiV2Tab(mgr, container) {
         </div>
         <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
           <div style="font-size: 0.72rem; color: var(--text-muted);">Điểm BQ Bộ phận (${submittedSummaries.length} đã nộp)</div>
-          <div style="font-size: 0.96rem; font-weight: 800; color: var(--primary);">${submittedSummaries.length > 0 ? avgDeptScore.toFixed(1) : '—'} <span class="badge" style="${getKpiV2GradeBadgeStyle(deptGrade)}">${deptGrade}</span></div>
+          <div style="font-size: 0.96rem; font-weight: 800; color: var(--primary);">${submittedSummaries.length > 0 ? avgDeptScore.toFixed(2) : '—'} <span class="badge" style="${getKpiV2GradeBadgeStyle(deptGrade)}">${deptGrade}</span></div>
         </div>
         <div style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card-subtle);">
           <div style="font-size: 0.72rem; color: var(--text-muted);">Tổng việc tồn / trễ hạn</div>
@@ -1388,7 +1388,7 @@ export function renderKpiV2Tab(mgr, container) {
 
           <div style="border: 1px solid var(--border-color); border-radius: 8px; padding: 10px; font-size: 0.79rem; display: grid; grid-template-columns: 1fr 90px; gap: 5px 10px; align-items: center;">
             <span>Điểm hoàn thành (Σ trọng số × % TH):</span>
-            <strong style="text-align:right;">${activeStats.completionScore.toFixed(1)}</strong>
+            <strong style="text-align:right;">${activeStats.completionScore.toFixed(2)}</strong>
             <span>Số việc trễ hạn (−2đ/việc):</span>
             <strong style="text-align:right; color:${activeStats.lateCount > 0 ? '#dc2626' : 'inherit'};">${activeStats.lateCount} (−${activeStats.lateCount * 2}đ)</strong>
             <span>Số lỗi chưa đạt (−5đ/lỗi):</span>
@@ -1399,7 +1399,7 @@ export function renderKpiV2Tab(mgr, container) {
             <input type="number" min="-10" max="10" step="0.5" class="form-control kpiv2-pnum" data-pfield="managerAdj" value="${activeStats.managerAdj}" style="height:26px; text-align:right;">
             <strong style="color:var(--primary);">ĐIỂM CHÍNH THỨC / XẾP LOẠI:</strong>
             <div style="text-align:right; font-weight:800; font-size:0.92rem; color:var(--primary);">
-              ${activeStats.officialScore.toFixed(1)} <span class="badge" style="${getKpiV2GradeBadgeStyle(activeStats.grade)}">${activeStats.grade}</span>
+              ${activeStats.officialScore.toFixed(2)} <span class="badge" style="${getKpiV2GradeBadgeStyle(activeStats.grade)}">${activeStats.grade}</span>
             </div>
           </div>
         </div>
@@ -1447,7 +1447,7 @@ export function renderKpiV2Tab(mgr, container) {
                   <td><input type="number" step="${(normStr(row.title || '').includes('san luong') || normStr(row.title || '').includes('ipc')) ? '0.01' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="actual" value="${Number(row.actual) || 0}"></td>
                   <td><input type="number" step="${(normStr(row.title || '').includes('san luong') || normStr(row.title || '').includes('ipc')) ? '0.5' : '1'}" class="kpi-input-inline kpi-input-num kpiv2-item-num" data-idx="${idx}" data-field="weight" value="${Number(row.weight) || 0}" ${(Number(row.weight) || 0) <= 0 ? 'style="border:1.5px solid #dc2626; background:#fef2f2; color:#dc2626; font-weight:700;" title="Cảnh báo: Trọng số đang bằng 0%"' : ''}></td>
                   <td style="text-align:center; font-weight:600;">${row.pct.toFixed(1)}%</td>
-                  <td style="text-align:center; font-weight:700; color:var(--primary);">${row.score.toFixed(1)}</td>
+                  <td style="text-align:center; font-weight:700; color:var(--primary);">${row.score.toFixed(2)}</td>
                   <td>
                     <select class="kpi-input-inline kpiv2-item-inp" data-idx="${idx}" data-field="late">
                       <option value="Không" ${row.late !== 'Có' ? 'selected' : ''}>Không</option>
@@ -1470,7 +1470,7 @@ export function renderKpiV2Tab(mgr, container) {
                   })()}
                 </td>
                 <td></td>
-                <td style="text-align:center; color:var(--primary);">${activeStats.completionScore.toFixed(1)}</td>
+                <td style="text-align:center; color:var(--primary);">${activeStats.completionScore.toFixed(2)}</td>
                 <td style="text-align:center; color:${activeStats.lateCount > 0 ? '#dc2626' : 'inherit'};">${activeStats.lateCount}</td>
                 <td colspan="2"></td>
               </tr>
@@ -1685,7 +1685,7 @@ export function renderKpiV2Tab(mgr, container) {
       return;
     }
     mgr.saveLocal();
-    mgr.showToast(`Đã tự chấm KPI cho ${activeEmp.name}: ${st.officialScore.toFixed(1)} (${st.grade}) & lập kế hoạch kỳ tiếp theo!`, 'success');
+    mgr.showToast(`Đã tự chấm KPI cho ${activeEmp.name}: ${st.officialScore.toFixed(2)} (${st.grade}) & lập kế hoạch kỳ tiếp theo!`, 'success');
     rerender();
   });
 
@@ -2104,7 +2104,7 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
     ? Math.round((employees.reduce((s, e) => {
         const st = computeKpiV2FormStats(periodObj.personalForms[e.id]);
         return s + (st.isSubmitted ? st.officialScore : 0);
-      }, 0) / submittedCount) * 10) / 10
+      }, 0) / submittedCount) * 100) / 100
     : 0;
   const deptGrade = submittedCount > 0 ? getKpiV2Grade(avgDept, true) : 'Chưa nộp';
   const totalLate = employees.reduce((s, e) => s + computeKpiV2FormStats(periodObj.personalForms[e.id]).lateCount, 0);
