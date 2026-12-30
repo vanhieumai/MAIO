@@ -12605,21 +12605,21 @@ export class ContractsManager {
       });
     }
 
-    // 3. Lọc theo Radio Type: ALL / IPC / OTHER
+    // 3. Lọc theo Radio Type: ALL / IPC (bao gồm IPC, TT, VT, FS) / OTHER
+    const isIpcPaymentGroup = (d) => {
+      const cat = String(d.category || '').trim().toUpperCase();
+      if (['IPC', 'TT', 'VT', 'FS'].includes(cat) || cat.includes('IPC')) return true;
+      const docNo = String(d.doc_no || '').toUpperCase();
+      const title = String(d.title || '').toUpperCase();
+      return (
+        /(^|[.\-_/\s])(IPC|TT|VT|FS)([.\-_/\s\d]|$)/.test(docNo) ||
+        /\bIPC\b/.test(title)
+      );
+    };
     if (this.reminderDocType === 'IPC') {
-      list = list.filter((d) => {
-        const cat = String(d.category || '').toUpperCase();
-        const title = String(d.title || '').toUpperCase();
-        const docNo = String(d.doc_no || '').toUpperCase();
-        return cat.includes('IPC') || title.includes('IPC') || docNo.includes('IPC');
-      });
+      list = list.filter(isIpcPaymentGroup);
     } else if (this.reminderDocType === 'OTHER') {
-      list = list.filter((d) => {
-        const cat = String(d.category || '').toUpperCase();
-        const title = String(d.title || '').toUpperCase();
-        const docNo = String(d.doc_no || '').toUpperCase();
-        return !cat.includes('IPC') && !title.includes('IPC') && !docNo.includes('IPC');
-      });
+      list = list.filter((d) => !isIpcPaymentGroup(d));
     }
 
     // 4. Lọc theo Category dropdown cụ thể (nếu !== 'ALL')
@@ -12861,7 +12861,7 @@ export class ContractsManager {
                   <input type="radio" name="reminder-doc-type-radio" value="ALL" ${this.reminderDocType === 'ALL' ? 'checked' : ''}>
                   <span>Tất cả</span>
                 </label>
-                <label class="reminder-radio-label" title="Chỉ hồ sơ thanh toán đợt (Interim Payment Certificate)">
+                <label class="reminder-radio-label" title="Hiển thị các hồ sơ thanh toán / quyết toán (IPC, TT, VT, FS)">
                   <input type="radio" name="reminder-doc-type-radio" value="IPC" ${this.reminderDocType === 'IPC' ? 'checked' : ''}>
                   <span>IPC</span>
                 </label>
