@@ -133,15 +133,21 @@ function extractShortCode(contract, side = 'b') {
 
 function computeNextSeqForPartyB(partyBCode, currentDocId, allDocs = [], contracts = []) {
   const ctrMap = new Map((contracts || []).map((c) => [c.id, c]));
+  const targetCode = String(partyBCode || '').trim().toUpperCase();
   let maxSeq = 0;
   (allDocs || []).forEach((d) => {
     if (!d || d.id === currentDocId || !d.transmittalSheet) return;
     const tr = d.transmittalSheet;
+    const refStr = String(tr.refNo || '').trim();
+    const refTrmMatch = refStr.match(/\.TRM\.([A-Z0-9_-]+)\.(\d{3})$/i);
     const c = ctrMap.get(d.contract_id);
-    const dPartyB = tr.partyBCode || extractShortCode(c, 'b');
-    if (String(dPartyB).toUpperCase() === String(partyBCode).toUpperCase()) {
-      const m = String(tr.refNo || '').match(/\.(\d{3})$/);
-      const num = Number(tr.seqNo || (m ? m[1] : 0)) || 0;
+    const dPartyB = String(tr.partyBCode || (refTrmMatch ? refTrmMatch[1] : '') || extractShortCode(c, 'b')).trim().toUpperCase();
+    const refTargetCode = refTrmMatch ? refTrmMatch[1].toUpperCase() : '';
+    if (targetCode && (dPartyB === targetCode || refTargetCode === targetCode)) {
+      const m = refStr.match(/\.(\d{3})$/);
+      const seqFromRef = Number(m ? m[1] : 0) || 0;
+      const seqFromProp = Number(tr.seqNo) || 0;
+      const num = Math.max(seqFromRef, seqFromProp);
       if (num > maxSeq) maxSeq = num;
     }
   });
@@ -964,6 +970,7 @@ export function openTransmittalModal({
 
   let contractorSnapshot = {
     partyBCode: partnerCode,
+    seqNo,
     toCompany: defaultPartnerCompany,
     toAddress: defaultPartnerAddress,
     recipientName: defaultPartnerRep,
@@ -1001,23 +1008,27 @@ export function openTransmittalModal({
         const seqTvgs = computeNextSeqForPartyB(tvCode, doc.id, allDocs, contracts);
         state.tvgsCode = tvCode;
         state.partyBCode = tvCode;
+        state.seqNo = seqTvgs;
         state.toCompany = defaultTvgsName;
         state.toAddress = defaultTvgsAddress;
         state.refNo = `${buildTvgsPrefix(tvCode)}${String(Math.max(1, Number(seqTvgs || 1))).padStart(3, '0')}`;
       } else if (role === 'cdt') {
         const seqCdt = computeNextSeqForPartyB(defaultCdtCode, doc.id, allDocs, contracts);
         state.partyBCode = defaultCdtCode;
+        state.seqNo = seqCdt;
         state.toCompany = defaultCdtName;
         state.toAddress = defaultCdtAddress;
         state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: defaultCdtCode, seqNo: seqCdt });
       } else if (role === 'maincon') {
         const seqMc = computeNextSeqForPartyB(mainconCode, doc.id, allDocs, contracts);
         state.partyBCode = mainconCode;
+        state.seqNo = seqMc;
         state.toCompany = defaultIssuedBy;
         state.toAddress = defaultMainconAddress;
         state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: mainconCode, seqNo: seqMc });
       } else {
         state.partyBCode = contractorSnapshot.partyBCode || partnerCode;
+        state.seqNo = contractorSnapshot.seqNo || seqNo;
         state.toCompany = contractorSnapshot.toCompany;
         state.toAddress = contractorSnapshot.toAddress;
         state.refNo = contractorSnapshot.refNo || autoRefNo;
@@ -1132,6 +1143,36 @@ export function openTransmittalModal({
 
   const persistSave = async () => {
     const saved = { ...state, updatedAt: new Date().toISOString() };
+    const endSeqM = String(saved.refNo || '').trim().match(/\.(\d{3})$/);
+    if (endSeqM) saved.seqNo = Number(endSeqM[1]) || saved.seqNo;
+
+    // Nếu tạo mới và số tham chiếu vô tình trùng với 1 phiếu khác đang có cùng nơi nhận -> tự tăng số tiếp theo
+    if (!existing && saved.refNo) {
+      const refUpper = String(saved.refNo).trim().toUpperCase();
+      const isDupRef = (allDocs || []).some(
+        (d) => d && d.id !== doc.id && d.transmittalSheet && String(d.transmittalSheet.refNo || '').trim().toUpperCase() === refUpper
+      );
+      if (isDupRef) {
+        const nextSeq = computeNextSeqForPartyB(saved.partyBCode, doc.id, allDocs, contracts);
+        saved.seqNo = nextSeq;
+        saved.refNo = saved.sendToTvgs
+          ? `${buildTvgsPrefix(saved.tvgsCode || defaultTvgsCode)}${String(Math.max(1, Number(nextSeq || 1))).padStart(3, '0')}`
+          : formatTransmittalRefNo({
+              issueDate: saved.issueDate,
+              projectCode: saved.projectCode,
+              partyACode: saved.partyACode,
+              partyBCode: saved.partyBCode,
+              seqNo: nextSeq,
+            });
+        state.seqNo = nextSeq;
+        state.refNo = saved.refNo;
+        const refInp = modal.querySelector('#tr-ref-no');
+        if (refInp) refInp.value = saved.refNo;
+        const badge = modal.querySelector('#tr-header-ref-badge');
+        if (badge) badge.textContent = saved.refNo;
+      }
+    }
+
     if (doc?.source_doc_id && !saved.sourceDocId) saved.sourceDocId = doc.source_doc_id;
     if (typeof saved.partnerLogo === 'string' && saved.partnerLogo.startsWith('data:') && saved.partnerLogo.length > 512) {
       delete saved.partnerLogo;
