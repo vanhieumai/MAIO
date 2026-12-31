@@ -2983,111 +2983,184 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     });
     const issRows = deptIssues.length > 0 ? deptIssues : [{ issue: '', proposal: '' }];
 
-    return `
-      <div class="pdf-page">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:bold; font-size:11.5pt;">CÔNG TY CP VNCN E&amp;C</div>
-          ${logoHtml}
+    const sumHeaderHtml = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:bold; font-size:11.5pt;">CÔNG TY CP VNCN E&amp;C</div>
+        ${logoHtml}
+      </div>
+      <h3 style="text-align:center; margin:2px 0; font-size:13.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+      <div style="display:grid; grid-template-columns:44% 56%; font-size:10pt; margin:4px 0;">
+        <div style="text-align:left;">
+          <div>Tên Bộ phận / Khối: <strong>${escapeHtml(periodObj.deptName || '')}</strong></div>
+          <div>Lãnh đạo phụ trách: <strong>${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</strong></div>
+          <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
         </div>
-        <h3 style="text-align:center; margin:2px 0; font-size:13.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
-        <div style="display:grid; grid-template-columns:44% 56%; font-size:10pt; margin:4px 0;">
-          <div style="text-align:left;">
-            <div>Tên Bộ phận / Khối: <strong>${escapeHtml(periodObj.deptName || '')}</strong></div>
-            <div>Lãnh đạo phụ trách: <strong>${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</strong></div>
-            <div>Kỳ đánh giá: ${escapeHtml(fmtDateVN(periodObj.fromDate))} – ${escapeHtml(fmtDateVN(periodObj.toDate))}</div>
-          </div>
-          <div style="text-align:left;">
-            <div>Loại kỳ: <strong>${escapeHtml(periodObj.periodType || 'Tháng')}</strong></div>
-            <div>Tổng số nhân sự: <strong>${employees.length}</strong></div>
-          </div>
-        </div>
-        <table style="font-size:9.8pt;">
-          <thead>
-            <tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</td></tr>
-            <tr>
-              <th style="width:30px;">STT</th>
-              <th>Họ và tên</th>
-              <th>Chức danh</th>
-              <th style="width:66px;">Mã NV</th>
-              <th style="width:58px;">Dự án</th>
-              <th style="width:68px;">Điểm CT</th>
-              <th style="width:62px;">Xếp loại</th>
-              <th style="width:62px;">Trễ hạn</th>
-              <th>Nhận xét của Trưởng bộ phận</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${employees.map((emp, idx) => {
-              const form = periodObj.personalForms[emp.id];
-              const st = computeKpiV2FormStats(form);
-              return `
-                <tr>
-                  <td style="text-align:center;">${idx + 1}</td>
-                  <td>${escapeHtml(emp.name)}</td>
-                  <td>${escapeHtml(emp.role || '')}</td>
-                  <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
-                  <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
-                  <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? fmtNumVN(st.officialScore, 2) : ''}</td>
-                  <td style="text-align:center;">${escapeHtml(st.grade)}</td>
-                  <td style="text-align:center;">${st.lateCount}</td>
-                  <td>${escapeHtml(form.deptHeadNote || '')}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-        <table style="font-size:10pt;">
-          <tbody>
-            <tr class="pdf-sec-row"><td colspan="6">II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN</td></tr>
-            <tr><td colspan="4">Tổng số nhân sự trong Bộ phận được đánh giá:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${employees.length}</td></tr>
-            <tr><td colspan="4">Số người chưa nộp:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${notSubCnt}</td></tr>
-            <tr><td colspan="4">Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${submittedCnt > 0 ? fmtNumVN(avgDept, 2) : ''}</td></tr>
-            <tr><td colspan="4">Xếp loại chung của Bộ phận:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${escapeHtml(deptGrade)}</td></tr>
-            <tr><td colspan="4">Tổng số lượt công việc tồn / chậm tiến độ:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${totalLate}</td></tr>
-            <tr class="pdf-hdr"><td>AA (95-100)</td><td>A (80-94)</td><td>B (70-79)</td><td>C (50-69)</td><td>D (&lt;50)</td><td>Chưa nộp</td></tr>
-            <tr>${gCounts.map((c) => `<td style="text-align:center; font-weight:bold;">${c}</td>`).join('')}</tr>
-          </tbody>
-        </table>
-        <table style="font-size:10pt;">
-          <thead>
-            <tr class="pdf-sec-row"><td colspan="3">III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU &amp; ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC</td></tr>
-            <tr><th style="width:32px;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
-          </thead>
-          <tbody>
-            ${issRows.map((di, idx) => `
-              <tr>
-                <td style="text-align:center;">${deptIssues.length > 0 ? idx + 1 : '&nbsp;'}</td>
-                <td>${escapeHtml(di.issue || '')}</td>
-                <td>${escapeHtml(di.proposal || '')}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:10pt;">
-          <div>
-            <div style="font-weight:bold;">PHÒNG NHÂN SỰ &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-            <div data-pdf-note-key="hr" style="height:44px; display:flex; align-items:center; justify-content:center;">
-              ${sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
-            </div>
-            <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
-          </div>
-          <div>
-            <div style="font-weight:bold;">TRƯỞNG BAN ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-            <div data-pdf-note-key="deptHead" style="height:44px; display:flex; align-items:center; justify-content:center;">
-              ${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
-            </div>
-            <div style="font-weight:bold;">${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
-          </div>
-          <div>
-            <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-            <div data-pdf-note-key="director" style="height:44px; display:flex; align-items:center; justify-content:center;">
-              ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
-            </div>
-            <div style="font-weight:bold;">${escapeHtml(periodObj.periodType === 'Tuần' ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn') : (periodObj.deptLead || sig.directorName || ''))}</div>
-          </div>
+        <div style="text-align:left;">
+          <div>Loại kỳ: <strong>${escapeHtml(periodObj.periodType || 'Tháng')}</strong></div>
+          <div>Tổng số nhân sự: <strong>${employees.length}</strong></div>
         </div>
       </div>
     `;
+
+    const sec1HeadColsHtml = `
+      <tr>
+        <th style="width:30px;">STT</th>
+        <th>Họ và tên</th>
+        <th>Chức danh</th>
+        <th style="width:66px;">Mã NV</th>
+        <th style="width:58px;">Dự án</th>
+        <th style="width:68px;">Điểm CT</th>
+        <th style="width:62px;">Xếp loại</th>
+        <th style="width:62px;">Trễ hạn</th>
+        <th>Nhận xét của Trưởng bộ phận</th>
+      </tr>
+    `;
+    const sumSec1HeadHtml = `<thead><tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</td></tr>${sec1HeadColsHtml}</thead>`;
+    const sumSec1ContHeadHtml = `<thead><tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI (TIẾP THEO)</td></tr>${sec1HeadColsHtml}</thead>`;
+
+    const sumSec1RowHtmls = employees.map((emp, idx) => {
+      const form = periodObj.personalForms[emp.id];
+      const st = computeKpiV2FormStats(form);
+      return `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td>${escapeHtml(emp.name)}</td>
+          <td>${escapeHtml(emp.role || '')}</td>
+          <td style="text-align:center;">${escapeHtml(emp.empCode || '')}</td>
+          <td style="text-align:center;">${escapeHtml(form.projectCode || periodObj.projectCode || 'CHC1')}</td>
+          <td style="text-align:center; font-weight:bold;">${st.isSubmitted ? fmtNumVN(st.officialScore, 2) : ''}</td>
+          <td style="text-align:center;">${escapeHtml(st.grade)}</td>
+          <td style="text-align:center;">${st.lateCount}</td>
+          <td>${escapeHtml(form.deptHeadNote || '')}</td>
+        </tr>
+      `;
+    });
+
+    const sumSec2Html = `
+      <table style="font-size:10pt;">
+        <tbody>
+          <tr class="pdf-sec-row"><td colspan="6">II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN</td></tr>
+          <tr><td colspan="4">Tổng số nhân sự trong Bộ phận được đánh giá:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${employees.length}</td></tr>
+          <tr><td colspan="4">Số người chưa nộp:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${notSubCnt}</td></tr>
+          <tr><td colspan="4">Điểm KPI bình quân toàn Bộ phận (trên số người đã nộp):</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${submittedCnt > 0 ? fmtNumVN(avgDept, 2) : ''}</td></tr>
+          <tr><td colspan="4">Xếp loại chung của Bộ phận:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${escapeHtml(deptGrade)}</td></tr>
+          <tr><td colspan="4">Tổng số lượt công việc tồn / chậm tiến độ:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${totalLate}</td></tr>
+          <tr class="pdf-hdr"><td>AA (95-100)</td><td>A (80-94)</td><td>B (70-79)</td><td>C (50-69)</td><td>D (&lt;50)</td><td>Chưa nộp</td></tr>
+          <tr>${gCounts.map((c) => `<td style="text-align:center; font-weight:bold;">${c}</td>`).join('')}</tr>
+        </tbody>
+      </table>
+    `;
+
+    const sumSec3Html = `
+      <table style="font-size:10pt;">
+        <thead>
+          <tr class="pdf-sec-row"><td colspan="3">III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU &amp; ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC</td></tr>
+          <tr><th style="width:32px;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
+        </thead>
+        <tbody>
+          ${issRows.map((di, idx) => `
+            <tr>
+              <td style="text-align:center;">${deptIssues.length > 0 ? idx + 1 : '&nbsp;'}</td>
+              <td>${escapeHtml(di.issue || '')}</td>
+              <td>${escapeHtml(di.proposal || '')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+
+    const sumSigHtml = `
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:10pt; page-break-inside:avoid;">
+        <div>
+          <div style="font-weight:bold;">PHÒNG NHÂN SỰ &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+          <div data-pdf-note-key="hr" style="height:44px; display:flex; align-items:center; justify-content:center;">
+            ${sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          </div>
+          <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+        </div>
+        <div>
+          <div style="font-weight:bold;">TRƯỞNG BAN ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+          <div data-pdf-note-key="deptHead" style="height:44px; display:flex; align-items:center; justify-content:center;">
+            ${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          </div>
+          <div style="font-weight:bold;">${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+        </div>
+        <div>
+          <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+          <div data-pdf-note-key="director" style="height:44px; display:flex; align-items:center; justify-content:center;">
+            ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          </div>
+          <div style="font-weight:bold;">${escapeHtml(periodObj.periodType === 'Tuần' ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn') : (periodObj.deptLead || sig.directorName || ''))}</div>
+        </div>
+      </div>
+    `;
+
+    return { sumHeaderHtml, sumSec1HeadHtml, sumSec1ContHeadHtml, sumSec1RowHtmls, sumSec2Html, sumSec3Html, sumSigHtml };
+  };
+
+  const paginateSummaryPagesSmart = (slotEl) => {
+    const {
+      sumHeaderHtml, sumSec1HeadHtml, sumSec1ContHeadHtml, sumSec1RowHtmls,
+      sumSec2Html, sumSec3Html, sumSigHtml,
+    } = buildSummaryPageHtml();
+
+    const buildSumSec1 = (headHtml, rowsHtml) =>
+      `<table style="font-size:9.8pt;">${headHtml}<tbody>${rowsHtml}</tbody></table>`;
+
+    const fullSec1Html = buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.join(''));
+    const singleHtml = `<div class="pdf-page">${sumHeaderHtml}${fullSec1Html}${sumSec2Html}${sumSec3Html}${sumSigHtml}</div>`;
+
+    slotEl.innerHTML = singleHtml;
+    const pEl = slotEl.querySelector('.pdf-page');
+    const paperH = (pEl.getBoundingClientRect().width * 210) / 297 || 793;
+    if (pEl.scrollHeight <= paperH - 14) {
+      return [singleHtml];
+    }
+
+    const measureH = (bodyHtml) => {
+      slotEl.innerHTML = `<div class="pdf-page">${bodyHtml}</div>`;
+      return slotEl.querySelector('.pdf-page').scrollHeight;
+    };
+
+    const pages = [];
+    let curBody = sumHeaderHtml;
+
+    // 1. Phân trang thông minh Bảng I nếu dài quá 1 trang
+    if (measureH(`${curBody}${fullSec1Html}`) <= paperH - 16) {
+      curBody += fullSec1Html;
+    } else {
+      let splitIdx = 0;
+      for (let k = sumSec1RowHtmls.length - 1; k >= 1; k--) {
+        const part = buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.slice(0, k).join(''));
+        if (measureH(`${curBody}${part}`) <= paperH - 16) {
+          splitIdx = k;
+          break;
+        }
+      }
+      if (splitIdx > 0) {
+        pages.push(`<div class="pdf-page">${curBody}${buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.slice(0, splitIdx).join(''))}</div>`);
+        curBody = buildSumSec1(sumSec1ContHeadHtml, sumSec1RowHtmls.slice(splitIdx).join(''));
+      } else {
+        pages.push(`<div class="pdf-page">${curBody}</div>`);
+        curBody = fullSec1Html;
+      }
+    }
+
+    // 2. Ghép tuần tự Mục II, Mục III và Khối chữ ký — tràn thì tự sang trang mới
+    [sumSec2Html, sumSec3Html, sumSigHtml].forEach((blockHtml) => {
+      if (measureH(`${curBody}${blockHtml}`) <= paperH - 14) {
+        curBody += blockHtml;
+      } else {
+        if (curBody.trim()) pages.push(`<div class="pdf-page">${curBody}</div>`);
+        curBody = blockHtml;
+      }
+    });
+
+    if (curBody.trim()) {
+      pages.push(`<div class="pdf-page">${curBody}</div>`);
+    }
+
+    return pages.length > 0 ? pages : [singleHtml];
   };
 
   const buildEmpPageHtml = (emp) => {
@@ -3439,7 +3512,10 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       };
 
       if (mode === 'merged') {
-        const jobs = [{ label: 'Bảng tổng hợp KPI', html: buildSummaryPageHtml() }];
+        const jobs = [];
+        paginateSummaryPagesSmart(slot).forEach((pHtml, pIdx, arr) => {
+          jobs.push({ label: arr.length > 1 ? `Bảng tổng hợp KPI (Trang ${pIdx + 1})` : 'Bảng tổng hợp KPI', html: pHtml });
+        });
         employees.forEach((emp) => {
           paginateEmpPagesSmart(slot, emp).forEach((pHtml, pIdx, arr) => {
             jobs.push({ label: arr.length > 1 ? `${emp.name} (Trang ${pIdx + 1})` : emp.name, html: pHtml });
@@ -3465,7 +3541,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         mgr.showToast(`Đã xuất file ${fileName}!`, 'success');
       } else {
         const sepJobs = [];
-        if (includeSum) sepJobs.push({ fileName: `${yy}${m} Bảng tổng hợp KPI.pdf`, pages: [buildSummaryPageHtml()] });
+        if (includeSum) sepJobs.push({ fileName: `${yy}${m} Bảng tổng hợp KPI.pdf`, pages: paginateSummaryPagesSmart(slot) });
         if (includeEmp) {
           employees.forEach((emp) => sepJobs.push({ fileName: `${yy}${m} ${emp.name}.pdf`, pages: paginateEmpPagesSmart(slot, emp) }));
         }
