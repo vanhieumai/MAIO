@@ -3304,27 +3304,27 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:10pt; page-break-inside:avoid;">
         <div>
           <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="hr" style="height:58px; display:flex; align-items:center; justify-content:center;"></div>
+          <div data-pdf-note-key="hr" style="height:76px; display:flex; align-items:center; justify-content:center;"></div>
           <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
         </div>
         <div>
           <div style="font-weight:bold;">Trưởng ban ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="deptHead" style="height:58px; display:flex; align-items:center; justify-content:center;"></div>
+          <div data-pdf-note-key="deptHead" style="height:76px; display:flex; align-items:center; justify-content:center;"></div>
           <div style="font-weight:bold;">${escapeHtml(sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
         </div>
         ${!isCmd ? `
           <div>
             <div style="font-weight:bold;">Quản lý trực tiếp <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-            <div data-pdf-note-key="director" style="height:58px; display:flex; align-items:center; justify-content:center;">
-              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:46px; max-width:118px; object-fit:contain;">` : ''}
+            <div data-pdf-note-key="director" style="height:76px; display:flex; align-items:center; justify-content:center;">
+              ${sig.directorSig ? `<img src="${sig.directorSig}" style="max-height:70px; max-width:165px; object-fit:contain;">` : ''}
             </div>
             <div style="font-weight:bold;">${escapeHtml(resolveKpiV2DirectManager(emp, form, periodObj, sig))}</div>
           </div>
         ` : ''}
         <div>
           <div style="font-weight:bold;">Người lập <span data-pdf-note-key="employeeInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
-          <div data-pdf-note-key="employee" style="height:58px; display:flex; align-items:center; justify-content:center;">
-            ${empSig ? `<img src="${empSig}" style="max-height:46px; max-width:118px; object-fit:contain;">` : ''}
+          <div data-pdf-note-key="employee" style="height:76px; display:flex; align-items:center; justify-content:center;">
+            ${empSig ? `<img src="${empSig}" style="max-height:70px; max-width:165px; object-fit:contain;">` : ''}
           </div>
           <div style="font-weight:bold;">${escapeHtml(emp.name)}</div>
         </div>
