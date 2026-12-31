@@ -1408,7 +1408,9 @@ export function openTransmittalManagerModal({
     const filtered = entries.filter((e) => {
       if (filter.contractor && e.partyB !== filter.contractor) return false;
       if (filter.q) {
-        const hay = `${e.tr.refNo || ''} ${e.partyB} ${e.partyBName} ${e.tr.toCompany || ''} ${e.tr.items?.[0]?.description || ''}`.toLowerCase();
+        const normItems = normalizeTransmittalItems(e.tr.items);
+        const itemTexts = normItems.map((g) => `${g.refNo || ''} ${g.subRows.map((s) => s.description || '').join(' ')}`).join(' ');
+        const hay = `${e.tr.refNo || ''} ${e.partyB} ${e.partyBName} ${e.tr.toCompany || ''} ${itemTexts}`.toLowerCase();
         if (!hay.includes(filter.q.toLowerCase())) return false;
       }
       return true;
@@ -1480,10 +1482,22 @@ export function openTransmittalManagerModal({
                     <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.contract?.contract_no || '')}</div>
                   </td>
                   <td>
-                    <div style="font-weight:600;">${esc(e.tr.items?.[0]?.subRows?.[0]?.description || e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—')}</div>
-                    <div style="font-size:0.72rem; color:var(--text-muted);">${normalizeTransmittalItems(e.tr.items).reduce((s, g) => s + g.subRows.length, 0)} mục hồ sơ
-                      ${e.tr.scanFile?.name ? ` · <a href="${esc(e.tr.scanFile.url || '#')}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline;" title="${esc(e.tr.scanFile.name)}"><i class="fa-solid fa-paperclip"></i> Bản scan</a>` : ''}
-                    </div>
+                    ${(() => {
+                      const normItems = normalizeTransmittalItems(e.tr.items);
+                      const refList = Array.from(new Set(normItems.map((g) => String(g.refNo || '').trim()).filter(Boolean)));
+                      const displayRefs = refList.length > 0
+                        ? refList
+                        : [e.tr.items?.[0]?.subRows?.[0]?.description || e.tr.items?.[0]?.description || e.doc.title || e.doc.name || '—'];
+                      const subCount = normItems.reduce((s, g) => s + g.subRows.length, 0);
+                      return `
+                        <div style="font-weight:600; display:flex; flex-direction:column; gap:2px;">
+                          ${displayRefs.map((r) => `<div>${esc(r)}</div>`).join('')}
+                        </div>
+                        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">${subCount} mục hồ sơ
+                          ${e.tr.scanFile?.name ? ` · <a href="${esc(e.tr.scanFile.url || '#')}" target="_blank" style="color:#059669; font-weight:700; text-decoration:underline;" title="${esc(e.tr.scanFile.name)}"><i class="fa-solid fa-paperclip"></i> Bản scan</a>` : ''}
+                        </div>
+                      `;
+                    })()}
                   </td>
                   <td>
                     <div style="font-weight:600;">${esc(e.tr.toCompany || '—')}</div>
