@@ -2734,7 +2734,12 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `KPI_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
+  const prjCode = String(periodObj.projectCode || mgr.data?.settings?.projectCode || 'CHC1').trim().replace(/[\\/:*?"<>|]/g, '_') || 'CHC1';
+  const [fYear, fMonth] = String(periodObj.fromDate || '').split('-');
+  const excelFileName = periodObj.periodType === 'Tháng' && fYear && fMonth
+    ? `[${prjCode}] KPI tháng ${fMonth}-${fYear}.xlsx`
+    : `[${prjCode}] KPI_${periodObj.periodType}_${periodObj.fromDate}.xlsx`;
+  a.download = excelFileName;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (err) {
