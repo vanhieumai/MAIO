@@ -1500,7 +1500,11 @@ export function openTransmittalManagerModal({
                     })()}
                   </td>
                   <td>
-                    <div style="font-weight:600;">${esc(e.tr.toCompany || '—')}</div>
+                    ${(() => {
+                      const refTargetM = String(e.tr.refNo || '').match(/\.(?:TRN|TRM)\.([A-Z0-9_-]+)\.\d{3}$/i);
+                      const toCode = String(e.tr.partyBCode || (refTargetM ? refTargetM[1] : '') || e.partyB || e.tr.toCompany || '—').toUpperCase();
+                      return `<div style="font-weight:700;" title="${esc(e.tr.toCompany || '')}">${esc(toCode)}</div>`;
+                    })()}
                     <div style="font-size:0.72rem; color:var(--text-muted);">${esc(e.tr.recipientName || '')}</div>
                   </td>
                   <td style="text-align:center;">${esc(fmtDateVN(e.tr.issueDate))}</td>
