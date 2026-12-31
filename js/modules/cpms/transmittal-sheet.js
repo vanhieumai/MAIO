@@ -991,13 +991,19 @@ export function openTransmittalModal({
   bindField('#tr-receiver-sign', 'receiverSignName');
   bindField('#tr-remarks', 'remarks');
 
+  const wasExistingSubcon = !existing || defaultPartnerRole === 'subcon';
+  const subconInitSeq = wasExistingSubcon ? seqNo : computeNextSeqForPartyB(partnerCode, doc.id, allDocs, contracts);
+  const subconInitRef = wasExistingSubcon && existing?.refNo
+    ? existing.refNo
+    : formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode: partnerCode, seqNo: subconInitSeq });
+
   let contractorSnapshot = {
     partyBCode: partnerCode,
-    seqNo,
-    toCompany: defaultPartnerCompany,
-    toAddress: defaultPartnerAddress,
+    seqNo: subconInitSeq,
+    toCompany: wasExistingSubcon ? (existing?.toCompany || defaultPartnerCompany) : defaultPartnerCompany,
+    toAddress: wasExistingSubcon ? (existing?.toAddress ?? defaultPartnerAddress) : defaultPartnerAddress,
     recipientName: defaultPartnerRep,
-    refNo: autoRefNo,
+    refNo: subconInitRef,
   };
 
   const buildTvgsPrefix = (code) => {
@@ -1051,10 +1057,22 @@ export function openTransmittalModal({
         state.refNo = formatTransmittalRefNo({ issueDate: state.issueDate, projectCode: state.projectCode, partyACode: state.partyACode, partyBCode: mainconCode, seqNo: seqMc });
       } else {
         state.partyBCode = contractorSnapshot.partyBCode || partnerCode;
-        state.seqNo = contractorSnapshot.seqNo || seqNo;
+        state.seqNo = contractorSnapshot.seqNo || subconInitSeq;
         state.toCompany = contractorSnapshot.toCompany;
         state.toAddress = contractorSnapshot.toAddress;
-        state.refNo = contractorSnapshot.refNo || autoRefNo;
+        let nextSubRef = contractorSnapshot.refNo || formatTransmittalRefNo({
+          issueDate: state.issueDate,
+          projectCode: state.projectCode,
+          partyACode: state.partyACode,
+          partyBCode: state.partyBCode,
+          seqNo: state.seqNo,
+        });
+        const curIso = toIsoDate(state.issueDate);
+        if (curIso && /^\d{6}\./.test(String(nextSubRef))) {
+          const curYymmdd = `${curIso.slice(2, 4)}${curIso.slice(5, 7)}${curIso.slice(8, 10)}`;
+          nextSubRef = String(nextSubRef).replace(/^\d{6}\./, `${curYymmdd}.`);
+        }
+        state.refNo = nextSubRef;
       }
 
       const setVal = (sel, v) => {
