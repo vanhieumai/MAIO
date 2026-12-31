@@ -3123,45 +3123,77 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       return slotEl.querySelector('.pdf-page').scrollHeight;
     };
 
-    const pages = [];
-    let curBody = sumHeaderHtml;
+    const stretchSumPage = (bodyHtml, clsName) => {
+      slotEl.innerHTML = `<div class="pdf-page">${bodyHtml}</div>`;
+      const mEl = slotEl.querySelector('.pdf-page');
+      const rows = mEl.querySelectorAll('table tr').length || 10;
+      const remainPx = Math.max(0, (paperH - 20) - mEl.scrollHeight);
+      const maxPad = Math.min(8, Math.max(0, Math.floor(remainPx / (rows * 2))));
+      for (let pad = maxPad; pad >= 1; pad--) {
+        const styleTag = `<style>.${clsName} th, .${clsName} td { padding-top: ${3.5 + pad}px !important; padding-bottom: ${3.5 + pad}px !important; }</style>`;
+        const candidate = `${styleTag}<div class="pdf-page ${clsName}">${bodyHtml}</div>`;
+        slotEl.innerHTML = candidate;
+        if (slotEl.querySelector('.pdf-page').scrollHeight <= paperH - 14) {
+          return candidate;
+        }
+      }
+      return `<div class="pdf-page">${bodyHtml}</div>`;
+    };
+
+    const pageChunks = [];
+    let curBlocks = [sumHeaderHtml];
 
     // 1. Phân trang thông minh Bảng I nếu dài quá 1 trang
-    if (measureH(`${curBody}${fullSec1Html}`) <= paperH - 16) {
-      curBody += fullSec1Html;
+    if (measureH(`${curBlocks.join('')}${fullSec1Html}`) <= paperH - 16) {
+      curBlocks.push(fullSec1Html);
     } else {
       let splitIdx = 0;
       for (let k = sumSec1RowHtmls.length - 1; k >= 1; k--) {
         const part = buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.slice(0, k).join(''));
-        if (measureH(`${curBody}${part}`) <= paperH - 16) {
+        if (measureH(`${curBlocks.join('')}${part}`) <= paperH - 16) {
           splitIdx = k;
           break;
         }
       }
       if (splitIdx > 0) {
-        pages.push(`<div class="pdf-page">${curBody}${buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.slice(0, splitIdx).join(''))}</div>`);
-        curBody = buildSumSec1(sumSec1ContHeadHtml, sumSec1RowHtmls.slice(splitIdx).join(''));
+        curBlocks.push(buildSumSec1(sumSec1HeadHtml, sumSec1RowHtmls.slice(0, splitIdx).join('')));
+        pageChunks.push(curBlocks);
+        curBlocks = [buildSumSec1(sumSec1ContHeadHtml, sumSec1RowHtmls.slice(splitIdx).join(''))];
       } else {
-        pages.push(`<div class="pdf-page">${curBody}</div>`);
-        curBody = fullSec1Html;
+        pageChunks.push(curBlocks);
+        curBlocks = [fullSec1Html];
       }
     }
 
     // 2. Ghép tuần tự Mục II, Mục III và Khối chữ ký — tràn thì tự sang trang mới
     [sumSec2Html, sumSec3Html, sumSigHtml].forEach((blockHtml) => {
-      if (measureH(`${curBody}${blockHtml}`) <= paperH - 14) {
-        curBody += blockHtml;
+      if (measureH(`${curBlocks.join('')}${blockHtml}`) <= paperH - 14) {
+        curBlocks.push(blockHtml);
       } else {
-        if (curBody.trim()) pages.push(`<div class="pdf-page">${curBody}</div>`);
-        curBody = blockHtml;
+        if (curBlocks.length > 0) pageChunks.push(curBlocks);
+        curBlocks = [blockHtml];
       }
     });
+    if (curBlocks.length > 0) pageChunks.push(curBlocks);
 
-    if (curBody.trim()) {
-      pages.push(`<div class="pdf-page">${curBody}</div>`);
+    // 3. Không bao giờ để trang cuối chỉ có mỗi khối chữ ký đứng trơ trọi:
+    // Kéo block nội dung ngay trước đó (vd: Bảng III) sang đi cùng khối chữ ký
+    if (pageChunks.length >= 2) {
+      const lastChunk = pageChunks[pageChunks.length - 1];
+      const prevChunk = pageChunks[pageChunks.length - 2];
+      if (lastChunk.length === 1 && lastChunk[0] === sumSigHtml && prevChunk.length > 1) {
+        const movedBlock = prevChunk.pop();
+        lastChunk.unshift(movedBlock);
+      }
     }
 
-    return pages.length > 0 ? pages : [singleHtml];
+    return pageChunks.map((blocks, idx) => {
+      const bodyHtml = blocks.join('');
+      if (idx < pageChunks.length - 1) {
+        return stretchSumPage(bodyHtml, `kv2-sum-p${idx}-stretch`);
+      }
+      return `<div class="pdf-page">${bodyHtml}</div>`;
+    });
   };
 
   const buildEmpPageHtml = (emp) => {
