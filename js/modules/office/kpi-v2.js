@@ -2946,7 +2946,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     .pdf-page th:first-child { padding-left: 2px; padding-right: 2px; text-align: center; white-space: nowrap; }
     .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
     .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 10.8pt; padding: 4px 6px; }
-    .pdf-page table.kv2-sum-tbl { width: 44.16%; margin-top: 0; border-top: none; }
+    .pdf-page table.kv2-sum-tbl { width: 45.10%; margin-top: 0; border-top: none; }
   `;
 
   const companyLogo = getCompanyLogoDataUrl(mgr);
@@ -3209,7 +3209,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
         </tbody>
       </table>
       <table class="kv2-sum-tbl" style="font-size:10pt; table-layout:fixed;">
-        <colgroup><col style="width:54.41%;"><col style="width:14.71%;"><col style="width:30.88%;"></colgroup>
+        <colgroup><col style="width:55.39%;"><col style="width:14.39%;"><col style="width:30.22%;"></colgroup>
         <tbody>
           <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td></td></tr>
           <tr><td>Điểm hoàn thành (Σ trọng số × % hoàn thành)</td><td style="text-align:center;">${fmtNumVN(st.completionScore, 2)}</td><td></td></tr>
