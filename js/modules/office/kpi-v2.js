@@ -2213,24 +2213,48 @@ export async function exportKpiV2Excel(mgr, periodObj, employees) {
   });
 
   wsSum.addRow([]);
-  const sigSum = wsSum.addRow(['', '', '', '', '', '', 'TRƯỞNG BỘ PHẬN LẬP BÁO CÁO']);
+  const sigSum = wsSum.addRow([
+    'PHÒNG NHÂN SỰ & QHCC', '', '',
+    'TRƯỞNG BAN ĐT & QLDA', '', '',
+    'TRƯỞNG BỘ PHẬN LẬP BÁO CÁO', '', '',
+  ]);
+  wsSum.mergeCells(sigSum.number, 1, sigSum.number, 3);
+  wsSum.mergeCells(sigSum.number, 4, sigSum.number, 6);
   wsSum.mergeCells(sigSum.number, 7, sigSum.number, 9);
-  sigSum.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
-  sigSum.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-  if (sumLeadSig && String(sumLeadSig).startsWith('data:image/')) {
-    try {
-      const tightSumSig = await prepareTightSignatureImage(sumLeadSig, 120, 56);
-      const imgId = wb.addImage({ base64: tightSumSig.dataUrl, extension: tightSumSig.ext });
-      const sumAreaH = 4 * Math.round(16 * (96 / 72));
-      const tl = calcCenterAnchor(sumColWidths, 7, 9, tightSumSig.width, sigSum.number, sumAreaH, tightSumSig.height);
-      wsSum.addImage(imgId, { tl, ext: { width: tightSumSig.width, height: tightSumSig.height } });
-    } catch (_) {}
+  [1, 4, 7].forEach((colIdx) => {
+    sigSum.getCell(colIdx).font = { name: 'Times New Roman', size: 10, bold: true };
+    sigSum.getCell(colIdx).alignment = { horizontal: 'center', vertical: 'middle' };
+  });
+
+  const sumSigBlocks = [
+    { from: 1, to: 3, sigData: sig.hrSig || '', name: sig.hrName || 'Đoàn Thu Thủy' },
+    { from: 4, to: 6, sigData: sig.deptHeadSig || '', name: periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn' },
+    { from: 7, to: 9, sigData: sumLeadSig || '', name: sumLeadName },
+  ];
+  const sumAreaH = 4 * Math.round(16 * (96 / 72));
+  for (const blk of sumSigBlocks) {
+    if (blk.sigData && String(blk.sigData).startsWith('data:image/')) {
+      try {
+        const tightSig = await prepareTightSignatureImage(blk.sigData, 120, 56);
+        const imgId = wb.addImage({ base64: tightSig.dataUrl, extension: tightSig.ext });
+        const tl = calcCenterAnchor(sumColWidths, blk.from, blk.to, tightSig.width, sigSum.number, sumAreaH, tightSig.height);
+        wsSum.addImage(imgId, { tl, ext: { width: tightSig.width, height: tightSig.height } });
+      } catch (_) {}
+    }
   }
   for (let r = 0; r < 4; r++) wsSum.addRow([]).height = 16;
-  const sigSumName = wsSum.addRow(['', '', '', '', '', '', sumLeadName]);
+  const sigSumName = wsSum.addRow([
+    sumSigBlocks[0].name, '', '',
+    sumSigBlocks[1].name, '', '',
+    sumSigBlocks[2].name, '', '',
+  ]);
+  wsSum.mergeCells(sigSumName.number, 1, sigSumName.number, 3);
+  wsSum.mergeCells(sigSumName.number, 4, sigSumName.number, 6);
   wsSum.mergeCells(sigSumName.number, 7, sigSumName.number, 9);
-  sigSumName.getCell(7).font = { name: 'Times New Roman', size: 10, bold: true };
-  sigSumName.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+  [1, 4, 7].forEach((colIdx) => {
+    sigSumName.getCell(colIdx).font = { name: 'Times New Roman', size: 10, bold: true };
+    sigSumName.getCell(colIdx).alignment = { horizontal: 'center', vertical: 'middle' };
+  });
 
   // Các sheet cá nhân (theo đúng mẫu PHIẾU KPI CÁ NHÂN)
   const sigSizeCache = new Map();
@@ -3039,8 +3063,22 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             `).join('')}
           </tbody>
         </table>
-        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-          <div style="width:230px; text-align:center; font-size:8.6pt;">
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:8.6pt;">
+          <div>
+            <div style="font-weight:bold;">PHÒNG NHÂN SỰ &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+            <div data-pdf-note-key="hr" style="height:44px; display:flex; align-items:center; justify-content:center;">
+              ${sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+            </div>
+            <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
+          </div>
+          <div>
+            <div style="font-weight:bold;">TRƯỞNG BAN ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
+            <div data-pdf-note-key="deptHead" style="height:44px; display:flex; align-items:center; justify-content:center;">
+              ${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+            </div>
+            <div style="font-weight:bold;">${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
+          </div>
+          <div>
             <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
             <div data-pdf-note-key="director" style="height:44px; display:flex; align-items:center; justify-content:center;">
               ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
