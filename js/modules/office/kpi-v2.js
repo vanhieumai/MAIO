@@ -2940,11 +2940,11 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
   };
 
   const cssText = `
-    .pdf-page { width: 297mm; padding: 5.5mm 7mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 9pt; line-height: 1.28; color: #111; background: #fff; }
+    .pdf-page { width: 297mm; padding: 5.5mm 7mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.32; color: #111; background: #fff; }
     .pdf-page table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 5px; border-top: 1px solid #334155; border-left: 1px solid #334155; }
-    .pdf-page th, .pdf-page td { border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 3px 4px; vertical-align: middle; word-break: break-word; white-space: normal; }
+    .pdf-page th, .pdf-page td { border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 3.5px 5px; vertical-align: middle; word-break: break-word; white-space: normal; }
     .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
-    .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 9.2pt; padding: 3.5px 5px; }
+    .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 10.8pt; padding: 4px 6px; }
     .pdf-page table.kv2-sum-tbl { width: 44.16%; margin-top: 0; border-top: none; }
   `;
 
@@ -2986,11 +2986,11 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     return `
       <div class="pdf-page">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:bold; font-size:10pt;">CÔNG TY CP VNCN E&amp;C</div>
+          <div style="font-weight:bold; font-size:11.5pt;">CÔNG TY CP VNCN E&amp;C</div>
           ${logoHtml}
         </div>
-        <h3 style="text-align:center; margin:2px 0; font-size:11.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
-        <div style="display:grid; grid-template-columns:44% 56%; font-size:8.4pt; margin:4px 0;">
+        <h3 style="text-align:center; margin:2px 0; font-size:13.5pt;">BẢNG TỔNG HỢP VÀ ĐÁNH GIÁ KPI BỘ PHẬN / KHỐI</h3>
+        <div style="display:grid; grid-template-columns:44% 56%; font-size:10pt; margin:4px 0;">
           <div style="text-align:left;">
             <div>Tên Bộ phận / Khối: <strong>${escapeHtml(periodObj.deptName || '')}</strong></div>
             <div>Lãnh đạo phụ trách: <strong>${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</strong></div>
@@ -3001,7 +3001,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             <div>Tổng số nhân sự: <strong>${employees.length}</strong></div>
           </div>
         </div>
-        <table style="font-size:8pt;">
+        <table style="font-size:9.8pt;">
           <thead>
             <tr class="pdf-sec-row"><td colspan="9">I. BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI CÁC CÁ NHÂN TRONG BỘ PHẬN</td></tr>
             <tr>
@@ -3036,7 +3036,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             }).join('')}
           </tbody>
         </table>
-        <table style="font-size:8.3pt;">
+        <table style="font-size:10pt;">
           <tbody>
             <tr class="pdf-sec-row"><td colspan="6">II. THỐNG KÊ VÀ CHỈ SỐ TỔNG HỢP CẤP BỘ PHẬN</td></tr>
             <tr><td colspan="4">Tổng số nhân sự trong Bộ phận được đánh giá:</td><td colspan="2" style="text-align:center; font-weight:bold; background:#e2efda;">${employees.length}</td></tr>
@@ -3048,7 +3048,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             <tr>${gCounts.map((c) => `<td style="text-align:center; font-weight:bold;">${c}</td>`).join('')}</tr>
           </tbody>
         </table>
-        <table style="font-size:8.3pt;">
+        <table style="font-size:10pt;">
           <thead>
             <tr class="pdf-sec-row"><td colspan="3">III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU &amp; ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC</td></tr>
             <tr><th style="width:32px;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
@@ -3063,7 +3063,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
             `).join('')}
           </tbody>
         </table>
-        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:8.6pt;">
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:10pt;">
           <div>
             <div style="font-weight:bold;">PHÒNG NHÂN SỰ &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
             <div data-pdf-note-key="hr" style="height:44px; display:flex; align-items:center; justify-content:center;">
@@ -3101,11 +3101,11 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
 
     const headerTopHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <div style="font-weight:bold; font-size:10pt;">CÔNG TY CP VNCN E&amp;C</div>
+        <div style="font-weight:bold; font-size:11.5pt;">CÔNG TY CP VNCN E&amp;C</div>
         ${logoHtml}
       </div>
-      <h3 style="text-align:center; margin:2px 0 4px 0; font-size:11.5pt;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (NGÀY / TUẦN / THÁNG)</h3>
-      <table style="font-size:8.4pt; margin-top:2px; table-layout:fixed;">
+      <h3 style="text-align:center; margin:2px 0 4px 0; font-size:13.5pt;">PHIẾU ĐÁNH GIÁ VÀ BÁO CÁO KPI CÁ NHÂN (NGÀY / TUẦN / THÁNG)</h3>
+      <table style="font-size:10pt; margin-top:2px; table-layout:fixed;">
         ${col12Group}
         <tbody>
           <tr>
@@ -3134,7 +3134,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
           </tr>
         </tbody>
       </table>
-      <table class="kv2-sum-tbl" style="font-size:8.4pt; table-layout:fixed;">
+      <table class="kv2-sum-tbl" style="font-size:10pt; table-layout:fixed;">
         <colgroup><col style="width:54.41%;"><col style="width:14.71%;"><col style="width:30.88%;"></colgroup>
         <tbody>
           <tr><td>Tổng trọng số</td><td style="text-align:center; font-weight:bold;">${st.totalWeight}%</td><td></td></tr>
@@ -3184,7 +3184,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sec2Html = `
-      <table class="kv2-sec2-tbl" style="font-size:8.4pt; table-layout:fixed;">
+      <table class="kv2-sec2-tbl" style="font-size:10pt; table-layout:fixed;">
         ${col12Group}
         <thead>
           <tr class="pdf-sec-row"><td colspan="12">II. KHÓ KHĂN, VƯỚNG MẮC; ĐỀ XUẤT KIẾN NGHỊ</td></tr>
@@ -3228,7 +3228,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sigBlockHtml = `
-      <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:8.6pt; page-break-inside:avoid;">
+      <div style="display:grid; grid-template-columns:${isCmd ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr'}; gap:8px; text-align:center; margin-top:14px; font-size:10pt; page-break-inside:avoid;">
         <div>
           <div style="font-weight:bold;">Phòng Nhân sự &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px; vertical-align:middle;"></span></div>
           <div data-pdf-note-key="hr" style="height:58px; display:flex; align-items:center; justify-content:center;"></div>
@@ -3268,9 +3268,9 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     } = buildEmpPageHtml(emp);
 
     const buildSec1Table = (headHtml, rowsHtml, includeTotal) =>
-      `<table class="kv2-sec1-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec1TotalRowHtml : ''}</tbody></table>`;
+      `<table class="kv2-sec1-tbl" style="font-size:10pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec1TotalRowHtml : ''}</tbody></table>`;
     const buildSec3Table = (headHtml, rowsHtml, includeTotal) =>
-      `<table class="kv2-sec3-tbl" style="font-size:8.4pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec3TotalRowHtml : ''}</tbody></table>`;
+      `<table class="kv2-sec3-tbl" style="font-size:10pt; table-layout:fixed;">${col12Group}${headHtml}<tbody>${rowsHtml}${includeTotal ? sec3TotalRowHtml : ''}</tbody></table>`;
 
     const fullSec1Html = buildSec1Table(sec1HeadHtml, sec1RowHtmls.join(''), true);
     const fullSec3Html = buildSec3Table(sec3HeadHtml, nextRowHtmls.join(''), true);
