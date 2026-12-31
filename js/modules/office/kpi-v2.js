@@ -2943,6 +2943,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     .pdf-page { width: 297mm; padding: 5.5mm 7mm; box-sizing: border-box; font-family: 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.32; color: #111; background: #fff; }
     .pdf-page table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 5px; border-top: 1px solid #334155; border-left: 1px solid #334155; }
     .pdf-page th, .pdf-page td { border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 3.5px 5px; vertical-align: middle; word-break: break-word; white-space: normal; }
+    .pdf-page th:first-child { padding-left: 2px; padding-right: 2px; text-align: center; white-space: nowrap; }
     .pdf-page thead th, .pdf-page tr.pdf-hdr td, .pdf-page tr.pdf-hdr th { background: #deebf7; font-weight: 700; text-align: center; }
     .pdf-page tr.pdf-sec-row td { background: #bdd7ee; font-weight: 700; text-align: left; font-size: 10.8pt; padding: 4px 6px; }
     .pdf-page table.kv2-sum-tbl { width: 44.16%; margin-top: 0; border-top: none; }
@@ -2952,9 +2953,9 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
   const logoHtml = companyLogo ? `<img src="${companyLogo}" alt="Logo" style="max-height:36px; max-width:125px; object-fit:contain;">` : '';
   const col12Group = `
     <colgroup>
-      <col style="width:3.25%;"><col style="width:20.78%;"><col style="width:6.49%;"><col style="width:7.14%;">
+      <col style="width:4.2%;"><col style="width:20.78%;"><col style="width:6.49%;"><col style="width:7.14%;">
       <col style="width:6.49%;"><col style="width:6.49%;"><col style="width:6.49%;"><col style="width:7.14%;">
-      <col style="width:5.84%;"><col style="width:6.49%;"><col style="width:9.09%;"><col style="width:14.29%;">
+      <col style="width:5.84%;"><col style="width:6.49%;"><col style="width:9.09%;"><col style="width:13.36%;">
     </colgroup>
   `;
 
@@ -3004,7 +3005,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
 
     const sec1HeadColsHtml = `
       <tr>
-        <th style="width:30px;">STT</th>
+        <th style="width:40px; white-space:nowrap;">STT</th>
         <th>Họ và tên</th>
         <th>Chức danh</th>
         <th style="width:66px;">Mã NV</th>
@@ -3055,7 +3056,7 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
       <table style="font-size:10pt;">
         <thead>
           <tr class="pdf-sec-row"><td colspan="3">III. TỔNG HỢP VƯỚNG MẮC TRỌNG YẾU &amp; ĐỀ XUẤT GỬI BAN TỔNG GIÁM ĐỐC</td></tr>
-          <tr><th style="width:32px;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
+          <tr><th style="width:40px; white-space:nowrap;">STT</th><th>Nội dung khó khăn, vướng mắc trọng yếu</th><th>Đề xuất kiến nghị giải quyết với Ban TGĐ</th></tr>
         </thead>
         <tbody>
           ${issRows.map((di, idx) => `
