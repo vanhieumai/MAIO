@@ -1,7 +1,7 @@
 /**
  * MAIO CPMS — Biên bản chuyển giao hồ sơ (Phiếu giao nhận / Transmittal)
  * Tự động nạp dữ liệu từ hồ sơ, hợp đồng và sinh Số tham chiếu chuẩn:
- *   YYMMDD.MaDuAn.MaBenA.TRM.MaBenB.STT (STT tăng dần theo từng Bên B)
+ *   YYMMDD.MaDuAn.MaBenA.TRN.MaBenB.STT (STT tăng dần theo từng Bên B)
  */
 
 const STORAGE_ASSETS_KEY = 'maio_comment_sheet_assets_v1';
@@ -139,7 +139,7 @@ function computeNextSeqForPartyB(partyBCode, currentDocId, allDocs = [], contrac
     if (!d || d.id === currentDocId || !d.transmittalSheet) return;
     const tr = d.transmittalSheet;
     const refStr = String(tr.refNo || '').trim();
-    const refTrmMatch = refStr.match(/\.TRM\.([A-Z0-9_-]+)\.(\d{3})$/i);
+    const refTrmMatch = refStr.match(/\.(?:TRN|TRM)\.([A-Z0-9_-]+)\.(\d{3})$/i);
     const c = ctrMap.get(d.contract_id);
     const dPartyB = String(tr.partyBCode || (refTrmMatch ? refTrmMatch[1] : '') || extractShortCode(c, 'b')).trim().toUpperCase();
     const refTargetCode = refTrmMatch ? refTrmMatch[1].toUpperCase() : '';
@@ -158,7 +158,7 @@ function formatTransmittalRefNo({ issueDate, projectCode, partyACode, partyBCode
   const d = toIsoDate(issueDate) || new Date().toISOString().slice(0, 10);
   const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
   const seqStr = String(Math.max(1, Number(seqNo || 1))).padStart(3, '0');
-  return `${yymmdd}.${(projectCode || 'CHC1').toUpperCase()}.${(partyACode || 'EC').toUpperCase()}.TRM.${(partyBCode || 'NT').toUpperCase()}.${seqStr}`;
+  return `${yymmdd}.${(projectCode || 'CHC1').toUpperCase()}.${(partyACode || 'EC').toUpperCase()}.TRN.${(partyBCode || 'NT').toUpperCase()}.${seqStr}`;
 }
 
 function formatPaymentItemRefLabel(doc, contract, contracts = []) {
@@ -1010,7 +1010,7 @@ export function openTransmittalModal({
     const d = toIsoDate(state.issueDate) || todayIso;
     const yymmdd = `${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}`;
     const cCode = String(code || defaultTvgsCode || 'ART').trim().toUpperCase();
-    return `${yymmdd}.${state.projectCode}.${state.partyACode}.TRM.${cCode}.`;
+    return `${yymmdd}.${state.projectCode}.${state.partyACode}.TRN.${cCode}.`;
   };
 
   const syncTvgsUi = () => {
@@ -1104,9 +1104,9 @@ export function openTransmittalModal({
         if (aEl) aEl.value = state.toAddress;
       }
       const curRef = String(state.refNo || '');
-      const m = curRef.match(/^(\d{6}\.[^.]+\.[^.]+\.TRM\.)([^.]*)(\..*)$/);
+      const m = curRef.match(/^(\d{6}\.[^.]+\.[^.]+\.(?:TRN|TRM)\.)([^.]*)(\..*)$/);
       if (m) {
-        state.refNo = `${m[1]}${state.partyBCode}${m[3]}`;
+        state.refNo = `${m[1].replace(/\.TRM\.$/, '.TRN.')}${state.partyBCode}${m[3]}`;
         const refEl = modal.querySelector('#tr-ref-no');
         if (refEl) refEl.value = state.refNo;
       }
