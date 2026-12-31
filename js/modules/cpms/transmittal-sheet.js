@@ -953,7 +953,30 @@ export function openTransmittalModal({
   bindField('#tr-to-company', 'toCompany');
   bindField('#tr-prepared-by', 'preparedBy');
   bindField('#tr-to-address', 'toAddress');
-  bindField('#tr-issue-date', 'issueDate');
+  modal.querySelector('#tr-issue-date')?.addEventListener('input', (e) => {
+    state.issueDate = e.target.value;
+    const iso = toIsoDate(state.issueDate);
+    if (iso) {
+      const yymmdd = `${iso.slice(2, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}`;
+      if (/^\d{6}\./.test(String(state.refNo || '').trim())) {
+        state.refNo = String(state.refNo).trim().replace(/^\d{6}\./, `${yymmdd}.`);
+      } else if (!state.refNo) {
+        state.refNo = formatTransmittalRefNo({
+          issueDate: state.issueDate,
+          projectCode: state.projectCode,
+          partyACode: state.partyACode,
+          partyBCode: state.partyBCode,
+          seqNo: state.seqNo,
+        });
+      }
+      if (/^\d{6}\./.test(String(contractorSnapshot.refNo || '').trim())) {
+        contractorSnapshot.refNo = String(contractorSnapshot.refNo).trim().replace(/^\d{6}\./, `${yymmdd}.`);
+      }
+      const refInp = modal.querySelector('#tr-ref-no');
+      if (refInp) refInp.value = state.refNo;
+    }
+    refreshPreview();
+  });
   modal.querySelector('#tr-recipient-name')?.addEventListener('input', (e) => {
     state.recipientName = e.target.value;
     state.receiverSignName = e.target.value;
