@@ -3070,25 +3070,25 @@ export function openKpiV2PdfModal(mgr, periodObj, employees) {
     `;
 
     const sumSigHtml = `
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:10px; text-align:center; font-size:10pt; page-break-inside:avoid;">
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-top:14px; text-align:center; font-size:10pt; page-break-inside:avoid;">
         <div>
           <div style="font-weight:bold;">PHÒNG NHÂN SỰ &amp; QHCC <span data-pdf-note-key="hrInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-          <div data-pdf-note-key="hr" style="height:44px; display:flex; align-items:center; justify-content:center;">
-            ${sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          <div data-pdf-note-key="hr" style="height:76px; display:flex; align-items:center; justify-content:center;">
+            ${sig.hrSig ? `<img src="${sig.hrSig}" style="max-height:70px; max-width:165px; object-fit:contain;">` : ''}
           </div>
           <div style="font-weight:bold;">${escapeHtml(sig.hrName || 'Đoàn Thu Thủy')}</div>
         </div>
         <div>
           <div style="font-weight:bold;">TRƯỞNG BAN ĐT &amp; QLDA <span data-pdf-note-key="deptHeadInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-          <div data-pdf-note-key="deptHead" style="height:44px; display:flex; align-items:center; justify-content:center;">
-            ${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          <div data-pdf-note-key="deptHead" style="height:76px; display:flex; align-items:center; justify-content:center;">
+            ${sig.deptHeadSig ? `<img src="${sig.deptHeadSig}" style="max-height:70px; max-width:165px; object-fit:contain;">` : ''}
           </div>
           <div style="font-weight:bold;">${escapeHtml(periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn')}</div>
         </div>
         <div>
           <div style="font-weight:bold;">TRƯỞNG BỘ PHẬN LẬP BÁO CÁO <span data-pdf-note-key="directorInitial" style="display:inline-block; width:10px; height:10px;"></span></div>
-          <div data-pdf-note-key="director" style="height:44px; display:flex; align-items:center; justify-content:center;">
-            ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:40px; max-width:110px; object-fit:contain;">` : ''}
+          <div data-pdf-note-key="director" style="height:76px; display:flex; align-items:center; justify-content:center;">
+            ${(periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig) ? `<img src="${periodObj.periodType === 'Tuần' ? sig.deptHeadSig : sig.directorSig}" style="max-height:70px; max-width:165px; object-fit:contain;">` : ''}
           </div>
           <div style="font-weight:bold;">${escapeHtml(periodObj.periodType === 'Tuần' ? (periodObj.directManager || sig.deptHeadName || 'Trịnh Thái Toàn') : (periodObj.deptLead || sig.directorName || ''))}</div>
         </div>
