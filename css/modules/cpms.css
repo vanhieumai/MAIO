@@ -2658,6 +2658,43 @@ html[data-theme="dark"] .search-input-wrap .search-input:not(:placeholder-shown)
   padding: 20px !important;
 }
 
+/* Màn hình ngang điện thoại / màn hình thấp: cho phép cuộn cả modal để không bị bóp vùng danh sách */
+@media (max-height: 560px) {
+  #contract-detail-modal .modal-container,
+  .contract-detail-dialog {
+    width: 98vw !important;
+    height: auto !important;
+    max-height: 96dvh !important;
+    display: block !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #contract-detail-modal .modal-header,
+  .contract-detail-dialog .modal-header {
+    padding: 10px 14px !important;
+    gap: 8px !important;
+  }
+
+  #contract-detail-modal .modal-body,
+  .contract-detail-dialog .modal-body {
+    flex: none !important;
+    overflow-y: visible !important;
+    padding: 12px 14px !important;
+  }
+
+  #contract-detail-modal #m-tab-docs,
+  #contract-detail-modal #m-tab-ipc {
+    height: auto !important;
+  }
+
+  #m-tab-docs .data-table-wrap,
+  #m-tab-ipc .data-table-wrap {
+    max-height: 68dvh !important;
+    min-height: 180px !important;
+  }
+}
+
 /* Dashboard Progress bar & Accepted marker */
 .dashboard-progress-container {
   margin: 32px 0 20px 0;
